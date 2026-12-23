@@ -1,0 +1,374 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #fbf9f3;
+  color: #22493d;
+  font:
+    14px/1.5 'Microsoft YaHei',
+    sans-serif;
+  user-select: none;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  outline-offset: 3px;
+}
+button {
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+  transition:
+    transform 0.16s,
+    background 0.16s;
+}
+button:enabled:active {
+  transform: scale(0.95);
+}
+button:focus-visible,
+canvas:focus-visible {
+  outline: 2px solid #217266;
+}
+header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 17px 0 24px;
+  -webkit-app-region: drag;
+  flex-shrink: 0;
+  color: #667971;
+  font-size: 12px;
+}
+.wordmark {
+  font:
+    800 21px 'Trebuchet MS',
+    sans-serif;
+  color: #276e59;
+}
+#close {
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+  width: 30px;
+  height: 30px;
+  font-size: 22px;
+  border-radius: 50%;
+  line-height: 27px;
+}
+#close:hover {
+  background: #f5e2d6;
+}
+main {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(18px, 4vw, 36px);
+  padding: 0 28px 22px 20px;
+}
+#stageBox {
+  --tint: #e1ede2;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  background: linear-gradient(165deg, var(--tint), #f6f0e3);
+  border-radius: 26px;
+  overflow: hidden;
+  min-width: 0;
+}
+#count {
+  position: absolute;
+  top: 17px;
+  left: 21px;
+  color: #426958;
+  font:
+    600 13px 'Trebuchet MS',
+    sans-serif;
+  letter-spacing: 1px;
+}
+#sun {
+  width: 78%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  position: absolute;
+  top: 16%;
+  background: linear-gradient(#fffdf299, #fff7e000);
+  z-index: -2;
+}
+.twinkle {
+  position: absolute;
+  color: #fffef9;
+  line-height: 1;
+  z-index: -1;
+}
+.star1 {
+  left: 17%;
+  top: 24%;
+  font-size: 24px;
+}
+.star2 {
+  right: 21%;
+  top: 16%;
+  font-size: 17px;
+}
+#shade {
+  position: absolute;
+  background: radial-gradient(ellipse closest-side, #53482e45, #755f2a00);
+  width: 76%;
+  height: 15%;
+  bottom: 10%;
+  z-index: -1;
+}
+canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  outline-offset: -4px;
+  border-radius: 26px;
+}
+#prev,
+#next {
+  position: absolute;
+  top: calc(50% - 18px);
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffef8db;
+  box-shadow: 0 2px 5px #40301c14;
+}
+#prev {
+  left: 10px;
+}
+#next {
+  right: 10px;
+}
+#prev:hover,
+#next:hover {
+  background: white;
+}
+svg {
+  width: 19px;
+  fill: none;
+  stroke: #326552;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#stageBox p {
+  position: absolute;
+  bottom: 15px;
+  margin: 0;
+  font-size: 12px;
+  color: #547061;
+  pointer-events: none;
+}
+#profile {
+  align-self: center;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  padding: 8px 5px;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 25px;
+  letter-spacing: 0.5px;
+}
+#choices {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  margin: 19px 1px 25px;
+}
+#choices button {
+  border-radius: 50%;
+  aspect-ratio: 1;
+  background: #eee9de;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+#choices img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+}
+#choices button:hover {
+  background: #f9e3c4;
+}
+#choices [aria-pressed='true'] {
+  background: #dbeee2;
+  box-shadow:
+    0 0 0 2px #fbf9f3,
+    0 0 0 4px #388068;
+}
+h2 {
+  display: inline;
+  font-size: 19px;
+}
+#trait {
+  display: inline-block;
+  font-size: 12px;
+  color: #89542c;
+  border-radius: 20px;
+  padding: 3px 9px;
+  background: #f9ead1;
+  margin-left: 10px;
+  vertical-align: 2px;
+}
+#story {
+  line-height: 1.75;
+  color: #536c62;
+  min-height: 3.5em;
+  margin-top: 7px;
+}
+form {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+label {
+  font-size: 13px;
+  font-weight: 600;
+}
+input {
+  padding: 10px 14px;
+  border: 1px solid #c7d6c8;
+  border-radius: 12px;
+  background: #fffef9;
+  min-width: 0;
+}
+input:focus {
+  outline: 2px solid #9ec4b5;
+}
+#adopt {
+  background: #216c57;
+  color: white;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 46px;
+  margin-top: 8px;
+}
+#adopt span {
+  margin-left: 8px;
+}
+#adopt:hover {
+  background: #165443;
+}
+small {
+  color: #677a71;
+  display: block;
+  font-size: 12px;
+  text-align: center;
+  margin-top: 12px;
+}
+body:has([data-breed='british'][aria-pressed='true']) #stageBox {
+  --tint: #dce8f3;
+}
+body:has([data-breed='orange'][aria-pressed='true']) #stageBox {
+  --tint: #f7e1bf;
+}
+body:has([data-breed='american'][aria-pressed='true']) #stageBox {
+  --tint: #e4e3f1;
+}
+body:has([data-breed='husky'][aria-pressed='true']) #stageBox {
+  --tint: #cfe9ed;
+}
+body:has([data-breed='golden'][aria-pressed='true']) #stageBox {
+  --tint: #f8d9c6;
+}
+@media (max-height: 462px) {
+  header {
+    height: 37px;
+  }
+  main {
+    padding-bottom: 12px;
+  }
+  #profile {
+    padding-block: 4px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  #choices {
+    margin: 10px 2px 15px;
+    max-width: 270px;
+  }
+  #story {
+    font-size: 13px;
+    margin-top: 4px;
+  }
+  form {
+    margin-top: 8px;
+    gap: 5px;
+  }
+  input {
+    padding: 7px 10px;
+  }
+  #adopt {
+    line-height: 37px;
+    margin-top: 5px;
+  }
+  small {
+    margin-top: 8px;
+  }
+  #stageBox p {
+    bottom: 6px;
+  }
+}
+@media (max-width: 610px) {
+  main {
+    padding-inline: 10px;
+    gap: 10px;
+  }
+  #choices {
+    gap: 5px;
+  }
+  #trait {
+    padding: 2px 6px;
+  }
+  h2 {
+    font-size: 16px;
+  }
+  small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 485px) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 42% 58%;
+  }
+  #stageBox p {
+    display: none;
+  }
+  #profile {
+    padding: 4px 16px;
+  }
+  #profile h1 {
+    font-size: 18px;
+  }
+  #choices {
+    margin: 10px 3px;
+    max-width: 250px;
+  }
+}

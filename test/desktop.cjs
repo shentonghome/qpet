@@ -1,0 +1,590 @@
+// npm run test:desktop. Launch the actual main process twice with private data
+// directories. Exercise renderer IPC and deliver a late reply over loopback.
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+const http = require('node:http');
+
+function launch() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-restart-'));
+  const folder = path.join(root, 'home', '.qpet');
+  const record = path.join(folder, 'state.json');
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(
+      path.join(folder, 'config.json'),
+      JSON.stringify({ alwaysOnTop: false, clickThrough: false, shortcuts: false, hintGestureSeen: true })
+    );
+    const now = Date.now();
+    fs.writeFileSync(
+      record,
+      JSON.stringify({
+        version: 1,
+        pet: { breed: 'siamese', name: '小贝' },
+        lastTick: now,
+        recentEvents: [{ t: now - 9 * 86400000, text: '旧日记' }]
+      })
+    );
+    for (const phase of ['save', 'restore']) {
+      const child = spawnSync(require('electron'), [__filename], {
+        env: { ...process.env, QPET_TEST_ROOT: root, QPET_TEST_PHASE: phase },
+        timeout: 60000,
+        encoding: 'utf8',
+        windowsHide: true
+      });
+      if (child.error) throw child.error;
+      assert.equal(child.status, 0, phase + ': ' + child.stdout + '\n' + child.stderr);
+      assert.ok(fs.existsSync(path.join(root, phase + '.ok')), phase + ' did not finish');
+      const data = JSON.parse(fs.readFileSync(record, 'utf8'));
+      assert.equal(data.version, 2);
+      assert.ok(!data.companions[data.pet.breed]);
+      for (const row of Object.values(data.companions)) assert.ok(!row.petState.companions);
+      if (phase === 'save') {
+        assert.equal(data.pet.breed, 'golden');
+        const slot = data.companions.american;
+        assert.equal(slot.petState.pet.name, '小麦');
+        assert.ok(slot.petState.sleeping);
+        // Simulate one week in the background, including a session restart.
+        const week = 7 * 86400000;
+        slot.pausedAt -= week;
+        for (const key of [
+          'lastTick',
+          'lastMealAt',
+          'lastDrinkAt',
+          'lastBatheAt',
+          'sleepSince',
+          'awakeSince',
+          'lastPoopAt'
+        ])
+          slot.petState[key] -= week;
+        slot.petState.life.met -= week;
+        slot.petState.life.lastVisit -= 7;
+        fs.writeFileSync(record, JSON.stringify(data));
+      } else {
+        assert.equal(data.pet.name, '小贝');
+        assert.equal(data.companions.american.petState.life.bond, 0);
+        assert.ok(data.companions.golden.petState.life.firsts.water);
+      }
+    }
+    console.log(
+      'Desktop: three sizes, separate debug, slide selection, loaf, typing, chat, screen shadow, cuddles, migration, late model reply, restart, inactive care, sleep and isolated reset passed.'
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+async function check(win, phase) {
+  const run = (js) => win.webContents.executeJavaScript(js);
+  const api = (js) => run('window.qpet.' + js);
+  async function ring(expected) {
+    // Let the newly loaded rig reach its pose and update its hit volumes.
+    await require('node:timers/promises').setTimeout(expected === 'wake' ? 1450 : 330);
+    const before = win.getBounds();
+    const pos = {
+      x: Math.round(before.width / 2),
+      y: Math.round(before.height * (expected === 'wake' ? 0.65 : 0.54))
+    };
+    win.webContents.sendInputEvent({
+      type: 'mouseDown',
+      button: 'right',
+      ...pos,
+      modifiers: ['rightButtonDown'],
+      clickCount: 1
+    });
+    const wait = require('node:timers/promises').setTimeout;
+    await wait(810);
+    const info = await run(`(()=>{
+      const panel=document.querySelector('#radialMenu');
+      if (!panel.querySelector('header')) return {error:'no menu', expected:'${expected}', classes:document.body.className, dim:[innerWidth,innerHeight], message:document.getElementById('err').textContent};
+      const items=Array.from(panel.querySelectorAll('.radial-item'));
+      const center=panel.querySelector('header').getBoundingClientRect();
+      const origin=[center.x+center.width/2,center.y+center.height/2];
+      const data=items.map(b=>{
+        const r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        return {id:b.dataset.tool||b.dataset.func,inside:r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,
+          clear:document.elementFromPoint(x,y)?.closest('button')===b,
+          radius:Math.hypot(x-origin[0],y-origin[1])};
+      });
+      const r=panel.getBoundingClientRect();
+      panel.querySelector('[data-func=feed]').click();
+      return {items:data,name:panel.querySelector('strong').textContent,w:r.width,h:r.height,open:!panel.classList.contains('hidden')};
+    })()`);
+    assert.ok(!info.error, JSON.stringify(info));
+    assert.equal(info.items.length, 11);
+    assert.equal(new Set(info.items.map((b) => b.id)).size, 11);
+    assert.ok(info.items.some((b) => b.id === expected));
+    assert.equal(info.w, info.h);
+    assert.ok(info.open, 'left click ignored');
+    assert.ok(
+      info.items.every((b) => b.inside && b.clear && Math.abs(b.radius - 111) < 0.2),
+      JSON.stringify(info)
+    );
+    assert.ok(info.name);
+    const actual = win.getBounds();
+    win.webContents.sendInputEvent({
+      type: 'mouseUp',
+      button: 'right',
+      x: Math.round(actual.width / 2),
+      y: Math.round(actual.height / 2),
+      clickCount: 1
+    });
+    await wait(180);
+    assert.ok(await run("document.querySelector('#radialMenu').classList.contains('hidden')"));
+    assert.deepEqual(win.getBounds(), before);
+  }
+  async function chooseSmall() {
+    const { app } = require('electron');
+    const { once } = require('node:events');
+    const created = once(app, 'browser-window-created');
+    await api('openSettings()');
+    const [, settings] = await created;
+    const wc = settings.webContents;
+    if (wc.isLoading()) await once(wc, 'did-finish-load');
+    await wc.executeJavaScript(`new Promise(resolve=>{
+      const ready=()=>document.getElementById('btnSaveSettings').onclick?resolve(true):requestAnimationFrame(ready);
+      ready();
+    })`);
+    const closed = once(settings, 'closed');
+    const selected = await wc.executeJavaScript(`(()=>{
+      document.querySelector('[data-tab="desktop"]').click();
+      const options=[...document.querySelectorAll('#inPetSize input')];
+      const current=options.find(el=>el.checked).value;
+      options.find(el=>el.value==='small').click();
+      document.getElementById('btnSaveSettings').click();
+      return current;
+    })()`);
+    assert.equal(selected, 'medium');
+    await closed;
+    assert.equal((await api('bootstrap()')).config.petSize, 'small');
+    await checkSize('small');
+    await ring('sleep');
+    const config = await api(`saveConfig({petSize:'__proto__'})`);
+    assert.equal(config.petSize, 'small');
+    await api(`saveConfig({petSize:'medium'})`);
+    await checkSize('medium');
+  }
+  async function checkSize(size) {
+    const { screen } = require('electron');
+    const { petBounds } = require('../main/windowLayout.js');
+    const b = win.getBounds(),
+      area = screen.getDisplayMatching(b).workArea;
+    const expected = petBounds(size, area);
+    const dim = await run(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      const canvas = document.querySelector('#stage');
+      resolve([innerWidth,innerHeight,canvas.width,canvas.height,devicePixelRatio]);
+    })))`);
+    const ratio = Math.min(dim[4] * 1.45, 2);
+    for (const [i, key] of ['width', 'height'].entries()) {
+      assert.ok(Math.abs(b[key] - expected[key]) <= 1, size + ' bounds: ' + JSON.stringify(b));
+      assert.ok(Math.abs(dim[i] - expected[key]) <= 1, size + ' viewport: ' + dim);
+      assert.ok(Math.abs(dim[i + 2] - ratio * dim[i]) <= 1, size + ' canvas: ' + dim);
+    }
+  }
+  async function testRightSlide() {
+    const wait = require('node:timers/promises').setTimeout;
+    const mouse = (type, x = 96, y = 140) =>
+      win.webContents.sendInputEvent({
+        type,
+        x,
+        y,
+        button: 'right',
+        clickCount: 1,
+        modifiers: type !== 'mouseUp' ? ['rightButtonDown'] : []
+      });
+    const buttonAt = async (id) =>
+      run(`(()=>{
+      const b=document.querySelector('#radialMenu [data-func="${id}"]');
+      const r=b.getBoundingClientRect();
+      return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)];
+    })()`);
+    const menuOpen = () => run(`!document.querySelector('#radialMenu').classList.contains('hidden')`);
+    const hold = async () => {
+      mouse('mouseDown');
+      await wait(710);
+      assert.ok(await menuOpen(), 'held right button opens menu');
+    };
+    // Releasing at the original screen point always cancels.
+    const start = win.getBounds();
+    await hold();
+    const afterHold = win.getBounds();
+    mouse('mouseUp', 96 + start.x - afterHold.x, 140 + start.y - afterHold.y);
+    await wait(160);
+    assert.ok(!(await menuOpen()));
+    assert.deepEqual(win.getBounds(), start);
+    // The first hovered action must never fire as we slide to the second.
+    await hold();
+    const meal = await buttonAt('feed'),
+      drink = await buttonAt('water');
+    mouse('mouseMove', ...meal);
+    await wait(100);
+    assert.equal(await run(`document.querySelector('#radialMenu .aimed')?.dataset.func`), 'feed');
+    mouse('mouseMove', ...drink);
+    await wait(100);
+    assert.equal(await run(`document.querySelector('#radialMenu .aimed')?.dataset.func`), 'water');
+    assert.ok(!(await api('getState()')).life.firsts.water);
+    mouse('mouseUp', ...drink);
+    await wait(195);
+    assert.ok(!(await menuOpen()));
+    const after = await api('getState()');
+    assert.ok(after.life.firsts.water && !after.life.firsts.feed);
+    assert.equal(after.behavior.actionId, 'water');
+    assert.equal(after.petStreak.count, 0);
+    await api("chat('坐好')");
+    await wait(760);
+    await hold();
+    mouse('mouseMove', ...meal);
+    await wait(90);
+    mouse('mouseMove', 158, 158);
+    mouse('mouseUp', 158, 158);
+    await wait(185);
+    assert.ok(!(await menuOpen()));
+    const cancelled = await api('getState()');
+    assert.ok(!cancelled.life.firsts.feed && !cancelled.petStreak.count);
+    // Clicking a DOM button cannot execute or leave a persistent menu.
+    await hold();
+    await run("document.querySelector('#radialMenu [data-func=feed]').click()");
+    await wait(90);
+    assert.ok(await menuOpen());
+    mouse('mouseMove', ...meal);
+    await wait(80);
+    mouse('mouseUp', 2, 2);
+    await wait(180);
+    assert.ok(!(await menuOpen()));
+    assert.ok(!(await api('getState()')).life.lastCare.feed);
+    // Escape can cancel a live selection. A late mouseUp must do nothing.
+    await hold();
+    mouse('mouseMove', ...meal);
+    await wait(90);
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await wait(110);
+    assert.ok(!(await menuOpen()));
+    mouse('mouseUp', ...meal);
+    await wait(130);
+    const escaped = await api('getState()');
+    assert.ok(!escaped.life.firsts.feed && !escaped.petStreak.count);
+    // A stroke cannot turn back into a hold even when the user pauses mid-stroke.
+    mouse('mouseDown');
+    await wait(80);
+    mouse('mouseMove', 106, 139);
+    await wait(80);
+    mouse('mouseMove', 96, 140);
+    await wait(710);
+    assert.ok(!(await menuOpen()));
+    mouse('mouseUp');
+    await wait(200);
+    const stroked = await api('getState()');
+    assert.equal(stroked.life.lastCare.pet > 0, true);
+    assert.equal(stroked.petStreak.count, 1);
+    for (const type of ['mouseDown', 'mouseUp'])
+      win.webContents.sendInputEvent({ type, x: 96, y: 140, button: 'middle', clickCount: 1 });
+    await wait(120);
+    assert.ok(!(await menuOpen()));
+  }
+  async function checkTyping(eager) {
+    win.webContents.send('pet:typing', { active: true, tx: -0.31, ty: -0.42 });
+    // Let the short action emote fade. The speech bubble is still present.
+    await require('node:timers/promises').setTimeout(2250);
+    const visible = await run(`(()=>{
+      const el=document.querySelector('#curiosity.show');
+      const bubble=document.querySelector('#bubble.show');
+      if (!el || !bubble) return null;
+      const r=el.getBoundingClientRect();
+      return {
+        inside:r.right<=innerWidth && r.top>bubble.getBoundingClientRect().bottom && r.x>innerWidth/2 && r.bottom<=innerHeight,
+        shown:parseFloat(getComputedStyle(el).opacity)>.95,
+        bang:getComputedStyle(el.querySelector('.bang')).display!=='none',
+        spark:getComputedStyle(el.querySelector('.spark')).display!=='none'
+      };
+    })()`);
+    assert.deepEqual(
+      visible,
+      { inside: true, shown: true, bang: eager, spark: !eager },
+      'curiosity beside the head'
+    );
+  }
+  async function checkChat() {
+    const wait = require('node:timers/promises').setTimeout;
+    const wc = win.webContents;
+    await api(`saveConfig({debug:{enabled:true}})`);
+    wc.send('pet:ui', 'chat');
+    await wait(185);
+    assert.equal(await run('document.activeElement.id'), 'chatInput');
+    await wc.insertText('陪我聊聊');
+    // A typing notification may already have been queued before focus changed.
+    wc.send('pet:typing', { active: true, tx: 0.05, ty: 0.8 });
+    await wait(3150);
+    assert.equal(await run(`document.querySelector('#chatInput').value`), '陪我聊聊');
+    assert.ok(!(await api('bootstrap()')).typing.active);
+    assert.ok(!(await run(`!!document.querySelector('#curiosity.show')`)));
+    const panel = win.getChildWindows().find((w) => w.webContents.getURL().endsWith('/debug.html'));
+    assert.ok(panel?.isVisible() && !panel.isFocused());
+    assert.equal(await run("document.querySelector('#debugBox')===null"), true);
+    assert.match(
+      await panel.webContents.executeJavaScript("document.querySelector('#debugBox').textContent"),
+      /朝向: 面向主人 .*正前/
+    );
+    const area = require('electron').screen.getDisplayMatching(win.getBounds()).workArea;
+    const b = win.getBounds();
+    for (const x of [area.x + 4, area.x + area.width - b.width - 4]) {
+      win.setPosition(x, b.y);
+      await wait(150);
+      const d = panel.getBounds();
+      assert.ok(
+        d.x + d.width <= x || x + b.width <= d.x || d.y + d.height <= b.y || b.y + b.height <= d.y,
+        'debug follows drag'
+      );
+    }
+    assert.equal(await run('document.activeElement.id'), 'chatInput');
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
+    await wait(500);
+    assert.ok(await run(`document.querySelector('#chatbar').classList.contains('hidden')`));
+    assert.ok(!(await run(`!!document.querySelector('#curiosity.show')`)));
+    wc.send('pet:typing', { active: true, tx: 0.65, ty: -0.3 });
+    await wait(720);
+    assert.ok(await run(`!!document.querySelector('#curiosity.show')`));
+    wc.send('pet:typing', { active: false });
+    await api(`saveConfig({debug:{enabled:false}})`);
+    assert.ok(panel.isDestroyed());
+  }
+  async function checkShadow() {
+    // Check the actual shader on a known opaque shape in a transparent canvas.
+    const samples = await run(`(async()=>{
+      const T=await import('./three.js');
+      const {ScreenShadow}=await import('./screenShadow.js');
+      const r=new T.WebGLRenderer({alpha:true,antialias:true});
+      r.setSize(240,350,false);
+      const shadow=new ScreenShadow(r);
+      const gl=r.getContext(),pixel=new Uint8Array(4),out=[];
+      try {
+        for(const ratio of [1,2]){
+          r.setPixelRatio(ratio);
+          shadow.resize();
+          function read(x,y){
+            gl.readPixels(x*ratio,y*ratio,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+            return Array.from(pixel);
+          }
+          r.setClearColor(0,0);r.clear();
+          r.setScissor(72,165,70,82);r.setScissorTest(true);
+          r.setClearColor(0xff0000,1);r.clear();r.setScissorTest(false);
+          shadow.draw();
+          const solid=read(110,200), right=read(150,190)[3], left=read(64,190)[3];
+          const below=read(115,158)[3], far=read(190,190)[3];
+          r.setClearColor(0,0);r.clear();
+          shadow.draw();
+          out.push({solid,right,left,below,far,cleared:read(150,190)[3],error:gl.getError()});
+        }
+      }finally{shadow.dispose();r.dispose();r.forceContextLoss()}
+      return out;
+    })()`);
+    for (const s of samples) {
+      assert.deepEqual(s.solid, [255, 0, 0, 255]);
+      assert.ok(s.right > 30 && s.right < 115 && s.below > 30 && s.left < 5 && s.far < 3, JSON.stringify(s));
+      assert.equal(s.cleared, 0);
+      assert.equal(s.error, 0);
+    }
+    assert.ok(Math.abs(samples[0].right - samples[1].right) < 6, 'matching shadow at 1x and 2x');
+  }
+  const seed = await api('bootstrap()');
+  assert.equal(seed.breeds.length, 6);
+  assert.ok(!seed.state.companions);
+  assert.equal(seed.companions.siamese.stage, '少年');
+  if (phase === 'save') {
+    assert.equal(seed.state.pet.name, '小贝');
+    assert.equal(seed.config.petSize, 'medium');
+    await chooseSmall();
+    await ring('sleep');
+    await testRightSlide();
+    assert.equal((await api("chat('吐舌头')")).action, 'wink');
+    const loaf = await api("chat('母鸡蹲')");
+    assert.equal(loaf.state.behavior.actionId, 'loaf');
+    assert.equal(loaf.state.behavior.mode, 'hold');
+    assert.ok(loaf.state.behavior.endsAt - loaf.state.behavior.startedAt >= 84000);
+    await checkTyping(false);
+    const hug = await api("interact('pet','head')");
+    assert.equal(hug.touch.style, 'cuddle');
+    await require('node:timers/promises').setTimeout(120);
+    assert.ok(!(await run(`!!document.querySelector('#curiosity.show')`)));
+    win.webContents.send('pet:typing', { active: false });
+    await require('node:timers/promises').setTimeout(hug.dur + 1300);
+    assert.equal((await api('getState()')).behavior.actionId, 'idle');
+    const lying = await api("chat('趴下')");
+    assert.equal(lying.state.behavior.mode, 'hold');
+    assert.ok(lying.state.behavior.endsAt - lying.state.behavior.startedAt >= 84000);
+    await api(`chat('小贝今天听到了海浪声')`);
+    await api(`updatePet({breed:'american', name:'小麦'})`);
+    assert.ok((await api(`interact('feed')`)).ok);
+    await api(`interact('pet','chin')`);
+    await api(`chat('小麦今天看见了蒲公英')`);
+    assert.ok((await api(`interact('sleep')`)).ok);
+    await ring('wake');
+    await api(`updatePet({breed:'british'})`);
+    // Hold the response until a different animal is on the desktop.
+    const server = http.createServer();
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const received = new Promise((resolve) => server.once('request', (req, res) => resolve({ req, res })));
+      await api(
+        `saveConfig({llm:{enabled:true,baseUrl:'http://127.0.0.1:${server.address().port}/v1',model:'mock'}})`
+      );
+      const pending = api(`chat('窗外是什么颜色')`);
+      const { req, res } = await Promise.race([
+        received,
+        pending.then(() => {
+          throw Error('Missing chat request');
+        })
+      ]);
+      let text = '';
+      req.setEncoding('utf8');
+      for await (const chunk of req) text += chunk;
+      assert.match(text, /窗外是什么颜色/);
+      assert.match(text, /触摸偏好/);
+      assert.match(text, /性格与节奏/);
+      assert.match(text, /保持清醒/);
+      const chatSchema = JSON.parse(text).tools[0].function.parameters;
+      assert.ok(!chatSchema.properties.action.enum.includes('sleep'));
+      assert.ok(!chatSchema.properties.action.enum.includes('blep'));
+      assert.ok(chatSchema.properties.action.enum.includes('loaf'));
+      assert.doesNotMatch(text, /海浪声|蒲公英/);
+      await api(`updatePet({breed:'golden',name:'小晴'})`);
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '旧伙伴的迟到回复',
+                tool_calls: [
+                  {
+                    id: 'obsolete',
+                    type: 'function',
+                    function: { name: 'do_action', arguments: '{"action":"feed"}' }
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      );
+      assert.equal((await pending).action, null);
+      // Respect the application's 1.2 s interval between model requests.
+      await require('node:timers/promises').setTimeout(1250);
+      // The same pet is touched before its chat comes back. An earlier
+      // request must not reset the new pose, start a meal or change the bond.
+      const late = new Promise((resolve) =>
+        server.once('request', (req, res) => {
+          req.resume();
+          resolve(res);
+        })
+      );
+      const waiting = api(`chat('左边的云像什么')`);
+      const response = await Promise.race([
+        late,
+        waiting.then(() => {
+          throw Error('Missing follow-up chat request');
+        })
+      ]);
+      const touch = await api("interact('pet','head')");
+      assert.ok(touch.ok);
+      response.end(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: '之前的动作',
+                tool_calls: [
+                  {
+                    id: 'late',
+                    type: 'function',
+                    function: { name: 'do_action', arguments: '{"action":"feed"}' }
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      );
+      assert.equal((await waiting).action, null);
+      const after = await api('getState()');
+      assert.equal(after.behavior.actionId, touch.state.behavior.actionId);
+      assert.equal(after.behavior.startedAt, touch.state.behavior.startedAt);
+      assert.ok(!after.life.firsts.feed);
+      assert.doesNotMatch(JSON.stringify(after.memory), /之前的动作/);
+      await api(`saveConfig({llm:{enabled:false}})`);
+      await api(`saveConfig({petSize:'large'})`);
+      await checkSize('large');
+      await ring('frisbee');
+      for (let i = 0; i < 14; i++) {
+        const r = await api("interact('pet','tail')");
+        assert.ok(r.ok && !r.over && r.touch.style === 'delighted');
+      }
+      assert.ok((await api(`interact('water')`)).ok);
+    } finally {
+      server.close();
+    }
+  } else {
+    const core = require('../shared/petCore.js');
+    assert.equal(seed.state.pet.name, '小晴');
+    assert.equal(seed.config.petSize, 'large');
+    await checkSize('large');
+    assert.ok(seed.state.life.firsts.water);
+    assert.ok(!seed.state.life.firsts.feed);
+    assert.doesNotMatch(JSON.stringify(seed.state.memory), /迟到回复|窗外是什么颜色/);
+    assert.equal((await api("chat('吐舌头')")).action, 'blep');
+    assert.equal((await api("chat('母鸡蹲')")).action, 'lie');
+    await checkTyping(true);
+    await checkChat();
+    await checkShadow();
+    const restored = await api(`updatePet({breed:'american'})`);
+    assert.equal(restored.pet.name, '小麦');
+    assert.ok(restored.sleeping);
+    assert.ok(Date.now() - restored.sleepSince < 60000);
+    assert.ok(core.careStatus(restored).hoursSinceMeal < 0.1);
+    assert.ok(core.lifeSummary(restored).days >= 8);
+    assert.equal(restored.life.daysTogether, 2);
+    assert.equal(restored.life.touches.chin, 1);
+    assert.match(JSON.stringify(restored.memory), /蒲公英/);
+    assert.doesNotMatch(JSON.stringify(restored.memory), /海浪声/);
+    for (const woke of [false, false, true]) assert.equal((await api(`interact('pat','paw')`)).woke, woke);
+    const awake = await api('getState()');
+    assert.ok(awake.awakeUntil - Date.now() > 300000);
+    const reset = await api(`resetState({breed:'american'})`);
+    assert.equal(reset.life.bond, 0);
+    assert.doesNotMatch(JSON.stringify(reset.memory), /蒲公英/);
+    const original = await api(`updatePet({breed:'siamese'})`);
+    assert.equal(original.pet.name, '小贝');
+    assert.match(JSON.stringify(original.memory), /海浪声/);
+  }
+  assert.equal(await run(`document.getElementById('err').textContent`), '');
+}
+
+if (!process.versions.electron) launch();
+else {
+  const { app } = require('electron');
+  const root = process.env.QPET_TEST_ROOT,
+    phase = process.env.QPET_TEST_PHASE;
+  assert.ok(root && ['save', 'restore'].includes(phase));
+  for (const k of ['home', 'userData', 'appData', 'sessionData']) {
+    const dir = path.join(root, k);
+    fs.mkdirSync(dir, { recursive: true });
+    app.setPath(k, dir);
+  }
+  os.homedir = () => path.join(root, 'home');
+  app.once('browser-window-created', (_, win) => {
+    win.webContents.once('did-finish-load', async () => {
+      try {
+        await check(win, phase);
+        fs.writeFileSync(path.join(root, phase + '.ok'), 'ok');
+        app.quit();
+      } catch (e) {
+        console.error(e);
+        app.exit(1);
+      }
+    });
+  });
+  require('../main/main.js');
+}

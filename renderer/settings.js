@@ -1,0 +1,416 @@
+const $ = (s) => document.querySelector(s);
+const qpet = window.qpet;
+
+let state = null;
+let config = null;
+let breeds = [];
+let selectedBreed = 'siamese';
+let toastTimer = null;
+let secureStorage = false;
+
+function showErr(e) {
+  const el = $('#err');
+  if (!el) return;
+  el.style.display = 'block';
+  el.textContent += (e && (e.stack || e.message || e)) + '\n';
+}
+window.addEventListener('error', (e) => showErr(e.message || e.error));
+window.addEventListener('unhandledrejection', (e) => showErr(e.reason));
+
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+let companions = {};
+function showCareTimes(times = {}) {
+  const list = $('#careTimes');
+  list.replaceChildren();
+  const labels = {
+    feed: '吃饭',
+    water: '喝水',
+    bathe: '洗澡',
+    scoop: '打扫',
+    heal: '看病',
+    play: '玩耍',
+    pet: '抚摸',
+    highfive: '击掌',
+    chat: '聊天',
+    nose_touch: '碰鼻尖',
+    sleep: '入睡',
+    wake: '醒来'
+  };
+  const two = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  const dateKey = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+  for (const [key, label] of Object.entries(labels)) {
+    const title = document.createElement('dt'),
+      value = document.createElement('dd');
+    title.textContent = label;
+    const stamp = times[key];
+    if (stamp) {
+      const d = new Date(stamp),
+        time = document.createElement('time');
+      const delta = dateKey(now) - dateKey(d);
+      const date =
+        delta === 0
+          ? '今天'
+          : delta === 1
+            ? '昨天'
+            : (now.getFullYear() === d.getFullYear() ? '' : d.getFullYear() + '/') +
+              two(d.getMonth() + 1) +
+              '/' +
+              two(d.getDate());
+      time.dateTime = d.toISOString();
+      time.title = d.toLocaleString('zh-CN', { hour12: false });
+      time.textContent = date + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+      value.append(time);
+    } else value.textContent = '暂无记录';
+    list.append(title, value);
+  }
+}
+function updatePage() {
+  const b = breeds.find((item) => item.id === selectedBreed);
+  const info = companions[b.id];
+  const name = $('#inName').value.trim() || info.name;
+  $('#selectedInfo').textContent = info.days ? info.stage + ' · 相识第 ' + info.days + ' 天' : '初次见面';
+  $('#selection').textContent = b.name + ' · ' + name;
+  $('#diaryTitle').textContent = name;
+  $('#diaryPicture').src = './portraits/' + b.id + '.webp';
+  $('#diaryAge').textContent = info.days
+    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天`
+    : '保存选择后，就从今天开始记吧。';
+  $('#diaryBody').hidden = !info.days;
+  $('#btnResetPet').hidden = !info.days;
+  if (!info.days) return;
+  $('#trust').textContent = info.trust;
+  $('#bondScore').textContent = '默契 Lv.' + info.level + '  ·  ' + info.bond + ' 点';
+  $('#progress').value = info.bond % 10;
+  $('#progress').title = '距离下一级还差 ' + (10 - (info.bond % 10)) + ' 点';
+  showCareTimes(info.lastCare);
+  $('#details').textContent = info.part
+    ? '最常被摸的地方：' + info.part + '。试着问我「喜欢摸哪里」或「还记得我们吗」。'
+    : '轻轻摸摸我的脑袋，看看我有什么反应。';
+  const habits = Object.values(info.habits || {}).map((h) => h.name);
+  if (habits.length) $('#details').textContent += ' 已养成：' + habits.join('、') + '。';
+  const list = $('#journal');
+  list.replaceChildren();
+  for (const event of info.journal.slice().reverse()) {
+    const item = document.createElement('li');
+    const time = document.createElement('time');
+    const d = new Date(event.at);
+    time.textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    item.append(time, document.createTextNode(event.text));
+    list.append(item);
+  }
+  if (!info.journal.length) list.textContent = '第一次一起吃饭、玩耍、聊天，都值得记下来。';
+}
+function buildBreedGrid() {
+  const grid = $('#breedGrid');
+  grid.replaceChildren();
+  const drafts = {};
+  for (const b of breeds) {
+    const btn = document.createElement('button');
+    btn.className = 'breed-btn';
+    btn.dataset.id = b.id;
+    btn.title = b.desc;
+    btn.classList.toggle('active', b.id === selectedBreed);
+    btn.setAttribute('aria-pressed', String(b.id === selectedBreed));
+    btn.innerHTML = `<img src="./portraits/${b.id}.webp" alt=""><b>${b.name}</b><small>${b.desc.split(' · ')[0]}</small>`;
+    btn.onclick = () => {
+      drafts[selectedBreed] = $('#inName').value;
+      selectedBreed = b.id;
+      $('#inName').value = drafts[b.id] ?? companions[b.id].name;
+      for (const c of grid.children) {
+        c.classList.toggle('active', c === btn);
+        c.setAttribute('aria-pressed', String(c === btn));
+      }
+      updatePage();
+    };
+    grid.appendChild(btn);
+  }
+  updatePage();
+}
+
+function fill() {
+  selectedBreed = state.pet.breed;
+  $('#inName').value = state.pet.name || '';
+  buildBreedGrid();
+  $('#inLlmEnabled').checked = !!(config.llm && config.llm.enabled);
+  $('#inBaseUrl').value = (config.llm && config.llm.baseUrl) || '';
+  $('#inModel').value = (config.llm && config.llm.model) || '';
+  $('#inContext').value = config.llm?.contextSize || 8192;
+  $('#inAutoSec').value = config.autonomySeconds || 45;
+  $('#inSleepAuto').value = config.sleepAutonomyMinutes === undefined ? 45 : config.sleepAutonomyMinutes;
+  $('#inApiKey').value = '';
+  $('#inApiKey').placeholder = config.hasKey ? '已保存（留空保持不变）' : '可选（本地/内网模型可留空）';
+  $('#keyHint').textContent = !secureStorage
+    ? '当前系统无法加密保存密钥，建议使用无需密钥的本地服务。'
+    : config.hasKey
+      ? '已用系统安全存储加密保存密钥。'
+      : '本地服务无需验证时可留空。';
+  const w = config.weather || {};
+  for (const input of document.querySelectorAll('#inPetSize input'))
+    input.checked = input.value === (config.petSize || 'medium');
+  $('#inBedding').value = config.bedding || 'auto';
+  $('#inRoomMode').value = config.roomMode || 'auto';
+  $('#inRoomTemp').value = config.roomTemp ?? 23;
+  $('#inRoomMode').onchange = () => {
+    $('#roomField').hidden = $('#inRoomMode').value !== 'custom';
+  };
+  $('#inRoomMode').onchange();
+  $('#inBriefing').checked = w.briefing !== false;
+  $('#inWeatherEnabled').checked = !!w.enabled;
+  $('#inWeatherMode').value = w.mode || 'manual';
+  $('#inWeatherCond').value = (w.manual && w.manual.condition) || '晴';
+  if (
+    !Array.from($('#inWeatherCond').options).some(function (o) {
+      return o.value === $('#inWeatherCond').value;
+    })
+  )
+    $('#inWeatherCond').value = '晴';
+  $('#inWeatherTemp').value = w.manual?.tempC ?? '';
+  $('#inWeatherCity').value = (w.openMeteo && w.openMeteo.city) || '';
+  $('#inWeatherLat').value =
+    w.openMeteo && w.openMeteo.lat !== null && w.openMeteo.lat !== undefined ? w.openMeteo.lat : '';
+  $('#inWeatherLon').value =
+    w.openMeteo && w.openMeteo.lon !== null && w.openMeteo.lon !== undefined ? w.openMeteo.lon : '';
+  $('#inWeatherUrl').value = (w.custom && w.custom.url) || '';
+  $('#inWeatherKey').value = '';
+  $('#inWeatherKey').placeholder = config.weatherHasKey ? '已保存（留空保持不变）' : '可选';
+  $('#inWeatherRefresh').value = w.refreshMinutes || 30;
+  updateWeatherModeUi();
+  renderWeatherStatus(config.weatherStatus);
+  const dbg = config.debug || {};
+  $('#inDebugEnabled').checked = !!dbg.enabled;
+  $('#inDebugAction').checked = dbg.action !== false;
+  $('#inDebugExpr').checked = dbg.expression !== false;
+  $('#inDebugState').checked = !!dbg.state;
+  $('#inDebugCamera').checked = !!dbg.camera;
+  $('#inTop').checked = !!config.alwaysOnTop;
+  $('#inShortcuts').checked = config.shortcuts;
+  const keys = $('#keys');
+  keys.replaceChildren();
+  for (const { label, key, available } of config.keys) {
+    const name = document.createElement('span'),
+      kbd = document.createElement('kbd');
+    name.textContent = label;
+    kbd.textContent = key;
+    if (config.shortcuts && !available) {
+      name.className = 'unavailable';
+      name.textContent += '（不可用）';
+    }
+    keys.append(name, kbd);
+  }
+  const ctRow = $('#ctRow');
+  if (config.platform === 'linux') {
+    ctRow.style.display = 'none';
+  } else {
+    ctRow.style.display = 'flex';
+    $('#inClickThrough').checked = !!config.clickThrough;
+  }
+}
+
+function updateWeatherModeUi() {
+  const mode = $('#inWeatherMode').value;
+  $('#wManual').style.display = mode === 'manual' ? 'block' : 'none';
+  $('#wOpenMeteo').style.display = mode === 'open-meteo' ? 'block' : 'none';
+  $('#wCustom').style.display = mode === 'custom' ? 'block' : 'none';
+}
+
+function renderWeatherStatus(st) {
+  const el = $('#weatherStatus');
+  if (!st) {
+    el.textContent = '状态：尚未获取';
+    return;
+  }
+  if (!config.weather || !config.weather.enabled) {
+    el.textContent = '状态：天气感知未启用';
+    return;
+  }
+  if (st.error) {
+    el.textContent =
+      '状态：获取失败（' + st.error + '）' + (st.hasData ? '；上次记录（本次不播报）：' + st.line : '');
+    return;
+  }
+  if (st.hasData) {
+    const d = st.fetchedAt ? new Date(st.fetchedAt) : null;
+    const tm = d
+      ? ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+      : '';
+    el.textContent = '状态：' + st.line + '（来源：' + (st.source || '') + '，更新于' + tm + '）';
+  } else {
+    el.textContent = '状态：尚未获取';
+  }
+}
+
+async function save() {
+  const patch = {
+    llm: {
+      enabled: $('#inLlmEnabled').checked,
+      baseUrl: $('#inBaseUrl').value.trim(),
+      model: $('#inModel').value.trim(),
+      contextSize: Number($('#inContext').value) || 8192
+    },
+    roomMode: $('#inRoomMode').value,
+    roomTemp: Number($('#inRoomTemp').value) || 23,
+    petSize: $('#inPetSize input:checked').value,
+    bedding: $('#inBedding').value,
+    autonomySeconds: Number($('#inAutoSec').value) || 45,
+    sleepAutonomyMinutes: Number($('#inSleepAuto').value),
+    alwaysOnTop: $('#inTop').checked,
+    shortcuts: $('#inShortcuts').checked,
+    debug: {
+      enabled: $('#inDebugEnabled').checked,
+      action: $('#inDebugAction').checked,
+      expression: $('#inDebugExpr').checked,
+      state: $('#inDebugState').checked,
+      camera: $('#inDebugCamera').checked
+    },
+    weather: {
+      briefing: $('#inBriefing').checked,
+      enabled: $('#inWeatherEnabled').checked,
+      mode: $('#inWeatherMode').value,
+      refreshMinutes: Number($('#inWeatherRefresh').value) || 30,
+      manual: {
+        condition: $('#inWeatherCond').value,
+        tempC: $('#inWeatherTemp').value === '' ? null : Number($('#inWeatherTemp').value)
+      },
+      openMeteo: {
+        city: $('#inWeatherCity').value.trim(),
+        lat: $('#inWeatherLat').value.trim() === '' ? null : Number($('#inWeatherLat').value),
+        lon: $('#inWeatherLon').value.trim() === '' ? null : Number($('#inWeatherLon').value)
+      },
+      custom: { url: $('#inWeatherUrl').value.trim() }
+    }
+  };
+  if (!Number.isFinite(patch.sleepAutonomyMinutes)) patch.sleepAutonomyMinutes = 45;
+  if (config.platform !== 'linux') patch.clickThrough = $('#inClickThrough').checked;
+  try {
+    config = await qpet.saveConfig(patch);
+    const key = $('#inApiKey').value.trim();
+    if (key) {
+      config = await qpet.setApiKey(key);
+      $('#inApiKey').value = '';
+    }
+    const wkey = $('#inWeatherKey').value.trim();
+    if (wkey) {
+      config = await qpet.setWeatherApiKey(wkey);
+      $('#inWeatherKey').value = '';
+    }
+    const name = $('#inName').value.trim();
+    if ((name && name !== state.pet.name) || selectedBreed !== state.pet.breed) {
+      await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed });
+    }
+    qpet.closeSettings();
+  } catch (e) {
+    toast('保存失败：' + (e.message || e));
+  }
+}
+
+async function resetPet() {
+  const name = $('#inName').value.trim() || companions[selectedBreed].name;
+  const dialog = $('#confirmReset');
+  $('#resetText').textContent = '将清空「' + name + '」的状态、成长和记忆，其他伙伴会保留。此操作无法撤销。';
+  dialog.returnValue = '';
+  dialog.showModal();
+  await new Promise((done) => dialog.addEventListener('close', done, { once: true }));
+  if (dialog.returnValue !== 'reset') return;
+  try {
+    state = await qpet.resetState({ name: name, breed: selectedBreed });
+    companions = (await qpet.bootstrap()).companions;
+    updatePage();
+    toast('宠物状态已重置');
+  } catch (e) {
+    toast('重置失败：' + (e.message || e));
+  }
+}
+
+async function boot() {
+  const b = await qpet.bootstrap();
+  state = b.state;
+  secureStorage = !!b.safeStorage;
+  config = b.config;
+  breeds = b.breeds;
+  companions = b.companions;
+  fill();
+  $('#inName').oninput = updatePage;
+  qpet.onConfig((c) => {
+    if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
+    if (c.debug.camera !== config.debug.camera) $('#inDebugCamera').checked = c.debug.camera;
+    config = c;
+  });
+  qpet.onState((s) => {
+    if (!$('#diary').hidden && selectedBreed === s.pet.breed) {
+      qpet.bootstrap().then((b) => {
+        companions = b.companions;
+        updatePage();
+      });
+    }
+  });
+  for (const button of document.querySelectorAll('nav button'))
+    button.onclick = () => {
+      for (const el of document.querySelectorAll('nav button')) el.classList.toggle('active', el === button);
+      for (const page of document.querySelectorAll('main section'))
+        page.hidden = page.id !== button.dataset.tab;
+      $('main').scrollTop = 0;
+      if (button.dataset.tab === 'diary')
+        qpet.bootstrap().then((x) => {
+          companions = x.companions;
+          updatePage();
+        });
+    };
+  $('#btnSaveSettings').onclick = save;
+  $('#btnResetPet').onclick = resetPet;
+  $('#btnClose').onclick = () => qpet.closeSettings();
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#confirmReset').open) qpet.closeSettings();
+  });
+  $('#inApiKey').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') save();
+  });
+  $('#inWeatherMode').addEventListener('change', updateWeatherModeUi);
+  $('#btnWeatherRefresh').addEventListener('click', async () => {
+    const el = $('#weatherStatus');
+    el.textContent = '正在刷新天气…';
+    try {
+      const wkey = $('#inWeatherKey').value.trim();
+      if (wkey) {
+        config = await qpet.setWeatherApiKey(wkey);
+        $('#inWeatherKey').value = '';
+      } else if ($('#inWeatherUrl').value.trim() && $('#inWeatherMode').value === 'custom') {
+        // 立即刷新会使用已保存配置；未保存的新 URL 先提示
+      }
+      const pre = await qpet.saveConfig({
+        weather: {
+          enabled: true,
+          briefing: $('#inBriefing').checked,
+          mode: $('#inWeatherMode').value,
+          refreshMinutes: Number($('#inWeatherRefresh').value) || 30,
+          manual: {
+            condition: $('#inWeatherCond').value,
+            tempC: $('#inWeatherTemp').value === '' ? null : Number($('#inWeatherTemp').value)
+          },
+          openMeteo: {
+            city: $('#inWeatherCity').value.trim(),
+            lat: $('#inWeatherLat').value.trim() === '' ? null : Number($('#inWeatherLat').value),
+            lon: $('#inWeatherLon').value.trim() === '' ? null : Number($('#inWeatherLon').value)
+          },
+          custom: { url: $('#inWeatherUrl').value.trim() }
+        }
+      });
+      if (pre) config = pre;
+      $('#inWeatherEnabled').checked = true;
+      const r = await qpet.weatherRefresh();
+      config = Object.assign({}, config, r.config || {});
+      renderWeatherStatus(r.status);
+    } catch (e) {
+      el.textContent = '刷新失败：' + (e.message || e);
+    }
+  });
+}
+
+boot().catch(showErr);

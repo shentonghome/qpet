@@ -1,0 +1,365 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.QPetMemory = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const DEFAULTS = {
+    lowKeepMinutes: 10,
+    lowKeepMax: 24,
+    medKeepMinutes: 24 * 60,
+    medKeepMax: 40,
+    highKeepMax: 80,
+    maxChars: 5500,
+    maxItems: 45,
+    compactKeepMinutes: 15,
+    compactKeepHigh: 8,
+    compactKeepRecent: 16,
+    maxStoredItems: 240,
+    summaryMaxChars: 500
+  };
+
+  function createMemory() {
+    return { summary: '', summaryAt: 0, items: [], nextId: 1, compactedCount: 0 };
+  }
+
+  function sanitizeMemory(m) {
+    if (!m || typeof m !== 'object') return createMemory();
+    const out = createMemory();
+    out.summary = typeof m.summary === 'string' ? m.summary.slice(0, 1200) : '';
+    out.segments = Array.isArray(m.segments)
+      ? m.segments
+          .filter((x) => typeof x === 'string')
+          .slice(-3)
+          .map((x) => x.slice(0, 500))
+      : [];
+    out.summaryAt = Number(m.summaryAt) || 0;
+    out.compactedCount = Number(m.compactedCount) || 0;
+    out.items = Array.isArray(m.items)
+      ? m.items
+          .filter(function (it) {
+            return it && typeof it === 'object' && typeof it.text === 'string';
+          })
+          .map(function (it) {
+            return {
+              id: Number(it.id) || 0,
+              count: Math.min(99999, Number(it.count) || 1),
+              firstAt: Number(it.firstAt) || 0,
+              t: Number(it.t) || Date.now(),
+              kind: String(it.kind || 'event'),
+              text: String(it.text).slice(0, 300),
+              importance: Math.max(1, Math.min(3, Number(it.importance) || 1)),
+              actionId: it.actionId || null,
+              ok: it.ok === undefined ? null : !!it.ok
+            };
+          })
+      : [];
+    let maxId = 0;
+    for (const it of out.items) if (it.id > maxId) maxId = it.id;
+    out.nextId = Math.max(Number(m.nextId) || 0, maxId + 1);
+    return out;
+  }
+
+  function migrateFromState(state) {
+    if (state && state.memory) return sanitizeMemory(state.memory);
+    const mem = createMemory();
+    const now = Date.now();
+    const history = Array.isArray(state && state.chatHistory) ? state.chatHistory : [];
+    const events = Array.isArray(state && state.recentEvents) ? state.recentEvents : [];
+    const merged = [];
+    for (const m of history) {
+      if (!m || !m.text) continue;
+      merged.push({
+        t: Number(m.t) || now,
+        kind: m.role === 'assistant' ? 'chat_pet' : 'chat_user',
+        text: m.text,
+        importance: 3
+      });
+    }
+    for (const e of events) {
+      if (!e || !e.text) continue;
+      const high = /喂|药|洗澡|生病|康复|睡|醒|拍醒/.test(e.text);
+      merged.push({ t: Number(e.t) || now, kind: 'event', text: e.text, importance: high ? 3 : 2 });
+    }
+    merged.sort(function (a, b) {
+      return a.t - b.t;
+    });
+    for (const it of merged) addItem(mem, it, now);
+    return mem;
+  }
+
+  // Keep owner statements verbatim. Only contiguous low-priority repetitions
+  // can collapse, so a change of body part, refusal or intervening chat survives.
+  function foldRepeat(previous, it) {
+    if (
+      !previous ||
+      it.importance > 1 ||
+      previous.importance > 1 ||
+      !it.actionId ||
+      it.actionId !== previous.actionId ||
+      it.kind !== previous.kind ||
+      it.ok !== previous.ok ||
+      it.t < previous.t ||
+      it.t - previous.t > 90000 ||
+      it.kind.startsWith('chat')
+    )
+      return false;
+    const touched = /^触碰[^：]+/.exec(it.text)?.[0];
+    if (previous.text !== it.text && !(touched && previous.text.startsWith(touched + '：'))) return false;
+    previous.firstAt ||= previous.t;
+    previous.t = it.t;
+    previous.count = Math.min(99999, (previous.count || 1) + 1);
+    previous.text = it.text;
+    return true;
+  }
+  function pressure(mem) {
+    const ratio = Math.max(contextChars(mem) / DEFAULTS.maxChars, mem.items.length / DEFAULTS.maxItems);
+    if (ratio >= 0.82 || (mem.segments || []).length >= 3) return 'full';
+    if (ratio >= 0.62) return 'partial';
+    return '';
+  }
+  function condense(mem, now) {
+    if (pressure(mem) !== 'partial') return false;
+    const old = mem.items.slice(0, -8);
+    if (!old.length) return false;
+    const summary = fallbackSummary(old, '');
+    (mem.segments ||= []).push(summary);
+    mem.items = mem.items.slice(old.length);
+    mem.compactedCount = (mem.compactedCount || 0) + old.length;
+    mem.summaryAt = now;
+    return true;
+  }
+  function history(mem) {
+    return [mem.summary, ...(mem.segments || [])].filter(Boolean).join('\n');
+  }
+  function addItem(mem, item, now) {
+    if (!mem.items) mem.items = [];
+    now = now || Date.now();
+    const it = {
+      id: mem.nextId || 1,
+      t: item.t === undefined ? now : Number(item.t),
+      kind: item.kind || 'event',
+      text: String(item.text || '').slice(0, 300),
+      importance: Math.max(1, Math.min(3, Number(item.importance) || 1)),
+      actionId: item.actionId || null,
+      ok: item.ok === undefined ? null : !!item.ok
+    };
+    const prev = mem.items.at(-1);
+    if (foldRepeat(prev, it)) return prev;
+    mem.nextId = it.id + 1;
+    mem.items.push(it);
+    trimStored(mem, DEFAULTS);
+    return it;
+  }
+
+  function trimStored(mem, opts) {
+    const max = (opts && opts.maxStoredItems) || DEFAULTS.maxStoredItems;
+    if (mem.items.length <= max) return;
+    let excess = mem.items.length - max;
+    for (const pass of [1, 2, 3]) {
+      if (excess <= 0) break;
+      const keep = [];
+      let removedPass = 0;
+      for (let i = 0; i < mem.items.length; i++) {
+        const it = mem.items[i];
+        if (removedPass < excess && it.importance === pass) {
+          removedPass++;
+          continue;
+        }
+        keep.push(it);
+      }
+      mem.items = keep;
+      excess -= removedPass;
+    }
+  }
+
+  function fmtTime(t) {
+    const d = new Date(t);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return hh + ':' + mm;
+  }
+
+  function renderItem(it) {
+    const prefix =
+      '[' +
+      (it.firstAt ? fmtTime(it.firstAt) + '～' : '') +
+      fmtTime(it.t) +
+      '] ' +
+      (it.count > 1 ? '连续' + it.count + '次：' : '');
+    if (it.kind === 'chat_user') return prefix + '主人说：“' + it.text + '”';
+    if (it.kind === 'chat_pet') return prefix + '你回答：“' + it.text + '”';
+    if (it.kind === 'say') return prefix + '你说：“' + it.text + '”';
+    if (it.kind === 'dream') return prefix + '（梦话）' + it.text;
+    return prefix + it.text;
+  }
+
+  function pruneItems(mem, now, options) {
+    now = now || Date.now();
+    const o = Object.assign({}, DEFAULTS, options || {});
+    const lowCut = now - o.lowKeepMinutes * 60000;
+    const medCut = now - o.medKeepMinutes * 60000;
+    let lowCount = 0,
+      medCount = 0,
+      highCount = 0;
+    const keepRev = [];
+    for (let i = mem.items.length - 1; i >= 0; i--) {
+      const it = mem.items[i];
+      if (it.importance >= 3) {
+        if (highCount < o.highKeepMax) {
+          keepRev.push(it);
+          highCount++;
+        } else if (it.t >= lowCut) keepRev.push(it);
+      } else if (it.importance === 2) {
+        if (it.t >= medCut && medCount < o.medKeepMax) {
+          keepRev.push(it);
+          medCount++;
+        }
+      } else {
+        if (it.t >= lowCut && lowCount < o.lowKeepMax) {
+          keepRev.push(it);
+          lowCount++;
+        }
+      }
+    }
+    keepRev.reverse();
+    mem.items = keepRev;
+    return mem;
+  }
+
+  function renderTranscript(mem) {
+    if (!mem.items || !mem.items.length) return '（暂无）';
+    return mem.items.map(renderItem).join('\n');
+  }
+
+  function contextChars(mem) {
+    return history(mem).length + 30 + renderTranscript(mem).length;
+  }
+
+  function needsCompaction(mem, now, options) {
+    const o = Object.assign({}, DEFAULTS, options || {});
+    pruneItems(mem, now, o);
+    return contextChars(mem) > o.maxChars || mem.items.length > o.maxItems;
+  }
+
+  function splitForCompaction(mem, now, options) {
+    now = now || Date.now();
+    const o = Object.assign({}, DEFAULTS, options || {});
+    const recentCut = now - o.compactKeepMinutes * 60000;
+    const keepIds = {};
+    let highKept = 0,
+      recentKept = 0;
+    for (let i = mem.items.length - 1; i >= 0; i--) {
+      const it = mem.items[i];
+      if (it.importance >= 3) {
+        if (highKept < o.compactKeepHigh) {
+          keepIds[it.id] = true;
+          highKept++;
+        }
+      } else if (it.t >= recentCut && recentKept < o.compactKeepRecent) {
+        keepIds[it.id] = true;
+        recentKept++;
+      }
+    }
+    const oldItems = [],
+      keepItems = [];
+    for (const it of mem.items) {
+      if (keepIds[it.id]) keepItems.push(it);
+      else oldItems.push(it);
+    }
+    return { oldItems: oldItems, keepItems: keepItems };
+  }
+
+  function applyCompaction(mem, oldItems, newSummary, now) {
+    const removeIds = {};
+    for (const it of oldItems) removeIds[it.id] = true;
+    mem.items = mem.items.filter(function (it) {
+      return !removeIds[it.id];
+    });
+    mem.segments = [];
+    mem.summary = String(newSummary || '').slice(0, DEFAULTS.summaryMaxChars);
+    mem.summaryAt = now || Date.now();
+    mem.compactedCount = (mem.compactedCount || 0) + oldItems.length;
+    return mem;
+  }
+
+  function fallbackSummary(oldItems, prevSummary) {
+    const parts = [];
+    if (prevSummary) parts.push(prevSummary.trim());
+    const imp = oldItems.filter(function (it) {
+      return it.importance >= 3;
+    });
+    const med = oldItems.filter(function (it) {
+      return it.importance === 2;
+    });
+    const lowCount = oldItems.filter(function (it) {
+      return it.importance <= 1;
+    }).length;
+    const d = function (t) {
+      const dd = new Date(t);
+      return dd.getMonth() + 1 + '月' + dd.getDate() + '日' + fmtTime(t);
+    };
+    if (imp.length) {
+      const texts = imp.slice(-10).map(function (it) {
+        return d(it.t) + ' ' + it.text;
+      });
+      parts.push('重要记录：' + texts.join('；'));
+    }
+    if (med.length) {
+      const counts = {};
+      for (const it of med)
+        counts[it.kind + ':' + it.text.slice(0, 14)] =
+          (counts[it.kind + ':' + it.text.slice(0, 14)] || 0) + 1;
+      const top = Object.keys(counts)
+        .slice(-4)
+        .map(function (k) {
+          return k.split(':')[1] + (counts[k] > 1 ? '×' + counts[k] : '');
+        });
+      parts.push('一般互动：' + top.join('、'));
+    }
+    if (lowCount) parts.push('期间做了 ' + lowCount + ' 次小动作');
+    let out = parts.join('；');
+    if (out.length > DEFAULTS.summaryMaxChars) out = '…' + out.slice(-(DEFAULTS.summaryMaxChars - 1));
+    return out;
+  }
+
+  function promptForCompaction(prevSummary, oldItems) {
+    const lines = oldItems
+      .map(function (it) {
+        const dd = new Date(it.t);
+        const stamp = dd.getMonth() + 1 + '/' + dd.getDate() + ' ' + fmtTime(it.t);
+        return '[' + stamp + '] ' + it.text;
+      })
+      .join('\n');
+    const sys =
+      '你负责压缩一只桌面宠物的长期记忆。把旧的「记忆摘要」和下面的旧记录合并成一段新的中文摘要，不超过 ' +
+      DEFAULTS.summaryMaxChars +
+      ' 字。必须保留：主人的照顾事件（喂食、喂水、洗澡、喂药、生病、康复、睡着/醒来/被叫醒或被拍醒）、与主人的重要对话要点和主人偏好、宠物的作息与习惯；可以忽略或合并大量重复的小动作（哈欠、伸懒腰、傻笑、伸爪、发呆、理毛等），可概括为次数。用第一人称“我”的宠物记忆风格或简洁的第三人称备忘均可，不要编造未出现的信息，不要输出 JSON，只输出摘要正文。';
+    const user = '旧摘要：' + (prevSummary || '（无）') + '\n\n需要压缩的旧记录：\n' + lines;
+    return [
+      { role: 'system', content: sys },
+      { role: 'user', content: user }
+    ];
+  }
+
+  return {
+    pressure,
+    condense,
+    history,
+    DEFAULTS: DEFAULTS,
+    createMemory: createMemory,
+    sanitizeMemory: sanitizeMemory,
+    migrateFromState: migrateFromState,
+    addItem: addItem,
+    pruneItems: pruneItems,
+    renderTranscript: renderTranscript,
+    renderItem: renderItem,
+    contextChars: contextChars,
+    needsCompaction: needsCompaction,
+    splitForCompaction: splitForCompaction,
+    applyCompaction: applyCompaction,
+    fallbackSummary: fallbackSummary,
+    promptForCompaction: promptForCompaction,
+    fmtTime: fmtTime
+  };
+});

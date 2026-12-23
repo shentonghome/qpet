@@ -1,0 +1,679 @@
+import americanMoves from './moves/american.js';
+import siameseMoves from './moves/siamese.js';
+import britishMoves from './moves/british.js';
+import orangeMoves from './moves/orange.js';
+import huskyMoves from './moves/husky.js';
+import goldenMoves from './moves/golden.js';
+
+import { pupilWidth, sleepingPose, respondToTouch, dine, replyBeats, speak } from './rhythm.js';
+import { poseRig } from './kinematics.js';
+import { gate as gateTouch } from './moves/gestures.js';
+import { progress, character, dogMouth } from './vitality.js';
+import { Habits } from './habits.js';
+import { smooth, clamp, lerp } from './math.js';
+
+const MOVES = {
+  siamese: siameseMoves,
+  british: britishMoves,
+  orange: orangeMoves,
+  american: americanMoves,
+  husky: huskyMoves,
+  golden: goldenMoves
+};
+
+const quiet = new Set(['sleep', 'curl', 'lie', 'loaf', 'sunbathe', 'roll', 'wake']);
+const faceLocks = new Set([
+  'sleep',
+  'wake',
+  'pat',
+  'pet',
+  'flex_paw',
+  'curl',
+  'sunbathe',
+  'roll',
+  'groom',
+  'knead',
+  'scratch',
+  'sharpen_claws',
+  'invite',
+  'gaze',
+  'nose_touch',
+  'peekaboo',
+  'shake',
+  'feed',
+  'water',
+  'heal',
+  'bathe',
+  'dig',
+  'howl',
+  'sneeze',
+  'hiss',
+  'growl',
+  'refuse',
+  'wander',
+  'run',
+  'pounce',
+  'tease',
+  'play'
+]);
+const bodyLocks = new Set([...faceLocks, 'hop', 'come', 'tailplay', 'play_bow', 'wave']);
+const channels = `snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
+ headX headY headZ look nod tilt pawL pawR digReach digLift swatL swatR give wash lick scratch itch wave waveShift waveReach wrist ripple
+ eyes smile jaw tongue brow corners pupil wink ears earBack earL earR ask gazeX gazeY wag tailLift tailFan breath`;
+const neutral = Object.fromEntries(channels.split(/\s+/).map((k) => [k, 0]));
+function add(p, extra) {
+  if (extra) for (const key in extra) p[key] = (p[key] || 0) + extra[key];
+}
+function shortArc(a, b) {
+  return a + Math.atan2(Math.sin(b - a), Math.cos(b - a));
+}
+export class PetAnimator {
+  constructor(rig, def, clock = () => performance.now() / 1000) {
+    this.rig = rig;
+    this.def = def || {};
+    this.breed = (def && def.breed) || 'siamese';
+    this.moves = MOVES[this.breed] || MOVES.siamese;
+    this.action = 'idle';
+    this.actionLabel = '';
+    this.start = 0;
+    this.dur = 1;
+    this.hold = false;
+    this.loop = false;
+    this.mode = 'once';
+    this.cycleDur = 1;
+    this.now = 0;
+    this.pointer = { x: 0, y: 0 };
+    this.mods = { sick: false, sleeping: false, energy: 100, mood: 75, hunger: 0, thirst: 0 };
+    this.personality = 'clingy';
+    this.vitals = { awake: 1 };
+    this.clock = clock;
+    this.phase = 0;
+    this.phaseOffset = 0;
+    this.habits = new Habits(this.moves.habits);
+    this.ptrX = this.ptrY = 0;
+    this.respiration = 0;
+    this.fatigue = 0;
+    this.ambientTime = 0;
+    this.sleepStart = null;
+    this.hour = null;
+    this.nextLight = -1;
+    this.touch = null;
+    this.mood = {};
+    this.blinkStart = -1;
+    this.nextBlink = clock() + 1.8;
+    this.earStart = [-1, -1];
+    this.earAmp = [0, 0];
+    this.nextEar = [clock() + 3, clock() + 5];
+    this.petX = 0;
+    this.petYaw = 0;
+    this.wanderDir = 1;
+    this.blendFrom = null;
+    this.blendStart = -1;
+    this.blendDur = 0.26;
+    this.lastPose = null;
+    this.expression = 'neutral';
+    this.chatOpen = false;
+    this.curiousTarget = { active: false, tx: 0, ty: 0 };
+    this.curiousW = 0;
+    this.curiousYaw = 0;
+    this.curiousPitch = 0;
+    this.curiousTx = 0;
+    this.curiousTy = 0;
+    this.presence = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0 };
+    this.drag = { active: false, tx: 0, ty: 0 };
+    this.restYawSm = 0;
+    this.restPitchSm = 0;
+    this.dragW = 0;
+    this.dragTx = 0;
+    this.dragTy = 0;
+    this.headYaw = 0;
+    this.bodyYaw = 0;
+    this.headPitch = 0;
+    this.bodyPitch = 0;
+    this.headYawVel = 0;
+    this.bodyYawVel = 0;
+    this.facingYaw = 0;
+    this.facingPitch = 0;
+    this.facingVel = 0;
+    this.notice = { tx: 0, ty: 0, until: 0 };
+    this.noticeW = 0;
+    this.turnK = 0;
+    this.turnDir = 1;
+    this.turnPhase = 0;
+    this.orientationSource = 'rest';
+  }
+
+  setBreed(breedId) {
+    if (!breedId || this.breed === breedId) return;
+    this.breed = breedId;
+    this.moves = MOVES[breedId] || MOVES.siamese;
+    this.habits = new Habits(this.moves.habits);
+    this.mood = {};
+  }
+
+  play(action, durMs, label, opts) {
+    opts = opts || {};
+    const now = this.clock();
+    const prior = this.action;
+    action = Object.hasOwn(this.moves.actions, action) ? action : 'idle';
+    // Hold and loop refreshes retain phase. A new one-shot gets a fresh attack.
+    const resume =
+      prior === action && (this.hold || this.loop) && (opts.mode === this.mode || opts.hold || opts.loop);
+    this.phaseOffset = resume ? this.phaseOffset + Math.max(0, now - this.start) : 0;
+    if (this.lastPose && !resume) {
+      this.blendFrom = this.lastPose;
+      this.blendStart = now;
+      const span =
+        action === 'loaf'
+          ? 1.05
+          : quiet.has(prior) || quiet.has(action)
+            ? 0.68
+            : this.lastPose.stand > 0 ||
+                ['run', 'wander', 'hop', 'stand', 'pounce', 'come'].includes(prior) ||
+                [
+                  'run',
+                  'wander',
+                  'stand',
+                  'come',
+                  'feed',
+                  'water',
+                  'bathe',
+                  'dig',
+                  'play_bow',
+                  'sniff',
+                  'stretch',
+                  'growl',
+                  'hiss'
+                ].includes(action)
+              ? 0.525
+              : 0.337;
+      const facingOwner = opts.touch || opts.shot || bodyLocks.has(action);
+      const turn = facingOwner ? Math.acos(Math.cos(this.lastPose.yaw)) : 0;
+      this.blendDur = Math.min(Math.max(span, 0.31 * turn), Math.max(0.225, (durMs || 2400) * 0.0004));
+    }
+    if ((action === 'wander' || action === 'run') && prior !== 'wander' && prior !== 'run')
+      this.wanderDir = Math.random() < 0.5 ? -1 : 1;
+    this.touch = opts.touch || null;
+    this.shot = opts.shot || null;
+    if (opts.vitals) this.vitals = opts.vitals;
+    this.reply = replyBeats(opts.say, this.rig.S.dog, this.vitals.awake, this.vitals.style);
+    if (action === 'sleep' && prior !== 'sleep' && prior !== 'pat' && opts.enterSleep && this.blendFrom)
+      this.blendDur = 8.6;
+    if (
+      action !== 'sleep' &&
+      this.blendFrom?.sleep > 0.8 &&
+      (action === 'wake' || !this.mods.sleeping) &&
+      Math.abs(Math.sin(this.blendFrom.flip * 0.5)) > 0.45
+    )
+      this.blendDur = 1.12;
+    if (action === 'sleep' && this.sleepStart === null) this.sleepStart = now;
+    if (action !== 'sleep' && !(action === 'pat' && this.mods.sleeping)) this.sleepStart = null;
+    this.action = action || 'idle';
+    this.actionLabel = label || '';
+    this.start = now;
+    this.dur = Math.max(0.4, (durMs || 2400) / 1000);
+    this.mode = opts.mode || (opts.hold ? 'hold' : opts.loop ? 'loop' : 'once');
+    this.loop = this.mode === 'loop' || !!opts.loop;
+    this.hold = this.mode === 'hold' || !!opts.hold || this.action === 'sleep';
+    if (this.loop) this.hold = false;
+    const cyc = this.moves.cycles && this.moves.cycles[this.action];
+    this.cycleDur = Math.max(0.5, (cyc || 2400) / 1000);
+  }
+
+  setModifiers(state, life, senses) {
+    if (!state) return;
+    if (life) {
+      this.rig.root.scale.setScalar(life.size);
+      this.stage = life.stage;
+      this.learned = life.habits;
+    }
+    if (senses) this.vitals = { ...senses, seed: state.sleepSeed };
+    const s = state.stats || {};
+    this.mods.sick = !!state.sick;
+    this.mods.sleeping = !!state.sleeping;
+    if (state.sleeping && this.sleepSince !== state.sleepSince && state.sleepSince) {
+      this.sleepStart = this.clock() - Math.max(0, Date.now() - state.sleepSince) / 1000;
+    }
+    this.sleepSince = state.sleepSince;
+    this.mods.energy = s.energy === undefined ? 100 : s.energy;
+    this.mods.mood = s.mood === undefined ? 75 : s.mood;
+    const f = s.fullness === undefined ? 100 : s.fullness;
+    const h = s.hydration === undefined ? 100 : s.hydration;
+    this.mods.hunger = f < 20 ? 2 : f < 38 ? 1 : 0;
+    this.mods.thirst = h < 20 ? 2 : h < 38 ? 1 : 0;
+    if (state.pet && state.pet.personality) this.personality = state.pet.personality;
+  }
+
+  setPersonality(id) {
+    if (id) this.personality = id;
+  }
+  setPointer(nx, ny) {
+    this.pointer.x = clamp(nx, -1, 1);
+    this.pointer.y = clamp(ny, -1, 1);
+  }
+  setChatOpen(open) {
+    this.chatOpen = open;
+    if (open) {
+      this.curiousTarget.active = false;
+      this.notice.until = 0;
+    }
+  }
+  setCuriousTarget(t) {
+    if (!t || this.chatOpen) return;
+    this.curiousTarget.active = !!t.active;
+    this.curiousTarget.tx = clamp(Number(t.tx) || 0, -1, 1);
+    this.curiousTarget.ty = clamp(Number(t.ty) || 0, -1, 1);
+  }
+  setPresence(p) {
+    if (!p) return;
+    if (p.rest) {
+      this.presence.rest.yaw = clamp(Number(p.rest.yaw) || 0, -1, 1);
+      this.presence.rest.pitch = clamp(Number(p.rest.pitch) || 0, -1, 1);
+    }
+    if (p.cursor) {
+      this.presence.cursor.tx = clamp(Number(p.cursor.tx) || 0, -1, 1);
+      this.presence.cursor.ty = clamp(Number(p.cursor.ty) || 0, -1, 1);
+    }
+    this.presence.speed = Number(p.speed) || 0;
+  }
+  setDragTarget(d) {
+    if (!d) return;
+    this.drag.active = !!d.active;
+    this.drag.tx = clamp(Number(d.tx) || 0, -1, 1);
+    this.drag.ty = clamp(Number(d.ty) || 0, -1, 1);
+  }
+  triggerNotice(tx, ty) {
+    this.notice.until = this.clock() + 0.9;
+    this.notice.tx = clamp(Number(tx) || 0, -1, 1);
+    this.notice.ty = clamp(Number(ty) || 0, -1, 1);
+  }
+  update(dt) {
+    const t = (this.now = this.clock());
+    dt = clamp(dt || 0.016, 0.0001, 0.1);
+    this.ambientTime += dt;
+    const amb = this.moves.ambient;
+    if (this.mods.sleeping && !['sleep', 'wake', 'pat'].includes(this.action))
+      this.play('sleep', 3600000, '睡觉', { mode: 'hold' });
+    if (!this.hold && this.action !== 'idle' && t - this.start >= this.dur) {
+      if (this.mods.sleeping) this.play('sleep', 3600000, '睡觉', { mode: 'hold' });
+      else this.play('idle', 1200, '');
+    }
+    const anim = this.action;
+    const age = Math.max(0, t - this.start),
+      elapsed = age + this.phaseOffset;
+    const u = (this.motionU = this.loop
+      ? (elapsed % this.cycleDur) / this.cycleDur
+      : progress(this, clamp(age / this.dur)));
+    const lockFace =
+      !!this.shot || !!this.touch || faceLocks.has(anim) || this.mods.sleeping || !!this.encounter;
+    const canBody = !lockFace && !bodyLocks.has(anim);
+    const canFace = !lockFace;
+
+    this.updateFacing(dt, t, lockFace, canBody);
+    const { blinkFactor, earTwitch } = this.updateReflexes(t, amb);
+
+    const attention = Math.max(this.curiousW, this.noticeW, this.dragW);
+    const ctx = {
+      t: this.ambientTime,
+      u,
+      elapsed,
+      dur: this.dur,
+      action: anim,
+      loop: this.loop,
+      mods: this.mods,
+      attention,
+      touch: this.touch,
+      personality: this.personality,
+      dir: this.wanderDir
+    };
+    const p = { ...neutral, ...this.moves.actions[anim](ctx) };
+    // Crossfade the actual paw travel. Interpolating an ever-increasing
+    // digging angle would play many strokes backwards on interruption.
+    if (p.dig) {
+      p.digReach = p.dig * Math.cos(p.digPhase);
+      p.digLift = p.dig * Math.sin(p.digPhase);
+    }
+    const desired = this.moves.expression(ctx);
+    this.expression = desired.name;
+    const faceRate = 1 - Math.exp(-dt * 7);
+    // Mood can change during a held pose (hunger, health or attention).
+    for (const key of Object.keys(desired)) {
+      if (key === 'name') continue;
+      const v = (this.mood[key] = lerp(this.mood[key] ?? desired[key], desired[key], faceRate));
+      if (key === 'jaw' || key === 'tongue' || key === 'smile') p[key] = Math.max(p[key], v);
+      else p[key] += v;
+    }
+    const awake = !this.mods.sleeping && anim !== 'sleep';
+    // A sick or tired pet settles lower. Friends who like attention lean into
+    // a visit; a reserved pet acknowledges it with a smaller ear movement.
+    const settled = awake && ['idle', 'sit', 'stand', 'lie', 'loaf', 'daze'].includes(anim);
+    const tired = this.mods.sick ? 1 : clamp((35 - this.mods.energy) / 25);
+    this.fatigue = lerp(this.fatigue, tired, 1 - Math.exp(-dt * 2.5));
+    if (settled) {
+      p.headY -= this.fatigue * 0.092;
+      p.nod += this.fatigue * 0.101;
+      p.earBack -= this.fatigue * 0.173;
+      const interest = attention * (1 - this.fatigue);
+      if (this.personality === 'clingy' || this.personality === 'lively') p.headZ += interest * 0.108;
+      if (this.personality === 'goofy') p.tilt += interest * 0.117 * Math.sin(2.337 * t);
+      if (this.personality === 'glutton' && (this.mods.thirst || this.mods.hunger)) p.ask += 0.75;
+      if (this.personality === 'tsundere') p.earR += 0.093 * interest;
+    }
+    if (awake && this.fatigue < 0.62 && !this.mods.sick && this.vitals.awake > 0.79 && !this.vitals.quiet)
+      add(p, this.habits.sample(anim, this.ambientTime, attention));
+    else this.habits.sample('sleep', this.ambientTime, 0);
+    if (this.mods.sleeping && anim === 'pat') {
+      // A sleeping pat should not swivel a curled animal to face the camera.
+      const rest = this.moves.actions.sleep(ctx);
+      const touch = p.headY;
+      Object.assign(p, rest);
+      p.headY += 0.36 * touch * (1 - 0.91 * (this.vitals.depth || 0));
+      p.eyes = p.jaw = p.tongue = 0;
+    }
+    if (anim === 'sleep' || (this.mods.sleeping && anim === 'pat')) {
+      const seconds = Math.max(0, t - (this.sleepStart ?? t));
+      sleepingPose(p, seconds, this.breed, this.rig.S.dog, this.vitals);
+      if (anim === 'pat') {
+        const k = gateTouch(u) * (1 - 0.86 * (this.vitals.depth || 0));
+        const part = this.touch?.part;
+        if (part === 'tail') p.wag += 0.47 * k;
+        else if (part === 'paw') p.pawL += 0.13 * k;
+        else if (part === 'chin') p.nod -= 0.164 * k;
+        else p.earR += 0.253 * k;
+      }
+    } else if (this.touch) respondToTouch(p, this.touch, u);
+    if (awake && this.rig.S.dog) dogMouth(this, p, age, u);
+    const canSpeak =
+      awake &&
+      this.reply?.length &&
+      !['meow', 'bark', 'howl', 'groom', 'yawn', 'feed', 'water', 'play', 'blep', 'lick', 'sneeze'].includes(
+        anim
+      );
+    const voiceEnd = canSpeak ? this.reply.at(-1).t + this.reply.at(-1).d + 0.36 : 0;
+    const speaking = canSpeak && age < voiceEnd;
+    if (speaking) speak(p, this.reply, age);
+    else if (canSpeak && this.rig.S.dog) {
+      const resume = smooth(voiceEnd, voiceEnd + 0.49, age);
+      p.jaw *= resume;
+      p.tongue *= resume;
+    }
+    // Do not pant through food, the water or the rim of a caught disc.
+    if (anim === 'feed' || anim === 'water') dine(p, anim, this.breed, u);
+    if (anim === 'play' && this.rig.S.dog) {
+      const catchDisc = smooth(0.175, 0.32, u) * smooth(0.997, 0.885, u);
+      p.jaw = lerp(p.jaw, 0.54, catchDisc);
+      p.tongue *= 1 - smooth(0.17, 0.247, u) * smooth(0.998, 0.905, u);
+    }
+    // A request begins with eye contact. Two little pad taps follow the
+    // camera push-in, leaving the other paw planted under the shoulder.
+    if (this.shot && awake && !this.encounter) {
+      const w = smooth(0.015, 0.316, u) * smooth(1, 0.738, u);
+      const reach = this.shot === 'tap' ? smooth(0.114, 0.353, u) * smooth(0.955, 0.746, u) : 0;
+      const pulse = Math.pow(0.5 + 0.5 * Math.cos((u - 0.419) * Math.PI * 8.9), 3);
+      p.closeUp = w;
+      p.knock = reach;
+      p.press = reach * pulse;
+      p.headZ += 0.216 * w + 0.096 * w * pulse;
+      p.headX += 0.096 * reach;
+      p.nod -= 0.081 * w;
+      p.gazeY *= 1 - w;
+      p.tilt += 0.109 * w * (1 - pulse);
+      p.ask += 0.164 * w;
+      p.pupil += 0.162 * w;
+      p.yaw *= 1 - 0.91 * w;
+      p.look *= 1 - 0.79 * w;
+      p.sway += 0.043 * reach;
+    }
+    if (awake && !this.encounter) character(this, p, ctx, settled, age);
+    p.snuffle =
+      anim === 'sniff' ? Math.sin(12.4 * t) : 0.64 * Math.sin(9.7 * t) * gateTouch(t % 11, 3, 4.7, 0.21);
+    if (this.encounter) Object.assign(p, this.encounter);
+    p.eyes *= 1 - clamp(p.close || 0);
+    p.eyes = clamp(p.eyes);
+    p.smile = clamp(p.smile, 0, 1.58);
+    p.tongue = clamp(p.tongue);
+    p.jaw = clamp(p.jaw);
+    if (!lockFace && canBody) add(p, this.moves.turn(this.turnK, this.turnDir, this.turnPhase));
+    const focus = canFace && !this.chatOpen ? 1 - 0.89 * attention : 0;
+    const easePointer = 1 - Math.exp(-dt * 6.9);
+    this.ptrX = lerp(this.ptrX, this.pointer.x * focus, easePointer);
+    this.ptrY = lerp(this.ptrY, this.pointer.y * focus, easePointer);
+    // A pose that owns the spine blends out the previous turn. Never
+    // swivel the bowl, a contact gesture or the other animal with the gaze.
+    if (canBody) p.yaw += this.bodyYaw;
+    const orient = canFace ? 1 : 0;
+    if (canBody && this.curiousW > 0.001) {
+      const gaze = this.curiousW * (1 - this.dragW);
+      p.look *= 1 - 0.89 * gaze;
+      p.headY += 0.064 * gaze;
+      p.earL -= 0.157 * gaze;
+      p.earR -= 0.094 * gaze;
+      p.gazeX += 0.047 * gaze * this.curiousTx;
+      p.nod *= 1 - 0.68 * gaze;
+    }
+    p.look += orient * ((this.headYaw - this.bodyYaw) * 0.927 + 0.143 * this.ptrX);
+    p.nod += orient * (this.headPitch * 0.793 - 0.083 * this.ptrY);
+    p.gazeX = clamp(
+      p.gazeX + 0.125 * this.ptrX + orient * 0.108 * (this.headYaw - this.bodyYaw),
+      -0.189,
+      0.189
+    );
+    p.gazeY = clamp(p.gazeY + 0.089 * this.ptrY - 0.085 * this.headPitch, -0.162, 0.162);
+    p.pupil += 0.226 * attention;
+    p.earBack -= 0.103 * attention;
+    p.tilt += 0.026 * this.curiousW * Math.sin(2.16 * t);
+    if (this.vitals.inertia > 0 && !lockFace) {
+      const factor = 1 - 0.87 * this.vitals.inertia;
+      p.yaw *= factor;
+      p.look *= factor;
+    }
+    const b = this.blendFrom;
+    if (b) {
+      const f = smooth(0, this.blendDur, t - this.blendStart);
+      for (const key in neutral) {
+        const end = key === 'flip' || key === 'yaw' ? shortArc(b[key], p[key]) : p[key];
+        // Get the back under the shoulders before unfolding the legs on waking.
+        const delayed =
+          b.sleep > 0.8 && Math.cos(b.flip) < 0.42 && ['stand', 'lie', 'sleep', 'bellyUp'].includes(key);
+        p[key] = lerp(b[key], end, delayed ? smooth(0.38, 1, f) : f);
+      }
+      if (f >= 1) this.blendFrom = null;
+    }
+    // Expression, speech, habits and the previous pose have all blended.
+    // A cat only extends its tongue during actual lapping / washing strokes.
+    if (!this.rig.S.dog) p.tongue = clamp(p.lick);
+    else if (speaking || ['bark', 'meow', 'howl'].includes(anim)) {
+      // Retract before the first call, and stay retracted between syllables.
+      const retract = smooth(0, 0.115, age);
+      p.tongue *= 1 - retract;
+      if (b?.tongue > 0.035 && age < 0.21) p.jaw *= 1 - gateTouch(age, 0, 0.21, 0.098);
+    }
+    if (t >= this.nextLight) {
+      const date = new Date();
+      this.hour = date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
+      this.nextLight = t + 15;
+    }
+    const aperture = pupilWidth(this.hour, this.mods.mood, p.pupil, this.rig.S.dog);
+    this.aperture = lerp(this.aperture ?? aperture, aperture, 1 - Math.exp(-dt * 3.4));
+    p.aperture = this.aperture;
+    this.lastPose = { ...p };
+    // Blinks, ear flicks and breathing stay live through crossfades.
+    p.eyes *= lerp(blinkFactor, 1, clamp(p.wink));
+    p.earL += earTwitch[0] * (1 - 0.75 * p.sleep);
+    p.earR += earTwitch[1] * (1 - 0.75 * p.sleep);
+    const tempo = (1 + (1 - this.rig.root.scale.x) * 0.85) * (1 - 0.22 * (this.vitals.inertia || 0));
+    this.respiration +=
+      dt *
+      tempo *
+      amb.breathRate *
+      (1 - 0.34 * p.sleep + 0.57 * p.run + 0.62 * (this.vitals.pant || 0) - 0.12 * (this.mods.energy < 24));
+    p.breath =
+      amb.breathAmp *
+      (1 + 0.19 * p.sleep) *
+      (0.81 * Math.sin(this.respiration) + 0.19 * Math.sin(this.respiration * 1.61));
+    p.wag +=
+      amb.tailAmp *
+      (1 - 0.82 * p.sleep) *
+      (1 - 0.62 * this.fatigue) *
+      (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
+    this.petX = p.x;
+    this.petYaw = p.yaw;
+    const gait = this.moves.gait;
+    this.phase = (this.phase + dt * tempo * (gait.walkHz * p.walk + gait.runHz * p.run)) % 1;
+    poseRig(this.rig, p, this.ambientTime, this.phase, { ...gait, tailRate: amb.tailRate });
+  }
+
+  updateFacing(dt, t, lockFace, canBody) {
+    const canFace = !lockFace;
+    // typing curiosity weight/target (cooldown & min-hold are controlled by the main process)
+    const wantCurious = this.curiousTarget.active && canFace ? 1 : 0;
+    const kAim = 1 - Math.exp(-dt * 2.8);
+    this.curiousTx += ((wantCurious ? this.curiousTarget.tx : 0) - this.curiousTx) * kAim;
+    this.curiousTy += ((wantCurious ? this.curiousTarget.ty : 0) - this.curiousTy) * kAim;
+    const rate = this.chatOpen ? 7 : wantCurious ? 3.4 : 1.1;
+    this.curiousW += (wantCurious - this.curiousW) * (1 - Math.exp(-dt * rate));
+    if (this.curiousW < 0.001) this.curiousW = 0;
+
+    // drag facing
+    const wantDrag = this.drag.active && canBody && !this.mods.sleeping ? 1 : 0;
+    this.dragW += (wantDrag - this.dragW) * (1 - Math.exp(-dt * (wantDrag ? 7.0 : 2.0)));
+    if (this.dragW < 0.001) this.dragW = 0;
+    this.dragTx += ((wantDrag ? this.drag.tx : 0) - this.dragTx) * (1 - Math.exp(-dt * 5.0));
+    this.dragTy += ((wantDrag ? this.drag.ty : 0) - this.dragTy) * (1 - Math.exp(-dt * 5.0));
+
+    // resting bias based on screen position (always the quiet fallback)
+    this.restYawSm += (this.presence.rest.yaw - this.restYawSm) * (1 - Math.exp(-dt * 1.5));
+    this.restPitchSm += (this.presence.rest.pitch - this.restPitchSm) * (1 - Math.exp(-dt * 1.5));
+
+    // Keep one continuous angular coordinate through the back of the head.
+    // Crossing the pet's screen x (or wrapping a line) must not spin it 360°.
+    if (wantCurious && canBody && !this.curiousSide)
+      this.curiousSide = Math.sign(this.curiousTarget.tx) || Math.sign(this.bodyYaw) || 1;
+    if ((!wantCurious || !canBody) && this.curiousSide) {
+      if (Math.abs(this.bodyYaw) > Math.PI) {
+        const turn = Math.sign(this.bodyYaw) * Math.PI * 2;
+        this.bodyYaw -= turn;
+        this.headYaw -= turn;
+      }
+      this.curiousSide = 0;
+    }
+    let totYaw = 0,
+      totPitch = 0,
+      source = this.chatOpen ? 'chat' : 'rest';
+    // Aim forward immediately but use the same head/body angular limits
+    // as a normal turn, including when the pet was looking behind itself.
+    if (!lockFace && !this.chatOpen) {
+      if (canBody) {
+        // A reclined pet keeps its chin towards the owner, even at the
+        // edge of the screen. Deliberate turns towards typing still win.
+        const resting = this.action === 'loaf' || this.action === 'lie';
+        totYaw = this.restYawSm * (resting ? 0.28 : 1);
+        totPitch = this.restPitchSm * (resting ? 0.46 : 1);
+        if (this.curiousW > 0.001) {
+          const side = this.curiousSide || Math.sign(this.bodyYaw) || 1;
+          const ty = side * Math.PI - this.curiousTx * 1.57;
+          const tp = clamp(this.curiousTy * 0.78, -0.57, 0.53);
+          totYaw = totYaw * (1 - this.curiousW) + ty * this.curiousW;
+          totPitch = totPitch * (1 - this.curiousW) + tp * this.curiousW;
+          if (this.curiousW > 0.06) source = 'typing';
+        }
+        if (this.dragW > 0.001) {
+          const dy = clamp(this.dragTx * 1.05, -1.05, 1.05);
+          const dp = clamp(this.dragTy * 0.35, -0.3, 0.3);
+          totYaw = totYaw * (1 - this.dragW) + dy * this.dragW;
+          totPitch = totPitch * (1 - this.dragW) + dp * this.dragW;
+          if (this.dragW > 0.08) source = 'drag';
+        }
+      } else if (this.curiousW > 0.001) {
+        // body is owned by an action, but the face may still glance toward typing
+        totYaw = clamp(this.curiousTx * 0.55, -0.6, 0.6) * this.curiousW;
+        totPitch = clamp(this.curiousTy * 0.3, -0.28, 0.28) * this.curiousW;
+        if (this.curiousW > 0.08) source = 'typing(head)';
+      }
+    }
+    // brief cursor-notice pulse: head/eyes only, suppressed while typing/dragging
+    const noticeActive =
+      canFace && !this.chatOpen && t < this.notice.until && this.curiousW < 0.12 && this.dragW < 0.12;
+    this.noticeW += ((noticeActive ? 1 : 0) - this.noticeW) * (1 - Math.exp(-dt * (noticeActive ? 10 : 5.5)));
+    if (this.noticeW < 0.001) this.noticeW = 0;
+    const nYaw = clamp(this.notice.tx * 0.5, -0.5, 0.5) * this.noticeW;
+    const nPitch = clamp(this.notice.ty * 0.28, -0.25, 0.25) * this.noticeW;
+    if (!this.chatOpen && this.noticeW > 0.08) source = 'notice';
+
+    const watching = this.curiousW * (1 - this.dragW);
+    const bodyYawT = canBody ? lerp(totYaw * 0.62, totYaw - 0.332 * this.curiousTx, watching) : 0;
+    const bodyPitchT = canBody ? totPitch * 0.22 : 0;
+    const headYawT = totYaw + nYaw;
+    const headPitchT = totPitch + nPitch;
+
+    // graded follow: head leads (faster), body catches up (slower); angular speed limited
+    const prevHeadYaw = this.headYaw,
+      prevBodyYaw = this.bodyYaw;
+    this.headYaw += clamp((headYawT - this.headYaw) * (1 - Math.exp(-dt * 4.2)), -2.4 * dt, 2.4 * dt);
+    this.bodyYaw += clamp((bodyYawT - this.bodyYaw) * (1 - Math.exp(-dt * 2.1)), -1.5 * dt, 1.5 * dt);
+    this.headPitch += clamp((headPitchT - this.headPitch) * (1 - Math.exp(-dt * 4.0)), -1.8 * dt, 1.8 * dt);
+    this.bodyPitch += clamp((bodyPitchT - this.bodyPitch) * (1 - Math.exp(-dt * 2.1)), -0.8 * dt, 0.8 * dt);
+    this.headYaw = this.bodyYaw + clamp(this.headYaw - this.bodyYaw, -0.821, 0.821);
+    if (Math.abs(this.headYaw) < 0.0008) this.headYaw = 0;
+    if (Math.abs(this.bodyYaw) < 0.0008) this.bodyYaw = 0;
+    if (Math.abs(this.headPitch) < 0.0008) this.headPitch = 0;
+    if (Math.abs(this.bodyPitch) < 0.0008) this.bodyPitch = 0;
+    const headVel = (this.headYaw - prevHeadYaw) / Math.max(dt, 0.001);
+    const bodyVel = (this.bodyYaw - prevBodyYaw) / Math.max(dt, 0.001);
+    this.headYawVel = headVel;
+    this.bodyYawVel = bodyVel;
+    this.facingYaw = this.headYaw;
+    this.facingPitch = this.headPitch;
+    this.facingVel = headVel;
+    this.curiousYaw = this.headYaw;
+    this.curiousPitch = this.headPitch;
+
+    // turn micro-animation intensity (per-breed implementation is invoked after the action pose)
+    let turnWant = 0;
+    if (canBody && canFace) {
+      const err = Math.abs(bodyYawT - this.bodyYaw) * 1.1 + Math.abs(headYawT - this.headYaw) * 0.7;
+      turnWant = clamp(Math.max(Math.abs(bodyVel) / 1.1, err / 0.32), 0, 1);
+      if (turnWant < 0.12) turnWant = 0;
+    }
+    this.turnK += (turnWant - this.turnK) * (1 - Math.exp(-dt * (turnWant > this.turnK ? 9 : 5)));
+    if (this.turnK < 0.02) this.turnK = 0;
+    if (turnWant > 0.08) {
+      const d = bodyYawT - this.bodyYaw || bodyVel || headYawT - this.headYaw;
+      if (Math.abs(d) > 0.008) this.turnDir = d > 0 ? 1 : -1;
+    }
+    this.turnPhase += dt * (5.5 + 7.5 * this.turnK);
+    this.orientationSource = lockFace ? 'action-lock' : source;
+  }
+
+  updateReflexes(t, amb) {
+    // timers: blink + ear twitch
+    if (t > this.nextBlink) {
+      this.blinkStart = t;
+      const lo = (amb.blinkMin || 2.0) * (this.mods.energy < 30 ? 0.85 : 1);
+      const hi = (amb.blinkMax || 3.6) * (this.mods.energy < 30 ? 0.85 : 1);
+      this.nextBlink = t + lo + Math.random() * (hi - lo);
+    }
+    let blinkFactor = 1;
+    if (this.blinkStart > 0) {
+      const bt = t - this.blinkStart;
+      const bd = Math.max(0.14, amb.blinkDur || 0.16);
+      if (bt < bd) blinkFactor = 1 - 0.94 * Math.sin((bt / bd) * Math.PI);
+      else this.blinkStart = -1;
+    }
+    const earTwitch = [0, 0];
+    for (let i = 0; i < 2; i++) {
+      if (t > this.nextEar[i]) {
+        this.earStart[i] = t;
+        this.earAmp[i] = 0.06 + Math.random() * 0.1;
+        this.nextEar[i] = t + (2.4 + Math.random() * 4.2) / (amb.earRate || 1);
+      }
+      if (this.earStart[i] > 0) {
+        const k = t - this.earStart[i];
+        if (k < 0.3) earTwitch[i] = Math.sin((k / 0.3) * Math.PI) * this.earAmp[i];
+        else this.earStart[i] = -1;
+      }
+    }
+
+    return { blinkFactor, earTwitch };
+  }
+}

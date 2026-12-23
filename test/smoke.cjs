@@ -1,0 +1,84 @@
+'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+
+const packed = process.argv.includes('--packed');
+const root = path.resolve(__dirname, '..');
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-electron-'));
+const exe = packed ? path.join(root, 'dist', 'win-unpacked', 'QPet.exe') : require('electron');
+const report = path.join(root, 'smoke-result.json');
+const before = fs.existsSync(report) ? fs.statSync(report).mtimeMs : 0;
+try {
+  const child = spawnSync(exe, [...(packed ? [] : [root]), '--smoke'], {
+    cwd: root,
+    timeout: 150000,
+    env: { ...process.env, TMP: sandbox, TEMP: sandbox, TMPDIR: sandbox },
+    stdio: 'inherit'
+  });
+  if (child.error) throw child.error;
+  assert.ok(fs.statSync(report).mtimeMs > before, 'missing new smoke report');
+  const { res, settings, brain, data, logs } = JSON.parse(fs.readFileSync(report, 'utf8'));
+  assert.ok(!brain?.error, brain?.error);
+  assert.equal(res?.errAfter, '', res?.error || res?.err);
+  assert.ok(
+    res.ready &&
+      res.rigOk &&
+      res.interactOk &&
+      res.radialOpen &&
+      res.noClickChoice &&
+      res.toolAfterWand &&
+      res.toolAfterWheel &&
+      res.rightClickNoMenu &&
+      res.rightShortPetAnim &&
+      res.radialClosedAfterPick &&
+      res.poopUi.cleared
+  );
+  assert.equal(Object.keys(res.animTest).length, 6);
+  assert.ok(Object.values(res.animTest).every((x) => x === 'ok'));
+  assert.ok(
+    res.debugShown && res.debugSeparate,
+    JSON.stringify([res.debugText, res.noInlineDebug, res.debugHiddenWithPet, res.trayHud])
+  );
+  for (const size of ['small', 'medium', 'large'])
+    assert.equal(res.sizes?.[size]?.ok, true, JSON.stringify(res.sizes));
+  assert.deepEqual([res.winSize.w, res.winSize.h], res.sizes.medium.dims);
+  assert.deepEqual(settings.sizeChoices, ['small', 'medium', 'large']);
+  assert.ok(settings.hasNewControls && settings.breedBtns === 6 && !settings.err, JSON.stringify(settings));
+  assert.ok(data.cfgIsInQpet && data.hasRequest && data.hasResponse);
+  assert.ok(brain.weather.ok && brain.chatTool.hasTool && brain.sleepTick.dream && brain.compaction.usedLLM);
+  assert.ok(brain.pat.third && !brain.pat.first && !brain.pat.second);
+  for (const name of [
+    'chatInterrupt',
+    'chatIgnored',
+    'noChatEcho',
+    'externalResumed',
+    'activeAfterTyping',
+    'activeAfterRelocateMove',
+    'activeDuringGrace',
+    'blockedByCooldown',
+    'reactivatedAfterCooldown',
+    'mouseMoveNoTrigger',
+    'activeBeforeLock',
+    'lockedOff',
+    'sleepingNever'
+  ])
+    assert.equal(brain.typingSense[name], true, 'typing.' + name);
+  assert.equal(brain.typingSense.activeAfterStop, false);
+  for (const group of ['context', 'carePrompts', 'companionship']) {
+    assert.ok(Object.keys(brain[group]).length > 0);
+    for (const [key, value] of Object.entries(brain[group])) assert.equal(value, true, group + '.' + key);
+  }
+  assert.deepEqual(
+    logs.filter((x) => x.level >= 3),
+    []
+  );
+  assert.equal(child.status, 0);
+  console.log(
+    `Electron ${packed ? 'packaged' : 'source'}: six rigs, three sizes, separate debug, UI, settings, care, loopback weather and LLM, ${Object.keys(brain.companionship).length} companionship checks passed.`
+  );
+} finally {
+  fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5 });
+}

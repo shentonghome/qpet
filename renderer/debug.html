@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'">
+  <title>QPet · 调试</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: transparent; }
+    #debugBox {
+      position: absolute;
+      bottom: 0;
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      border-radius: 13px;
+      background: rgba(19, 43, 41, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.21);
+      color: #e5f5e8;
+      font: 12px/1.5 'Cascadia Mono', Consolas, 'Microsoft YaHei', monospace;
+      font-variant-numeric: tabular-nums;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      transform-origin: left bottom;
+    }
+    #debugBox::first-line { color: #ffdf94; font-weight: 600; }
+    #debugBox:empty { display: none; }
+  </style>
+</head>
+<body><div id="debugBox"></div></body>
+</html>

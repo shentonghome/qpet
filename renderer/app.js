@@ -1,0 +1,1444 @@
+import { Handoff } from './handoff.js';
+import { contactAt } from './contact.js';
+import { Accessories, lightProps } from './accessories.js';
+import { icon, handCursor } from './icons.js';
+const core = window.QPetCore;
+let props = null,
+  handoff = null,
+  latestAction = null,
+  propVisible = false;
+import * as THREE from './three.js';
+import { buildPet, disposePet } from './petModel.js';
+import { PetAnimator } from './animator.js';
+import { framePet, hitsPet } from './framing.js';
+import { ScreenShadow } from './screenShadow.js';
+
+const $ = (s) => document.querySelector(s);
+const qpet = window.qpet;
+
+function showErr(e) {
+  const el = $('#err');
+  if (!el) return;
+  el.style.display = 'block';
+  el.textContent += (e && (e.stack || e.message || e)) + '\n';
+}
+window.addEventListener('error', function (e) {
+  showErr(
+    (e.message || (e.error && e.error.stack) || 'error') + ' @' + (e.filename || '') + ':' + (e.lineno || '')
+  );
+});
+window.addEventListener('unhandledrejection', function (e) {
+  showErr('Promise: ' + (e.reason && (e.reason.stack || e.reason.message || e.reason)));
+});
+
+let state = null;
+let config = null;
+let breeds = [];
+let renderer = null;
+let screenShadow = null;
+let scene = null;
+let camera = null;
+let pet = null;
+let animator = null;
+let clock = null;
+let bubbleTimer = null;
+let toastTimer = null;
+let hudTimer = null;
+let hudExternalMode = false;
+let sendBusy = false;
+let hoverState = null;
+let ignoreMouseAllowed = false;
+let chatOpen = false;
+let dragState = null;
+let clickTimer = null;
+let emoteTimer = null;
+let llmStatus = null;
+let tools = [];
+let currentTool = 'hand';
+let radialOpen = false;
+let toolAnimTimer = null;
+let rightPress = null;
+const typingTarget = { active: false, tx: 0, ty: 0 };
+const presenceCtx = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0 };
+const dragFacing = { active: false, tx: 0, ty: 0 };
+const camCur = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
+
+const pointer = { x: 0, y: 0 };
+const lastMouse = { x: 0, y: 120 };
+
+const STAT_DEFS = [
+  { key: 'mood', label: '心情', icon: '😊', color: '#ff9fd0' },
+  { key: 'fullness', label: '饱食', icon: '🍖', color: '#ffb35c' },
+  { key: 'hydration', label: '水分', icon: '💧', color: '#5cc8ff' }
+];
+
+const TOOL_SVGS = {
+  hand: handCursor,
+  wand: `<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="10" y1="55" x2="40" y2="25" stroke="#9a5c2e" stroke-width="4.2" stroke-linecap="round"/><path d="M40 24 C48 8 60 10 56 22 C54 31 44 32 40 24Z" fill="#ff8fb3" stroke="#7a3d5a" stroke-width="2"/><path d="M42 23 C36 12 30 12 31 22 C32 28 38 29 42 23Z" fill="#ffd166" stroke="#7a5a2a" stroke-width="2"/><circle cx="54" cy="14" r="2.4" fill="#fff2a8"/><circle cx="35" cy="12" r="1.8" fill="#fff2a8"/></svg>`,
+  frisbee: `<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="35" rx="26" ry="10" fill="#ff8b3d" stroke="#7a3d18" stroke-width="2.4"/><ellipse cx="32" cy="33" rx="15" ry="5" fill="#ffd166" stroke="#9a5a20" stroke-width="1.6"/><path d="M11 33 q21 -11 42 0" fill="none" stroke="#fff4d6" stroke-width="1.6" opacity="0.75"/></svg>`
+};
+
+function breedOf(id) {
+  return breeds.find((b) => b.id === id) || { id: 'siamese', name: '暹罗猫', desc: '', species: 'cat' };
+}
+
+// ---------- Three.js stage ----------
+function onResize() {
+  if (!renderer) return;
+  const w = radialOpen ? $('#stage').clientWidth : window.innerWidth,
+    h = radialOpen ? $('#stage').clientHeight : window.innerHeight;
+  if (!w || !h) return;
+  const ratio = Math.min((window.devicePixelRatio || 1) * 1.45, 2);
+  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  screenShadow?.resize();
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function initThree() {
+  const canvas = $('#stage');
+  renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance'
+  });
+  renderer.setClearColor(0x000000, 0);
+  if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
+  else renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.02;
+  scene = new THREE.Scene();
+  lightProps(scene);
+  camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
+  camera.lookAt(0.35, 2.0, 0.05);
+  onResize();
+  screenShadow = new ScreenShadow(renderer);
+  window.addEventListener('resize', onResize);
+  // Crossing a DPI boundary may change pixel density without a CSS resize.
+  function watchDensity() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        onResize();
+        watchDensity();
+      },
+      { once: true }
+    );
+  }
+  watchDensity();
+  clock = new THREE.Clock();
+  loop();
+}
+
+let fpsSmoothed = 60;
+let debugAccum = 0;
+function updateDebug(dt) {
+  const dbg = config?.debug;
+  if (!dbg?.enabled || document.hidden) return;
+  debugAccum += dt;
+  if (debugAccum < 0.12) return;
+  debugAccum = 0;
+  if (dt > 0) fpsSmoothed = fpsSmoothed * 0.85 + (1 / Math.max(0.001, dt)) * 0.15;
+  const lines = [];
+  {
+    const sz = llmStatus || {};
+    let lt;
+    if (!sz.ready)
+      lt =
+        sz.reason && sz.reason !== '未启用'
+          ? '未启用（' + sz.reason + '，本地规则驱动）'
+          : '未启用（本地规则驱动）';
+    else if (sz.busy) lt = '驱动中 · ' + (sz.phase || '请求中');
+    else lt = '待命';
+    if (sz.lastAt) {
+      const d = new Date(sz.lastAt);
+      const hh =
+        String(d.getHours()).padStart(2, '0') +
+        ':' +
+        String(d.getMinutes()).padStart(2, '0') +
+        ':' +
+        String(d.getSeconds()).padStart(2, '0');
+      lt += ' · 上次 ' + (sz.lastSource || '?') + ' ' + hh;
+    }
+    if (sz.lastError) lt += ' · 错误: ' + sz.lastError.slice(0, 22);
+    lines.push('LLM: ' + lt);
+    const d = sz.stats;
+    if (d && sz.ready) {
+      const total = d.local + d.model;
+      const count = Object.values(d.fallbacks).reduce((n, k) => n + k, 0);
+      const cached = d.cacheBase ? `${d.cached} (${Math.round((d.cached * 100) / d.cacheBase)}%)` : '未知';
+      lines.push(`今日 ${d.requests} 次 · ${d.completed ? Math.round(d.ms / d.completed) : 0} ms/次`);
+      lines.push(
+        `Token 入 ${d.measured ? d.input : '?'} 出 ${d.outputMeasured ? d.output : '?'} · 缓存 ${cached}`
+      );
+      lines.push(`压缩 微 ${d.micro} 局部 ${d.partial} 全量 ${d.full}`);
+      lines.push(
+        `模型参与 ${total ? Math.round((d.model * 100) / total) + '%' : '—'} · 回退 ${count} ${d.lastFallback}`
+      );
+    }
+    if (state?.intent?.until > Date.now())
+      lines.push(`意图 ${state.intent.type} ${Math.ceil((state.intent.until - Date.now()) / 1000)}s`);
+    if (animator?.vitals?.phase)
+      lines.push(
+        `${animator.vitals.phase} · 清醒度 ${Math.round(100 * animator.vitals.awake)}% · 模拟 ${animator.vitals.temp}℃`
+      );
+    const pl = sz.plan;
+    if (pl) {
+      lines.push(
+        '计划: ' +
+          pl.source +
+          (pl.kind ? '/' + pl.kind : '') +
+          ' 窗口余' +
+          pl.windowLeftSec +
+          's 队列' +
+          pl.queued +
+          '\n下次思考 ' +
+          pl.nextThinkInSec +
+          's' +
+          (pl.pendingReady ? ' +待生效' : '') +
+          (pl.arousal !== null && pl.arousal !== undefined ? ' 唤起' + pl.arousal : '')
+      );
+    }
+  }
+  if (animator) {
+    const el = Math.max(0, performance.now() / 1000 - animator.start);
+    const dur = animator.dur || 1;
+    const prog = Math.min(1, el / dur);
+    if (dbg.action !== false) {
+      const modeTxt = animator.hold ? '保持' : animator.loop ? '循环' : '一次';
+      const rem = animator.hold && dur > 3600 ? '持续' : Math.max(0, dur - el).toFixed(1) + 's';
+      const nm = animator.actionLabel ? animator.actionLabel + ' (' + animator.action + ')' : animator.action;
+      lines.push('动作: ' + nm + ' [' + modeTxt + '] ' + Math.round(prog * 100) + '% · 余 ' + rem);
+    }
+    if (dbg.expression !== false) lines.push('表情: ' + (animator.expression || '?'));
+    {
+      const srcNames = {
+        rest: '屏位基线',
+        chat: '面向主人',
+        typing: '打字好奇',
+        'typing(head)': '打字(仅头)',
+        notice: '瞥一眼光标',
+        drag: '拖动方向',
+        'action-lock': '动作锁定'
+      };
+      const fy = animator.facingYaw || 0,
+        fp = animator.facingPitch || 0,
+        tk = animator.turnK || 0;
+      const hDir = Math.abs(fy) > 0.03 ? (fy > 0 ? '右' : '左') : '正前';
+      const vDir = Math.abs(fp) > 0.03 ? (fp > 0 ? '/下' : '/上') : '';
+      lines.push(
+        '朝向: ' +
+          (srcNames[animator.orientationSource] || animator.orientationSource || 'rest') +
+          ' → ' +
+          hDir +
+          vDir +
+          ' ' +
+          fy.toFixed(2) +
+          'rad' +
+          (tk > 0.02 ? ' · 转身 ' + tk.toFixed(2) : '')
+      );
+    }
+    if (dbg.camera)
+      lines.push(
+        '镜头: θ' + camCur.theta.toFixed(2) + ' φ' + camCur.phi.toFixed(2) + ' d' + camCur.dist.toFixed(1)
+      );
+  }
+  if (dbg.state && state) {
+    const st = state.stats;
+    lines.push(
+      '饱' +
+        Math.round(st.fullness) +
+        ' 水' +
+        Math.round(st.hydration) +
+        ' 精' +
+        Math.round(st.energy) +
+        ' 洁' +
+        Math.round(st.hygiene)
+    );
+    lines.push(
+      '健' +
+        Math.round(st.health) +
+        ' 闷' +
+        Math.round(st.boredom) +
+        ' 乐' +
+        Math.round(st.mood) +
+        ' 黏' +
+        Math.round(st.attachment)
+    );
+    lines.push(
+      (state.sleeping ? '睡' : '醒') +
+        ' ' +
+        (state.sick ? '病' : '康') +
+        ' ' +
+        (state.pet.personality || '?') +
+        ' 摸' +
+        ((state.petStreak && state.petStreak.count) || 0)
+    );
+  }
+  if (dbg.camera) {
+    lines.push(
+      'x' +
+        (animator ? animator.petX.toFixed(2) : '0') +
+        ' yaw' +
+        (animator ? animator.petYaw.toFixed(2) : '0') +
+        ' fps' +
+        Math.round(fpsSmoothed)
+    );
+    const size = { small: '小', medium: '中', large: '大' }[config.petSize] || '中';
+    lines.push(
+      `窗口: ${size} · ${innerWidth}×${innerHeight} · 缩放 ${Math.round(devicePixelRatio * 100)}%${animator?.blendFrom ? ' · 过渡中' : ''}`
+    );
+  }
+  qpet.sendDebug(lines.join('\n'));
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = clock.getDelta();
+  if (handoff && !handoff.update(dt)) finishHandoff();
+  if (animator && !handoff) {
+    // The main process ticks every ten seconds. Re-evaluate continuous
+    // physiology locally so breathing, drowsiness and alertness blend smoothly.
+    if (
+      state &&
+      !previewTimer &&
+      state.pet.breed === animator.breed &&
+      (state.waking || state.doze || state.sleeping || state.heat || state.intent)
+    ) {
+      const now = Date.now();
+      if (now >= (animator.nextSenses || 0)) {
+        animator.nextClimate = core.mind.senses(state, now);
+        animator.vitals = { ...animator.nextClimate, seed: state.sleepSeed };
+        animator.nextSenses = now + 96;
+      }
+    }
+    // Blend the parts of a new forecast or setting that move the body.
+    const climate = (animator.climate ||= {});
+    for (const key of ['hot', 'cold', 'pant', 'safety']) {
+      const target = animator.nextClimate?.[key] ?? animator.vitals[key] ?? 0;
+      const last = climate[key] ?? target;
+      const speed = key === 'pant' ? 3.6 : 0.63;
+      animator.vitals[key] = climate[key] =
+        last + (target - last) * (1 - Math.exp(-speed * Math.min(0.1, dt)));
+    }
+    animator.setPointer(pointer.x, pointer.y);
+    animator.setPresence(presenceCtx);
+    animator.setDragTarget(dragFacing);
+    animator.setCuriousTarget(typingTarget);
+    animator.update(dt);
+  }
+  if (props && animator?.lastPose)
+    props.bed.update(animator, dt, handoff ? 'off' : config?.bedding || 'auto');
+  framePet(camera, animator, dt, camCur);
+  if (handoff) handoff.frame(camera);
+  if (props && animator) {
+    props.update(animator, camera);
+    const onStage = !handoff && !!props.current?.g.visible && !dragState;
+    if (onStage !== propVisible) {
+      document.body.classList.toggle('has-prop', onStage);
+      propVisible = onStage;
+    }
+  }
+  updateDebug(dt);
+  renderer.render(scene, camera);
+  if (pet) screenShadow.draw(animator.lastPose);
+  updateCuriosity();
+}
+
+function resumePet() {
+  animator.setModifiers(state, core.lifeSummary(state), core.mind.senses(state));
+  if (state.sleeping) animator.play('sleep', 3600000, '睡觉', { mode: 'hold' });
+  else animator.play('idle', 1200, '待机');
+}
+
+function finishHandoff() {
+  if (!handoff) return;
+  if (handoff.elapsed < handoff.duration) camCur.ready = false;
+  handoff.dispose();
+  handoff = null;
+  document.body.classList.remove('handoff');
+  resumePet();
+  refreshHover();
+  if (latestAction) {
+    const action = latestAction;
+    latestAction = null;
+    receiveAction(action);
+  }
+}
+
+function loadPet(breedId, changed = false) {
+  if (!renderer) return;
+  try {
+    const next = buildPet(breedId);
+    const actor = new PetAnimator(next.rig, next);
+    actor.setModifiers(state, core.lifeSummary(state), core.mind.senses(state));
+    if (handoff) {
+      handoff.dispose();
+      handoff = null;
+    }
+    if (dragState) {
+      dragState = null;
+      dragFacing.active = false;
+      qpet.dragEnd();
+    }
+    latestAction = null;
+    if (clickTimer) {
+      clearTimeout(clickTimer);
+      clickTimer = null;
+    }
+    cancelRightPress();
+    hideToolFx();
+    props?.dispose();
+    props = new Accessories(scene, next.species === 'dog');
+    if (changed && pet && pet.breed !== breedId) {
+      handoff = new Handoff(animator, actor, pet, camera, undefined, core.GREETING_MS / 1000);
+    } else {
+      disposePet(pet);
+      camCur.ready = false;
+    }
+    pet = next;
+    animator = actor;
+    scene.add(pet.group);
+    if (!handoff) resumePet();
+    document.body.classList.toggle('handoff', !!handoff);
+  } catch (e) {
+    showErr(e);
+  }
+}
+
+// A tray preview never calls the care or memory code. Preserve real sleeping
+// and scheduled poses; an actual interaction always ends the preview.
+let previewTimer = null;
+function endPreview(resume = true) {
+  if (!previewTimer) return;
+  clearTimeout(previewTimer);
+  previewTimer = null;
+  delete $('#stage').dataset.preview;
+  if (!animator || handoff) return;
+  animator.setModifiers(state, core.lifeSummary(state), core.mind.senses(state));
+  animator.nextClimate = animator.vitals;
+  if (!resume) return;
+  const b = state.behavior;
+  if (!state.sleeping && b?.endsAt > Date.now() && (b.mode === 'hold' || b.mode === 'loop')) {
+    animator.play(b.actionId, b.endsAt - Date.now(), core.ACTIONS[b.actionId]?.name || '', { mode: b.mode });
+  } else resumePet();
+}
+function previewAction(id) {
+  if (!id) return endPreview();
+  const def = core.ACTIONS[id];
+  if (!def || !animator || !Object.hasOwn(animator.moves.actions, id)) return;
+  endPreview(false);
+  if (handoff) {
+    latestAction = null;
+    finishHandoff();
+  }
+  cancelRightPress();
+  hideHud();
+  for (const name of ['bubble', 'toast', 'emote']) $('#' + name).classList.remove('show');
+  const demo = core.createState(state.pet.breed);
+  const senses = core.mind.senses(demo);
+  if (id === 'pant') senses.pant = 1;
+  animator.setModifiers(demo, core.lifeSummary(state), senses);
+  animator.nextClimate = animator.vitals;
+  const duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
+  animator.play(id, duration, '预览 · ' + def.name, { mode: def.kind });
+  $('#stage').dataset.preview = id;
+  previewTimer = setTimeout(endPreview, duration);
+  updateDebug(1);
+}
+function receiveAction(payload) {
+  if (!payload) return;
+  if (previewTimer) {
+    if (!payload.directed && !['ui', 'command'].includes(payload.source)) return;
+    endPreview(false);
+  }
+  if (handoff) {
+    if (!payload.directed && !['ui', 'command'].includes(payload.source)) {
+      latestAction = payload;
+      return;
+    }
+    latestAction = null;
+    finishHandoff();
+  }
+  if (animator && payload.actionId) {
+    if (core.isAffection(payload.actionId) && !payload.say) {
+      $('#bubble').classList.remove('show');
+      $('#emote').classList.remove('show');
+    }
+    if (
+      chatOpen &&
+      payload.directed &&
+      (payload.actionId === 'flex_paw' || core.isAffection(payload.actionId))
+    )
+      closeChat();
+    if (props) {
+      const pending = props.pending;
+      props.contact = payload.touch && pending?.part === payload.touch.part ? pending : null;
+      props.pending = null;
+    }
+    animator.play(payload.actionId, payload.dur || 2400, payload.label || '', {
+      mode: payload.mode,
+      hold: !!payload.hold,
+      loop: !!payload.loop,
+      touch: payload.touch,
+      say: payload.say,
+      shot: payload.shot,
+      vitals: payload.vitals,
+      enterSleep: payload.enterSleep
+    });
+  }
+  if (payload.say) showBubble(payload.say, Math.max(2800, Math.min(10000, (payload.dur || 2400) + 800)));
+  if (payload.emote) showEmote(payload.emote);
+}
+
+// ---------- HUD / bubble / toast ----------
+function buildHud() {
+  const hud = $('#hud');
+  hud.innerHTML = '<header><img alt=""><div><strong></strong><small></small></div></header>';
+  for (const d of STAT_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<span class="lb"><span class="ico">${d.icon}</span>${d.label}</span><span class="bar"><i style="background:${d.color};width:50%"></i></span><span class="val">0</span>`;
+    row.title = d.label;
+    hud.appendChild(row);
+  }
+  const extra = document.createElement('div');
+  extra.className = 'badge-sick';
+  hud.appendChild(extra);
+}
+
+function updateHud() {
+  if (!state) return;
+  const life = core.lifeSummary(state);
+  $('#hud strong').textContent = state.pet.name + ' · ' + life.stage;
+  $('#hud small').textContent = '相识第 ' + life.days + ' 天 · ' + life.trust;
+  const src = './portraits/' + state.pet.breed + '.webp';
+  if ($('#hud img').getAttribute('src') !== src) $('#hud img').setAttribute('src', src);
+  const rows = $('#hud').querySelectorAll('.row');
+  STAT_DEFS.forEach((d, i) => {
+    const v = Math.round(state.stats[d.key] || 0);
+    const row = rows[i];
+    if (!row) return;
+    row.querySelector('.bar i').style.width = Math.max(0, Math.min(100, v)) + '%';
+    row.querySelector('.val').textContent = v;
+    row.title = d.label + ' ' + v;
+  });
+  const st = state.stats || {};
+  const badge = $('#hud').querySelector('.badge-sick');
+  let warn = '';
+  if (state.sick) warn = '生病了，需要看病 💊';
+  else if (st.health < 35) warn = '身体很虚弱，快生病了…';
+  else if (st.energy < 20) warn = '好困…精力不足';
+  else if (poopOverdue()) warn = '便便太久没铲了，快铲掉吧 💩';
+  if (warn) {
+    $('#hud').classList.add('sick');
+    badge.textContent = warn;
+  } else $('#hud').classList.remove('sick');
+  document.body.classList.toggle('is-sleeping', !!state.sleeping);
+  updatePoopUi();
+}
+
+function showBubble(text, ms) {
+  if (!text) return;
+  const el = $('#bubble');
+  el.textContent = String(text).slice(0, 120);
+  el.classList.add('show');
+  if (bubbleTimer) clearTimeout(bubbleTimer);
+  const dur = ms || Math.max(2800, 1700 + String(text).length * 95);
+  bubbleTimer = setTimeout(
+    () => {
+      el.classList.remove('show');
+    },
+    Math.min(8000, dur)
+  );
+}
+
+// Anchor the thought to the projected head so it follows a low or turned pose.
+// The element stays in screen space, clear of the ears and the window edge.
+const thoughtPoint = new THREE.Vector3();
+const curiosity = $('#curiosity');
+function updateCuriosity() {
+  const el = curiosity;
+  const watching =
+    typingTarget.active &&
+    !handoff &&
+    !dragState &&
+    !radialOpen &&
+    !chatOpen &&
+    animator?.orientationSource.startsWith('typing') &&
+    animator.curiousW > 0.32;
+  if (!watching) {
+    if (el.classList.contains('show')) el.classList.remove('show');
+    return;
+  }
+  const { head, root } = pet.rig;
+  head.getWorldPosition(thoughtPoint).applyMatrix4(camera.matrixWorldInverse);
+  thoughtPoint.x += 1.51 * root.scale.x;
+  thoughtPoint.y += (pet.rig.S.drop ? 1.12 : 1.57) * root.scale.x;
+  thoughtPoint.applyMatrix4(camera.projectionMatrix);
+  const x = Math.max(innerWidth * 0.76, Math.min(innerWidth - 23, ((1 + thoughtPoint.x) * innerWidth) / 2));
+  const bubble = $('#bubble.show');
+  const top = bubble ? bubble.getBoundingClientRect().bottom + 26 : 24;
+  const y = Math.max(top, Math.min(innerHeight - 24, ((1 - thoughtPoint.y) * innerHeight) / 2));
+  el.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+  el.classList.toggle('eager', ['goofy', 'mischievous', 'lively'].includes(animator.personality));
+  el.classList.add('show');
+}
+
+function showEmote(text) {
+  if (!text) return;
+  const el = $('#emote');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  if (emoteTimer) clearTimeout(emoteTimer);
+  emoteTimer = setTimeout(() => el.classList.remove('show'), 1700);
+}
+
+function showToast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+function showHud() {
+  hideToolFx();
+  hudExternalMode = false;
+  updateHud();
+  $('#hud').classList.remove('hidden');
+  if (hudTimer) clearTimeout(hudTimer);
+  hudTimer = setTimeout(hideHud, 6500);
+  refreshHover();
+}
+function hideHud() {
+  $('#hud').classList.add('hidden');
+  hudExternalMode = false;
+  if (hudTimer) {
+    clearTimeout(hudTimer);
+    hudTimer = null;
+  }
+  refreshHover();
+}
+// Tray hover peek (Windows notification area): show while hovered, disappear immediately on leave
+function showHudExternal() {
+  if (hudTimer) {
+    clearTimeout(hudTimer);
+    hudTimer = null;
+  }
+  hudExternalMode = true;
+  updateHud();
+  $('#hud').classList.remove('hidden');
+  refreshHover();
+}
+function hideHudExternal() {
+  if (!hudExternalMode) return;
+  hudExternalMode = false;
+  if (hudTimer) {
+    clearTimeout(hudTimer);
+    hudTimer = null;
+  }
+  $('#hud').classList.add('hidden');
+  refreshHover();
+}
+
+// ---------- tools (hand / cat wand / dog frisbee) + 2D overlays + radial menu ----------
+
+function hasPoop() {
+  return !!(state && state.poop && state.poop.has);
+}
+function poopOverdue() {
+  return hasPoop() && Date.now() - (state.poop.at || 0) > 24 * 3600000;
+}
+function updatePoopUi() {
+  const btn = $('#poopBtn');
+  if (!btn) return;
+  const has = hasPoop();
+  btn.classList.toggle('hidden', !has);
+  btn.classList.toggle('overdue', poopOverdue());
+  if (has) {
+    const h = Math.max(0, Math.round((Date.now() - (state.poop.at || Date.now())) / 3600000));
+    btn.title = h >= 1 ? '便便还没铲（已 ' + h + ' 小时），点击铲屎' : '便便还没铲，点击铲屎';
+  }
+}
+function activeTool() {
+  if (tools.length) {
+    for (const t of tools) if (t.id === currentTool) return t;
+    return tools[0];
+  }
+  return {
+    id: 'hand',
+    name: '手',
+    icon: '✋',
+    desc: '左键拍拍 · 右键摸摸',
+    anim: 'hand',
+    actionLeft: 'pat',
+    actionRight: 'pet'
+  };
+}
+function updateToolUi() {
+  const t = activeTool();
+  const vis = $('#toolVisual');
+  if (vis) {
+    vis.innerHTML =
+      TOOL_SVGS[t.anim] ||
+      `<div style="font-size:40px;text-align:center;line-height:58px">${t.icon || '✋'}</div>`;
+    vis.className = 'tool-visual tool-' + (t.anim || t.id) + (vis.classList.contains('show') ? ' show' : '');
+  }
+}
+function showToolAt(x, y) {
+  const wrap = $('#toolWrap'),
+    vis = $('#toolVisual');
+  if (!wrap || !vis) return;
+  wrap.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+  vis.classList.add('show');
+  document.body.classList.add('tool-cursor');
+}
+function hideToolFx() {
+  const vis = $('#toolVisual');
+  if (vis) vis.classList.remove('show');
+  document.body.classList.remove('tool-cursor');
+}
+function playToolAnim(kind) {
+  const vis = $('#toolVisual');
+  if (!vis) return;
+  if (!vis.classList.contains('show')) {
+    const x = lastMouse.x > 5 ? lastMouse.x : window.innerWidth / 2;
+    const y = lastMouse.y > 5 ? lastMouse.y : window.innerHeight * 0.55;
+    showToolAt(x, y);
+  }
+  vis.classList.remove('anim-pat', 'anim-pet', 'anim-tease', 'anim-play', 'anim-use', 'anim-switch');
+  void vis.offsetWidth;
+  const cls =
+    kind === 'wand'
+      ? 'anim-tease'
+      : kind === 'frisbee'
+        ? 'anim-play'
+        : kind === 'pat'
+          ? 'anim-pat'
+          : kind === 'pet'
+            ? 'anim-pet'
+            : kind === 'switch'
+              ? 'anim-switch'
+              : 'anim-use';
+  vis.classList.add(cls);
+  if (toolAnimTimer) clearTimeout(toolAnimTimer);
+  const dur =
+    kind === 'pat'
+      ? 480
+      : kind === 'pet'
+        ? 1480
+        : kind === 'wand'
+          ? 1820
+          : kind === 'frisbee'
+            ? 1680
+            : kind === 'switch'
+              ? 880
+              : 520;
+  toolAnimTimer = setTimeout(function () {
+    toolAnimTimer = null;
+    vis.classList.remove(cls);
+  }, dur);
+}
+const toyRay = new THREE.Raycaster();
+function hitsOffer(x, y) {
+  if (
+    animator?.action !== 'invite' ||
+    !props?.items.offer?.g.visible ||
+    animator.motionU < 0.24 ||
+    animator.motionU > 0.94
+  )
+    return false;
+  toyRay.setFromCamera({ x: (x * 2) / window.innerWidth - 1, y: 1 - (y * 2) / window.innerHeight }, camera);
+  return toyRay.intersectObject(props.items.offer.g, true).length > 0;
+}
+function pickAt(x, y) {
+  if (!pet || !animator?.lastPose || handoff) return null;
+  if (hitsOffer(x, y)) return { part: 'offer' };
+  return contactAt(camera, pet.rig, (x * 2) / window.innerWidth - 1, 1 - (y * 2) / window.innerHeight);
+}
+function performToolAction(side, hit) {
+  endPreview();
+  const t = activeTool();
+  if (
+    side === 'left' &&
+    t.id === 'hand' &&
+    !state.sleeping &&
+    ['gaze', 'peekaboo'].includes(animator?.action) &&
+    ['head', 'ear', 'chin'].includes(hit?.part)
+  )
+    return qpet.interact('nose_touch');
+  if (side === 'left' && hit?.part === 'offer' && animator?.action === 'invite')
+    return qpet.interact(pet.rig.S.dog ? 'play' : 'tease');
+  const offered =
+    animator?.action === 'flex_paw' &&
+    hit?.part === 'paw' &&
+    animator.lastPose?.give > 0.32 &&
+    hit.parent === pet.rig.legs.find((l) => l.front && l.s < 0)?.foot;
+  if (side === 'right' || t.id === 'hand' || !t.actionLeft || offered) {
+    const kind = side === 'right' ? 'pet' : 'pat';
+    if (props) props.pending = hit || null;
+    playToolAnim(kind);
+    return qpet.interact(kind, offered ? 'offered' : hit?.part);
+  }
+  return qpet.interact(t.actionLeft);
+}
+
+async function selectTool(id) {
+  currentTool = id;
+  try {
+    const cfg = await qpet.setTool(id);
+    if (cfg && cfg.tool) currentTool = cfg.tool;
+  } catch (err) {}
+  updateToolUi();
+  const t = activeTool();
+  showToast('道具：' + t.name + (t.desc ? ' · ' + t.desc : ''));
+  if (lastMouse.x > 5) showToolAt(lastMouse.x, lastMouse.y);
+  playToolAnim('switch');
+}
+function cycleTool(dir) {
+  if (tools.length < 2) return;
+  let idx = tools.findIndex(function (t) {
+    return t.id === currentTool;
+  });
+  if (idx < 0) idx = 0;
+  const next = tools[(idx + dir + tools.length) % tools.length];
+  selectTool(next.id);
+}
+// Pointer capture stays on the canvas. Highlight the whole slice around
+// each icon; the middle and the outside are safe places to let go.
+function aimRadial(press, e) {
+  if (!radialOpen || press !== rightPress || !press.fired || press.id !== e.pointerId) return null;
+  const rm = $('#radialMenu');
+  const { x, y, width, height } = rm.getBoundingClientRect();
+  const dx = e.clientX - x - width / 2,
+    dy = e.clientY - y - height / 2;
+  const radius = Math.hypot(dx, dy) / width;
+  const buttons = rm.querySelectorAll('.radial-item');
+  if (Math.hypot(e.clientX - press.openX, e.clientY - press.openY) > 6) press.sliding = true;
+  const angle = Math.atan2(dx, -dy);
+  const index = (Math.round((angle * buttons.length) / (2 * Math.PI)) + buttons.length) % buttons.length;
+  const button = press.sliding && radius >= 0.255 && radius <= 0.5 ? buttons[index] : null;
+  if (press.target !== button) {
+    press.target?.classList.remove('aimed');
+    button?.classList.add('aimed');
+    press.target = button;
+    rm.querySelector('strong').textContent = button?.textContent || state.pet.name;
+    rm.querySelector('small').textContent = button ? '松开执行' : '滑到外圈 · 松开选择';
+    rm.classList.toggle('aiming', !!button);
+    if (button) rm.style.setProperty('--angle', (index * 360) / buttons.length + 'deg');
+  }
+  return button;
+}
+
+function cancelRightPress() {
+  const press = rightPress;
+  if (!press) return;
+  rightPress = null;
+  clearTimeout(press.timer);
+  $('#holdRing').classList.add('hidden');
+  const canvas = $('#stage');
+  if (canvas.hasPointerCapture(press.id)) canvas.releasePointerCapture(press.id);
+  if (press.fired) closeRadialMenu();
+  hideToolFx();
+  refreshHover();
+}
+async function openRadialMenu(press) {
+  if (!state || press !== rightPress || press.cancelled || !press) return;
+  press.fired = true;
+  $('#holdRing').classList.add('hidden');
+  hideHud();
+  hideToolFx();
+  const layout = await qpet.expandWheel({ x: press.x, y: press.y });
+  if (press !== rightPress) return;
+  if (!layout) return cancelRightPress();
+  const { left, top, width, height, scale } = layout;
+  press.openX = press.x + left;
+  press.openY = press.y + top;
+  Object.assign($('#stage').style, {
+    left: left + 'px',
+    top: top + 'px',
+    width: width + 'px',
+    height: height + 'px'
+  });
+  radialOpen = true;
+  onResize();
+  const rm = $('#radialMenu');
+  rm.style.setProperty('--menu-scale', scale);
+  rm.innerHTML = `<header><img alt=""><strong></strong><small>滑到外圈 · 松开选择</small></header>`;
+  rm.querySelector('strong').textContent = state.pet.name;
+  rm.querySelector('img').src = './portraits/' + state.pet.breed + '.webp';
+  const entries = [
+    ['feed', '喂饭'],
+    ['water', '喝水'],
+    state.sleeping ? ['wake', '叫醒'] : ['sleep', '哄睡'],
+    ['bathe', '洗澡'],
+    ['heal', '看病'],
+    hasPoop() ? ['scoop', '打扫'] : ['play', '陪玩'],
+    ...tools.map((t) => [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
+    ['chat', '聊天', 'link'],
+    ['hud', '状态', 'link'],
+    ['settings', '设置', 'link']
+  ];
+  entries.forEach(([id, label, kind], i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.className = 'radial-item ' + (kind || '');
+    if (kind === 'tool') {
+      b.dataset.tool = id;
+      b.classList.toggle('selected', id === currentTool);
+    } else b.dataset.func = id;
+    b.innerHTML = icon(id) + `<span>${label}</span>`;
+    const angle = (2 * Math.PI * i) / entries.length;
+    b.style.setProperty('--x', 111 * Math.sin(angle) + 'px');
+    b.style.setProperty('--y', -111 * Math.cos(angle) + 'px');
+    rm.append(b);
+  });
+  rm.style.setProperty('--slice', 360 / entries.length + 'deg');
+  rm.classList.remove('hidden', 'aiming');
+  refreshHover();
+}
+
+function radialAction(id) {
+  if (['feed', 'water', 'bathe', 'heal', 'scoop', 'play', 'sleep', 'wake'].includes(id)) qpet.interact(id);
+  else if (id === 'chat') openChat();
+  else if (id === 'hud') showHud();
+  else if (id === 'settings') qpet.openSettings();
+}
+function closeRadialMenu() {
+  radialOpen = false;
+  const rm = $('#radialMenu');
+  rm.classList.add('hidden');
+  rm.replaceChildren();
+  $('#stage').removeAttribute('style');
+  qpet.restoreWheel();
+  hideToolFx();
+  refreshHover();
+}
+
+// ---------- context menu / chat ----------
+
+function openChat() {
+  cancelRightPress();
+  hideToolFx();
+  try {
+    window.focus();
+  } catch (e) {}
+  chatOpen = true;
+  typingTarget.active = false;
+  typingTarget.tx = typingTarget.ty = 0;
+  animator?.setChatOpen(true);
+  qpet.setChatOpen(true);
+  $('#chatbar').classList.remove('hidden');
+  const input = $('#chatInput');
+  input.focus();
+  refreshHover();
+}
+
+function closeChat() {
+  if (!chatOpen) return;
+  chatOpen = false;
+  animator?.setChatOpen(false);
+  qpet.setChatOpen(false);
+  $('#chatbar').classList.add('hidden');
+  $('#chatInput').blur();
+  refreshHover();
+}
+
+async function sendChat() {
+  if (sendBusy) return;
+  const input = $('#chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  sendBusy = true;
+  $('#chatSend').disabled = true;
+  input.value = '';
+  const ph = input.placeholder;
+  input.placeholder = '它正在回应…';
+  try {
+    await qpet.chat(text);
+  } catch (e) {
+    showToast('消息发送失败：' + (e.message || e));
+  } finally {
+    sendBusy = false;
+    $('#chatSend').disabled = false;
+    input.placeholder = ph;
+    if (chatOpen) input.focus();
+  }
+}
+
+// ---------- hover / click-through / drag ----------
+function overPetModel(x, y) {
+  if (!pet || !animator?.lastPose || !camCur.ready) return false;
+  if (handoff) return false;
+  return (
+    hitsOffer(x, y) ||
+    hitsPet(camera, pet.rig, (x * 2) / window.innerWidth - 1, 1 - (y * 2) / window.innerHeight)
+  );
+}
+
+function computeInteractive(target, x, y) {
+  if (chatOpen || radialOpen || rightPress || dragState) return true;
+  if (target && target.closest && target.closest('.hud,.chatbar,.radial-item,.poop-btn')) return true;
+  if (target && target.id === 'stage') return overPetModel(x, y);
+  return false;
+}
+
+function setHover(v) {
+  if (!ignoreMouseAllowed) return;
+  if (hoverState === v) return;
+  hoverState = v;
+  qpet.setHover(v);
+}
+
+function refreshHover() {
+  if (!ignoreMouseAllowed) return;
+  const target = document.elementFromPoint(lastMouse.x, lastMouse.y);
+  setHover(computeInteractive(target, lastMouse.x, lastMouse.y));
+}
+
+function updateHover(e) {
+  if (e) {
+    lastMouse.x = e.clientX;
+    lastMouse.y = e.clientY;
+  }
+  if (!ignoreMouseAllowed) return;
+  setHover(computeInteractive(e.target, lastMouse.x, lastMouse.y));
+}
+
+function bindUi() {
+  const canvas = $('#stage');
+  document.addEventListener('pointermove', (e) => {
+    pointer.x = (e.clientX - window.innerWidth / 2) / (window.innerWidth / 2);
+    pointer.y = -((e.clientY - window.innerHeight * 0.5) / (window.innerHeight * 0.5));
+    updateHover(e);
+    if (rightPress?.fired) {
+      aimRadial(rightPress, e);
+      hideToolFx();
+      return;
+    }
+    const overCanvas = e.target && e.target.id === 'stage';
+    const overPet = overCanvas && overPetModel(e.clientX, e.clientY);
+    const holding = !!(rightPress && !rightPress.fired);
+    // keep the system cursor hidden through click, drag and before the long-press opens the radial menu
+    if (!chatOpen && !radialOpen && (overPet || dragState || holding)) showToolAt(e.clientX, e.clientY);
+    else hideToolFx();
+  });
+  document.addEventListener('mouseleave', () => {
+    pointer.x = pointer.y = 0;
+    if (!chatOpen && !radialOpen && !rightPress && !dragState) setHover(false);
+    hideToolFx();
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (radialOpen || rightPress) return;
+    if (e.button === 2) {
+      if (chatOpen || dragState || rightPress || !overPetModel(e.clientX, e.clientY)) return;
+      lastMouse.x = e.clientX;
+      lastMouse.y = e.clientY;
+      const press = (rightPress = {
+        hit: pickAt(e.clientX, e.clientY),
+        x: e.clientX,
+        y: e.clientY,
+        id: e.pointerId,
+        threshold: Math.max(5, Math.min(9, innerWidth * 0.04)),
+        fired: false,
+        cancelled: false,
+        travel: 0,
+        prevX: e.clientX,
+        prevY: e.clientY
+      });
+      showToolAt(e.clientX, e.clientY);
+      setHover(true);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {}
+      const ring = $('#holdRing');
+      ring.style.left = e.clientX + 'px';
+      ring.style.top = e.clientY + 'px';
+      ring.classList.remove('hidden');
+      press.timer = setTimeout(() => openRadialMenu(press), 560);
+      return;
+    }
+    if (e.button === 1) {
+      e.preventDefault();
+      return;
+    }
+    if (e.button !== 0) return;
+    if (handoff || !overPetModel(e.clientX, e.clientY)) return;
+    dragState = {
+      hit: pickAt(e.clientX, e.clientY),
+      sx: e.screenX,
+      sy: e.screenY,
+      moved: false,
+      id: e.pointerId,
+      lastDx: 0,
+      lastDy: 0
+    };
+    dragFacing.active = false;
+    dragFacing.tx = 0;
+    dragFacing.ty = 0;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch (err) {}
+    showToolAt(e.clientX, e.clientY);
+    qpet.dragStart();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (rightPress && !rightPress.fired && rightPress.id === e.pointerId) {
+      const p = rightPress;
+      // Chromium may deliver a quick back-and-forth stroke as a single
+      // pointermove. Latch the stroke on the earliest deliberate movement.
+      const packets = e.getCoalescedEvents?.();
+      for (const point of packets?.length ? packets : [e]) {
+        const delta = Math.hypot(point.clientX - p.prevX, point.clientY - p.prevY);
+        if (delta >= 1) {
+          p.travel += delta;
+          p.prevX = point.clientX;
+          p.prevY = point.clientY;
+        }
+        if (
+          Math.hypot(point.clientX - p.x, point.clientY - p.y) >= p.threshold ||
+          p.travel >= p.threshold * 2.5
+        )
+          p.cancelled = true;
+      }
+      if (!p.cancelled) return;
+      clearTimeout(p.timer);
+      $('#holdRing').classList.add('hidden');
+      const hit = pickAt(e.clientX, e.clientY);
+      if (hit && !state.sleeping) {
+        if (
+          !rightPress.stroking ||
+          (hit.part !== rightPress.region && performance.now() - rightPress.lastStroke > 700) ||
+          performance.now() - rightPress.lastStroke > 2210
+        ) {
+          rightPress.stroking = true;
+          rightPress.region = hit.part;
+          rightPress.lastStroke = performance.now();
+          performToolAction('right', hit);
+        }
+        if (props) props.contact = hit;
+      }
+    }
+    if (!dragState) return;
+    const dx = e.screenX - dragState.sx,
+      dy = e.screenY - dragState.sy;
+    if (!dragState.moved && Math.hypot(dx, dy) > 4) dragState.moved = true;
+    if (dragState.moved) {
+      const ddx = dx - dragState.lastDx,
+        ddy = dy - dragState.lastDy;
+      dragState.lastDx = dx;
+      dragState.lastDy = dy;
+      const len = Math.hypot(ddx, ddy);
+      if (len > 0.5) {
+        const mag = Math.min(1, len / 10);
+        dragFacing.tx = dragFacing.tx * 0.65 + (ddx / len) * mag * 0.35;
+        dragFacing.ty = dragFacing.ty * 0.65 + (ddy / len) * mag * 0.35;
+      }
+      dragFacing.active = true;
+      qpet.dragMove(dx, dy);
+    }
+  });
+  const endDrag = (e) => {
+    if (rightPress) {
+      const rp = rightPress;
+      if (rp.id !== e.pointerId) return;
+      if (e.type !== 'pointerup' || e.button !== 2) return cancelRightPress();
+      const selected = aimRadial(rp, e);
+      cancelRightPress();
+      if (selected?.dataset.tool) selectTool(selected.dataset.tool);
+      else if (selected?.dataset.func) radialAction(selected.dataset.func);
+      else if (!rp.fired && !rp.cancelled && Math.hypot(e.clientX - rp.x, e.clientY - rp.y) < rp.threshold)
+        performToolAction('right', rp.hit);
+      return;
+    }
+    if (!dragState || dragState.id !== e.pointerId) return;
+    const { moved, hit } = dragState;
+    dragState = null;
+    dragFacing.active = false;
+    try {
+      canvas.releasePointerCapture(e.pointerId);
+    } catch (err) {}
+    qpet.dragEnd();
+    if (!moved && e.type === 'pointerup') {
+      if (hit?.part === 'offer' || (animator?.action === 'flex_paw' && hit?.part === 'paw'))
+        performToolAction('left', hit);
+      else handleTap(hit);
+    }
+    refreshHover();
+  };
+  // In a mouse chord Chromium sends pointerup only for the final button.
+  // Releasing right while left is still held must cancel any pending wheel.
+  document.addEventListener('mouseup', (e) => {
+    if (e.button === 2 && rightPress) cancelRightPress();
+  });
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('lostpointercapture', (e) => {
+    if (rightPress?.id === e.pointerId) cancelRightPress();
+  });
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (radialOpen || chatOpen) return;
+      if (!overPetModel(e.clientX, e.clientY)) return;
+      e.preventDefault();
+      cycleTool(e.deltaY > 0 ? 1 : -1);
+    },
+    { passive: false }
+  );
+
+  // all right-click behaviour is handled by pointerdown/pointerup above; suppress native menu
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
+  $('#hud').addEventListener('click', () => hideHud());
+  $('#chatSend').onclick = sendChat;
+  $('#chatInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      sendChat();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeChat();
+    }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!chatOpen) return;
+    if (e.target && e.target.closest && e.target.closest('#chatbar')) return;
+    closeChat();
+  });
+  const poopBtn = $('#poopBtn');
+  if (poopBtn)
+    poopBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      qpet.interact('scoop');
+    });
+  window.addEventListener('blur', () => {
+    dismissFromBlur();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      cancelRightPress();
+      closeChat();
+      hideHud();
+      if (radialOpen) closeRadialMenu();
+    } else if (e.key === 'Enter' && !chatOpen && document.activeElement === document.body) {
+      e.preventDefault();
+      openChat();
+    }
+  });
+}
+
+function dismissFromBlur() {
+  cancelRightPress();
+  if (radialOpen) closeRadialMenu();
+  hideToolFx();
+  closeChat();
+  hudExternalMode = false;
+  $('#hud').classList.add('hidden');
+  if (hudTimer) {
+    clearTimeout(hudTimer);
+    hudTimer = null;
+  }
+  hoverState = null;
+  if (ignoreMouseAllowed) {
+    hoverState = false;
+    qpet.setHover(false);
+  }
+}
+
+function handleTap(hit) {
+  if (chatOpen) return;
+  if (clickTimer) {
+    clearTimeout(clickTimer);
+    clickTimer = null;
+    openChat();
+  } else {
+    clickTimer = setTimeout(() => {
+      clickTimer = null;
+      performToolAction('left', hit);
+    }, 250);
+  }
+}
+
+// ---------- IPC / boot ----------
+function bindIpc() {
+  qpet.onState((s) => {
+    const refreshMenu = radialOpen && (state?.sleeping !== s.sleeping || hasPoop() !== !!s.poop?.has);
+    state = s;
+    if (refreshMenu) cancelRightPress();
+    updateHud();
+    if (animator && !handoff && !previewTimer) {
+      animator.nextClimate = core.mind.senses(s);
+      animator.setModifiers(s, core.lifeSummary(s), animator.nextClimate);
+    }
+  });
+  qpet.onPreview(previewAction);
+  qpet.onAction(receiveAction);
+  qpet.onConfig((c) => {
+    config = c;
+    if (c && c.tool && c.tool !== currentTool) {
+      currentTool = c.tool;
+      updateToolUi();
+    }
+    ignoreMouseAllowed = !!(c.platform && c.platform !== 'linux' && c.clickThrough);
+    if (!ignoreMouseAllowed) setHover(false);
+    updateDebug(1);
+  });
+  qpet.onReset((p) => {
+    if (!p || !p.state) return;
+    endPreview(false);
+    state = p.state;
+    if (Array.isArray(p.tools)) tools = p.tools;
+    if (
+      !tools.some(function (t) {
+        return t.id === currentTool;
+      })
+    )
+      currentTool = 'hand';
+    cancelRightPress();
+    updateToolUi();
+    updateHud();
+    if (p.reset || p.changed || !pet || pet.breed !== state.pet.breed) {
+      closeChat();
+      $('#chatInput').value = '';
+      $('#bubble').classList.remove('show');
+      $('#emote').classList.remove('show');
+      $('#toast').classList.remove('show');
+      hideHud();
+      loadPet(state.pet.breed, !!p.changed);
+    }
+    if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
+  });
+  qpet.onUi((what) => {
+    if (what === 'debug-on' || what === 'debug-off') {
+      if (!handoff && !chatOpen) showToast(what === 'debug-on' ? '托盘调试菜单已开启' : '托盘调试菜单已隐藏');
+    } else if (what === 'chat') openChat();
+    else if (what === 'hud') showHud();
+    else if (what === 'hud-hover') showHudExternal();
+    else if (what === 'hud-hover-end') hideHudExternal();
+    else if (what === 'dismiss') dismissFromBlur();
+  });
+  qpet.onLlm((st) => {
+    llmStatus = st;
+    updateDebug(1);
+  });
+  if (qpet.onTyping) {
+    qpet.onTyping((t) => {
+      if (!t || chatOpen) return;
+      typingTarget.active = !!t.active;
+      typingTarget.tx = Number(t.tx) || 0;
+      typingTarget.ty = Number(t.ty) || 0;
+    });
+  }
+  if (qpet.onPresence) {
+    qpet.onPresence((p) => {
+      if (!p) return;
+      if (p.rest) {
+        presenceCtx.rest.yaw = Number(p.rest.yaw) || 0;
+        presenceCtx.rest.pitch = Number(p.rest.pitch) || 0;
+      }
+      if (p.cursor) {
+        presenceCtx.cursor.tx = Number(p.cursor.tx) || 0;
+        presenceCtx.cursor.ty = Number(p.cursor.ty) || 0;
+      }
+      presenceCtx.speed = Number(p.speed) || 0;
+      if (!chatOpen && p.notice && animator && animator.triggerNotice) {
+        animator.triggerNotice(p.cursor ? p.cursor.tx : 0, p.cursor ? p.cursor.ty : 0);
+      }
+    });
+  }
+}
+
+async function boot() {
+  const b = await qpet.bootstrap();
+  state = b.state;
+  config = b.config;
+  breeds = b.breeds;
+  tools = Array.isArray(b.tools) ? b.tools : [];
+  currentTool = (config && config.tool) || 'hand';
+  if (
+    tools.length &&
+    !tools.some(function (t) {
+      return t.id === currentTool;
+    })
+  )
+    currentTool = tools[0].id;
+  llmStatus = b.llmStatus || null;
+  if (b.typing && typeof b.typing.active === 'boolean') {
+    typingTarget.active = !!b.typing.active;
+    typingTarget.tx = Number(b.typing.tx) || 0;
+    typingTarget.ty = Number(b.typing.ty) || 0;
+  }
+  if (b.presence) {
+    if (b.presence.rest) {
+      presenceCtx.rest.yaw = Number(b.presence.rest.yaw) || 0;
+      presenceCtx.rest.pitch = Number(b.presence.rest.pitch) || 0;
+    }
+    if (b.presence.cursor) {
+      presenceCtx.cursor.tx = Number(b.presence.cursor.tx) || 0;
+      presenceCtx.cursor.ty = Number(b.presence.cursor.ty) || 0;
+    }
+  }
+  ignoreMouseAllowed = !!(config.platform && config.platform !== 'linux' && config.clickThrough);
+  buildHud();
+  bindUi();
+  bindIpc();
+  updateToolUi();
+  updateHud();
+  initThree();
+  if (config && !config.hintGestureSeen) {
+    try {
+      if (qpet.markHintSeen) qpet.markHintSeen();
+    } catch (e) {}
+    setTimeout(function () {
+      if (
+        !handoff &&
+        !chatOpen &&
+        !radialOpen &&
+        !previewTimer &&
+        !core.isAffection(animator?.action) &&
+        animator?.action !== 'flex_paw'
+      )
+        showBubble('左键拍拍 · 按右键滑动顺毛 · 按住不动再滑选，松开执行', 5200);
+    }, 2600);
+  }
+  loadPet(state.pet.breed);
+  if (!state.sleeping) {
+    setTimeout(() => {
+      const br = breedOf(state.pet.breed);
+      const greet = br.species === 'dog' ? '汪！主人好呀～' : '喵～主人好呀！';
+      if (
+        handoff ||
+        previewTimer ||
+        core.isAffection(animator?.action) ||
+        state.sleeping ||
+        state.preferences?.quiet ||
+        core.mind.senses(state).quiet ||
+        chatOpen ||
+        radialOpen ||
+        $('#bubble').classList.contains('show')
+      )
+        return;
+      const life = core.lifeSummary(state);
+      const hello = [7, 30, 100, 365].includes(life.days)
+        ? '今天是我们认识的第 ' + life.days + ' 天啦！'
+        : life.bond >= 12
+          ? '你回来啦，给你留了个位置。'
+          : greet;
+      showBubble(state.pet.name + '：' + hello, 3400);
+    }, 700);
+  }
+  window.__qpetReady = true;
+}
+
+boot().catch(showErr);

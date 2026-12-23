@@ -1,0 +1,115 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+function on(channel, cb) {
+  const listener = function (event, payload) {
+    cb(payload);
+  };
+  ipcRenderer.on(channel, listener);
+  return function () {
+    ipcRenderer.removeListener(channel, listener);
+  };
+}
+
+contextBridge.exposeInMainWorld('qpet', {
+  bootstrap: function () {
+    return ipcRenderer.invoke('qpet:bootstrap');
+  },
+  saveConfig: function (patch) {
+    return ipcRenderer.invoke('qpet:saveConfig', patch);
+  },
+  setTool: function (id) {
+    return ipcRenderer.invoke('qpet:setTool', id);
+  },
+  markHintSeen: function () {
+    return ipcRenderer.invoke('qpet:markHintSeen');
+  },
+  setApiKey: function (key) {
+    return ipcRenderer.invoke('qpet:setApiKey', key);
+  },
+  setWeatherApiKey: function (key) {
+    return ipcRenderer.invoke('qpet:setWeatherApiKey', key);
+  },
+  weatherRefresh: function () {
+    return ipcRenderer.invoke('qpet:weatherRefresh');
+  },
+  updatePet: function (info) {
+    return ipcRenderer.invoke('qpet:updatePet', info);
+  },
+  resetState: function (info) {
+    return ipcRenderer.invoke('qpet:resetState', info);
+  },
+  interact: function (id, part) {
+    return ipcRenderer.invoke('qpet:interact', id, part);
+  },
+  setChatOpen: function (open) {
+    ipcRenderer.send('qpet:chatOpen', !!open);
+  },
+  chat: function (text) {
+    return ipcRenderer.invoke('qpet:chat', text);
+  },
+  getState: function () {
+    return ipcRenderer.invoke('qpet:state');
+  },
+  hide: function () {
+    return ipcRenderer.invoke('qpet:hide');
+  },
+  quit: function () {
+    return ipcRenderer.invoke('qpet:quit');
+  },
+  log: function (msg) {
+    return ipcRenderer.invoke('qpet:log', String(msg));
+  },
+  sendDebug: function (text) {
+    ipcRenderer.send('qpet:debug', text);
+  },
+  setHover: function (interactive) {
+    ipcRenderer.send('qpet:hover', !!interactive);
+  },
+  setClickThrough: function (enabled) {
+    return ipcRenderer.invoke('qpet:setClickThrough', !!enabled);
+  },
+  openSettings: function () {
+    return ipcRenderer.invoke('qpet:openSettings');
+  },
+  closeSettings: function () {
+    return ipcRenderer.invoke('qpet:closeSettings');
+  },
+  expandWheel: (point) => ipcRenderer.invoke('qpet:expandWheel', point),
+  restoreWheel: () => ipcRenderer.send('qpet:restoreWheel'),
+  dragStart: function () {
+    ipcRenderer.send('qpet:dragStart');
+  },
+  dragMove: function (dx, dy) {
+    ipcRenderer.send('qpet:dragMove', { dx: dx, dy: dy });
+  },
+  dragEnd: function () {
+    ipcRenderer.send('qpet:dragEnd');
+  },
+  onState: function (cb) {
+    return on('pet:state', cb);
+  },
+  onPreview: (cb) => on('pet:preview', cb),
+  onAction: function (cb) {
+    return on('pet:action', cb);
+  },
+  onConfig: function (cb) {
+    return on('pet:config', cb);
+  },
+  onReset: function (cb) {
+    return on('pet:reset', cb);
+  },
+  onUi: function (cb) {
+    return on('pet:ui', cb);
+  },
+  onLlm: function (cb) {
+    return on('pet:llm', cb);
+  },
+  onTyping: function (cb) {
+    return on('pet:typing', cb);
+  },
+  onPresence: function (cb) {
+    return on('pet:presence', cb);
+  }
+});

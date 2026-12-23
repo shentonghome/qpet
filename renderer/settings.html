@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QPet 设置</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="stylesheet" href="./settings.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span>Q</span> QPet</div>
+    <h1>陪伴手册</h1>
+    <button id="btnClose" type="button" title="关闭" aria-label="关闭">×</button>
+  </header>
+  <nav aria-label="设置分类">
+    <button data-tab="family" class="active">我的伙伴</button>
+    <button data-tab="diary">成长日记</button>
+    <button data-tab="brain">对话与行为</button>
+    <button data-tab="desktop">桌面与天气</button>
+  </nav>
+  <main>
+  <section id="family">
+    <h3>今天和谁一起？</h3>
+    <div class="breed-grid" id="breedGrid"></div>
+    <div class="profile">
+      <label for="inName">伙伴昵称</label>
+      <input id="inName" type="text" maxlength="16" placeholder="给它起个名字">
+      <div id="selectedInfo"></div>
+    </div>
+    <div class="hint">每只伙伴都有独立的名字、记忆和成长记录。切换后，上一只会去休息，回来时仍保留离开时的状态。</div>
+    <div class="guide"><b>相处小贴士</b><span>左键轻拍，右键轻抚。按下右键马上滑动可顺毛；按住不动，等小圆环走满再滑向菜单，松开选择，回中心松开取消。滚轮换道具，双击聊天。试试说「击掌」，再点它伸出的爪子。</span></div>
+  </section>
+  <section id="diary" hidden>
+    <div class="cover">
+      <img id="diaryPicture" alt="">
+      <div><h2 id="diaryTitle"></h2><div id="diaryAge"></div></div>
+    </div>
+    <div id="diaryBody">
+      <div class="bond"><b id="trust"></b><span id="bondScore"></span><progress id="progress" aria-label="本级默契" max="10"></progress></div>
+      <div id="details"></div>
+      <h3>上次照顾</h3>
+      <dl id="careTimes"></dl>
+      <h3>一起经历的小事</h3>
+      <ol id="journal"></ol>
+    </div>
+    <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。下方的照顾时间按每次实际互动更新。</div>
+    <div class="reset"><button id="btnResetPet" class="danger">重置这只伙伴</button></div>
+  </section>
+  <section id="brain" hidden>
+  <h3>大模型（OpenAI 兼容接口）</h3>
+  <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
+  <label>Base URL</label>
+  <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
+  <div class="row2">
+    <div>
+      <label>模型名</label>
+      <input id="inModel" type="text" placeholder="gpt-4o-mini">
+    </div>
+    <div>
+      <label>清醒思考间隔（秒，15–300）</label>
+      <input id="inAutoSec" type="number" min="15" max="300" step="1" value="45">
+    </div>
+  </div>
+  <div class="row2">
+    <div>
+      <label>浅睡思考间隔（分钟，0 关闭）</label>
+      <input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45">
+    </div>
+    <div><label>上下文上限 (Tokens)</label><input id="inContext" type="number" min="2048" max="128000" value="8192"></div>
+  </div>
+  <label for="inApiKey">API Key（可选，保存在本机）</label>
+  <input id="inApiKey" type="password" placeholder="可选（本地/内网模型可留空）" autocomplete="off">
+  <div class="hint" id="keyHint"></div>
+  <div class="hint">支持兼容 /chat/completions 的服务。启用后会向所填服务发送当前伙伴的状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
+
+
+  <h3>调试</h3>
+  <div class="weather-box">
+    <label class="check"><input type="checkbox" id="inDebugEnabled"> 在宠物旁显示调试信息（鼠标可穿透）</label>
+    <label class="check"><input type="checkbox" id="inDebugAction"> 显示当前动作与播放进度</label>
+    <label class="check"><input type="checkbox" id="inDebugExpr"> 显示当前表情</label>
+    <label class="check"><input type="checkbox" id="inDebugState"> 显示全部状态数值（包含健康/清洁/精力/无聊/亲密度）</label>
+    <label class="check"><input type="checkbox" id="inDebugCamera"> 显示镜头角度、位移、帧率、窗口大小与屏幕缩放</label>
+    <div class="hint">调试面板跟随宠物移动，靠近屏幕边缘时自动换边。重启后保留开关状态。大模型请求日志（完整输入与输出）自动追加到用户目录 ~/.qpet/llm.log（JSONL，单文件超过 4MB 自动轮转）。</div>
+  </div>
+
+
+  </section>
+  <section id="desktop" hidden>
+  <h3>桌面窗口</h3>
+  <fieldset id="inPetSize" aria-describedby="petSizeHint">
+    <legend>宠物大小</legend>
+    <div class="size-options">
+      <label><input type="radio" name="petSize" value="small">小 <span>50%</span></label>
+      <label><input type="radio" name="petSize" value="medium" checked>中 <span>80%</span></label>
+      <label><input type="radio" name="petSize" value="large">大 <span>100%</span></label>
+    </div>
+    <div class="hint" id="petSizeHint">六只伙伴共用。默认中档，保存后按当前屏幕的可用空间自动适配。</div>
+  </fieldset>
+  <label class="check"><input type="checkbox" id="inTop"> 窗口始终置顶</label>
+  <label class="check" id="ctRow"><input type="checkbox" id="inClickThrough"> 鼠标穿透（鼠标悬停宠物或弹出菜单时可点击，移开则点击穿透到桌面）</label>
+
+
+  <h3>快捷键</h3>
+  <label class="check"><input type="checkbox" id="inShortcuts"> 启用全局快捷键</label>
+  <div id="keys"></div>
+  <div class="hint">调试菜单默认隐藏。按快捷键后右键点击托盘图标即可看到，再按一次隐藏。动作预览不会改变日记。与其他程序冲突的组合会标记为不可用。</div>
+  <h3>小窝与室内环境</h3>
+<label>专属窝垫<select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
+<label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
+<label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
+<div class="hint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
+<h3>环境感知 · 天气（可选，默认关闭）</h3>
+  <div class="weather-box">
+    <label class="check"><input type="checkbox" id="inWeatherEnabled"> 启用天气感知（让宠物感知外面天气）</label>
+    <label class="check"><input type="checkbox" id="inBriefing"> 每日天气简报 · 开启天气后，等我醒透了提醒你</label>
+<label>天气来源</label>
+    <select id="inWeatherMode">
+      <option value="manual">手动填写（不联网）</option>
+      <option value="open-meteo">Open-Meteo（免 Key，需联网）</option>
+      <option value="custom">自定义 API</option>
+    </select>
+    <div id="wManual">
+      <div class="row2">
+        <div>
+          <label>当前天气</label>
+          <select id="inWeatherCond">
+            <option>晴</option><option>多云</option><option>阴</option><option>小雨</option><option>大雨</option><option>雪</option><option>闷热</option><option>寒冷</option>
+          </select>
+        </div>
+        <div>
+          <label>温度（℃）</label>
+          <input id="inWeatherTemp" type="number" step="1" value="22">
+        </div>
+      </div>
+    </div>
+    <div id="wOpenMeteo">
+      <div class="row2">
+        <div>
+          <label>城市名（中文/拼音）</label>
+          <input id="inWeatherCity" type="text" placeholder="例如：上海 / Shanghai">
+        </div>
+      </div>
+      <div class="row2">
+        <div>
+          <label>纬度（可选，填了优先于城市）</label>
+          <input id="inWeatherLat" type="text" placeholder="31.23">
+        </div>
+        <div>
+          <label>经度（可选）</label>
+          <input id="inWeatherLon" type="text" placeholder="121.47">
+        </div>
+      </div>
+    </div>
+    <div id="wCustom">
+      <label>自定义天气 API URL（GET，返回 JSON）</label>
+      <input id="inWeatherUrl" type="text" placeholder="https://example.com/weather">
+      <label>API Key（可选，以 Authorization: Bearer 发送，加密保存）</label>
+      <input id="inWeatherKey" type="password" placeholder="留空保持不变" autocomplete="off">
+      <div class="hint">返回 JSON 示例：{"condition":"小雨","tempC":18,"isDay":true,"humidity":80}（字段缺失会尽量兼容 condition/weather/text、tempC/temp、isDay/day）。</div>
+    </div>
+    <div class="row2" style="align-items:flex-end; margin-top:4px">
+      <div>
+        <label>刷新间隔（分钟，5–240）</label>
+        <input id="inWeatherRefresh" type="number" min="5" max="240" step="1" value="30">
+      </div>
+      <div>
+        <button class="mini-btn" id="btnWeatherRefresh" style="width:100%">立即刷新</button>
+      </div>
+    </div>
+    <div class="status-line" id="weatherStatus"></div>
+    <div class="hint">仅在启用后按所选方式获取天气；联网模式会向所选天气服务发送查询所需的城市或坐标。失败不会影响宠物运行。</div>
+  </div>
+
+
+  </section>
+  </main>
+  <footer><span id="selection"></span><button class="primary" id="btnSaveSettings">保存并关闭</button></footer>
+</div>
+<dialog id="confirmReset">
+  <h3>重新开始？</h3>
+  <p id="resetText"></p>
+  <form method="dialog"><button value="cancel">取消</button><button class="danger" value="reset">确认重置</button></form>
+</dialog>
+<div class="toast" id="toast"></div>
+<div id="err"></div>
+<script type="module" src="./settings.js"></script>
+</body>
+</html>

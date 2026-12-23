@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QPet</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' app: data: blob:; font-src 'self' data:; worker-src 'self' blob:">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="bubble" id="bubble"></div>
+<div class="zzz">Z z z</div>
+<div id="curiosity" aria-hidden="true">
+  <svg viewBox="0 0 42 46" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="rotate(12 17 23)">
+      <path d="M8 14a9 9 0 1 1 14 7.5Q17 24 17 27M17 36v.1" stroke="#fffdf2" stroke-width="11"/>
+      <path d="M8 14a9 9 0 1 1 14 7.5Q17 24 17 27M17 36v.1" stroke="currentColor" stroke-width="6"/>
+    </g>
+    <path class="spark" d="M34 23q0 7 6 8-6 1-6 8-1-7-7-8 6-1 7-8Z" fill="#ffc753" stroke="#fffdf2" stroke-width="2" />
+    <path class="bang" d="M38 17l-5 12m-3 6v.1" stroke="#fffdf2" stroke-width="8"/>
+    <path class="bang" d="M38 17l-5 12m-3 6v.1" stroke="#f39b37" stroke-width="4.5"/>
+  </svg>
+</div>
+<div class="emote" id="emote"></div>
+<button class="poop-btn hidden" id="poopBtn" type="button" title="便便还没铲，点击铲屎" aria-label="铲屎">💩</button>
+
+<div class="hud hidden" id="hud"></div>
+
+<div class="tool-fx" id="toolFx"><div class="tool-wrap" id="toolWrap"><div class="tool-visual" id="toolVisual"></div></div></div>
+<div id="holdRing" class="hidden" aria-hidden="true"></div>
+<div class="radial hidden" id="radialMenu" role="group" aria-label="伙伴互动菜单"></div>
+
+
+<div class="chatbar hidden" id="chatbar">
+  <input id="chatInput" type="text" maxlength="300" autocomplete="off" placeholder="和我说说话…">
+  <button id="chatSend">发送</button>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="err"></div>
+<script src="../shared/companionship.js"></script>
+  <script src="../shared/petCore.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

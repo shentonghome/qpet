@@ -1,0 +1,61 @@
+{
+  "name": "qpet",
+  "version": "0.1.0",
+  "description": "QPet - LLM-driven 3D desktop pet",
+  "main": "main/main.js",
+  "author": "QPet",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/motion.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/windowLayout.cjs",
+    "test:desktop": "node test/desktop.cjs",
+    "test:welcome": "node test/welcome.cjs",
+    "pack": "electron-builder --dir --config scripts/unpacked.cjs",
+    "dist": "electron-builder",
+    "prestart": "node scripts/build-caret.cjs",
+    "test:caret": "powershell.exe -NoProfile -File test/caret.ps1",
+    "test:smoke": "node test/smoke.cjs",
+    "test:packed": "node test/smoke.cjs --packed"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "resedit": "^1.7.2"
+  },
+  "build": {
+    "appId": "com.qpet.desktop",
+    "productName": "QPet",
+    "files": [
+      "main/**/*",
+      "preload/**/*",
+      "renderer/**/*",
+      "shared/**/*",
+      "!node_modules/three/{examples,src}/**/*",
+      "!node_modules/three/build/!(three.module.min.js)",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "extraResources": [
+        {
+          "from": "build/native",
+          "to": "native",
+          "filter": [
+            "QPetCaret.exe"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    },
+    "beforePack": "./scripts/build-caret.cjs"
+  }
+}

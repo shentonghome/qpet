@@ -1,0 +1,257 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { once } = require('node:events');
+const wait = require('node:timers/promises').setTimeout;
+const core = require('../shared/petCore');
+const shots = process.env.QPET_CAPTURE;
+const scale = process.env.QPET_SCALE || '1';
+async function snap(w, name) {
+  if (!shots) return;
+  fs.mkdirSync(shots, { recursive: true });
+  fs.writeFileSync(
+    path.join(shots, scale + '-' + name + '.png'),
+    (await w.webContents.capturePage()).toPNG()
+  );
+}
+function run() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-onboarding-'));
+  try {
+    for (const phase of ['cancel', 'adopt', 'restart']) {
+      const p = spawnSync(require('electron'), [__filename], {
+        windowsHide: true,
+        encoding: 'utf8',
+        timeout: 50000,
+        env: { ...process.env, QPET_PHASE: phase, QPET_ROOT: dir }
+      });
+      if (p.error) throw p.error;
+      assert.equal(p.status, 0, phase + ' ' + p.stdout + '\n' + p.stderr);
+      assert.ok(fs.existsSync(path.join(dir, phase + '.done')), phase + ' not completed');
+      const file = path.join(dir, 'home', '.qpet', 'state.json');
+      if (phase === 'cancel') assert.ok(!fs.existsSync(file));
+      else {
+        const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+        assert.equal(s.pet.breed, 'husky');
+        assert.equal(s.pet.name, '雪糕');
+        assert.deepEqual(Object.keys(s.companions), phase === 'restart' ? ['orange'] : []);
+      }
+    }
+    console.log(
+      'Welcome: cancel, six animated previews, name drafts, adoption and restart, tray, shortcuts, animation preview, diary and silent handoff passed.'
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+async function ready(w) {
+  if (w.webContents.isLoading()) await once(w.webContents, 'did-finish-load');
+  await wait(420);
+}
+async function check(w, app, phase, getMenu, press) {
+  let wc = w.webContents;
+  const js = (code) => wc.executeJavaScript(code);
+  const api = (expr) => js('window.qpet.' + expr);
+  const findDebug = () => getMenu().items.find((i) => i.label === '调试');
+  if (phase !== 'restart') {
+    assert.match(wc.getURL(), /welcome.html/);
+    assert.equal(await js('typeof qpet'), 'undefined');
+    if (phase === 'cancel') return;
+    const choices = await js('document.querySelectorAll("#choices button").length');
+    assert.equal(choices, 6);
+    const portraits = await js(`Promise.all([...document.querySelectorAll('#choices img')].map(async img => {
+      await img.decode();
+      return img.naturalWidth;
+    }))`);
+    assert.equal(portraits.filter(width => width > 0).length, choices, 'missing pet portraits');
+    const greeting = [];
+    for (const b of core.BREEDS) {
+      await wait(shots ? 1040 : 270);
+      const info = await js(`(()=>{
+       const canvas=document.querySelector('#preview');
+       return [document.querySelector('[aria-pressed=true]').dataset.breed,canvas.dataset.action,document.querySelector('#breed').textContent,canvas.width,document.body.scrollWidth-innerWidth,document.querySelector('#adopt').getBoundingClientRect().bottom-innerHeight];
+     })()`);
+      assert.equal(info[0], b.id);
+      assert.ok(core.ACTIONS[info[1]] && info[3] > 0, JSON.stringify(info));
+      assert.equal(info[2], b.name);
+      assert.equal(info[4], 0);
+      assert.ok(info[5] <= 0, JSON.stringify(info));
+      greeting.push(info[1]);
+      await snap(w, b.id);
+      // Check the rendered animal, not just the presence of a WebGL canvas.
+      const crop = await js(`(()=>{
+        const r=document.querySelector('#preview').getBoundingClientRect();
+        return {x:Math.round(r.x+r.width*.2),y:Math.round(r.y+r.height*.22),width:Math.round(r.width*.6),height:Math.round(r.height*.56)};
+      })()`);
+      const bitmap = (await wc.capturePage(crop)).toBitmap();
+      let solid = 0;
+      for (let j = 0; j < bitmap.length; j += 4) if (bitmap[j] + bitmap[j + 1] + bitmap[j + 2] < 515) solid++;
+      assert.ok(solid > bitmap.length / 400, b.id + ' preview was blank: ' + solid);
+      await js("document.getElementById('next').click()");
+    }
+    assert.ok(new Set(greeting).size >= 5);
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Left' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Left' });
+    await wait(190);
+    assert.equal(await js("document.querySelector('[aria-pressed=true]').dataset.breed"), 'golden');
+    await js(
+      `document.getElementById('prev').click();document.querySelector('#name').value='雪糕';document.getElementById('next').click();document.querySelector('[data-breed=husky]').click()`
+    );
+    assert.equal(await js("document.querySelector('#name').value"), '雪糕');
+    const before = await js("document.querySelector('#preview').dataset.action");
+    await js("document.querySelector('#preview').click()");
+    await wait(300);
+    assert.notEqual(await js("document.querySelector('#preview').dataset.action"), before);
+    const created = once(app, 'browser-window-created');
+    await js("document.getElementById('adopt').click()");
+    [, w] = await created;
+    wc = w.webContents;
+    await ready(w);
+  }
+  assert.match(wc.getURL(), /index.html/);
+  const b = await api('bootstrap()');
+  assert.equal(b.state.pet.breed, 'husky');
+  assert.equal(b.state.pet.name, '雪糕');
+  assert.deepEqual(Object.values(b.companions).filter((c) => c.days).length, 1);
+  assert.ok(!findDebug());
+  if (phase === 'adopt') return;
+  press('Ctrl+Alt+Shift+D');
+  assert.ok(findDebug());
+  const preview = (id) => getMenu().getMenuItemById('preview:' + id);
+  assert.ok(
+    preview('gaze') && preview('nose_touch') && preview('peekaboo') && preview('howl') && !preview('loaf')
+  );
+  preview('feed').click();
+  await wait(400);
+  assert.equal(await js('document.querySelector("#stage").dataset.preview'), 'feed');
+  assert.deepEqual((await api('getState()')).life.lastCare, {});
+  press('Ctrl+Alt+1');
+  await wait(190);
+  assert.equal(await js('document.querySelector("#stage").dataset.preview'), undefined);
+  press('Ctrl+Alt+2');
+  await wait(190);
+  const current = await api('getState()');
+  assert.ok(current.life.lastCare.feed && current.life.lastCare.water);
+  press('Ctrl+Alt+4');
+  await wait(150);
+  assert.equal((await api('getState()')).behavior.actionId, 'gaze');
+  await wait(1050);
+  // Tap the face in the real gaze pose. It should answer with a nose touch.
+  const { width, height } = w.getContentBounds();
+  const face = { x: Math.round(width * 0.5), y: Math.round(height * 0.41) };
+  wc.sendInputEvent({ type: 'mouseMove', ...face });
+  await wait(100);
+  for (const type of ['mouseDown', 'mouseUp']) {
+    wc.sendInputEvent({ type, button: 'left', clickCount: 1, ...face });
+  }
+  await wait(510);
+  const reply = await api('getState()');
+  assert.equal(reply.behavior.actionId, 'nose_touch');
+  assert.ok(reply.life.lastCare.nose_touch);
+  assert.ok(!(await js("!!document.querySelector('.bubble.show,.emote.show')")));
+  press('Ctrl+Alt+3');
+  await wait(190);
+  assert.ok((await api('getState()')).life.lastCare.play);
+  await api("chat('躲猫猫')");
+  assert.equal((await api('getState()')).behavior.actionId, 'peekaboo');
+  press('Ctrl+Alt+D');
+  await wait(510);
+  assert.ok((await api('bootstrap()')).config.debug.enabled);
+  assert.ok(w.getChildWindows().some((d) => d.isVisible() && !d.isFocused()));
+  await api("interact('sleep')");
+  preview('peekaboo').click();
+  await wait(270);
+  assert.equal(await js("document.querySelector('#stage').dataset.preview"), 'peekaboo');
+  assert.ok((await api('getState()')).sleeping);
+  findDebug()
+    .submenu.items.find((i) => i.label === '结束动作预览')
+    .click();
+  await wait(180);
+  assert.equal(await js("document.querySelector('#stage').dataset.preview"), undefined);
+  assert.ok((await api('getState()')).sleeping);
+  const created = once(app, 'browser-window-created');
+  await api('openSettings()');
+  const [, settings] = await created;
+  await ready(settings);
+  const ui = (code) => settings.webContents.executeJavaScript(code);
+  await ui("document.querySelector('[data-tab=diary]').click()");
+  await wait(300);
+  const diary = await ui("document.querySelector('#careTimes').textContent");
+  assert.ok(
+    diary.includes('吃饭今天') && diary.includes('喝水今天') && diary.includes('洗澡暂无记录'),
+    diary
+  );
+  assert.equal(await ui("document.querySelectorAll('#keys kbd').length"), 6);
+  await snap(settings, 'diary');
+  settings.close();
+  await wait(160);
+  await api("updatePet({breed:'orange'})");
+  await wait(490);
+  assert.ok(!preview('bark') && preview('loaf') && preview('sharpen_claws'));
+  assert.equal(await js("document.body.classList.contains('handoff')"), true);
+  assert.deepEqual((await api('getState()')).life.lastCare, {});
+  assert.ok(!(await js("!!document.querySelector('.toast.show,.bubble.show,.emote.show')")));
+  await snap(w, 'handoff');
+  await api("updatePet({breed:'husky'})");
+  assert.equal((await api('getState()')).life.lastCare.nose_touch, reply.life.lastCare.nose_touch);
+  await api('saveConfig({shortcuts:false})');
+  assert.ok(!findDebug());
+  assert.ok((await api('bootstrap()')).config.keys.every((k) => !k.available));
+}
+if (!process.versions.electron) run();
+else {
+  const { app, Tray, globalShortcut } = require('electron');
+  const dir = process.env.QPET_ROOT,
+    phase = process.env.QPET_PHASE;
+  assert.ok(dir && ['cancel', 'adopt', 'restart'].includes(phase));
+  app.commandLine.appendSwitch('force-device-scale-factor', scale);
+  for (const k of ['home', 'userData', 'appData', 'sessionData']) {
+    const d = path.join(dir, k);
+    fs.mkdirSync(d, { recursive: true });
+    app.setPath(k, d);
+  }
+  os.homedir = () => path.join(dir, 'home');
+  let menu;
+  const callbacks = new Map(),
+    orig = Tray.prototype.setContextMenu;
+  Tray.prototype.setContextMenu = function (m) {
+    menu = m;
+    return orig.call(this, m);
+  };
+  // Route key callbacks within this isolated app. No OS-wide test keystrokes.
+  globalShortcut.register = (key, cb) => {
+    callbacks.set(key, cb);
+    return true;
+  };
+  globalShortcut.unregister = (key) => callbacks.delete(key);
+  const errors = [];
+  app.on('web-contents-created', (_, wc) =>
+    wc.on('console-message', (_, level, msg) => {
+      if (level >= 3) errors.push(msg);
+    })
+  );
+  app.once('browser-window-created', (_, w) => {
+    w.webContents.once('did-finish-load', async () => {
+      try {
+        await wait(500);
+        await check(
+          w,
+          app,
+          phase,
+          () => menu,
+          (key) => callbacks.get(key)()
+        );
+        assert.deepEqual(errors, []);
+        fs.writeFileSync(path.join(dir, phase + '.done'), 'ok');
+        if (phase === 'cancel') w.close();
+        else app.quit();
+      } catch (e) {
+        console.error(errors, e);
+        app.exit(1);
+      }
+    });
+  });
+  require('../main/main.js');
+}
