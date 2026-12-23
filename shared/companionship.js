@@ -156,7 +156,8 @@
     const doze = s.doze ? clamp((t - s.doze.start) / (s.doze.end - s.doze.start)) : 0;
     const awake = s.sleeping ? 0 : clamp(1 - inertia * 0.9 - doze * 0.64);
     const hot = clamp((temp - (breed === 'husky' ? 24 : 26)) / 5);
-    const cold = clamp(((breed === 'husky' ? 16 : 21) - temp) / 5);
+    const insulation = s.sleeping && s.blanket ? 0.22 : 1;
+    const cold = clamp(((breed === 'husky' ? 16 : 21) - temp) / 5) * insulation;
     const exercise = heat(s, t);
     const interest = clamp((s.stats.boredom + 25) / 100);
     const energy = s.stats.energy;
@@ -209,6 +210,9 @@
       run: 0.93,
       play: 0.96,
       tease: 0.65,
+      dance: 0.55,
+      stalk: 0.24,
+      welcome_wag: 0.32,
       hop: 0.36,
       pounce: 0.42,
       come: 0.19,

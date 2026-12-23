@@ -40,9 +40,9 @@ function createShortcuts(service, run) {
   return { enable, info, stop };
 }
 const groups = [
-  ['亲近与回应', 'gaze nose_touch peekaboo invite flex_paw rub wave slow_blink wink giggle head_tilt come'],
-  ['姿态与休息', 'stand sit lie loaf curl daze sleep wake stretch yawn sunbathe'],
-  ['玩耍与运动', 'play tease play_bow hop roll pounce tailplay run wander dig knead sharpen_claws'],
+  ['亲近与回应', 'gaze nuzzle nose_touch peekaboo invite flex_paw rub wave slow_blink wink giggle head_tilt come'],
+  ['姿态与休息', 'stand sit lie loaf chin_rest curl daze sleep wake stretch yawn sunbathe'],
+  ['玩耍与运动', 'dance welcome_wag stalk play tease play_bow hop roll pounce tailplay run wander dig knead sharpen_claws'],
   ['日常照顾', 'feed water heal bathe groom pat pet shake scratch'],
   ['表情与声音', 'look listen sniff blep pant sneeze meow hiss growl howl bark refuse']
 ];

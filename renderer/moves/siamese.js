@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import {
   gate,
@@ -21,6 +22,7 @@ const { sin, cos } = Math;
 
 // Windflower: delicate alternating steps, high wrist, quick answer, long slow blink.
 const actions = {
+  ...companionMoves('siamese'),
   gaze: (e) => gaze(e, 'siamese'),
   nose_touch: (e) => noseTouch(e, 'siamese'),
   peekaboo: (e) => peekaboo(e, 'siamese'),

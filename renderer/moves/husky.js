@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import { gate, pulse, wave, rest, leap, scratch, lickPaw, salute, tumble, knead, shake } from './gestures.js';
 import { offer, gaze, noseTouch, peekaboo } from './gestures.js';
@@ -7,6 +8,7 @@ const { sin, cos } = Math;
 
 // Husky: leads with the ears, coils before a bound, throws its head back to sing.
 const actions = {
+  ...companionMoves('husky'),
   gaze: (e) => gaze(e, 'husky'),
   nose_touch: (e) => noseTouch(e, 'husky'),
   peekaboo: (e) => peekaboo(e, 'husky'),

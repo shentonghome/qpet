@@ -1,3 +1,4 @@
+import { Orbit } from './orbit.js';
 import { Handoff } from './handoff.js';
 import { contactAt } from './contact.js';
 import { Accessories, lightProps } from './accessories.js';
@@ -63,6 +64,7 @@ const presenceCtx = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, spee
 const dragFacing = { active: false, tx: 0, ty: 0 };
 const camCur = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
 
+const orbit = new Orbit(camCur);
 const pointer = { x: 0, y: 0 };
 const lastMouse = { x: 0, y: 120 };
 
@@ -372,6 +374,7 @@ function loadPet(breedId, changed = false) {
   if (!renderer) return;
   try {
     const next = buildPet(breedId);
+    orbit.reset();
     const actor = new PetAnimator(next.rig, next);
     actor.setModifiers(state, core.lifeSummary(state), core.mind.senses(state));
     if (handoff) {
@@ -667,6 +670,7 @@ function updatePoopUi() {
   }
 }
 function activeTool() {
+  if (state?.sleeping) return core.getTool('hand');
   if (tools.length) {
     for (const t of tools) if (t.id === currentTool) return t;
     return tools[0];
@@ -802,7 +806,7 @@ async function selectTool(id) {
   playToolAnim('switch');
 }
 function cycleTool(dir) {
-  if (tools.length < 2) return;
+  if (state.sleeping || tools.length < 2) return;
   let idx = tools.findIndex(function (t) {
     return t.id === currentTool;
   });
@@ -880,7 +884,9 @@ async function openRadialMenu(press) {
     ['bathe', '洗澡'],
     ['heal', '看病'],
     hasPoop() ? ['scoop', '打扫'] : ['play', '陪玩'],
-    ...tools.map((t) => [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
+    ...tools.map((t) => state.sleeping && t.id !== 'hand'
+      ? ['blanket', state.blanket ? '收毯' : '盖毯']
+      : [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
     ['chat', '聊天', 'link'],
     ['hud', '状态', 'link'],
     ['settings', '设置', 'link']
@@ -906,7 +912,10 @@ async function openRadialMenu(press) {
 }
 
 function radialAction(id) {
-  if (['feed', 'water', 'bathe', 'heal', 'scoop', 'play', 'sleep', 'wake'].includes(id)) qpet.interact(id);
+  if (id === 'blanket') {
+    qpet.interact('blanket').then((r) => showToast(r.covered ? core.BLANKETS[state.pet.breed] + ' · 已盖好' : r.reply));
+  }
+  else if (['feed', 'water', 'bathe', 'heal', 'scoop', 'play', 'sleep', 'wake'].includes(id)) qpet.interact(id);
   else if (id === 'chat') openChat();
   else if (id === 'hud') showHud();
   else if (id === 'settings') qpet.openSettings();
@@ -984,7 +993,7 @@ function overPetModel(x, y) {
 }
 
 function computeInteractive(target, x, y) {
-  if (chatOpen || radialOpen || rightPress || dragState) return true;
+  if (orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
   if (target && target.closest && target.closest('.hud,.chatbar,.radial-item,.poop-btn')) return true;
   if (target && target.id === 'stage') return overPetModel(x, y);
   return false;
@@ -1014,6 +1023,22 @@ function updateHover(e) {
 
 function bindUi() {
   const canvas = $('#stage');
+  orbit.bind(canvas, {
+    allowed: (e) => !chatOpen && !radialOpen && !handoff &&
+      (e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
+    cancel() {
+      cancelRightPress();
+      if (dragState) qpet.dragEnd();
+      dragState = null;
+      dragFacing.active = false;
+      clearTimeout(clickTimer);
+      clickTimer = null;
+      hideToolFx();
+      pointer.x = pointer.y = 0;
+      setHover(true);
+    },
+    release: refreshHover
+  });
   document.addEventListener('pointermove', (e) => {
     pointer.x = (e.clientX - window.innerWidth / 2) / (window.innerWidth / 2);
     pointer.y = -((e.clientY - window.innerHeight * 0.5) / (window.innerHeight * 0.5));
@@ -1113,7 +1138,7 @@ function bindUi() {
       clearTimeout(p.timer);
       $('#holdRing').classList.add('hidden');
       const hit = pickAt(e.clientX, e.clientY);
-      if (hit && !state.sleeping) {
+      if (hit) {
         if (
           !rightPress.stroking ||
           (hit.part !== rightPress.region && performance.now() - rightPress.lastStroke > 700) ||
@@ -1227,6 +1252,7 @@ function bindUi() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      orbit.reset();
       cancelRightPress();
       closeChat();
       hideHud();
@@ -1274,7 +1300,9 @@ function handleTap(hit) {
 function bindIpc() {
   qpet.onState((s) => {
     const refreshMenu = radialOpen && (state?.sleeping !== s.sleeping || hasPoop() !== !!s.poop?.has);
+    const changedSleep = state?.sleeping !== s.sleeping;
     state = s;
+    if (changedSleep) updateToolUi();
     if (refreshMenu) cancelRightPress();
     updateHud();
     if (animator && !handoff && !previewTimer) {

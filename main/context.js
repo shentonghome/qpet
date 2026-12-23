@@ -61,7 +61,7 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
       ? ''
       : chat
         ? '主人正在对你说话。理解前文、否定与条件；用 do_action 表达意图和情绪。安慰用 comfort_owner；暂时不打扰用 quiet；邀请玩用 invite_play，等主人同意；只做动作设 silent。遵守禁用项。'
-        : '用 plan_actions，通常0～1个安静动作或空计划。偶尔1～3步。趴下、母鸡蹲、坐下等用 hold。空闲可安静对视 gaze、碰鼻尖 nose_touch、躲猫猫 peekaboo。' +
+        : '用 plan_actions，通常0～1个安静动作或空计划。偶尔1～3步。趴下、猫面包、坐下等用 hold。空闲可安静对视 gaze、碰鼻尖 nose_touch、躲猫猫 peekaboo。' +
           core.describeActionPlan('lie') +
           '。'
   ]

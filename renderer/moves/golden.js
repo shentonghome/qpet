@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import {
   gate,
@@ -20,6 +21,7 @@ const { sin, cos } = Math;
 
 // Retriever: long reaching strides, trailing ears, soft jaw and an eager second paw.
 const actions = {
+  ...companionMoves('golden'),
   gaze: (e) => gaze(e, 'golden'),
   nose_touch: (e) => noseTouch(e, 'golden'),
   peekaboo: (e) => peekaboo(e, 'golden'),

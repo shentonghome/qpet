@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import {
   gate,
@@ -21,6 +22,7 @@ const { sin, cos } = Math;
 
 // Orange tabby: tracks a snack, shifts its belly, then commits to the leap.
 const actions = {
+  ...companionMoves('orange'),
   gaze: (e) => gaze(e, 'orange'),
   nose_touch: (e) => noseTouch(e, 'orange'),
   peekaboo: (e) => peekaboo(e, 'orange'),

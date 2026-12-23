@@ -1,5 +1,6 @@
 // Small two-tone line drawings sized for the transparent 240px window.
 const paths = {
+  blanket: '<path d="M3 6q8-6 18 0v12Q11 14 3 20ZM3 9q8-5 18 0"/><path d="M14 10a3 3 0 1 1-4 4 4 4 0 0 0 4-4Z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   hand: '<path d="M6 12V6a1.6 1.6 0 0 1 3.2 0V4a1.6 1.6 0 1 1 3.2 0v1a1.6 1.6 0 1 1 3.2 0v2a1.6 1.6 0 1 1 3.2 0v7c0 10-11 10-14 4l-3-6q0-3 2.7-1L6 13M9 6v4m3.4-5v5m3.2-3v4"/>',
   wand: '<path d="m3 21 11-11m-8 9-2-2M14 10C10 2 22 0 21 6q-1 6-7 4Zm0 0q-4 9 4 8 5-5-4-8Z"/>',

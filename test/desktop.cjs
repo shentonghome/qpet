@@ -401,7 +401,7 @@ async function check(win, phase) {
     await ring('sleep');
     await testRightSlide();
     assert.equal((await api("chat('吐舌头')")).action, 'wink');
-    const loaf = await api("chat('母鸡蹲')");
+    const loaf = await api("chat('猫面包')");
     assert.equal(loaf.state.behavior.actionId, 'loaf');
     assert.equal(loaf.state.behavior.mode, 'hold');
     assert.ok(loaf.state.behavior.endsAt - loaf.state.behavior.startedAt >= 84000);
@@ -412,7 +412,9 @@ async function check(win, phase) {
     assert.ok(!(await run(`!!document.querySelector('#curiosity.show')`)));
     win.webContents.send('pet:typing', { active: false });
     await require('node:timers/promises').setTimeout(hug.dur + 1300);
-    assert.equal((await api('getState()')).behavior.actionId, 'idle');
+    assert.equal(hug.state.behavior.restingOn, 'loaf');
+    assert.equal((await api('getState()')).behavior.actionId, 'loaf', 'cuddle returned to the folded posture');
+    assert.ok(!(await api("interact('blanket')")).ok);
     const lying = await api("chat('趴下')");
     assert.equal(lying.state.behavior.mode, 'hold');
     assert.ok(lying.state.behavior.endsAt - lying.state.behavior.startedAt >= 84000);
@@ -423,6 +425,11 @@ async function check(win, phase) {
     await api(`chat('小麦今天看见了蒲公英')`);
     assert.ok((await api(`interact('sleep')`)).ok);
     await ring('wake');
+    await ring('blanket');
+    assert.ok((await api("interact('blanket')")).covered);
+    for (let i = 0; i < 4; i++) assert.ok(!(await api("interact('pet','chin')")).woke);
+    assert.ok((await api('getState()')).blanket);
+    assert.ok(!(await api("interact('uncover')")).covered);
     await api(`updatePet({breed:'british'})`);
     // Hold the response until a different animal is on the desktop.
     const server = http.createServer();

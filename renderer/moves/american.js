@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import {
   gate,
@@ -20,6 +21,7 @@ const { sin, cos } = Math;
 
 // Silver tabby: follow with the eyes, stalk, then spring. Short elastic steps.
 const actions = {
+  ...companionMoves('american'),
   gaze: (e) => gaze(e, 'american'),
   nose_touch: (e) => noseTouch(e, 'american'),
   peekaboo: (e) => peekaboo(e, 'american'),

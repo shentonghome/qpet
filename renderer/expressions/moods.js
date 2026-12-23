@@ -1,6 +1,11 @@
 // Semantic expression requested by the current activity. Each breed interprets
 // it independently and can override it for its own habits or a specific action.
 const feelings = {
+  chin_rest: 'content',
+  dance: 'happy',
+  stalk: 'focused',
+  nuzzle: 'bliss',
+  welcome_wag: 'excited',
   sleep: 'sleep',
   wake: 'sleepy',
   yawn: 'sleepy',
@@ -54,7 +59,7 @@ const feelings = {
   curl: 'sleepy'
 };
 export function feeling({ action, mods, attention, touch }) {
-  if (mods.sleeping && action === 'pat') return 'sleep';
+  if (mods.sleeping && (action === 'pat' || action === 'pet')) return 'sleep';
   if (touch?.style === 'dodge') return 'startled';
   if (touch?.style === 'shy') return 'content';
   if (touch?.style === 'delighted') return touch.delight > 0.52 ? 'excited' : 'happy';

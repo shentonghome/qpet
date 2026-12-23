@@ -1,3 +1,4 @@
+import { Blanket } from './blanket.js';
 import * as T from './three.js';
 import { V, TAU, smooth, clamp } from './math.js';
 
@@ -128,19 +129,21 @@ function build(breed) {
   // The top is at the animal's ground plane. The raised edge cups its paws.
   return { g, mat, h, rx };
 }
-const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf', 'sleep', 'sunbathe']);
+const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf', 'chin_rest', 'sleep', 'sunbathe']);
 export class Bed {
   constructor(root) {
     this.root = root;
+    this.blanket = new Blanket(root);
     this.level = 0;
     this.quiet = 0;
   }
   update(a, dt, mode) {
+    this.blanket.update(a, dt);
     const pose = a.lastPose;
     const prev = this.level;
     dt = clamp(dt, 0, 0.1);
     const relax =
-      restful.has(a.action) ||
+      restful.has(a.layer?.base || a.action) ||
       (prev > 0.4 &&
         ['pat', 'pet', 'wink', 'slow_blink', 'listen', 'look', 'yawn', 'groom', 'wake'].includes(a.action));
     this.quiet = relax ? this.quiet + dt : 0;

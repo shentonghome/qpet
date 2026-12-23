@@ -1,3 +1,4 @@
+import { easeArrival, glance, sampleLayer, startLayer } from './posture.js';
 import americanMoves from './moves/american.js';
 import siameseMoves from './moves/siamese.js';
 import britishMoves from './moves/british.js';
@@ -21,7 +22,7 @@ const MOVES = {
   golden: goldenMoves
 };
 
-const quiet = new Set(['sleep', 'curl', 'lie', 'loaf', 'sunbathe', 'roll', 'wake']);
+const quiet = new Set(['chin_rest', 'sleep', 'curl', 'lie', 'loaf', 'sunbathe', 'roll', 'wake']);
 const faceLocks = new Set([
   'sleep',
   'wake',
@@ -37,6 +38,11 @@ const faceLocks = new Set([
   'sharpen_claws',
   'invite',
   'gaze',
+  'dance',
+  'stalk',
+  'welcome_wag',
+  'nuzzle',
+  'rub',
   'nose_touch',
   'peekaboo',
   'shake',
@@ -73,6 +79,8 @@ export class PetAnimator {
     this.def = def || {};
     this.breed = (def && def.breed) || 'siamese';
     this.moves = MOVES[this.breed] || MOVES.siamese;
+    this.layer = null;
+    this.familiarity = 0;
     this.action = 'idle';
     this.actionLabel = '';
     this.start = 0;
@@ -156,6 +164,7 @@ export class PetAnimator {
     const now = this.clock();
     const prior = this.action;
     action = Object.hasOwn(this.moves.actions, action) ? action : 'idle';
+    this.layer = startLayer(this, action, opts);
     // Hold and loop refreshes retain phase. A new one-shot gets a fresh attack.
     const resume =
       prior === action && (this.hold || this.loop) && (opts.mode === this.mode || opts.hold || opts.loop);
@@ -207,7 +216,7 @@ export class PetAnimator {
     )
       this.blendDur = 1.12;
     if (action === 'sleep' && this.sleepStart === null) this.sleepStart = now;
-    if (action !== 'sleep' && !(action === 'pat' && this.mods.sleeping)) this.sleepStart = null;
+    if (action !== 'sleep' && !(['pat', 'pet'].includes(action) && this.mods.sleeping)) this.sleepStart = null;
     this.action = action || 'idle';
     this.actionLabel = label || '';
     this.start = now;
@@ -225,12 +234,14 @@ export class PetAnimator {
     if (life) {
       this.rig.root.scale.setScalar(life.size);
       this.stage = life.stage;
+      this.familiarity = life.familiarity || 0;
       this.learned = life.habits;
     }
     if (senses) this.vitals = { ...senses, seed: state.sleepSeed };
     const s = state.stats || {};
     this.mods.sick = !!state.sick;
     this.mods.sleeping = !!state.sleeping;
+    this.covered = !!(state.sleeping && state.blanket);
     if (state.sleeping && this.sleepSince !== state.sleepSince && state.sleepSince) {
       this.sleepStart = this.clock() - Math.max(0, Date.now() - state.sleepSince) / 1000;
     }
@@ -292,10 +303,12 @@ export class PetAnimator {
     dt = clamp(dt || 0.016, 0.0001, 0.1);
     this.ambientTime += dt;
     const amb = this.moves.ambient;
-    if (this.mods.sleeping && !['sleep', 'wake', 'pat'].includes(this.action))
+    if (this.mods.sleeping && !['sleep', 'wake', 'pat', 'pet'].includes(this.action))
       this.play('sleep', 3600000, '睡觉', { mode: 'hold' });
     if (!this.hold && this.action !== 'idle' && t - this.start >= this.dur) {
       if (this.mods.sleeping) this.play('sleep', 3600000, '睡觉', { mode: 'hold' });
+      else if (this.layer && !['idle', 'daze'].includes(this.layer.base))
+        this.play(this.layer.base, 12000, '', { mode: 'hold' });
       else this.play('idle', 1200, '');
     }
     const anim = this.action;
@@ -303,9 +316,9 @@ export class PetAnimator {
       elapsed = age + this.phaseOffset;
     const u = (this.motionU = this.loop
       ? (elapsed % this.cycleDur) / this.cycleDur
-      : progress(this, clamp(age / this.dur)));
+      : easeArrival(this, progress(this, clamp(age / this.dur)), age));
     const lockFace =
-      !!this.shot || !!this.touch || faceLocks.has(anim) || this.mods.sleeping || !!this.encounter;
+      !!this.shot || !!this.layer || !!this.touch || faceLocks.has(anim) || this.mods.sleeping || !!this.encounter;
     const canBody = !lockFace && !bodyLocks.has(anim);
     const canFace = !lockFace;
 
@@ -324,9 +337,12 @@ export class PetAnimator {
       attention,
       touch: this.touch,
       personality: this.personality,
+      mature: this.stage === '成熟',
+      familiarity: this.familiarity,
       dir: this.wanderDir
     };
-    const p = { ...neutral, ...this.moves.actions[anim](ctx) };
+    const p = { ...neutral, ...sampleLayer(this, ctx) };
+    if (anim === 'rub') p.closeUp = 0.74 * gateTouch(u, 0, 1, 0.32);
     // Crossfade the actual paw travel. Interpolating an ever-increasing
     // digging angle would play many strokes backwards on interruption.
     if (p.dig) {
@@ -346,7 +362,7 @@ export class PetAnimator {
     const awake = !this.mods.sleeping && anim !== 'sleep';
     // A sick or tired pet settles lower. Friends who like attention lean into
     // a visit; a reserved pet acknowledges it with a smaller ear movement.
-    const settled = awake && ['idle', 'sit', 'stand', 'lie', 'loaf', 'daze'].includes(anim);
+    const settled = awake && ['idle', 'sit', 'stand', 'lie', 'loaf', 'chin_rest', 'daze'].includes(anim);
     const tired = this.mods.sick ? 1 : clamp((35 - this.mods.energy) / 25);
     this.fatigue = lerp(this.fatigue, tired, 1 - Math.exp(-dt * 2.5));
     if (settled) {
@@ -362,18 +378,26 @@ export class PetAnimator {
     if (awake && this.fatigue < 0.62 && !this.mods.sick && this.vitals.awake > 0.79 && !this.vitals.quiet)
       add(p, this.habits.sample(anim, this.ambientTime, attention));
     else this.habits.sample('sleep', this.ambientTime, 0);
-    if (this.mods.sleeping && anim === 'pat') {
+    if (this.mods.sleeping && (anim === 'pat' || anim === 'pet')) {
       // A sleeping pat should not swivel a curled animal to face the camera.
-      const rest = this.moves.actions.sleep(ctx);
+      const rest = { ...neutral, ...this.moves.actions.sleep(ctx) };
       const touch = p.headY;
       Object.assign(p, rest);
       p.headY += 0.36 * touch * (1 - 0.91 * (this.vitals.depth || 0));
       p.eyes = p.jaw = p.tongue = 0;
     }
-    if (anim === 'sleep' || (this.mods.sleeping && anim === 'pat')) {
+    if (anim === 'sleep' || (this.mods.sleeping && (anim === 'pat' || anim === 'pet'))) {
       const seconds = Math.max(0, t - (this.sleepStart ?? t));
-      sleepingPose(p, seconds, this.breed, this.rig.S.dog, this.vitals);
-      if (anim === 'pat') {
+      // Settle onto the belly before pulling a blanket over the back.
+      const target = this.covered ? 1 : 0;
+      this.tuckWeight = lerp(this.tuckWeight ?? target, target, 1 - Math.exp(-dt * 1.25));
+      sleepingPose(p, seconds, this.breed, this.rig.S.dog, { ...this.vitals, covered: this.tuckWeight });
+      if (anim === 'pet') {
+        const k = gateTouch(u) * (1 - 0.63 * (this.vitals.depth || 0));
+        p.tilt += 0.058 * k;
+        p.earL += 0.108 * k;
+        p.smile = 0.58 * k;
+      } else if (anim === 'pat') {
         const k = gateTouch(u) * (1 - 0.86 * (this.vitals.depth || 0));
         const part = this.touch?.part;
         if (part === 'tail') p.wag += 0.47 * k;
@@ -425,9 +449,19 @@ export class PetAnimator {
       p.sway += 0.043 * reach;
     }
     if (awake && !this.encounter) character(this, p, ctx, settled, age);
+    if (this.layer?.base === 'loaf') {
+      p.pawL = p.pawR = p.bounce = 0;
+    }
+    if (this.touch?.favorite && awake) {
+      const joy = (0.5 + this.familiarity * 0.5) * gateTouch(u);
+      p.smile += 0.28 * joy;
+      p.tilt += 0.073 * joy;
+      p.earL += 0.091 * joy;
+    }
     p.snuffle =
       anim === 'sniff' ? Math.sin(12.4 * t) : 0.64 * Math.sin(9.7 * t) * gateTouch(t % 11, 3, 4.7, 0.21);
     if (this.encounter) Object.assign(p, this.encounter);
+    glance(this, p, ctx, age);
     p.eyes *= 1 - clamp(p.close || 0);
     p.eyes = clamp(p.eyes);
     p.smile = clamp(p.smile, 0, 1.58);
@@ -566,7 +600,7 @@ export class PetAnimator {
       if (canBody) {
         // A reclined pet keeps its chin towards the owner, even at the
         // edge of the screen. Deliberate turns towards typing still win.
-        const resting = this.action === 'loaf' || this.action === 'lie';
+        const resting = ['loaf', 'lie', 'chin_rest', 'curl'].includes(this.action);
         totYaw = this.restYawSm * (resting ? 0.28 : 1);
         totPitch = this.restPitchSm * (resting ? 0.46 : 1);
         if (this.curiousW > 0.001) {

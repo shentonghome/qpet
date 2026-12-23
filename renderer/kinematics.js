@@ -53,17 +53,34 @@ function wavePaw(base, elbow, wrist, paw, orientation, pose) {
   paw.copy(wrist).add(heel.applyQuaternion(orientation));
 }
 
-// The planted wrist stays fixed. Let the shoulder slide up the ribs so
-// the seated arm carries the load with a small, rearward elbow bend.
-function braceForeleg(base, joint, wrist, load) {
-  const upper = 0.37, lower = 0.465, flexion = 0.44;
-  const spanSq = upper * upper + lower * lower + 2 * upper * lower * cos(flexion);
+// Solve in the sagittal plane of the limb. The old world-space sitting
+// elbow stayed still even when the shoulder crossed it during a scratch.
+// A feline/canine elbow points back and down as the wrist comes forward.
+// Allow the scapula to glide along the rib cage, never drag a planted foot.
+function foreleg(base, wrist, side, stand, gesture, fold, kick, airborne, length, grounded) {
+  const extend = clamp(stand + (1 - stand) * gesture);
+  const upper = lerp(0.37, 0.574 * length, extend);
+  const lower = lerp(0.465, 0.62 * length, extend);
+  const contact = (1 - gesture) * (1 - kick) * (1 - airborne) * (1 - fold) * grounded;
+  const spanSq = upper * upper + lower * lower + 2 * upper * lower * cos(0.44);
   const dx = base.x - wrist.x, dz = base.z - wrist.z;
-  const shoulder = base.clone();
-  shoulder.y = wrist.y + sqrt(max(0, spanSq - dx * dx - dz * dz));
-  const elbow = middleJoint(shoulder, wrist, V(0.15, 0, -1), upper, lower);
-  base.lerp(shoulder, load);
-  joint.lerp(elbow, load);
+  const height = wrist.y + sqrt(max(0, spanSq - dx * dx - dz * dz));
+  const glide = lerp(0.19, 0.091, stand);
+  base.y += clamp(height - base.y, -glide, glide) * contact;
+
+  const axis = wrist.clone().sub(base);
+  const excess = axis.length() - (upper + lower) * 0.98;
+  if (excess > 0) {
+    const reach = min(excess, 0.17 + 0.16 * gesture);
+    base.addScaledVector(axis, reach / axis.length());
+  }
+  axis.subVectors(wrist, base);
+  const outward = 0.124 + gesture * 0.43 + fold * 0.246;
+  const pole = V(side * outward, -axis.z, axis.y);
+  const joint = middleJoint(base, wrist, pole, upper, lower);
+  // Keep the full furry elbow above the floor, including the low play bow.
+  joint.y = max(0.317, joint.y);
+  return joint;
 }
 
 function placeLeg(
@@ -80,7 +97,8 @@ function placeLeg(
   scratch,
   legLength,
   tuckPaw,
-  greeting
+  greeting,
+  floor
 ) {
   const { s, front, foot, pads, bend, thigh, shade, hipShade } = leg;
   const upright = 1 - stand;
@@ -103,31 +121,10 @@ function placeLeg(
     wrist.z -= 0.043 * stand + 0.027 * kick;
     wrist.y += 0.018 * stand;
   }
-  const pole = front ? V(s * (0.296 + gesture * 0.65), -0.392, -1) : V(0.231 * s, 0.31, 0.984);
-  const joint = middleJoint(
-    base,
-    wrist,
-    pole,
-    (front ? 0.592 : 0.531) * legLength,
-    (front ? 0.624 : 0.514) * legLength
-  );
-  if (front) {
-    // Take weight on a nearly straight foreleg; let the elbow fold on lift.
-    const planted = stand * (1 - kick) * (1 - gesture) * (1 - air) * (1 - fold);
-    joint.lerp(base.clone().lerp(wrist, 0.52), 0.58 * planted);
-    // In the sitting pose the weight falls through the heel of the paw.
-    joint.lerp(V(s * 0.337, 0.713, 0.623), upright * (1 - gesture));
-    // Carpus turns independently. Bending down before extending reveals the crook.
-    joint.lerp(
-      V(
-        s * (0.541 + 0.196 * abs(target.x) + 0.05 * wash),
-        0.607 + 0.083 * target.y,
-        0.614 + 0.088 * target.z
-      ),
-      gesture
-    );
-    joint.lerp(V(s * 0.49, base.y - 0.216, base.z - 0.073), fold * (1 - gesture));
-  } else {
+  const joint = front
+    ? foreleg(base, wrist, s, stand, gesture, fold, kick, air, legLength, 1 - smooth(0.176, 0.29, target.y))
+    : middleJoint(base, wrist, V(0.231 * s, 0.31, 0.984), 0.531 * legLength, 0.514 * legLength);
+  if (!front) {
     const relaxed = joint.clone().lerp(V(s * 0.713, 0.51, 0.117), upright);
     joint.copy(relaxed).lerp(V(s * 0.516, 0.375, base.z + 0.435), fold);
     // The stifle draws out and up as the hind paw reaches the ear.
@@ -150,12 +147,14 @@ function placeLeg(
     joint.lerp(V(0.409 * s, 0.432, 0.285), tuckPaw);
     wrist.lerp(V(0.32 * s, 0.372, 0.462), tuckPaw);
   }
-  if (greeting && s > 0) {
-    // Finish bracing before liftoff and release only after touchdown.
-    const load = smooth(0, 0.5, greeting.waveShift) * upright * (1 - gesture);
-    braceForeleg(base, joint, wrist, load);
-  } else if (greeting?.wave) {
+  if (greeting?.wave && s < 0) {
     wavePaw(base, joint, wrist, target, orientation, greeting);
+  }
+  // A rolling animal is solving in its own frame. Its elbow still needs
+  // clearance along the *world* up axis, particularly in long-legged dogs.
+  if (floor && front) {
+    const clearance = 0.312 - floor.distanceToPoint(joint);
+    if (clearance > 0) joint.addScaledVector(floor.normal, clearance);
   }
   foot.quaternion.copy(orientation);
   foot.position.copy(target);
@@ -228,7 +227,9 @@ export function poseRig(rig, p, t, phase, motion) {
     0.206 * p.pitch;
   const { breath, sleep, wash, lick, wave, waveShift, waveReach, scratch } = p;
   const rise = (legLength - 1) * 0.677 * (st - fold);
-  const pressure = 0.74 * wash + 0.792 * scratch + p.give;
+  // Unweight a reaching paw. Keep the hindquarters comparatively still.
+  const transfer = clamp(p.give + p.knock + p.swatL - p.swatR + 0.48 * wash, -1, 1);
+  const pressure = 0.74 * wash + 0.792 * scratch + transfer;
   const front = V(
     roll + 0.051 * pressure,
     1.156 + 0.227 * st + liftFront + breath + rise - 0.729 * fold - 0.548 * p.bow,
@@ -253,10 +254,12 @@ export function poseRig(rig, p, t, phase, motion) {
   // The greeting raises the -X paw. Keep the feet and root in place;
   // carry the ribs over the +X paw and let the haunches move less.
   rear.x += 0.035 * waveShift;
-  front.x += 0.181 * waveShift;
+  front.x += 0.181 * waveShift + 0.073 * transfer;
+  rear.x += 0.027 * transfer;
+  front.y -= 0.028 * Math.abs(transfer);
   front.y -= 0.038 * waveShift + 0.017 * waveReach;
   front.z += 0.087 * waveReach;
-  const lean = -0.147 * waveShift;
+  const lean = -0.147 * waveShift - 0.079 * transfer;
   const turn = 0.112 * waveReach;
   front.z -= 0.169 * p.loaf;
   rear.z += 0.158 * p.loaf;
@@ -411,15 +414,16 @@ export function poseRig(rig, p, t, phase, motion) {
     .applyQuaternion(head.quaternion)
     .add(head.position);
   const rest = clamp(fold + p.bow);
+  const floor = weight > 0.00001 ? new T.Plane(V(sin(angle), cos(angle), 0), kit.position.y) : null;
   for (const leg of legs) {
     const { s, front: isFront } = leg;
     const anchor = (isFront ? front : rear).clone();
     anchor.x += s * (isFront ? 0.337 + 0.066 * st : 0.624 - 0.202 * st) * width;
     anchor.z += isFront ? 0.226 - 0.125 * st + 0.087 * walkRoll * s : 0.052 - 0.085 * walkRoll * s;
     anchor.y += isFront ? -0.089 + 0.116 * st : -0.016;
-    if (isFront && waveShift) {
+    if (isFront && (waveShift || transfer)) {
       // Both shoulders glide relative to the ribs as the chest shifts.
-      anchor.x -= 0.062 * waveShift;
+      anchor.x -= 0.062 * waveShift + 0.031 * transfer;
       anchor.y += s * 0.17 * lean;
       anchor.z -= s * 0.337 * turn;
     }
@@ -476,7 +480,7 @@ export function poseRig(rig, p, t, phase, motion) {
       orient.slerp(angles(-1.23 + 0.302 * p.ripple, s * 0.288, 0.114 * s), swat);
       foot.lerp(contactPoint.clone().add(V(-0.048, -0.338 + 0.031 * lick, 0.094 - 0.059 * lick)), groom);
       orient.slerp(angles(-1.475 + 0.416 * lick, 2.623, 0.215), groom);
-      foot.lerp(V(-0.572, 1.622 + 0.164 * p.press, 1.57 + 0.39 * p.press + 0.652 * st), knock);
+      foot.lerp(V(-0.572, 1.58 + 0.143 * p.press, 1.49 + 0.255 * p.press + 0.48 * st), knock);
       orient.slerp(angles(-1.53 - 0.065 * p.press, -0.057, 0.15), knock);
     } else {
       foot.z += 0.284 * fold;
@@ -539,7 +543,8 @@ export function poseRig(rig, p, t, phase, motion) {
       itch,
       legLength,
       tuckPaw,
-      isFront && (waveShift > 0 || wave > 0) ? p : null
+      isFront && (waveShift > 0 || wave > 0) ? p : null,
+      floor
     );
     const contact = 1 - smooth(0, 0.189, weight);
     leg.shade.material.uniforms.alpha.value *= contact * (1 - tuckPaw);

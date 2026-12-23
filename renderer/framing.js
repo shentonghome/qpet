@@ -7,7 +7,7 @@ function shotDistance(animator) {
     action,
     rig: { S }
   } = animator;
-  switch (action) {
+  switch (animator.layer && !animator.layer.wand ? animator.layer.base : action) {
     case 'sharpen_claws':
     case 'invite':
       return 14.1;
@@ -32,6 +32,7 @@ function shotDistance(animator) {
       return S.drop ? 14.21 : 13.21;
     case 'loaf':
       return 11.98;
+    case 'chin_rest':
     case 'lie':
     case 'curl':
     case 'sunbathe':
@@ -52,12 +53,15 @@ export function framePet(camera, animator, dt, view) {
     0.443 * p.dine +
     0.382 * rest +
     0.16 * p.loaf +
-    0.379 * p.scratch;
+    0.379 * p.scratch + 0.24 * (animator.quiltWeight || 0) * (1 - p.nest);
   const watch = animator.curiousW * (1 - animator.dragW);
   theta *= 1 - watch;
-  if (['gaze', 'nose_touch', 'peekaboo'].includes(animator.action)) theta = 0;
+  if (['gaze', 'nose_touch', 'nuzzle', 'peekaboo'].includes(animator.action)) theta = 0;
   if (animator.orientationSource === 'chat') theta *= 0.38;
-  const elevation =
+  const yaw = view.orbitYaw || 0;
+  theta += yaw;
+  animator.viewerYaw = yaw;
+  const elevation = clamp((view.orbitPitch || 0) +
     0.126 +
     0.085 * p.lie +
     0.084 * rest +
@@ -66,8 +70,9 @@ export function framePet(camera, animator, dt, view) {
     0.26 * p.nest +
     0.181 * p.bellyUp +
     0.18 * p.claw +
+    0.085 * (animator.quiltWeight || 0) +
     0.048 * (animator.bedWeight || 0) +
-    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip));
+    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip)), -0.028, 1.16);
   const right = V(Math.cos(theta), 0, -Math.sin(theta));
   const back = V(
     Math.sin(theta) * Math.cos(elevation),
@@ -151,12 +156,14 @@ export function framePet(camera, animator, dt, view) {
   const overflow = Math.max(0, Math.max(left, rightmost) - guide * ratio * 0.926);
   const correction = clamp(bias, -overflow, overflow);
   target.addScaledVector(right, correction);
+  if (!view.ready) Object.assign(view, { tx: target.x, ty: target.y, tz: target.z, theta, phi: Math.PI / 2 - elevation, dist: guide });
   view.tx = lerp(view.tx, target.x, k);
   view.ty = lerp(view.ty, target.y, k);
   view.tz = lerp(view.tz, target.z, k);
   view.theta = lerp(view.theta, theta, k);
   view.phi = lerp(view.phi, Math.PI / 2 - elevation, k);
-  const projected = half + Math.abs(bias - (view.tx - x));
+  const projected = half + Math.abs(bias - correction -
+    ((view.tx - target.x) * right.x + (view.tz - target.z) * right.z));
   const dist = Math.max(guide, projected / (ratio * 0.93), vertical);
   const zoom = view.ready ? 1 - Math.exp(-clamp(dt, 0, 0.12) * (dist > view.dist ? 12 : 3.4)) : 1;
   view.dist = Math.max(guide, projected / (ratio * 0.973), vertical * 0.921, lerp(view.dist, dist, zoom));
@@ -170,13 +177,14 @@ export function framePet(camera, animator, dt, view) {
   camera.lookAt(view.tx, view.ty, view.tz);
   // Leave the full-body fit running in the background. A close-up is
   // attached to the moving cheek, so interruptions can ease back out.
-  if (p.closeUp > 0) {
+  const close = p.closeUp * (1 - smooth(0.04, 0.96, Math.hypot(Math.sin(yaw * 0.5) * 2, view.orbitPitch || 0)));
+  if (close > 0) {
     const center = head.getWorldPosition(V());
     const scale = rig.root.scale.x;
     center.addScaledVector(V(-0.116, -0.311, 0.044), scale);
     const eye = center.clone().addScaledVector(V(0.38, 0.36, S.drop ? 8.93 : 8.17), scale);
-    camera.position.lerp(eye, p.closeUp);
-    camera.lookAt(target.set(view.tx, view.ty, view.tz).lerp(center, p.closeUp));
+    camera.position.lerp(eye, close);
+    camera.lookAt(target.set(view.tx, view.ty, view.tz).lerp(center, close));
   }
 }
 

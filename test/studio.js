@@ -1,0 +1,73 @@
+import * as T from '../renderer/three.js';
+import { buildPet, disposePet } from '../renderer/petModel.js';
+import { PetAnimator } from '../renderer/animator.js';
+import { Accessories, lightProps } from '../renderer/accessories.js';
+import { framePet } from '../renderer/framing.js';
+
+const core = window.QPetCore;
+const gl = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+gl.toneMapping = T.ACESFilmicToneMapping;
+gl.toneMappingExposure = 1.02;
+const scene = new T.Scene();
+lightProps(scene);
+const camera = new T.PerspectiveCamera(26, 1, 0.1, 80);
+
+export function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0 }) {
+  const pet = buildPet(breed);
+  scene.add(pet.group);
+  const props = new Accessories(scene, pet.rig.S.dog);
+  const list = moves || Object.keys(new PetAnimator(pet.rig, pet).moves.actions).sort();
+  const cells = list.length * samples.length;
+  const w = size, h = size + 17, scale = size > 360 ? 1 : 1.5;
+  gl.setSize(Math.round(w * scale), Math.round(size * scale), false);
+  const canvas = document.createElement('canvas');
+  canvas.width = w * columns;
+  canvas.height = h * Math.ceil(cells / columns);
+  const ctx = canvas.getContext('2d');
+  ctx.font = '12px Segoe UI, Microsoft YaHei';
+  ctx.textAlign = 'center';
+  let i = 0;
+  for (const id of list) {
+    const state = core.createState(breed);
+    let now = 0;
+    const a = new PetAnimator(pet.rig, pet, () => now);
+    const d = core.ACTIONS[id];
+    const ms = Math.min(12000, d?.dur || 2600);
+    a.nextBlink = 1e6;
+    a.nextEar = [1e6, 1e6];
+    a.habits.next = 1e6;
+    a.setPersonality(state.pet.personality);
+    a.play(id, ms, '', { mode: d?.kind });
+    a.wanderDir = 1;
+    a.covered = cover;
+    if (cover && id === 'sleep') { a.vitals.safety = 0.9; a.sleepStart = -offset; }
+    const view = {};
+    for (const u of samples) {
+      const end = u * ms / 1000;
+      do {
+        const dt = Math.min(0.08, end - now);
+        now += dt;
+        a.update(dt);
+        props.bed.update(a, dt, bed);
+        framePet(camera, a, dt, view);
+      } while (now < end - 1e-6);
+      if (side) {
+        camera.position.set(13.4, 2.8, 0.71);
+        camera.lookAt(0, 2.03 - a.lastPose.lie * 0.76, 0);
+      }
+      props.update(a, camera);
+      if (!camera.position.toArray().every(Number.isFinite)) throw Error('Non-finite camera ' + id);
+      gl.render(scene, camera);
+      const x = (i % columns) * w, y = Math.floor(i / columns) * h;
+      ctx.fillStyle = (i + Math.floor(i / columns)) % 2 ? '#eef0ed' : '#e5e9ea';
+      ctx.fillRect(x, y, w, h);
+      ctx.drawImage(gl.domElement, x, y, w, size);
+      ctx.fillStyle = '#385061';
+      ctx.fillText(id + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + size + 8);
+      i++;
+    }
+  }
+  props.dispose();
+  disposePet(pet);
+  return canvas.toDataURL();
+}

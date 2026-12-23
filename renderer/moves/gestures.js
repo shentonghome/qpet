@@ -262,7 +262,7 @@ export function noseTouch({ u }, breed) {
     smile: 0.98 * lean,
     tailLift: 0.13 * lean,
     wag: lean * (eager ? 0.48 : 0.195) * wave(u, breed === 'orange' ? 2 : 4),
-    closeUp: 0.073 * lean
+    closeUp: (shy ? 0.78 : 0.89) * lean + 0.075 * tap
   };
 }
 

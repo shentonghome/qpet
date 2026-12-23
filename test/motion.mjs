@@ -21,6 +21,12 @@ const commands = {
   眨一只眼: 'wink',
   眨眨眼: 'slow_blink',
   母鸡蹲: 'loaf',
+  猫面包: 'loaf',
+  下巴枕爪: 'chin_rest',
+  摇尾迎接: 'welcome_wag',
+  跳支舞: 'dance',
+  扑光点: 'stalk',
+  贴贴: 'nuzzle',
   吐舌头: 'blep',
   动动耳朵: 'listen',
   歪歪头: 'head_tilt'
@@ -88,6 +94,21 @@ function checkModel(pet) {
   const step = (dt) => {
     time += dt;
     a.update(dt);
+    // Inspect every simulated frame, including interruptions, before the
+    // slower mesh and camera checks at the per-clip sampling points.
+    const p = a.lastPose;
+    for (const leg of rig.legs) {
+      const { front, base, joint, wrist, foot } = leg;
+      if (!front || p.loaf > 0.005 || p.lie > 0.2 || p.bow > 0.3 || Math.cos(p.flip) < 0.9) continue;
+      const lengthRatio = base.distanceTo(joint) / joint.distanceTo(wrist);
+      assert.ok(lengthRatio > 0.51 && lengthRatio < 1.55, id + '/' + a.action + ' limb proportions ' + lengthRatio);
+      if (foot.position.y > 0.184 || p.jump > 0) continue;
+      const axis = wrist.clone().sub(base).normalize();
+      const bend = joint.clone().sub(base);
+      bend.addScaledVector(axis, -bend.dot(axis));
+      assert.ok(bend.z < 0, id + '/' + a.action + ' planted elbow turned forward');
+      assert.ok(Math.abs(bend.x) < 0.136, id + '/' + a.action + ' planted elbow buckled');
+    }
     framePet(camera, a, dt, view);
     rig.root.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);

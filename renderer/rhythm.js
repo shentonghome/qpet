@@ -24,7 +24,7 @@ export function sleepingPose(p, seconds, breed, dog, env = {}) {
   const age = seconds - start - block * span;
   const turning = gate(age, 0, span, 9);
   const side =
-    turning *
+    turning * (1 - (env.covered || 0)) *
     (1 - smooth(0.07, 0.58, chill)) *
     (block === 0 ? 1 : smooth(0.26, 0.37, roll(block) + warm * 0.23));
   const choose = (i) => (i <= 0 || roll(i + 4) > 0.32 ? 1 : smooth(0.03, 0.21, chill));

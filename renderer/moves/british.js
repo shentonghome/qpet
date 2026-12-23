@@ -1,3 +1,4 @@
+import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
 import {
   gate,
@@ -21,6 +22,7 @@ const { sin, cos } = Math;
 
 // British Shorthair: deliberate transfers of weight, tucked paws, a reluctant second glance.
 const actions = {
+  ...companionMoves('british'),
   gaze: (e) => gaze(e, 'british'),
   nose_touch: (e) => noseTouch(e, 'british'),
   peekaboo: (e) => peekaboo(e, 'british'),

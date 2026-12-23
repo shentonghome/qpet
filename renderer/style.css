@@ -23,6 +23,8 @@ body {
   z-index: 1;
   cursor: grab;
 }
+#stage { touch-action: none; }
+#stage.orbiting { cursor: move; }
 #stage:active {
   cursor: grabbing;
 }
