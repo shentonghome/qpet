@@ -9,5 +9,9 @@ android/local.properties
 android/.idea/
 *.keystore
 *.jks
+*.p12
+*.pfx
+*.dpapi
+*.idsig
 *.apk
 *.aab

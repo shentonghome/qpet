@@ -94,6 +94,7 @@ let breeds = [];
 let renderer = null;
 let screenShadow = null;
 let scene = null;
+let yarn = null;
 let atmosphere = null;
 let camera = null;
 let pet = null;
@@ -393,6 +394,7 @@ function loop(timestamp = 0) {
     animator.setPresence(presenceCtx);
     animator.setDragTarget(dragFacing);
     animator.setCuriousTarget(typingTarget);
+    yarn?.before(animator,dt);
     animator.update(dt);
     sound.sample(animator,state,{
       busy: chatOpen || radialOpen || typingTarget.active,
@@ -400,8 +402,9 @@ function loop(timestamp = 0) {
     });
   }
   if (props && animator?.lastPose)
-    props.bed.update(animator, dt, handoff ? 'off' : config?.bedding || 'auto');
+    props.bed.update(animator, dt, handoff || yarn?.active ? 'off' : config?.bedding || 'auto');
   framePet(camera, animator, dt, camCur);
+  yarn?.frame(camera);
   if (handoff) handoff.frame(camera);
   if (props && animator) {
     props.update(animator, camera);
@@ -412,11 +415,11 @@ function loop(timestamp = 0) {
     }
   }
   updateDebug(dt);
-  const occupied = !!(chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
+  const occupied = !!(yarn?.active || chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
     rightPress || previewTimer || state.sleeping || state.preferences?.quiet);
   atmosphere.update(camera, animator, {
     visitors: prefs.visitors && !animator?.vitals?.quiet && !platform.night(prefs),
-    scenery: prefs.scenery, busy: occupied, hidden: !!(radialOpen || handoff || dragState)
+    scenery: prefs.scenery, busy: occupied, hidden: !!(yarn?.active || radialOpen || handoff || dragState)
   });
   renderer.render(scene, camera);
   if (pet) screenShadow.draw(animator.lastPose);
@@ -1075,6 +1078,11 @@ async function sendChat() {
   const input = $('#chatInput');
   const text = input.value.trim();
   if (!text) return;
+  if (yarn && /^(一起|来|想)?玩(个|一下)?毛线球[吧呀！!。]?$/.test(text)) {
+    input.value='';
+    closeChat();
+    return yarn.start();
+  }
   const visitor = invitedVisitor(text);
   if (visitor) {
     input.value = '';
@@ -1590,7 +1598,17 @@ async function boot() {
   initThree();
   if (config.capabilities.touch) {
     const { attachRoom } = await import('../mobile/room.js');
-    attachRoom(qpet, state, { menu:mobileMenu, chat:openChat, hud:showHud, toast:showToast });
+    yarn=attachRoom(qpet,state,{
+      menu:mobileMenu,chat:openChat,hud:showHud,toast:showToast,scene,
+      snapshot:()=>({state,config}),
+      ready:()=>!!animator && !handoff && !previewTimer && !chatOpen && !radialOpen && !config.floating,
+      playMusic:()=>{
+        hideHud();
+        atmosphere.clear();
+        sound.music.activity('play',true);
+      },
+      hit:()=>sound.effect({clip:'paw_soft',rate:1.16,level:0.18},sound.motion)
+    });
   }
   if (!config.hintGestureSeen) guide.start(config);
   loadPet(state.pet.breed);

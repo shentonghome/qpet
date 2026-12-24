@@ -137,6 +137,35 @@
     interact(id,part) {
       return actions.interact(this.state,id,part,this.host(),this.now());
     }
+    startToy() {
+      const now=this.now(), s=this.state;
+      core.mind.resolveOffer(s,now,'play');
+      core.noteInteraction(s,now);
+      this.queue=[];
+      this.start({action:'sit',seconds:100,mode:'hold'},'toy',now,false);
+      this.broadcast();
+    }
+    endToy(hits) {
+      const now=this.now(), s=this.state;
+      const played=hits>=1 && !s.sleeping && !s.sick;
+      if (played && now-(s.life.lastCare.play||0)>90000) {
+        core.recordCare(s,'play',now);
+        s.stats.boredom=Math.max(0,s.stats.boredom-9);
+        s.stats.mood=Math.min(100,s.stats.mood+4);
+        s.stats.energy=Math.max(0,s.stats.energy-2);
+        core.pushEvent(s,'和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
+      }
+      if (s.behavior?.source==='toy') {
+        this.active=null;
+        this.nextAction=now+3000;
+        if (!s.sleeping) {
+          const dog=core.getBreed(s.pet.breed).species==='dog';
+          this.start({action:played ? (dog?'head_tilt':'slow_blink') : 'sit',seconds:3.1,
+            mode:played?'once':'hold',emote:played?'❤️':''},'toy',now,false);
+        }
+      }
+      this.broadcast();
+    }
     chat(input) {
       const now=this.now(), s=this.state;
       const text=String(input||'').trim().slice(0,300);

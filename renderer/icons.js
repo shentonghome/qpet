@@ -1,5 +1,6 @@
 // Small two-tone line drawings sized for the transparent 240px window.
 const paths = {
+  yarn: '<circle cx="11" cy="11" r="8" fill="#ffaaa1"/><path d="M5 6q8 0 13 8M3 9q9 0 13 8M4 12q6 0 9 6M9 6l4-2M13 8l4-2M16 11l3-1M7 14l-1 2M15 18q3 4 7 1"/>',
   blanket: '<path d="M3 6q8-6 18 0v12Q11 14 3 20ZM3 9q8-5 18 0"/><path d="M14 10a3 3 0 1 1-4 4 4 4 0 0 0 4-4Z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   hand: '<path d="M6 12V6a1.6 1.6 0 0 1 3.2 0V4a1.6 1.6 0 1 1 3.2 0v1a1.6 1.6 0 1 1 3.2 0v2a1.6 1.6 0 1 1 3.2 0v7c0 10-11 10-14 4l-3-6q0-3 2.7-1L6 13M9 6v4m3.4-5v5m3.2-3v4"/>',

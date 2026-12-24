@@ -525,6 +525,20 @@ export class PetAnimator {
       }
       if (f >= 1) this.blendFrom = null;
     }
+    if (this.yarn && awake) {
+      const {x,z,paw,focus}=this.yarn;
+      p.pupil += 0.45*focus;
+      p.nod = lerp(p.nod,0.025+0.095*smooth(5.4,1.5,z),focus);
+      p.gazeX = lerp(p.gazeX,clamp(0.38*x,-0.76,0.76),focus);
+      p.gazeY = lerp(p.gazeY,-0.46,focus);
+      if (paw) {
+        const tap = smooth(0,0.147,paw.age)*smooth(0.52,0.192,paw.age);
+        p[paw.side<0?'swatL':'swatR']=tap;
+        p.ballAim=clamp(Math.abs(paw.x),0.155,1.02);
+        p.nod+=0.061*tap;
+        p.wag+=0.31*tap;
+      }
+    }
     // Expression, speech, habits and the previous pose have all blended.
     // A cat only extends its tongue during actual lapping / washing strokes.
     if (!this.rig.S.dog) p.tongue = clamp(p.lick);

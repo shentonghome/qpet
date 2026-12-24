@@ -477,8 +477,13 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.y += 0.31 * max(0, s * p.digLift);
       foot.lerp(V(-0.604, 0.805 + 0.095 * p.wrist, 1.461), give);
       orient.slerp(angles(-0.794 + 0.14 * p.ripple, 0.1, 0.135), give);
-      foot.lerp(V(s * 0.923, 1.232 + 0.096 * p.wrist, 1.462), swat);
-      orient.slerp(angles(-1.23 + 0.302 * p.ripple, s * 0.288, 0.114 * s), swat);
+      if (p.ballAim && swat) {
+        foot.lerp(V(s*p.ballAim,0.364+0.162*(1-swat),1.356),swat);
+        orient.slerp(angles(-0.45,s*0.128,s*0.082),swat);
+      } else {
+        foot.lerp(V(s * 0.923, 1.232 + 0.096 * p.wrist, 1.462), swat);
+        orient.slerp(angles(-1.23 + 0.302 * p.ripple, s * 0.288, 0.114 * s), swat);
+      }
       foot.lerp(contactPoint.clone().add(V(-0.048, -0.338 + 0.031 * lick, 0.094 - 0.059 * lick)), groom);
       orient.slerp(angles(-1.475 + 0.416 * lick, 2.623, 0.215), groom);
       foot.lerp(V(-0.601, 1.974 + 0.116 * p.press, 1.376 + 0.163 * p.press + 0.48 * st), knock);

@@ -45,6 +45,45 @@
 }
 #roomProfile small { font-size: 12px; margin-top: 4px; opacity: 0.85; }
 #room #roomPreferences { width: 46px; height: 46px; background: #fffef6cc; }
+.touch.index #room #roomYarn {
+  height: 43px; padding: 0 13px; gap: 5px; margin: 0 7px 0 auto; background:#fffef6cc;
+  font-size:13px; font-weight:600;
+}
+#roomYarn svg { width:23px; height:23px; }
+@media (max-width:360px) {
+  #room #roomYarn span { display:none; }
+  #roomProfile b { max-width:38vw; }
+}
+#yarnPad, #yarnScore, #yarnHint,
+.playing-yarn .room-top, .playing-yarn .room-actions,
+.touch.index.playing-yarn :is(.poop-btn, #emote, #bubble), .touch.index:has(#firstSteps:not([hidden])) #room #roomYarn,
+.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room #roomYarn { display:none; }
+.touch.index.playing-yarn #room::before {
+  content:''; position:absolute; inset:0 0 35%; z-index:-1; pointer-events:none;
+  background:var(--vista) center 18%/cover;
+  mask-image:linear-gradient(to bottom, #000 0%, #0009 39%, transparent 91%);
+}
+.touch.index.no-effects.playing-yarn #room::before { display:none; }
+.playing-yarn #yarnPad {
+  display:block; position:absolute; inset:0; z-index:12; touch-action:none; outline:none;
+}
+.playing-yarn #yarnScore {
+  position:absolute; left: 5%; right:5%; top:clamp(10px,3vh,36px); z-index:13;
+  display:flex; align-items:center; justify-content:space-between; pointer-events:none;
+}
+.playing-yarn #yarnScore span, .playing-yarn #room #yarnStop, .playing-yarn #yarnHint {
+  background:#fffef1eb; padding:10px 16px; border-radius:28px; font-size:14px; font-weight:600;
+  box-shadow:0 2px 12px #44310d12;
+}
+.playing-yarn #room #yarnStop { pointer-events:auto; background:#245e4d; color:#fffdf2; }
+#yarnStop svg { height:18px; width:18px; }
+.playing-yarn #yarnHint {
+  display:block; position:absolute; left:50%; transform:translateX(-50%);
+  bottom:clamp(13px,5vh,56px); z-index:13; pointer-events:none; white-space:nowrap;
+}
+@media (max-height:520px) and (orientation:landscape) {
+  .playing-yarn #yarnHint { left:auto; right:2%; bottom:3%; transform:none; font-size:12px; }
+}
 .room-actions {
   left: 50%;
   transform: translateX(-50%);

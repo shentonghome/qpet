@@ -1,5 +1,6 @@
 import {icon} from '../renderer/icons.js';
 import {welcomeTint} from '../renderer/atmosphere.js';
+import {YarnGame} from './yarn.js';
 
 export function attachRoom(api, state, ui) {
   const room = document.createElement('div');
@@ -9,8 +10,12 @@ export function attachRoom(api, state, ui) {
       <button type="button" id="roomProfile" aria-label="伙伴状态">
         <img alt=""><span><b></b><small></small></span>
       </button>
+      <button type="button" id="roomYarn" aria-label="玩毛线球">${icon('yarn')}<span>毛线球</span></button>
       <button type="button" id="roomPreferences" aria-label="设置">${icon('settings')}</button>
     </div>
+    <div id="yarnPad" tabindex="-1" aria-label="拨动毛线球"></div>
+    <div id="yarnScore"><span id="yarnHits"></span><button id="yarnStop" type="button">收起 ${icon('close')}</button></div>
+    <div id="yarnHint"></div>
     <nav class="room-actions" aria-label="互动">
       <button id="roomFeed" type="button">${icon('feed')}<span>喂饭</span></button>
       <button id="roomMenu" type="button">${icon('hand')}<span>互动</span></button>
@@ -73,4 +78,5 @@ export function attachRoom(api, state, ui) {
   }
   show(state);
   api.onState(show);
+  return new YarnGame(api,ui,room);
 }

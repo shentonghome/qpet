@@ -24,6 +24,7 @@ final class PetSession {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final MutableContextWrapper context;
+    private final TiltSensor tilt;
     private MainActivity activity;
     private PetOverlayService overlay;
     private WebView web;
@@ -42,6 +43,16 @@ final class PetSession {
     PetSession(CompanionApp context) {
         app = context;
         this.context = new MutableContextWrapper(app);
+        tilt = new TiltSensor(app, new TiltSensor.Output() {
+            @Override public int rotation() {
+                return web == null || web.getDisplay() == null ? 0 : web.getDisplay().getRotation();
+            }
+            @Override public void onTilt(float right, float down) {
+                if (web == null || paused || overlay != null || activity == null) return;
+                web.evaluateJavascript("window.QPetSurface && window.QPetSurface.tilt(" +
+                        right + "," + down + ")", null);
+            }
+        });
         prefs = app.getSharedPreferences("companions", Context.MODE_PRIVATE);
         String data = prefs.getString("session", null);
         snapshot = valid(data) ? data : "null";
@@ -153,6 +164,7 @@ final class PetSession {
 
     private void setPaused(boolean value) {
         paused = value;
+        if (value || overlay != null) tilt.enable(false);
         if (web != null && !value) web.onResume();
         refresh();
         if (web != null && value) web.onPause();
@@ -162,6 +174,7 @@ final class PetSession {
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
         surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"tilt\":" + tilt.available()
                 + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
                 + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
         if (web != null)
@@ -205,6 +218,7 @@ final class PetSession {
     }
 
     private void release() {
+        tilt.enable(false);
         if (web != null) {
             detach();
             web.destroy();
@@ -218,6 +232,11 @@ final class PetSession {
     final class Host {
         @JavascriptInterface public String load() { return snapshot; }
         @JavascriptInterface public String environment() { return surface; }
+
+        @JavascriptInterface public void trackGravity(boolean enabled) {
+            ui.post(() -> tilt.enable(enabled && ready() && !paused && activity != null
+                    && activity.isVisible() && overlay == null));
+        }
 
         @JavascriptInterface public void store(String data) {
             if (valid(data) && !data.equals(snapshot)) {

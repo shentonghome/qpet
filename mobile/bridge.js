@@ -19,7 +19,9 @@
   if (!native) throw Error('此页面需要通过 QPet 移动应用打开。');
   let surface = JSON.parse(native.environment());
   const platform = window.QPetPlatform;
-  const caps = () => platform.capabilities(surface.platform,surface.tablet);
+  const caps = () => ({...platform.capabilities(surface.platform,surface.tablet),
+    tilt:!!surface.tilt && typeof native.trackGravity==='function'});
+  let playing=false;
   let sheet = null, chatOpen = false, pending = null, lastSave = '';
   const listeners = new Map();
   const listen = key => cb => {
@@ -92,15 +94,17 @@
     if (!session.state) return;
     session.tick({
       visible:!surface.paused && !document.hidden, docked:!!surface.docked,
-      busy:!!(sheet || chatOpen || $('.radial:not(.hidden)') || $('#firstSteps:not([hidden])') ||
+      busy:!!(sheet || chatOpen || playing || $('.radial:not(.hidden)') || $('#firstSteps:not([hidden])') ||
         $('#stage.orbiting') || $('#holdRing:not(.hidden)')),
       ownerActive:!surface.paused && !document.hidden
     });
   }
   window.QPetSurface = {
     set:showSurface,
+    tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
     error(message) { send('ui',{type:'notice',text:message}); },
     back() {
+      if (playing) return send('ui','stop-toy');
       if (sheet) {
         const dialog=sheet.contentDocument?.querySelector('dialog[open]');
         if (dialog) dialog.close(); else closeSettings();
@@ -143,6 +147,17 @@
     interact: async (id,part)=>session.interact(id,part),
     chat: async text=>session.chat(text),
     setChatOpen: value=>{ chatOpen=value; },
+    onTilt:listen('gravity'),
+    playYarn(enabled,hits=0) {
+      if (enabled && (surface.paused || surface.floating || sheet || session.state.sleeping ||
+          session.state.sick || session.state.stats.energy<16)) return false;
+      if (playing===enabled) return enabled;
+      playing=enabled;
+      if (caps().tilt) native.trackGravity(playing && session.config.experience.tilt);
+      if (enabled) session.startToy();
+      else session.endToy(hits);
+      return playing;
+    },
     openSettings, closeSettings,
     requestFloat() {
       if (!caps().overlay) return;
