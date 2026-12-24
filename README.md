@@ -1,79 +1,78 @@
-# QPet · 会长大的 3D 桌面宠物
+# QPet · 今天想和谁一起？
 
-QPet 用 Electron 和 Three.js 在透明桌面窗口里养一只毛绒伙伴。可选暹罗猫、英国短毛猫、橘猫、美国短毛猫、哈士奇或金毛寻回犬。模型和动画由程序生成。不开启大模型也能照顾、聊天、玩耍，宠物会自己安排作息。
+QPet 0.2.0 有四只猫和两只狗。它们会伸爪等你击掌，趴在原地抬眼看你。摸摸猫咪的下巴，它会慢慢眯起眼打呼噜。每只伙伴有独立的昵称、成长日记和喜欢被摸的地方。
 
-**实机展示**：[初次见面](preview/companions/welcome.jpg) · [六宠对视、碰鼻尖和躲猫猫（双倍速）](preview/companions/affection.webp) · [右键滑选和成长日记](preview/companions/interface.jpg) · [三档大小与调试面板](preview/companions/sizes.jpg)
+![暹罗猫挥爪、英短猫面包、美短追光点、哈士奇跳舞、金毛枕爪和橘猫盖毯](preview/companions/companions-0.2.jpg)
 
-**生命感与双向陪伴**：[规划问答、设计参数与验收记录](docs/生命感与双向陪伴.md) · [六宠生活图鉴](preview/companions/vitality.jpg) · [27 秒连续动作演示（睡姿快放）](preview/companions/vitality.webp)
+[40 秒动作演示，最后一段有猫咪的呼噜声](preview/companions/companions-0.2.mp4) · [单独听呼噜](assets/sounds/purr.mp3) · [初次见面](preview/companions/adopt.png) · [手机小窝](preview/companions/room.png) · [触屏菜单](preview/companions/touch.png) · [睡前盖毯](preview/companions/bedtime.png)
 
-- 「设置 → 桌面与天气 → 宠物大小」有小（50%）、中（80%，默认）、大（100%）三档。保存后立即生效。调试面板会在宠物旁边独立显示，靠近边缘会自动换边。
-- 试试「先睡，等我叫你」，过一会儿叫醒它，再逗它玩。刚醒时会先看、慢慢伸爪。摸摸、击掌和飞盘的反应也会变慢。等它伸展、抖抖毛，再试一次。
-- 对猫说「磨磨爪子」，看它在抓板上交替用力。伙伴递出彩球或飞盘时可以直接点玩具，也可以回答「好呀」。
-- 「我写完再玩」会让它先安静下来，说「写完了」再递玩具。也可以教它「以后说收工就击掌」，重新说一遍更换动作，或说「取消收工的约定」。说「明天要面试」，次日有空时它会给你打气。说「以后别再提醒我」可以暂停主动提醒，「恢复提醒」重新开启。
-- 「桌面与天气」可更改窝垫显示、模拟室温和每日简报。默认关闭天气感知。长时间接触形成的习惯显示在「成长日记」，可以说「忘记习惯」。取消约定和忘记习惯会改变后续行为，已有聊天和调试日志仍会按各自的保留规则保存。
+## 打开 QPet
 
-[聊天朝向和身后投影对照](preview/companions/depth.jpg) · [10 秒看趴卧、母鸡蹲和狗狗侧脸](preview/companions/posture.webp) · [滑选与新姿势图解](preview/companions/guide.jpg) · [16 秒看转身、敲镜头和躲手](preview/companions/interaction.webp) · [15 秒生活演示（睡姿快放）](preview/companions/life.webp) · [六宠动作演示](preview/companions/motion.webp)
+| 平台 | 入口与功能 |
+|---|---|
+| Windows x64 | 先完整解压免安装包，再运行 `QPet.exe`。源码打包后的入口是 `dist/win-unpacked/QPet.exe`。请保留旁边的资源目录。`build/native/QPetCaret.exe` 只负责定位输入光标。 |
+| macOS 11 及以上 | 选择 Apple 芯片版 `arm64` 或 Intel 版 `x64`，打开 `QPet.app`。菜单栏里可以找到设置。外部输入光标跟随需要辅助功能权限，未授权时仍可正常养宠。预览包未经开发者签名和公证，系统可能拦截首次打开。 |
+| Android 8.0 及以上 | 安装调试版 APK，打开应用进入小窝。设备需要支持现代 JS 模块和 WebGL 的 Android System WebView。手机在应用内互动，平板还可选择悬浮。 |
+| iPhone 和 iPad | 已预留触屏能力配置，尚未提供安装包。 |
 
-[六视图](preview/companions/angles.jpg) · [动作对照](preview/companions/actions.jpg) · [昼夜与互动](preview/companions/daily.jpg)
+更换桌面版本前先从托盘或菜单栏退出旧版。同一用户重复打开 QPet 会唤回已有伙伴。Android 应用内和悬浮窗共用一个伙伴、同一份状态。
 
-**第一次玩**：初次打开时，用左右箭头、方向键或头像在六只伙伴之间切换。点一下正在动的伙伴，看看它怎么打招呼。填好昵称，点「带我回家」才会建立存档。关掉选择窗后，下次仍能重选。已有存档会直接回到上次的伙伴。以后可在「设置 → 我的伙伴」里切换。
+Android 平板在最小宽度达到 600 dp 时显示「设置 → 小窝 → 保存并切换到悬浮小窗」。首次开启会请求系统的悬浮权限。拖顶部把手移动，点右上角返回应用。权限未开启时仍可使用小窝。手机端没有外部光标跟随和全局快捷键。Android 使用本地对话、存档和声音，没有联网权限。在线模型和天气仅在桌面版提供。
 
-**右键有三种用法**：短按轻抚；按下就滑动是顺毛；原地按住，等进度圈走完，再滑到菜单外圈，松开右键执行。原地、中心或圆外松开均取消。双击宠物可以聊天。试着说「击掌」，等它伸出前爪，再点一下爪垫。
+## 和它相处
 
-**回应它的目光**：按 `Ctrl+Alt+4`，或双击说「看着我」。暹罗会靠近慢眨眼，哈士奇会咧嘴歪头。它对视或躲猫猫时，选用手形道具，左键轻点头、耳朵或下巴，它会闭上眼睛，用鼻尖碰你。也能直接说「贴贴」「躲猫猫」。
+选择伙伴后会出现可跳过的四步指引。在「设置 → 我的伙伴 → 重看新手指引」可以再次打开。
 
-- 暹罗喜欢被摸，会往手上蹭，摸完还会留在身边。英短会自己来蹭你，被摸时又悄悄躲开。金毛和哈士奇越摸越高兴。
-- 对猫说「母鸡蹲」或「揣揣手」，看它藏好四只爪子，把尾巴绕回来。猫只在喝水、舔爪时伸舌头。想看吐舌头，可以对狗狗说「吐舌头」。
-- 在编辑器里连续输入，留意伙伴转身时头顶右侧的问号、星光或叹号。打开 QPet 聊天框，它会转过来看你。Windows 需要外部编辑器提供文字插入光标坐标。只点击、滚轮滚动或把鼠标停在一处都不会单独唤起好奇动作。
-- 试试「趴下」「站起来」「走一走」「跑起来」「蹦一蹦」「舔舔爪子」「挠挠痒」「抖抖毛」「挥挥手」「眨一只眼」「动动耳朵」。这些短指令可离线执行。
-- 也可以问「认识多久了」「喜欢摸哪里」「还记得我们吗」，或者告诉它「今天好累」。本地回应会参考性格、相识天数和共同经历。启用大模型后，自由聊天会把当前伙伴的状态、偏好和近期回忆提供给所选服务；明确的动作指令仍由本地执行。
+| 想做什么 | Windows / macOS | Android |
+|---|---|---|
+| 拍拍、击掌、使用道具 | 左键点宠物，伸爪时点肉垫 | 单指轻点 |
+| 顺毛 | 右键短按，或按下就滑动 | 单指滑动 |
+| 选道具、喂饭、哄睡 | 长按右键约半秒，滑到目标后松开。普通滚轮切换道具 | 长按后滑选，也可松开再点菜单 |
+| 聊天 | 双击伙伴或按 Enter | 双击伙伴或点聊天 |
+| 换个角度 | 按 Shift 拖动、Shift 加滚轮，或按住中键拖动 | 双指一起拖动 |
+| 回正镜头 | 按 Shift 单击、中键单击或 Esc | 双指轻点 |
+| 挪位置、进入勿扰 | 左键拖动，靠近屏幕边缘后松开 | 平板悬浮时拖动顶部把手 |
 
-宠物由两层共同驱动：
+- **睡前**　对猫咪说「哄睡」，睡着后打开菜单或说「盖毯子」。每只伙伴都有专属花纹，毯子会随身体起伏。说「收毯子」可取下，醒来自动收起。轻轻顺毛可以让它继续睡，短时间连拍三次会唤醒它。
+- **呼噜声**　对猫咪说「打个呼噜」，或轻轻摸下巴。它会放松眼皮，呼吸和呼噜声一起起伏。打开「设置 → 陪伴偏好」可试听叫声和呼噜声、调音量、单独关闭呼噜或关闭所有声音。默认音量 28%，自主出声至少间隔三分钟，22 点到次日 8 点默认只回应操作。
+- **姿态与表情**　先说「猫面包」，再说「看着我」。它会收着爪子看你。趴着、坐着或躺着时也能对视。狗狗喜欢「下巴枕爪」和摇尾迎接。想看近景，可以说「贴贴」「碰鼻尖」或「蹭蹭」。
+- **偶尔热闹一下**　试试「跳舞」，猫狗的步子不同。说「来只蝴蝶」「小鸟」「瓢虫」或「飞碟」能邀请小客人。它们也会偶尔自己来。爱心、星光、月亮和小场景会淡出，设置里可分别关闭装饰和随机来访。
+- **安静陪伴**　拖到边缘后，桌面或平板小窗只留一小段耳朵、尾巴或爪子。轻点或拉出即可回来。勿扰时停止主动互动和声音。站立和喝水提醒仍可出现，和日常关心一样，都能在「陪伴偏好」里单独关闭。Android 只在小窝可见或悬浮时计时提醒。
+- **慢慢熟起来**　多来几天，摸摸它喜欢的部位，回应它伸出的爪子。性格会影响叫声、回应和主动行为。熟悉后可能看到慢眨眼再贴近，或摇着尾巴再递爪。「成长日记」可以查看默契、相处时间和回忆。
 
-- **行为内核（确定性）**：状态衰减、动作合法性与效果结算、时间线调度、本地规划器、记忆、感知快照、反射行为（饿/渴、生病、自动睡眠/醒来、拍醒、按性格回应触摸）与**日常照顾节奏**（每天早晨排便/右下角 💩 图标与铲屎、约一周洗澡、约 6 小时一餐/11:50 与 17:50 饭点、2 小时喝水提醒并督促主人喝水、3~4 小时犯困劝休息、深夜 23 点后与久坐提醒、解锁问候）。
-- **大模型导演层（OpenAI 兼容 + function calling）**：按时间窗口调用 `plan_actions`，自主决定动作数量、每个动作时长、`once/hold/loop` 模式与下次思考间隔；失败/未配置/超预算自动回退到同构的本地规划器。
+## 从源码运行
 
-窗口平时只显示宠物、短暂的气泡和必要的清理提示。滚轮在手和当前物种的玩具之间切换。猫玩羽毛棒，狗接飞盘。
+建议使用 Node.js 22.12 或更高版本。Electron 和 Three.js 的版本均由 npm 锁定。仓库不包含 `node_modules` 或 `dist` 下的安装包。
 
----
-
-## 快速开始
-
-### 运行
-
-```powershell
-# 在项目根目录运行
-npm install
+```sh
+npm ci
 npm start
 ```
 
-也可以双击 `start-qpet.bat`。源码运行建议使用 Node.js 22.12+ 和 Electron 33。Windows 启动脚本会用系统 .NET Framework 4.x 的编译器构建光标定位程序。编译器缺失且没有可用的定位程序时，开发版无法启动外部打字跟随。打包版已随附定位程序，保留整个 `win-unpacked` 文件夹，双击其中的 `QPet.exe` 即可。使用免安装压缩包时，先从托盘退出正在运行的旧版，将 [Windows x64 免安装包](dist/QPet-0.1.0-win-x64.zip) 完整解压到新目录，再启动 `QPet.exe`。[SHA-256 校验文件](dist/QPet-0.1.0-win-x64.zip.sha256)
+Windows 也可在安装依赖后双击 `start-qpet.bat`。启动脚本会尝试用 .NET Framework 4.x 编译输入光标助手。macOS 使用 Xcode Command Line Tools 的 `xcrun clang`。开发模式下缺少助手时可以继续使用鼠标跟随。
 
-### 常用命令
+| 命令 | 用途 |
+|---|---|
+| `npm run pack` | 在 Windows 构建免安装目录。`npm run dist` 使用 Windows 安装器配置 |
+| `npm run pack:mac` / `npm run dist:mac` | 在 Mac 构建两个架构的应用目录或 DMG。发布签名和公证需另行配置 |
+| `npm run pack:android` | 用仓库内的 Gradle Wrapper 构建 `dist/QPet-0.2.0-android-debug.apk` |
+| `npm test` | 检查六个品种的动作、表情、接地、互动、日记及离线会话 |
+| `npm run inspect:motion -- siamese,golden wave,groom 0.2,0.5,0.8 --side` | 按品种、动作和进度生成侧面检查图。可选 `--scene`、`--bed` 或 `--cover` |
 
-```powershell
-npm start        # 启动桌面宠物
-npm test         # 离线检查动作、表情、关节、互动和成长
-npm run test:desktop  # 用临时存档验证菜单滑选、打字提示、切换与重启
-npm run test:welcome  # 验证六宠动态选宠、快捷键、调试预览、成长日记与交接
-npm run test:caret    # Windows：检查插入光标定位
-npm run test:smoke    # 源码版 Electron、回环天气和模型，自动校验报告
-npm run test:packed   # 打包后测试 dist/win-unpacked/QPet.exe
-npm run pack     # 本地免安装预览（Windows：dist/win-unpacked/QPet.exe）
-npm run dist     # 生成安装包（按当前系统：nsis / dmg / AppImage）
-npx electron . --smoke   # 使用临时存档进行烟雾测试，输出 smoke-result.json
-```
+构建 Android 需 JDK 17、Android SDK Platform 35 和 Build Tools 34.0.0，配置 `JAVA_HOME` 和 `ANDROID_HOME`。Gradle 8.9 与 Android Gradle Plugin 8.7.3 已固定版本。构建会从 npm 依赖复制 Three.js 及其许可证，生成应用内使用的本地页面。调试签名适合开发和试用。
 
-Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入暹罗猫图标和版本信息，输出未签名的预览版。`npm run dist` 使用标准安装包构建和签名配置。两种 Windows 构建都包含 `resources/native/QPetCaret.exe`。
+[早期设计与验收记录](docs/生命感与双向陪伴.md) · [挥爪重心转移](preview/companions/wave-weight-shift.mp4) · [支撑前腿对照](preview/companions/wave-support-leg.mp4)
 
 ### 数据目录
 
-正常运行时，数据保存在用户目录 `.qpet/`（Windows：`C:\Users\<用户名>\.qpet\`）：
+Android 把 `session` 存在应用私有的 `companions` 偏好文件中。卸载或清除应用数据会删除这份存档。各设备独立保存，当前不做云同步。
+
+Windows 和 macOS 的存档位于当前用户目录下的 `.qpet/`。
 
 | 文件 | 内容 |
 |---|---|
-| `config.json` | 窗口位置与大小 `petSize`、LLM 配置（Base URL / 模型 / 启用 / 思考间隔）、当前道具 `tool`、天气配置、全局快捷键 `shortcuts`、调试选项、置顶/穿透、`hintGestureSeen` 等 |
-| `state.json` | 当前伙伴的资料、身体状态、成长 `life`、照顾计时、上次照顾时间 `life.lastCare`、近期动作和记忆 `memory`，以及其余已出场伙伴的独立存档 `companions` |
+| `config.json` | 窗口位置与大小 `petSize`、LLM 配置（Base URL / 模型 / 启用 / 思考间隔）、当前道具 `tool`、天气配置、全局快捷键 `shortcuts`、调试选项、置顶/穿透、`hintGestureSeen`、声音和提醒 `experience`、停靠边缘 `dockSide` 等 |
+| `state.json` | 当前伙伴的资料、睡眠与盖毯、身体状态、成长 `life`、照顾计时、上次照顾时间 `life.lastCare`、近期动作和记忆 `memory`，以及其余已出场伙伴的独立存档 `companions` |
 | `secret.json` | API Key（Electron `safeStorage` 加密；不可用时 base64 降级），字段 `llm`、`weather` |
 | `llm.log` | 大模型请求/响应/错误 JSONL；超过 4MB 轮转为 `llm.log.1`，不记录 API Key |
 
@@ -83,36 +82,17 @@ Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入�
 
 ## 系统架构
 
-### 分层视图
+### 共用行为与平台接口
 
-```
-┌──────────────────────────────────────────────────────────────────────┐
-│                     Renderer (透明窗口，中档 240×350)                │
-│  index.html / style.css    气泡 · HUD · 互动菜单 · 聊天条            │
-│  debug.html                独立调试窗口，跟随宠物移动                 │
-│  app.js                    Three.js 场景/镜头/手势/道具/UI          │
-│  animator.js               帧循环 · 姿态快照混合 · 环境层 · 朝向控制器   │
-│  models/*.js (6, 独立)     每个品种独立体型、毛色花纹与饰品设定      │
-│  moves/*.js  (6, 独立)     每猫 56、每狗 55 个动作入口、独立步态      │
-│  expressions/*.js          每个品种 19 种表情及动态细节             │
-│  petModel.js               模型分发、构建和资源释放                  │
-└────────────────────────────▲─────────────────────────────────────────┘
-                             │ contextBridge window.qpet (preload/preload.js)
-                             │ invoke/handle + 事件 pet:state/action/llm/ui/typing/presence/...
-┌────────────────────────────▼─────────────────────────────────────────┐
-│                       Main Process (main/main.js)                     │
-│  窗口/托盘/协议 app:// · 存储/加密 · 单实例锁                         │
-│  LLM 客户端 (OpenAI 兼容 chat/completions + tools + llm.log)          │
-│  时间线调度器 (plan_actions 校验/限额/预取/延迟生效/反射打断)          │
-│  本地规划器调度 · 状态衰减 tick · 天气定时 · 锁屏/电源感知             │
-│  打字检测（系统空闲时间 + 插入光标位移） · 朝向 presence 轮询 (200ms)   │
-│  Windows 托盘图标精确矩形悬停检测 (tray.getBounds, 60ms)              │
-├──────────────────────────────────────────────────────────────────────┤
-│  shared/petCore.js  UMD 纯函数内核（主进程 require / 可直接单测）      │
-│  shared/memory.js   UMD 纯函数记忆模块                                │
-│  main/weather.js    天气抓取/缓存（手动 / Open-Meteo / 自定义 API）    │
-└──────────────────────────────────────────────────────────────────────┘
-```
+| 目录 | 职责 |
+|---|---|
+| `shared/` | 品种和性格、身体状态、动作条件、局部互动、成长记忆、指令及提醒时钟。可在 Node.js 和浏览器中运行 |
+| `renderer/` | Three.js 模型、关节、视角、表情、道具、装饰、声音与手势。通过 `window.qpet` 请求状态与平台功能 |
+| `main/`、`preload/`、`native/` | Windows 和 macOS 的 Electron 窗口、托盘或菜单栏、系统光标、单实例、全局快捷键、数据和可选联网功能 |
+| `mobile/`、`shared/localSession.js` | 触屏页面和离线调度。设置与当前宠物共用会话，切换窗口时不重复计时 |
+| `android/` | Java Activity、平板悬浮服务、本地资源加载和存档。移动同一 WebView，应用回到前台时收起悬浮窗 |
+
+`shared/platform.js` 描述各平台允许的功能。新增平台时，先接入视图、存档、暂停和恢复，再按平台开放可选能力。iOS 已有能力配置，尚需实现原生宿主。桌面版以下列方式调度。
 
 ### 进程与运行模型
 
@@ -124,11 +104,11 @@ Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入�
   - `presence/typing` 轮询（200ms）：鼠标、系统空闲时间、窗口位置和可用的插入光标 → `pet:typing` / `pet:presence`。
   - `trayHoverInterval`（60ms，仅 Windows）：用 `tray.getBounds()` 命中 QPet 自身托盘图标。
   - 天气刷新定时：按配置间隔（默认 30 分钟）。
-- **烟雾测试模式**（`--smoke`）：绕过单实例锁，启动本地 mock LLM/天气 HTTP 服务器（127.0.0.1 随机端口），执行渲染层/模型/动作/朝向/手势/设置/大脑流程测试，写出 `smoke-result.json` 后退出。
+- **烟雾测试模式**（`--smoke`）：使用独立的临时用户目录与单实例锁，启动本地 mock LLM/天气 HTTP 服务器（127.0.0.1 随机端口），执行渲染层/模型/动作/朝向/手势/设置/大脑流程测试，写出 `smoke-result.json` 后退出。
 
 ### 关键数据流
 
-1. **启动**：`loadStore()` 读取配置/状态/密钥 → 迁移/校验（道具、品种性格、点击穿透平台限制）→ 没有可用存档时 `chooseFirstCompanion()`，确认后进入 `startCompanion()` → 创建窗口（`app://` 协议加载本地文件）与托盘、注册快捷键 → `setupIpc()` → `applyDecayOnBoot()` → 按 `hintGestureSeen` 显示一次性手势提示 → 渲染层 `bootstrap()` 获取 `state/config/breeds/tools/llmStatus/typing/presence` → 首帧模型构建与 `idle`。
+1. **启动**：`loadStore()` 读取配置/状态/密钥 → 迁移/校验（道具、品种性格、点击穿透平台限制）→ 没有可用存档时 `chooseFirstCompanion()`，确认后进入 `startCompanion()` → 创建窗口（`app://` 协议加载本地文件）与托盘、注册快捷键 → `setupIpc()` → `applyDecayOnBoot()` → 按 `hintGestureSeen` 显示初次见面的四步指引 → 渲染层 `bootstrap()` 获取 `state/config/breeds/tools/llmStatus/typing/presence` → 首帧模型构建与 `idle`。
 2. **自主时间线**：`fastTick` → `tickTimeline` → 当前步骤结束/队列空 → `requestNextWindow` 在窗口结束前约 2.5s 预取（LLM 或本地计划）→ 响应 `deliverPlan`（若当前仍在窗口内先存 `pendingPlan`，到窗口结束生效）→ `beginTimeline` 逐步骤 `applyAction` + `emitAction` → 渲染层 `animator.play(action, dur, label, {mode,hold,loop})`。
 3. **交互**：渲染层手势/互动菜单/聊天 → `qpet.interact(id, part)` / `qpet.chat(text)` → 主进程 `core.applyAction` 结算与记忆 → `playImmediate` 播放反应动作并重置时间线 → 反应结束后重新思考。
 4. **聊天**：`dialogue.read` 理解拒绝、约定、日程和情绪，`core.parseCommand` 处理直接指令。自由聊天可由模型返回文字、动作和持续意图，仍须通过本地校验。
@@ -139,7 +119,7 @@ Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入�
 | 通道 | 方向 | 说明 |
 |---|---|---|
 | `qpet:bootstrap` | invoke | 启动快照：state/companions/config/breeds/tools/llmStatus/plan/typing/presence |
-| `qpet:saveConfig` | invoke | 保存设置字段（LLM/天气/大小/调试/置顶/穿透等） |
+| `qpet:saveConfig` | invoke | 保存设置字段（声音、提醒、画面、模型、天气、窗口和调试） |
 | `qpet:debug` | send | 仅桌宠窗口发送调试文本，主进程转给只读调试窗口 |
 | `qpet:setTool` / `qpet:markHintSeen` | invoke | 切换当前道具 / 标记首次手势提示已显示 |
 | `qpet:setApiKey` / `qpet:setWeatherApiKey` / `qpet:weatherRefresh` | invoke | 保存加密 Key / 立即刷新天气 |
@@ -153,8 +133,9 @@ Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入�
 | `pet:state` / `pet:action` / `pet:llm` / `pet:config` / `pet:reset` | main→renderer | 状态/动作/LLM 状态/配置/重置 |
 | `qpet:adopt` | invoke | 仅首次选择窗口可调用，校验品种和昵称后进入桌面 |
 | `qpet:expandWheel` / `qpet:restoreWheel` | invoke / send | 主窗口长按时临时扩展范围，释放或取消时还原 |
+| `qpet:guide` / `qpet:undock` | invoke | 重看指引或从屏幕边缘恢复窗口 |
 | `pet:preview` | main→renderer | 播放当前品种的指定动作；空值终止预览 |
-| `pet:ui` | main→renderer | `chat` / `hud` / `hud-hover` / `hud-hover-end` / `dismiss` / `debug-on` / `debug-off` |
+| `pet:ui` | main→renderer | `guide` / `break`（含提醒文字） / `chat` / `hud` / `hud-hover` / `hud-hover-end` / `dismiss` / `debug-on` / `debug-off` |
 | `pet:typing` | main→renderer | 打字好奇状态与归一化方向 `{active,tx,ty}` |
 | `pet:presence` | main→renderer | 屏位基线 `rest{yaw,pitch}`、光标目标、速度、`notice` 轻瞥脉冲 |
 
@@ -165,16 +146,24 @@ Windows 下 `npm run pack` 复用已安装的 Electron，用本地资源写入�
 ```
 main/main.js            Electron 主进程：窗口/托盘/协议、存储/加密、天气调度、LLM 客户端与日志、
                         记忆压缩、plan_actions 时间线调度、本地规划器、反射、打字/presence/托盘悬停轮询、IPC、烟雾测试
-main/caret.js / native/QPetCaret.cs  Windows 插入光标坐标与跟随方向
+main/caret.js / native/QPetCaret.cs / native/QPetCaret.c    Windows 与 macOS 输入光标坐标
+main/edge.js            靠边吸附、收起和还原位置
 main/typing.js          按同一行连续位移、输入间隔、鼠标移动和焦点判断打字
 main/shortcuts.js       全局快捷键与调试动作分组
-scripts/build-caret.cjs   启动前和 Windows 打包前编译定位程序
+scripts/build-caret.cjs   启动或打包时按平台编译定位程序
 scripts/unpacked.cjs     Windows 免安装预览版的本地运行时、图标和版本配置
 main/weather.js         手动天气、Open-Meteo、定制 API、时效与每日简报
 main/context.js         上下文分层、估算、裁剪与供应商用量统计
-main/dialogue.js        否定和时间条件、复指、主人约定及宠物身份边界
+shared/dialogue.js      否定、时间条件、复指、约定及宠物身份边界
+shared/interaction.js   动作、照顾、触碰、指令与原姿势恢复
+shared/platform.js      能力、声音与提醒设置
+shared/reminders.js     主人站立与喝水计时
+shared/localSession.js  移动端离线会话、存档、互动和日常调度
+mobile/                 触屏手势、小窝界面和 Android 桥接
+android/                应用与平板悬浮服务
+scripts/stage-android.cjs    从项目及 npm 依赖生成 Android 本地页面
 shared/companionship.js  生理感受、性格反应、习惯、持续意图、睡醒阶段
-shared/petCore.js       UMD 纯函数内核：品种/性格/工具注册表、56 个动作与时间元数据、状态衰减、applyAction、
+shared/petCore.js       UMD 纯函数内核：品种/性格/工具注册表、61 个动作与时间元数据、状态衰减、applyAction、
                         连续抚摸反应、饥饿口渴表达、拍醒计数、品种行为模块、唤醒度/本地规划、计划限额校验、感知描述
 shared/memory.js        UMD 纯函数记忆：重要度分级裁剪、上下文渲染、压缩切分、本地确定性摘要回退、压缩提示词
 preload/preload.js      contextBridge 安全 API（window.qpet）
@@ -192,6 +181,12 @@ renderer/animator.js    时间线、动作混合、表情和朝向
 renderer/rhythm.js      昼夜瞳孔、冷热睡姿、触摸反应、咬食、舔水和短语口型
 renderer/vitality.js    清醒度、性格节奏和姿态、狗狗的呼吸与嘴部控制
 renderer/bedding.js     六款窝垫、受力形变和材质
+renderer/blanket.js     六款睡眠专属毯子的形变、图案及动画
+renderer/posture.js     在休息姿势上叠加抚摸、对视、追视、玩具与亲近动作
+renderer/orbit.js       桌面环视、双指环视与回正
+renderer/atmosphere.js / visitors.js    短暂场景与偶遇
+renderer/guide.js / edgeTab.js          新手引导与屏幕边缘的勿扰入口
+renderer/sound.js / assets/sounds/      本地音效、呼噜和呼吸节奏
 renderer/handoff.js     交接时的双宠动作与镜头
 renderer/accessories.js / contact.js  实体道具与触摸定位
 renderer/portraits/     由正式模型渲染的 6 张伙伴头像
@@ -235,14 +230,14 @@ start-qpet.bat          Windows 启动脚本
   - 健康：出现以下任一「照料欠账」或已生病时 `-4.0×mult/h`（每多一项欠账 ×+0.5，最多叠加），否则 `+2.2/h`：`便便未铲超过 24h`、`超过 72h（3 天）没吃饭`、`超过 7 天没洗澡`、饱食 <5、水分 <5（后两项为极端兜底）。
   - 心情向目标值（需求均值 55% + 不无聊 25% + 亲密度 20% − 生病 18）按 `1.2×dt` 趋近。
   - 生病：未病且 `health<32` 或（有欠账且 `health<55`）→ 生病；已病且 `health>72 && hygiene>45 && fullness>35 && hydration>35` → 康复。
-- **动作表 `ACTIONS`（56 个）**：每个动作包含中文名、默认 `dur`、效果 `effects`、前置 `cond`、`failSay`、重要度 1/2/3、`autonomy`、`event`；并合并 `ACTION_PLAN` 时间元数据：`kind`、允许 `modes`、`range[min,typical,max]`（秒）、`perMin` 持续效果、`maxPerPlan`。
+- **动作表 `ACTIONS`（61 个）**：每个动作包含中文名、默认 `dur`、效果 `effects`、前置 `cond`、`failSay`、重要度 1/2/3、`autonomy`、`event`；并合并 `ACTION_PLAN` 时间元数据：`kind`、允许 `modes`、`range[min,typical,max]`（秒）、`perMin` 持续效果、`maxPerPlan`。
   - 持续效果 `perMin` 例如：`lie` 回精力 0.5/min、`sunbathe` 心情 +0.9 & 精力 +0.3/min、`groom` 清洁 +1.2 & 无聊 -1.0/min、`daze` 无聊 +0.6/min。
 - **交互动作白名单 `INTERACTIVE_LIST`（35 个）**：包含喂养、道具、睡醒、物种叫声及招手、挠痒等互动。`scoop` 是特殊交互（不进入 3D 动作表，主进程清理便便并播放 `sniff` 反应）。`daze` 与 `giggle` 是纯自主行为，不在白名单、不在聊天工具枚举、无用户指令。
 - **唤醒和睡眠**：睡着时，4 秒内轻拍或轻抚 3 下，或在环形菜单选「叫醒」。被叫醒后，英短会等 4 分钟，橘猫等 5 分钟，暹罗、美短和金毛等 6 分钟，哈士奇等 7 分钟。聊天、抚摸、喂饭等互动会重新计时。在此期间本地调度和模型都不能让它自行睡着；主人仍可主动哄睡。
 - **睡回笼觉**：23:00 至次日 06:00 被叫醒，保护结束后仍在夜间且精力低于 93，就可能重新犯困。精力低于 12，或连续清醒 3.5 小时且精力低于 76，也会进入犯困期。睡足一分钟且精力达到 97 时自然醒。「先睡，等我叫你」保留叫醒和连续拍醒。
 - **连续抚摸**：两次间隔超过 8 秒重新计数。暹罗和两只狗不设次数上限。暹罗会抬下巴蹭手，互动结束后安静陪伴 15 秒；从最后一次触摸起，24 秒内不会自主跑开、扑跳、哈气或拒绝。主人仍能直接叫它跑起来。狗狗越摸越开心，摇尾和歪头逐渐加强，兴奋后可能短暂喘气。英短偶尔主动蹭人，刚凑近时被摸会侧身躲开，再偷偷回头；自己伸爪邀请击掌时仍可点爪垫。美短会眨眼抓手，橘猫会抬下巴。
 - **饿、渴和提醒**：饱食或水分低于 38 时，提醒间隔至少 230 秒；低于 20 时至少 95 秒。普通提醒等趴卧结束，特别饿或渴时会提前起身。按性格靠近、贴脸或抬爪敲两下镜头。时间规则也会影响状态描述与本地计划：2 小时没喝水或 6 小时没吃饭为一级，4 小时或 12 小时为二级。
-- **命令解析 `parseCommand`**：聊天框关键词映射：吃饭/喝水/洗澡/睡觉/起床/吃药/摸摸/陪玩/逗猫棒/过来/坐下/趴下/母鸡蹲/磨爪子/吐舌头/打滚/叫一声/伸爪子/击掌/伸懒腰/打哈欠/铲屎。`发呆`、`傻笑` 无指令。
+- **命令解析 `parseCommand`**：聊天框关键词映射：吃饭/喝水/洗澡/睡觉/起床/吃药/摸摸/陪玩/逗猫棒/过来/坐下/趴下/猫面包/磨爪子/吐舌头/打滚/叫一声/伸爪子/击掌/伸懒腰/打哈欠/铲屎/猫面包/盖毯子/收毯子/下巴枕爪/摇尾迎接/贴贴/跳舞/追光点。`发呆`、`傻笑` 无指令。
 
 ### 品种、性格（绑定）与工具
 
@@ -260,21 +255,21 @@ start-qpet.bat          Windows 启动脚本
 
 ### 各品种自主动作清单
 
-`getBreedPlanActions` 返回规划器可选的动作。六个品种都可以做以下 31 个动作，实际选择还会考虑性格、精力、健康、最近做过的动作和窗口时长。
+`getBreedPlanActions` 返回规划器可选的动作。六个品种都可以做以下 33 个动作，实际选择还会考虑性格、精力、健康、最近做过的动作和窗口时长。
 
 - 安静姿态和观察：`stand` `sit` `lie` `sleep` `sunbathe` `look` `listen` `daze` `head_tilt` `slow_blink`
-- 走动和玩耍：`wander` `run` `hop` `come` `roll` `tailplay` `flex_paw` `wave` `invite`
+- 走动和玩耍有 `dance` `wander` `run` `hop` `come` `roll` `tailplay` `flex_paw` `wave` `invite`
 - 清洁、反应和亲昵：`groom` `scratch` `shake` `stretch` `yawn` `wink` `rub` `giggle` `refuse`
-- 回应主人：`gaze` `nose_touch` `peekaboo`
+- 回应主人有 `nuzzle` `gaze` `nose_touch` `peekaboo`
 
-| 品种 | 自主动作数 | 除上面 31 个以外的自主动作 |
+| 品种 | 自主动作数 | 除上面 33 个以外的自主动作 |
 |---|---:|---|
-| 暹罗猫 | 38 | `loaf` `sharpen_claws` `meow` `knead` `pounce` `sniff` `curl` |
-| 英国短毛猫 | 36 | `loaf` `sharpen_claws` `meow` `knead` `curl` |
-| 橘猫 | 37 | `loaf` `sharpen_claws` `meow` `sniff` `knead` `curl` |
-| 美国短毛猫 | 37 | `loaf` `sharpen_claws` `meow` `sniff` `pounce` `curl` |
-| 哈士奇 | 39 | `blep` `bark` `howl` `dig` `play_bow` `pant` `pounce` `sniff` |
-| 金毛寻回犬 | 37 | `blep` `bark` `play_bow` `pant` `pounce` `sniff` |
+| 暹罗猫 | 41 | `loaf` `sharpen_claws` `stalk` `meow` `knead` `pounce` `sniff` `curl` |
+| 英国短毛猫 | 39 | `loaf` `sharpen_claws` `stalk` `meow` `knead` `curl` |
+| 橘猫 | 40 | `loaf` `sharpen_claws` `stalk` `meow` `sniff` `knead` `curl` |
+| 美国短毛猫 | 40 | `loaf` `sharpen_claws` `stalk` `meow` `sniff` `pounce` `curl` |
+| 哈士奇 | 43 | `blep` `chin_rest` `welcome_wag` `bark` `howl` `dig` `play_bow` `pant` `pounce` `sniff` |
+| 金毛寻回犬 | 41 | `blep` `chin_rest` `welcome_wag` `bark` `play_bow` `pant` `pounce` `sniff` |
 
 `getBreedPlanToolActions` 另加猫的 `hiss` 或狗的 `growl`。聊天工具还可让橘猫扑跳、美短踩奶，排除 `daze`、`giggle`、睡醒指令和需要主人操作的照顾与玩具动作。
 
@@ -302,7 +297,7 @@ start-qpet.bat          Windows 启动脚本
 | 循环限制 | 共 7 个动作允许 `loop`，并按品种筛选；其他动作的 `loop` 自动降级为合法 mode；`rub` 仅 `once` |
 | 重复限制 | 每动作 `maxPerPlan` 上限（多数关键动作 1 次，一般动作 2 次）；禁止相邻同动作；忽略 `repeat` |
 | 越界/非法 | 时长按 `range` 夹取；未知/不支持品种动作丢弃并记 `tool` 记忆；被裁剪数量记「本地限额裁剪」 |
-| 安静填充 | `finalizePlan` 以安静姿态补齐；`settlePlan` 在趴下、母鸡蹲、蜷卧或晒太阳时结束后续动作，按性格延长本次休息，推迟下一次计划 |
+| 安静填充 | `finalizePlan` 以安静姿态补齐；`settlePlan` 在趴下、猫面包、蜷卧或晒太阳时结束后续动作，按性格延长本次休息，推迟下一次计划 |
 
 ### 3. 时间线调度器（`main/main.js`）
 
@@ -328,13 +323,15 @@ start-qpet.bat          Windows 启动脚本
 | 铲屎 | 点击 💩 图标 / 互动菜单 / 回复「铲屎」 | `cleanPoop` 清除便便，清洁 +2、心情 +3、亲密度 +1；播放 `sniff` 反应；超过 24h 未铲 → 健康下降 |
 | 洗澡 | 约一周一次 | 清洁 `-0.45/h`；超过 7 天未洗 → 健康下降；`bathe` 成功刷新 `lastBatheAt` |
 | 吃饭 | 白天约每 6 小时一顿；11:50 午饭、17:50 晚饭会主动想吃 | 超过 6h 没吃 → `mealGap`（7:00–22:00，冷却 60 分钟）；11:50/17:50 各自 30 分钟窗口内触发一次 `mealSlot`（2h 内已喂则跳过）；超过 3 天没吃 → 健康下降；`feed` 成功刷新 `lastMealAt` |
-| 喝水 | 约 2 小时不喝水就渴，并督促主人也喝水 | 超过 2h → `drink`（冷却 60 分钟）；`water` 成功刷新 `lastDrinkAt` |
+| 宠物饮水 | 约 2 小时会感到口渴 | `water` 成功刷新 `lastDrinkAt`，宠物讨水和主人喝水分别计时 |
 | 犯困/休息 | 清醒 3~4 小时会困，同时提醒主人休息 | `awakeSince` 记录本次清醒起点（醒来刷新）；≥3.5h → `tired`（冷却 210 分钟） |
 | 深夜提醒 | 23:00 后主人还在电脑前，隔一段时间提醒休息（不频繁） | 23:00–05:00 且主人活跃 → `night`（冷却 45 分钟） |
-| 久坐提醒 | 连续用电脑 30 分钟触发，之后每小时最多一次 | `ownerPresenceEnv` 维护 `ownerActiveSince`（idle≤120s 计活跃，>300s 或锁屏/睡眠清零）；≥30 分钟且距上次 ≥60 分钟 → `sedentary` |
+| 站立提醒 | 连续活跃 30 分钟，此后每小时一次 | `shared/reminders.js` 独立计时，锁屏、长时间无操作或挂起后重新计算连续时长 |
+| 主人喝水 | 累计活跃 60 分钟 | 和站立提醒同时到期时合并，二者至少间隔 10 分钟。切换伙伴不会重置时钟 |
 | 解锁问候 | 用户解锁屏幕/恢复后问候，冷却 90 秒；睡眠中则记 `greetOnWake`，醒来补问候 | `handleOwnerReturn`：LLM 可用时 `runAutonomy('awake', {trigger})`，否则本地按时间段台词 + `come/rub/stretch/look` 动作 |
 
 - `careReminders(state, now, env)` 是纯同步、可测试函数：睡眠中或 `env.locked` 时直接返回空；更新 `reminders` 时间戳/当天餐次（`mealSlots`）后返回到期提醒列表 `[{type, say, emote, llm}]`（type：`mealSlot | mealGap | drink | tired | night | sedentary`）。
+- 两个平台都向 `careReminders` 传入 `ownerBreaks: false`。站立和喝水由 `BreakClock` 单独处理，宠物睡觉或收起也保留这两种提醒。关闭日常关心会暂停其他照顾提示。
 - `runCareReminders(now)` 在 `fastTickInner` 每 500ms 评估（`carePaused` 用于烟雾测试隔离）：
   - LLM 可用且有预算：`deliverCareReminder` 把 `rem.llm` 作为触发文本调用 `runAutonomy('awake', {trigger})`，由模型安排动作并说 `say`；失败/回退时再走本地提醒。
   - 非 LLM 或预算不足：`deliverLocalReminder` 选动作（困/深夜 `yawn`、久坐 `stretch`、渴 `come`、饭点按性格 `rub/look/come`）→ `applyAction` + `playImmediate` 气泡 + 记忆。
@@ -430,26 +427,30 @@ start-qpet.bat          Windows 启动脚本
 - 身后的投影由 `screenShadow.js` 按当帧的透明度生成。光从左上方照来，耳尖和尾巴的影子向右下方错开，靠近脚底时逐渐与接地阴影衔接，特写时减淡。两次模糊在半分辨率下完成，随后合成到宠物后面。聊天框、气泡和菜单独立显示，投影不参与点击检测。
 - `rig.legs` 依次为负 X 前腿、正 X 前腿、负 X 后腿、正 X 后腿。`kinematics.js` 根据掌心位置、脚掌转角和腿长，解出肩/髋 `base`、肘/膝 `joint`、腕/跗 `wrist` 到脚掌 `foot` 的弯曲轨迹。舔爪的目标跟随嘴部，挠痒的目标跟随脸颊。
 - `models/back.js` 沿骨盆到颈部设置 33 个截面。站立时分出后胯、腰腹、胸腔和肩部；走跑时肩胯交替转动，背部随腾空和落地伸展、拱起。呼吸会带动胸廓起伏。着色器同步调整皮肤、绒毛和表面法线，贴地的腹部逐渐压平。尾根固定在变形后的胯部内侧。
-- 母鸡蹲时，前后脚向腹下折叠，收起的脚掌退出触摸检测，尾巴沿身体绕回。普通趴卧保留伸在胸前的爪子。两个姿势都可以直接起身去吃饭、喝水。
+- 猫面包时，前后脚向腹下折叠，收起的脚掌退出触摸检测，尾巴沿身体绕回。普通趴卧保留伸在胸前的爪子。两个姿势都可以直接起身去吃饭、喝水。
 - 四肢和尾巴沿曲线建立 21 个局部坐标系，着色器同步变形表皮和毛发。`rigBounds.js` 用于检查接地，按与着色器相同的插值方式计算最低可见顶点，避免把静态包围盒当成实际落地位置。
 
 ## 动画系统技术细节
 
 ### 1. 动作和表情
 
-每只猫有 56 个动画入口，每只狗有 55 个，包含 `idle`。各品种在 `renderer/moves/<breed>.js` 编排步频、抬爪顺序、重心和动作节奏。共用 `gestures.js` 的基础运动函数。原有指令继续有效。
+`posture.js` 每帧继续采样原姿势，把触碰或对视带动的头、耳、眼睛和尾巴叠加上去。趴着的猫可以原地拨羽毛。行走、扑跳时先把支撑脚收稳。睡着时的顺毛、呼噜和盖毯保留入睡时间。声效使用 20 段本地 MP3，`sound.js` 按品种、性格、状态选择并控制音量、间隔与淡出。
+
+`life.daysTogether` 达到 7 天且默契分数达到 12 后，会有机会出现专属回应。猫慢眨眼再贴近，狗摇尾迎接再递爪。日常主动动作受熟悉程度和健康状态影响。玩家明确发出的动作请求不受相处天数限制。
+
+每个品种有 59 个动画入口，包含 `idle`。各品种在 `renderer/moves/<breed>.js` 编排步频、抬爪顺序、重心和动作节奏。共用 `gestures.js` 的基础运动函数。原有指令继续有效。
 
 | 类别 | 动作编号 |
 |---|---|
-| 主动亲近 | `gaze` 含情对视、`nose_touch` 碰鼻尖、`peekaboo` 躲猫猫 |
-| 步态和小动作 | `stand` 站立、`run` 奔跑、`scratch` 挠痒、`shake` 抖毛、`wave` 招手、`wink` 单眼眨眼、`listen` 侧耳听 |
-| 按物种区分 | `loaf` 母鸡蹲、`sharpen_claws` 磨爪（猫）；`blep` 吐舌（狗） |
+| 主动亲近 | `gaze` 含情对视、`nuzzle` 贴贴、`nose_touch` 碰鼻尖、`peekaboo` 躲猫猫 |
+| 步态和小动作 | `dance` 小舞步、`stand` 站立、`run` 奔跑、`scratch` 挠痒、`shake` 抖毛、`wave` 招手、`wink` 单眼眨眼、`listen` 侧耳听 |
+| 按物种区分 | 猫有 `loaf` 猫面包、`sharpen_claws` 磨爪、`stalk` 追光点。狗有 `blep` 吐舌、`chin_rest` 下巴枕爪、`welcome_wag` 摇尾迎接 |
 | 休息与观察 | `idle` `look` `sit` `lie` `daze` `curl` `sunbathe` `sleep` `wake` `slow_blink` `head_tilt` |
 | 清洁、玩耍与移动 | `groom` `stretch` `yawn` `hop` `wander` `tailplay` `pounce` `roll` `sniff` `rub` `knead` `giggle` `flex_paw` `sneeze` `invite` |
 | 反应与物种习性 | `refuse` `hiss` `growl` `meow` `bark` `howl` `dig` `pant` `play_bow` |
 | 照顾与互动 | `feed` `water` `play` `tease` `bathe` `heal` `pet` `pat` `come` |
 
-`speciesCommand` 把对猫说的「吐舌头」转成眨眼，把对狗说的「母鸡蹲」转成趴下。猫的舌头只跟随舔水和舔爪的动作进出，狗狗的舌尖短而圆，随喘气轻动。自主规划和大模型工具按品种筛选，例如猫会踩奶，哈士奇会刨地、长嚎。`daze` 和 `giggle` 可自主触发，也可在调试菜单预览。
+`speciesCommand` 把对猫说的「吐舌头」转成眨眼，把对狗说的「猫面包」转成趴下。猫的舌头只跟随舔水和舔爪的动作进出，狗狗的舌尖短而圆，随喘气轻动。自主规划和大模型工具按品种筛选，例如猫会踩奶，哈士奇会刨地、长嚎。`daze` 和 `giggle` 可自主触发，也可在调试菜单预览。
 
 每个 `renderer/expressions/<breed>.js` 都有独立的 19 种表情参数及动态细节：`neutral`、`happy`、`excited`、`sleepy`、`sleep`、`focused`、`sad`、`pleading`、`annoyed`、`angry`、`blank`、`bliss`、`laugh`、`impish`、`content`、`relief`、`curious`、`calling`、`startled`。`moods.js` 按当前动作、精力、健康、饥渴、注意力和心情选取表情。眼睑、两眼开合差、瞳孔、嘴角、舌头和眉毛可以同时变化。
 
@@ -471,7 +472,7 @@ start-qpet.bat          Windows 启动脚本
 
 ### 4. 动态镜头与点击区域
 
-趴下和母鸡蹲时，镜头靠近正面、略微俯看；屏幕边缘的朝向偏移随姿势减小，能看清表情和前爪。挠痒时肩膀下沉，躯干弯向后腿，头和耳朵跟着爪子轻动。提醒时按动作切到贴脸或肉垫敲镜头的近景，部分耳尖和身体会超出窗口。`renderer/framing.js` 按窗口比例预留奔跑和跳跃空间，再根据头部、耳尖、爪子和尾巴的投影调整镜头。动作中保持稳定的参考距离，减少尾巴摆动导致的画面缩放。`hitsPet` 根据相同的镜头和姿态估计可点击区域，抬起的脚掌、两耳和尾巴均可触碰。渲染层继续显示气泡、表情符号、睡眠提示和调试信息。
+趴下和猫面包时，镜头靠近正面、略微俯看；屏幕边缘的朝向偏移随姿势减小，能看清表情和前爪。挠痒时肩膀下沉，躯干弯向后腿，头和耳朵跟着爪子轻动。提醒时按动作切到贴脸或肉垫敲镜头的近景，部分耳尖和身体会超出窗口。`renderer/framing.js` 按窗口比例预留奔跑和跳跃空间，再根据头部、耳尖、爪子和尾巴的投影调整镜头。动作中保持稳定的参考距离，减少尾巴摆动导致的画面缩放。`hitsPet` 根据相同的镜头和姿态估计可点击区域，抬起的脚掌、两耳和尾巴均可触碰。渲染层继续显示气泡、表情符号、睡眠提示和调试信息。
 
 ---
 
@@ -498,19 +499,20 @@ start-qpet.bat          Windows 启动脚本
 | 原地长按右键约 560 毫秒 | 等进度圈走完，滑向目标，看到高亮后松开右键执行并收起 |
 | 菜单出现后原地、回到中心或滑出圆外松开 | 取消并收起，不执行动作 |
 | 菜单出现后按 Esc 或切走窗口 | 取消并还原窗口 |
-| 鼠标中键 | 不打开菜单 |
+| 中键或 Shift 加左键 | 按住拖动可环视，单击回正。Esc 也可复位 |
+| Shift 加滚轮 | 水平旋转视角，保留当前道具 |
 | 滚轮（指针在宠物上） | 循环切换当前可用道具（手 ↔ 逗猫棒/飞盘），显示 `toolSwitch` 动画与 toast；写入 `config.tool` |
 
 ### 互动菜单和聊天
 
-- 仅在宠物身上长按右键可以唤起圆形菜单。外圈的 11 个入口等角度排列，用右键滑选，左键无效。中心显示头像、昵称或当前目标。菜单默认直径 296 个逻辑像素，窗口临时向工作区内扩展，画布留在原位置；收起后恢复原来大小和位置。
+- 桌面端在宠物身上长按右键可以唤起圆形菜单。入睡后，玩具位置会换成盖毯或收毯。外圈的 11 个入口等角度排列，用右键滑选，左键无效。中心显示头像、昵称或当前目标。菜单默认直径 296 个逻辑像素，窗口临时向工作区内扩展，画布留在原位置；收起后恢复原来大小和位置。
 - 日常操作包括喂饭、喝水、哄睡或叫醒、洗澡、看病和陪玩。有便便时「陪玩」暂时换成「打扫」，仍可用滚轮选择玩具。还可以点右下角的便便图标或输入「铲屎」。
 - 托盘可直接选道具、显示或隐藏窗口、聊天、查看状态、打开设置、切换置顶与鼠标穿透、打开数据目录或退出。
 - 双击宠物、选择「聊天」或在桌宠窗口按 Enter 打开输入框。Enter 发送，Esc 或点别处关闭。对话分别记在各自的存档中。
 
 ### 全局快捷键和隐藏调试菜单
 
-在「设置 → 桌面与天气 → 快捷键」统一开启或关闭。默认开启。注册失败的组合会标为「不可用」，其余组合仍能用。锁屏期间暂停响应；聊天、拖动、滑选菜单或专注设置窗口时，前四个快捷键暂时停用。喂食和玩耍沿用正常的身体状态检查。
+下表使用 Windows 键位。macOS 将 `Ctrl+Alt` 换为 `Command+Option`。可在「设置 → 桌面与天气 → 快捷键」统一开启或关闭。默认开启。注册失败的组合会标为「不可用」，其余组合仍能用。锁屏期间暂停响应；聊天、拖动、滑选菜单或专注设置窗口时，前四个快捷键暂时停用。喂食和玩耍沿用正常的身体状态检查。
 
 | 快捷键 | 功能 |
 |---|---|
@@ -535,9 +537,9 @@ start-qpet.bat          Windows 启动脚本
 
 - 兼容任意 OpenAI 风格 `/chat/completions`（DeepSeek / 硅基流动 / Ollama / 本地模型等），Base URL 自动补 `/chat/completions`（见 `llmChatRaw`）。
 - `main/context.js` 为 `awake / wake / sleep / chat` 构建请求。系统身份和工具参数保持稳定，记忆、状态与本轮事件依次放在后面。`compact` 单独整理早期记录，不进入实时聊天路径。
-- `main/dialogue.js` 先处理明确的拒绝、条件、约定、称呼、常见日程、复指和任务边界。「帮我写代码」会有符合品种的困惑反应，「写代码写得好累」会触发陪伴。复杂对话交给模型。离线语义主要覆盖常用中文说法。
+- `shared/dialogue.js` 先处理明确的拒绝、条件、约定、称呼、常见日程、复指和任务边界。「帮我写代码」会有符合品种的困惑反应，「写代码写得好累」会触发陪伴。复杂对话交给模型。离线语义主要覆盖常用中文说法。
 - `plan_actions`（自主）和 `do_action`（聊天）都可带 `intent / emotion / attention / style / duration / initiative / silent`。意图包括安慰主人、安静、邀请玩耍、问候、休息、索摸、观察和庆祝。模型意图可持续 8–300 秒。主人明确的安静要求可延长到一小时。
-- 例如 `{"action":"rub","intent":"comfort_owner","style":"gentle","duration":120,"silent":true}`：允许亲近时蹭蹭，随后安静陪伴。英国短毛猫会坐着，橘猫会母鸡蹲。邀请玩耍会经历关注、递玩具、等待和休息，中途可以接纳或拒绝。
+- 例如 `{"action":"rub","intent":"comfort_owner","style":"gentle","duration":120,"silent":true}`：允许亲近时蹭蹭，随后安静陪伴。英国短毛猫会坐着，橘猫会把自己团成猫面包。邀请玩耍会经历关注、递玩具、等待和休息，中途可以接纳或拒绝。
 - 主动照顾提醒由本地计时和去重。模型可在收到本地触发时组织动作和短句。浅睡时只可沉默或说 20 字以内梦话。普通模型发言上限 40 字；本地拦截明显的长篇专业回答、公式和代码。模型输出仍可能有误。
 - 模型工具只接受当前品种的动作。兼容解析旧版多个 `do_action`，标准化和执行步骤时都检查临时限制。喂食、喂水、洗澡、用药和玩具操作由主人触发。切换、重置伙伴或新的互动会撤销在途结果。
 - 安全：API Key 可选（无 Key 不发 Authorization）；`safeStorage` 加密；请求只包含宠物感知/记忆/最近对话与系统提示词，不上传其他文件；`llm.log` 不写 Key。
@@ -546,6 +548,7 @@ start-qpet.bat          Windows 启动脚本
 
 ## 设置窗口与调试
 
+- 「陪伴偏好」管理声音、呼噜、随机来客、小场景、边缘吸附与三组提醒。手机上隐藏吸附选项。
 - 「我的伙伴」选择品种和昵称；「成长日记」查看习惯、默契、上次照顾、部位偏好和回忆；「对话与行为」管理模型、上下文上限、思考间隔和调试；「桌面与天气」管理宠物大小、快捷键、窝垫、室内环境、置顶、穿透与天气。
 - 保存后把对话与桌面选项写入应用配置，把名字和品种选择写入伙伴存档。密钥独立保存在 `secret.json`。
 - 调试面板（「对话与行为 → 调试」）只在打开调试时创建。它紧邻桌宠窗口，优先放在较宽的一侧，竖屏可使用上下空间。面板不接收点击和键盘焦点，随宠物显示、隐藏和移动。可查看：
@@ -567,10 +570,12 @@ npm run test:desktop      # 需要桌面环境，实际重启 Electron，使用�
 npm run test:welcome      # 首次启动、取消、领养、重启、托盘快捷键和动作预览
 npm run test:caret        # Windows 原生编辑框，检查横移、换行、回到行首
 npm run test:smoke        # 源码版主进程、渲染窗口、IPC 与本地模拟服务
-npm run test:packed       # 对打包版重复同样检查
+npm run test:packed       # 对当前架构的桌面打包版重复同样检查
+npm run test:mobile       # Chromium 中加载 Android 页面并派发触摸手势，验证手机及平板界面
+npm run test:android      # Robolectric 模拟 Android 26 和 35，执行 Lint、组装调试 APK 并核验资源
 ```
 
-`npm test` 为六个品种分别构建模型，覆盖每猫 56 个、每狗 55 个动画入口（含待机）、19 种表情、关节接地、腰背形变、尾根连接、母鸡蹲收爪、猫的伸舌限制、狗狗的侧脸和舌尖位置、镜头、连续打断、休息和唤醒。另测旧记录迁移、离场暂停、成长、七个部位的定位、飞盘和口鼻、碗沿和前爪的连续帧间距，口腔深度、舔爪、提醒特写、打字跨中线转身、叫醒等待、摸狗和英短躲手，以及四种交接和资源释放。 `test/affection.mjs` 覆盖六种对视姿态、冷却、安静状态、Lv.131、时间迁移、冲突快捷键和打字误触。
+`npm test` 为六个品种分别构建模型，覆盖每个品种 59 个动画入口（含待机）、19 种表情、关节接地、腰背形变、尾根连接、猫面包收爪、猫的伸舌限制、狗狗的侧脸和舌尖位置、镜头、连续打断、休息和唤醒。另测旧记录迁移、离场暂停、成长、七个部位的定位、飞盘和口鼻、碗沿和前爪的连续帧间距，口腔深度、舔爪、提醒特写、打字跨中线转身、叫醒等待、摸狗和英短躲手，以及四种交接和资源释放。 `test/affection.mjs` 覆盖六种对视姿态、冷却、安静状态、Lv.131、时间迁移、冲突快捷键和打字误触。
 
 Windows 的 `npm run test:caret` 启动原生输入框，检查插入位置横移、换行和回到行首。测试窗口能获得前台焦点时走独立程序；系统不允许抢占前台时，分别检查控件线程的坐标和助手的启动退出。可以用 `powershell -NoProfile -File test/caret.ps1 -Probe dist/win-unpacked/resources/native/QPetCaret.exe` 复查打包版。
 
@@ -582,7 +587,7 @@ Electron 烟雾模式在临时目录创建独立的 `.qpet`，跳过旧配置迁
 
 1. **渲染层基础**：`window.__qpetReady`、无 `#err`、UI 元素存在、HUD 3 行、无工具栏（`noToolbar`）、无残留 petbar/toolPicker；另有 `poopUi` 检查（注入过期便便后 💩 图标显示/`overdue` 样式/点击清理后隐藏且状态清除、播放 `sniff`）。
 2. **模型/骨骼**：检查每个品种的网格数、四条腿的关节与脚掌、尾巴控制点、躯干、项圈和眉毛，完成后释放模型。
-3. **每品种全部动作**：按物种筛选 `ACTIONS` 并加上 `idle`，对进入、中段和收尾分别取样。`animTest` 记录执行异常，`poseTest` 记录待机、站立、坐下、趴卧、睡眠的姿态与关节，`ground` 记录最低顶点。`gestures` 检查包括母鸡蹲在内的 9 条中文指令。
+3. **每品种全部动作**：按物种筛选 `ACTIONS` 并加上 `idle`，对进入、中段和收尾分别取样。`animTest` 记录执行异常，`poseTest` 记录待机、站立、坐下、趴卧、睡眠的姿态与关节，`ground` 记录最低顶点。`gestures` 检查包括猫面包在内的 9 条中文指令。
 4. **朝向系统**：`orientationSense`（左/右/上/下/中央屏位偏航俯仰）；`orientationTest`（屏位基线跟随、光标提醒只动头、动作锁定忽略、左右翻转限速与 `turnK` 峰值、最终收敛）。
 5. **打字与手势**：打字方向、好奇与回正、托盘悬停、工具光标、右键短按抚摸、长按菜单、11 个菜单操作和滚轮换道具。
 6. **行为和大模型（本地模拟）**：验证长计划会按品种限速，趴卧持续到计划结束，后续动作不会打断它。检查六套自主动作清单、安静时间占比、动作合并和裁剪、聊天中的眨眼指令、梦话、拍醒、英短躲手、饥渴提醒、记忆压缩和无密钥调用。只有自主规划可选发呆、傻笑。
@@ -625,9 +630,10 @@ Electron 烟雾模式在临时目录创建独立的 `.qpet`，跳过旧配置迁
 
 ## 已知限制与排障
 
+- **移动端**　调试 APK 没有做应用市场签名或上架。Android 系统模拟检查和浏览器触控检查不能覆盖所有真机的 WebView、显卡驱动与悬浮权限策略。若设备的 WebView 过旧，可先更新系统 WebView。
 - **透明窗口**：依赖系统合成器。Linux 不支持 Electron forward 鼠标穿透（自动关闭 clickThrough）。
-- **没有音频**：不包含音效/语音。
-- **打字检测**：连续移动插入光标的行为也可能来自方向键、程序自动编辑等操作。慢速输入、频繁换行或不提供坐标的编辑器可能不触发。没有坐标时不会开始新的跟随。目前只有 Windows 随附定位助手，普通鼠标轻瞥仍可独立触发。
+- **听不到呼噜**　先在「陪伴偏好」检查音效、音量和呼噜开关，点「听呼噜」试听。初次启动需先触摸或点击。应用进入后台或宠物收在屏幕边缘时，声音会淡出。
+- **打字检测**：连续移动插入光标的行为也可能来自方向键、程序自动编辑等操作。慢速输入、频繁换行或不提供坐标的编辑器可能不触发。没有坐标时不会开始新的跟随。macOS 的 `native/QPetCaret.c` 使用系统辅助功能读取插入位置，没有授权或遇到受保护的输入框时会放弃定位。普通鼠标轻瞥可独立触发。
 - **托盘悬停**：Windows 使用 `screen.getCursorScreenPoint` + `tray.getBounds()` 的精确图标矩形；若 QPet 图标被 Win11 收进「^」隐藏弹出框，Bounds 可能不可用（建议拖到任务栏常驻）。
 - **大模型**：若服务不支持 `tools`，自主动作会失败并回退本地规则；可关闭 LLM 仅用本地规划器；模型行为可能不完全遵守提示词，故有本地限额强制约束。
 - **性能**：程序化曲面和细绒毛会占用 GPU。正式窗口使用降低后的毛发密度和透明接触阴影。低配设备可在调试面板查看帧率。
