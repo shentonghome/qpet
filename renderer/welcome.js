@@ -1,13 +1,14 @@
 import * as THREE from './three.js';
 import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
-import { framePet } from './framing.js';
+import { framePet, stagePixelRatio } from './framing.js';
 import { lightProps } from './accessories.js';
 import { Atmosphere, welcomeTint } from './atmosphere.js';
 
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
 const canvas = $('preview');
+const touch = document.body.classList.contains('touch');
 const options = core.BREEDS;
 const drafts = new Map();
 const bio = {
@@ -29,7 +30,8 @@ function resize() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (!w || !h) return;
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio * 1.5));
+  const ratio = stagePixelRatio(w, h, window.devicePixelRatio, touch);
+  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -115,14 +117,17 @@ document.querySelector('form').onsubmit = async (e) => {
 };
 select(0);
 const clock = new THREE.Clock();
-function tick() {
+let lastDraw = 0;
+function tick(timestamp = 0) {
+  requestAnimationFrame(tick);
+  if (document.hidden || (touch && timestamp && timestamp - lastDraw < 30)) return;
+  lastDraw = timestamp;
   const dt = Math.min(0.08, clock.getDelta());
   if (performance.now() > next) greet();
   actor.update(dt);
   framePet(camera, actor, dt, view);
   atmosphere.update(camera, actor);
   renderer.render(scene, camera);
-  requestAnimationFrame(tick);
 }
 tick();
 window.addEventListener(

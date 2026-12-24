@@ -4,11 +4,15 @@ import interactions from '../shared/interaction.js';
 import { Orbit } from '../renderer/orbit.js';
 import { buildPet, disposePet } from '../renderer/petModel.js';
 import { PetAnimator } from '../renderer/animator.js';
-import { framePet } from '../renderer/framing.js';
+import { framePet, stagePixelRatio } from '../renderer/framing.js';
 import { Blanket } from '../renderer/blanket.js';
 import { Group, PerspectiveCamera, Vector3 } from '../renderer/three.js';
 
 const now = new Date(2026, 10, 2, 14).getTime();
+assert.equal(stagePixelRatio(420, 720, 3, true), Math.sqrt(880000 / (420 * 720)));
+assert.ok(stagePixelRatio(2560, 1440, 2, true) < 0.5);
+assert.equal(stagePixelRatio(255, 342, 2, true), 1.75);
+assert.equal(stagePixelRatio(420, 720, 3, false), 2);
 const none = () => {};
 const host = { active: null, bumpCounter: none, memAdd: none, playImmediate: none, emitAction: none,
   beginSleepTimeline: none, broadcastState: none, interruptBackground: none };
@@ -87,6 +91,22 @@ for (const { id, species } of core.BREEDS) {
       }
     }
   }
+  // Follow a high butterfly, then a ladybug on the ground, without getting up.
+  a.play(cat ? 'loaf' : 'chin_rest', 16000, '', {mode:'hold'});
+  tick(48);
+  framePet(camera, a, 1 / 30, {});
+  const resting = a.lastPose;
+  for (const ty of [-0.8, 0.8]) {
+    a.triggerNotice(0.24, ty, true);
+    tick(19);
+    assert.ok(ty * a.lastPose.gazeY < -0.07, id + ' visitor eye line');
+    if (ty < 0) assert.ok(a.lastPose.nod < -0.42, id + ' visitor lift');
+    else assert.ok(a.lastPose.nod > 0.02, id + ' visitor lowering');
+    assert.equal(a.lastPose.lie, resting.lie);
+    assert.equal(a.lastPose.loaf, resting.loaf);
+  }
+  tick(67);
+  assert.ok(!a.watching);
   for (const key of ['run','hop','dance','wander']) {
     a.play(key, 5000);
     tick(38);

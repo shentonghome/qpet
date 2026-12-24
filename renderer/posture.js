@@ -76,3 +76,30 @@ export function easeArrival(actor, u, age) {
   if (!wait) return u;
   return clamp((age - wait) / (actor.dur - wait)) * smooth(0, wait, age);
 }
+
+// A visitor crosses the view, while the animal can be facing away from it.
+// Let the eyes lead, then lift the chin without unfolding any planted paw.
+export function watchVisitor(actor, p, dt, allowed) {
+  const {notice, noticeW} = actor;
+  const weight = allowed && notice.visitor ? noticeW : 0;
+  if (!weight) {
+    actor.watching = null;
+    return;
+  }
+  const {tx, ty} = notice;
+  const head = actor.watching ||= { x:tx, y:ty };
+  const catchUp = 1 - Math.exp(-dt * 5.8);
+  head.x = lerp(head.x, tx, catchUp);
+  head.y = lerp(head.y, ty, catchUp);
+  const azimuth = (actor.viewAzimuth || 0) - p.yaw;
+  const yaw = 0.88 * Math.sin(azimuth) + 0.62 * head.x * Math.cos(azimuth);
+  const pitch = -(actor.viewElevation || 0) * 0.86 + head.y * 0.51;
+  p.look = lerp(p.look, clamp(yaw, -0.77, 0.77), weight);
+  p.nod = lerp(p.nod, clamp(pitch, -0.66, 0.41), weight);
+  p.gazeX = lerp(p.gazeX, tx * 0.138, weight);
+  p.gazeY = lerp(p.gazeY, -ty * 0.14, weight);
+  p.headY += weight * (p.lie * 0.109 + 0.078 * Math.max(0,-head.y));
+  p.eyes = lerp(p.eyes, 0.98, weight * 0.83);
+  p.earL -= weight * 0.08 * (1 - tx);
+  p.earR -= weight * 0.08 * (1 + tx);
+}

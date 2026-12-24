@@ -281,7 +281,7 @@ function renderWeatherStatus(st) {
   }
 }
 
-async function save() {
+async function save({ floatAfterSave = false } = {}) {
   const patch = {
     experience: prefsFromForm(),
     llm: {
@@ -340,7 +340,8 @@ async function save() {
     if ((name && name !== state.pet.name) || selectedBreed !== state.pet.breed) {
       await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed });
     }
-    qpet.closeSettings();
+    if (floatAfterSave && config.capabilities.overlay) qpet.requestFloat();
+    else qpet.closeSettings();
   } catch (e) {
     toast('保存失败：' + (e.message || e));
   }
@@ -377,7 +378,8 @@ async function boot() {
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
     $('#tabletMode').hidden = !config.capabilities.overlay;
-    $('#startFloating').onclick = () => qpet.requestFloat();
+    $('#startFloating').onclick = () => save({ floatAfterSave: true });
+    $('#climateHint').textContent = '自动模式随季节模拟约 22～25℃ 的室温。冷热会影响睡姿和运动后喘气。';
     $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。试试说「贴贴」「跳舞」或「来只蝴蝶」。';
   }
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
@@ -411,7 +413,7 @@ async function boot() {
           updatePage();
         });
     };
-  $('#btnSaveSettings').onclick = save;
+  $('#btnSaveSettings').onclick = () => save();
   $('#showGuide').onclick = () => qpet.showGuide();
   $('#btnResetPet').onclick = resetPet;
   $('#btnClose').onclick = () => qpet.closeSettings();

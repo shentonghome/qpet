@@ -1,4 +1,4 @@
-import { easeArrival, glance, sampleLayer, startLayer } from './posture.js';
+import { easeArrival, glance, sampleLayer, startLayer, watchVisitor } from './posture.js';
 import americanMoves from './moves/american.js';
 import siameseMoves from './moves/siamese.js';
 import britishMoves from './moves/british.js';
@@ -293,8 +293,9 @@ export class PetAnimator {
     this.drag.tx = clamp(Number(d.tx) || 0, -1, 1);
     this.drag.ty = clamp(Number(d.ty) || 0, -1, 1);
   }
-  triggerNotice(tx, ty) {
+  triggerNotice(tx, ty, visitor = false) {
     this.notice.until = this.clock() + 0.9;
+    this.notice.visitor = visitor;
     this.notice.tx = clamp(Number(tx) || 0, -1, 1);
     this.notice.ty = clamp(Number(ty) || 0, -1, 1);
   }
@@ -493,6 +494,7 @@ export class PetAnimator {
       0.189
     );
     p.gazeY = clamp(p.gazeY + 0.089 * this.ptrY - 0.085 * this.headPitch, -0.162, 0.162);
+    watchVisitor(this, p, dt, canFace && !this.chatOpen);
     p.pupil += 0.226 * attention;
     p.earBack -= 0.103 * attention;
     p.tilt += 0.026 * this.curiousW * Math.sin(2.16 * t);

@@ -234,7 +234,8 @@ export class Atmosphere {
     }
     mount(this.layer,camera,f.depth);
     const target=f.tick(t);
-    if (f.visitor && !conditions.busy && t < f.duration-0.74 && t>0.19) actor?.triggerNotice(target.x,target.y);
+    if (f.visitor && !conditions.busy && t < f.duration-0.74 && t>0.19)
+      actor?.triggerNotice(target.x,target.y,true);
     const w = selection ? 1 : smooth(0,0.47,t)*smooth(0,0.64,f.duration-t);
     fade(this.layer,w);
   }

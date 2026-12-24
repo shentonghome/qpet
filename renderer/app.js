@@ -16,7 +16,7 @@ let props = null,
 import * as THREE from './three.js';
 import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
-import { framePet, hitsPet } from './framing.js';
+import { framePet, hitsPet, stagePixelRatio } from './framing.js';
 import { ScreenShadow } from './screenShadow.js';
 
 const $ = (s) => document.querySelector(s);
@@ -137,9 +137,7 @@ function onResize() {
   const w = radialOpen ? $('#stage').clientWidth : window.innerWidth,
     h = radialOpen ? $('#stage').clientHeight : window.innerHeight;
   if (!w || !h) return;
-  const ratio = config?.capabilities.touch
-    ? Math.min(window.devicePixelRatio || 1, 1.75, Math.sqrt(880000 / (w * h)))
-    : Math.min((window.devicePixelRatio || 1) * 1.45, 2);
+  const ratio = stagePixelRatio(w, h, window.devicePixelRatio, config?.capabilities.touch);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   screenShadow?.resize();
@@ -400,7 +398,7 @@ function loop(timestamp = 0) {
     }
   }
   updateDebug(dt);
-  const occupied = !!(chatOpen || radialOpen || typingTarget.active || dragState || handoff ||
+  const occupied = !!(chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
     rightPress || previewTimer || state.sleeping || state.preferences?.quiet);
   atmosphere.update(camera, animator, {
     visitors: prefs.visitors && !animator?.vitals?.quiet && !platform.night(prefs),

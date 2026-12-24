@@ -1,5 +1,11 @@
 import { V, clamp, lerp, smooth } from './math.js';
 
+// The welcome carousel and room share the same GPU budget on large tablets.
+export function stagePixelRatio(width, height, dpr, touch) {
+  if (!touch) return Math.min((dpr || 1) * 1.45, 2);
+  return Math.min(dpr || 1, 1.75, Math.sqrt(880000 / (width * height)));
+}
+
 // Give a wide action room BEFORE the animal turns or launches. Hold this
 // distance through the stride: the tips of the tail and ears move every frame.
 function shotDistance(animator) {
@@ -162,6 +168,8 @@ export function framePet(camera, animator, dt, view) {
   view.tz = lerp(view.tz, target.z, k);
   view.theta = lerp(view.theta, theta, k);
   view.phi = lerp(view.phi, Math.PI / 2 - elevation, k);
+  animator.viewAzimuth = Math.atan2(Math.sin(view.theta), Math.cos(view.theta));
+  animator.viewElevation = Math.PI / 2 - view.phi;
   const projected = half + Math.abs(bias - correction -
     ((view.tx - target.x) * right.x + (view.tz - target.z) * right.z));
   const dist = Math.max(guide, projected / (ratio * 0.93), vertical);

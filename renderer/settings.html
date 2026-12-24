@@ -66,7 +66,7 @@
       </div>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
       <label class="check"><input type="checkbox" data-pref="quietNight">夜里十点到早上八点只回应我的操作</label>
-      <div class="hint">四只猫和两只狗有不同的嗓音。自主声音间隔至少三分钟，勿扰时保持安静。</div>
+      <div class="hint">摸摸猫咪的下巴，或对它说「打个呼噜」。四只猫和两只狗都有自己的嗓音，主动出声至少间隔三分钟。</div>
     </div>
     <h3>画面与互动</h3>
     <div class="weather-box">
@@ -129,7 +129,7 @@
     <h3>平板悬浮</h3>
     <div class="weather-box">
       <p>第一次打开需要允许 QPet 显示在其他应用上层。拖动顶部把手移动，轻点右上角返回。回到应用时，小窗会自动收起。</p>
-      <button type="button" class="mini-btn" id="startFloating">切换到悬浮小窗</button>
+      <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
     </div>
   </div>
   <div class="desktop-controls">
@@ -156,7 +156,7 @@
 <label>专属窝垫<select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
 <label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
 <label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
-<div class="hint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
+<div class="hint" id="climateHint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
 <div class="desktop-controls">
 <h3>环境感知 · 天气（可选，默认关闭）</h3>
   <div class="weather-box">

@@ -8,7 +8,16 @@ const { spawnSync } = require('node:child_process');
 const packed = process.argv.includes('--packed');
 const root = path.resolve(__dirname, '..');
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-electron-'));
-const exe = packed ? path.join(root, 'dist', 'win-unpacked', 'QPet.exe') : require('electron');
+function packedPath() {
+  const build = path.join(root, 'dist');
+  if (process.platform === 'darwin') {
+    const dir = process.arch === 'arm64' ? 'mac-arm64' : 'mac';
+    return path.join(build, dir, 'QPet.app', 'Contents', 'MacOS', 'QPet');
+  }
+  if (process.platform === 'linux') return path.join(build, 'linux-unpacked', 'qpet');
+  return path.join(build, 'win-unpacked', 'QPet.exe');
+}
+const exe = packed ? packedPath() : require('electron');
 const report = path.join(root, 'smoke-result.json');
 const before = fs.existsSync(report) ? fs.statSync(report).mtimeMs : 0;
 try {

@@ -156,8 +156,15 @@ app.whenReady().then(async()=>{
   await inside("$('[data-tab=desktop]').click()");
   assert.ok(await inside("!$('#tabletMode').hidden"));
   await snap('tablet');
+  await inside("$('#soundLevel').value = '18'");
+  await inside("$('[data-pref=remindWater]').click()");
   await inside("$('#startFloating').click()");
+  await until("!document.querySelector('#settingsSheet')");
   assert.equal(floatingRequested,1);
+  const prefs=JSON.parse(save).config.experience;
+  assert.equal(prefs.volume,18);
+  assert.equal(prefs.remindWater,false);
+  assert.equal(prefs.purr,false);
   await resize(255,342);
   await change({floating:true});
   assert.equal(await js("getComputedStyle(document.querySelector('.float-controls')).display"),'flex');
