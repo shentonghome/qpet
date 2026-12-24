@@ -142,8 +142,10 @@ export class MusicDirector {
     this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus);
     if (now < this.retryAt) return;
     if (this.pet !== state.pet.breed) {
+      // The first gesture may unlock the mixer and set a scene before its
+      // first frame. Only a switch away from a known pet invalidates it.
+      if (this.pet) this.scene = null;
       this.pet = state.pet.breed;
-      this.scene = null;
       this.reselect = true;
     }
     const scene = this.scene?.until > now && !sleep ? this.scene.id : '';

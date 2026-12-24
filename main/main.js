@@ -1131,14 +1131,18 @@ function windowPosText() {
     return null;
   }
 }
+function desktopIdleSeconds(fallback = 0) {
+  // The isolated smoke profile always has an owner at the keyboard.
+  if (SMOKE) return 0;
+  try {
+    return powerMonitor.getSystemIdleTime?.() ?? fallback;
+  } catch { return fallback; }
+}
 function getEnv() {
   const counters =
     state && state.counters && state.counters.date === todayStr() ? state.counters : { drags: 0, pats: 0 };
-  let idleSec = 0,
-    onBattery;
-  try {
-    if (powerMonitor.getSystemIdleTime) idleSec = powerMonitor.getSystemIdleTime();
-  } catch (e) {}
+  const idleSec = desktopIdleSeconds();
+  let onBattery;
   try {
     if (powerMonitor.isOnBatteryPower) onBattery = powerMonitor.isOnBatteryPower();
   } catch (e) {}
@@ -1188,9 +1192,7 @@ function typingWatcherTick(force) {
   let idleSec = 99,
     cursor = null;
   if (!ownInput) {
-    try {
-      if (powerMonitor.getSystemIdleTime) idleSec = powerMonitor.getSystemIdleTime();
-    } catch (e) {}
+    idleSec = desktopIdleSeconds(99);
     try {
       if (screen.getCursorScreenPoint) cursor = screen.getCursorScreenPoint();
     } catch (e) {}
@@ -2634,10 +2636,7 @@ function runNeedReflex(now) {
 // ---------- daily care reminders & owner-return greeting (local reflex + LLM trigger) ----------
 function ownerPresenceEnv(now) {
   now = now || Date.now();
-  let idleSec = 0;
-  try {
-    if (powerMonitor.getSystemIdleTime) idleSec = powerMonitor.getSystemIdleTime();
-  } catch (e) {}
+  const idleSec = desktopIdleSeconds();
   const locked = !!envLocked;
   const ownerActive = !locked && idleSec <= core.CARE.OWNER_IDLE_RESET_SEC;
   let activeSince = 0;
@@ -3887,7 +3886,14 @@ function startMockLLM() {
               message = { role: 'assistant', content: '喵～主人好呀！' };
             }
           } else if (payload.tools && payload.tools.length) {
-            if (mockPlanStyle === 'long') {
+            if (mockPlanStyle === 'paw') {
+              message = {
+                role: 'assistant', content: '',
+                tool_calls: [{ id: 'paw', type: 'function', function: { name: 'plan_actions',
+                  arguments: JSON.stringify({ intent: 'offer_paw', silent: true,
+                    steps: [{ action: 'listen', seconds: 2 }] }) } }]
+              };
+            } else if (mockPlanStyle === 'long') {
               const seq = ['hop', 'groom', 'look', 'yawn', 'giggle'];
               const secs = [1.2, 2.0, 1.5, 2.0, 1.8];
               const steps = [];
@@ -4026,6 +4032,41 @@ async function checkCompanionship(out) {
     return handleChat(text);
   };
   const checks = (out.companionship = {});
+  // Send a real planning request to the loopback fixture. A decision alone
+  // must never count as an owner responding to an extended paw.
+  const quietNight = config.experience.quietNight;
+  config.experience.quietNight = false;
+  settingsWin?.hide();
+  mockPlanStyle = 'paw';
+  for (const accept of [true, false]) {
+    state = core.createState('siamese');
+    clearTimeline();
+    llmCalls = [];
+    const before = mockRequests.length;
+    await runAutonomy('awake');
+    const watching = timeline?.active?.action === 'listen' && !state.pendingOffer;
+    const now = Date.now();
+    finishActiveStep(now);
+    startCurrentStep(now);
+    const ready = watching && timeline?.active?.action === 'flex_paw' &&
+      state.pendingOffer?.kind === 'offer_paw' && !state.life.exchanges.length;
+    if (accept) {
+      const highFive = handleInteract('pat', 'offered');
+      checks.acceptOffer = !!(ready && highFive.touch?.style === 'highfive' &&
+        state.life.exchanges[0]?.answered && !state.pendingOffer && !state.intent &&
+        timeline.steps.some(step => step.action === 'slow_blink') && mockRequests.length === before + 1);
+    } else {
+      const later = now + 7500;
+      fastTickInner(later);
+      checks.unansweredOffer = !!(ready && !state.pendingOffer && !state.intent &&
+        state.life.exchanges[0]?.answered === false && timeline?.active?.action === 'lie' &&
+        !core.mind.wish(state,later,core.lifeSummary(state,later)) && mockRequests.length === before + 1);
+    }
+  }
+  config.experience.quietNight = quietNight;
+  mockPlanStyle = '';
+  state = core.createState('siamese');
+  clearTimeline();
   const nBefore = mockRequests.length;
   await fresh('帮我做一个复杂的数学证明');
   await fresh('今天先别陪我玩');
