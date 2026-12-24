@@ -240,7 +240,7 @@ function fill() {
     keys.append(name, kbd);
   }
   const ctRow = $('#ctRow');
-  if (config.platform === 'linux') {
+  if (!config.capabilities.passthrough) {
     ctRow.style.display = 'none';
   } else {
     ctRow.style.display = 'flex';
@@ -323,7 +323,7 @@ async function save() {
     }
   };
   if (!Number.isFinite(patch.sleepAutonomyMinutes)) patch.sleepAutonomyMinutes = 45;
-  if (config.platform !== 'linux') patch.clickThrough = $('#inClickThrough').checked;
+  if (config.capabilities.passthrough) patch.clickThrough = $('#inClickThrough').checked;
   try {
     config = await qpet.saveConfig(patch);
     const key = $('#inApiKey').value.trim();
@@ -372,6 +372,14 @@ async function boot() {
   breeds = b.breeds;
   companions = b.companions;
   fill();
+  if (config.capabilities.touch) {
+    $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
+    $('[data-tab=desktop]').textContent = '小窝';
+    $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
+    $('#tabletMode').hidden = !config.capabilities.overlay;
+    $('#startFloating').onclick = () => qpet.requestFloat();
+    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。试试说「贴贴」「跳舞」或「来只蝴蝶」。';
+  }
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
   $('#hearVoice').onclick = () => listen(false);
   $('#hearPurr').onclick = () => listen(true);

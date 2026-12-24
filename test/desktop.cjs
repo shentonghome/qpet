@@ -93,16 +93,18 @@ async function check(win, phase) {
       const sound = {actionId:'pet',touch:{part:'chin'},source:'ui'};
       const started = await s.play(sound,state);
       const clip = s.clip;
+      await new Promise(r=>setTimeout(r,440));
+      const soothing = s.purrLevel > 0 && s.purrLevel <= 1;
       s.configure({...prefs,purr:false});
-      const off = !s.source && !(await s.play(sound,state,{preview:true}));
+      const off = !s.source && !s.purrLevel && !(await s.play(sound,state,{preview:true}));
       s.configure(prefs,true);
       const silent = !(await s.play({actionId:'meow'},state,{preview:true}));
       await s.ctx.close();
-      return {started, clip, off, silent, files:clips.map(x=>x?.duration)};
+      return {started, clip, soothing, off, silent, files:clips.map(x=>x?.duration)};
     })()`, true);
     assert.equal(out.files.length, 20);
     assert.ok(out.files.every(x => x > 0.1 && x < 18), JSON.stringify(out));
-    assert.ok(out.started && out.clip === 'purr' && out.off && out.silent, JSON.stringify(out));
+    assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));
   }
   async function checkEdge() {
     const { screen } = require('electron');

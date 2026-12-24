@@ -532,6 +532,12 @@ export class PetAnimator {
     p.aperture = this.aperture;
     this.lastPose = { ...p };
     // Blinks, ear flicks and breathing stay live through crossfades.
+    const purr = this.purr || 0;
+    if (purr && !this.rig.S.dog) {
+      p.eyes *= 1 - 0.36 * purr;
+      p.smile = lerp(p.smile, 0.78, 0.68 * purr);
+      p.nod -= 0.027 * purr * (1 - p.sleep);
+    }
     p.eyes *= lerp(blinkFactor, 1, clamp(p.wink));
     p.earL += earTwitch[0] * (1 - 0.75 * p.sleep);
     p.earR += earTwitch[1] * (1 - 0.75 * p.sleep);
@@ -543,7 +549,7 @@ export class PetAnimator {
       (1 - 0.34 * p.sleep + 0.57 * p.run + 0.62 * (this.vitals.pant || 0) - 0.12 * (this.mods.energy < 24));
     p.breath =
       amb.breathAmp *
-      (1 + 0.19 * p.sleep) *
+      (1 + 0.19 * p.sleep + 0.21 * purr) *
       (0.81 * Math.sin(this.respiration) + 0.19 * Math.sin(this.respiration * 1.61));
     p.wag +=
       amb.tailAmp *

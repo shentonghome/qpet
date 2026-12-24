@@ -3,3 +3,11 @@ dist/
 smoke-result.json
 *.log
 build/native/
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+*.keystore
+*.jks
+*.apk
+*.aab

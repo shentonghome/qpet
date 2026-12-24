@@ -1,0 +1,265 @@
+package com.qpet.mobile;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.MutableContextWrapper;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.widget.Toast;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * One JS clock, WebGL context and save writer for the process. Move the view
+ * between containers on the UI thread instead of creating a second renderer.
+ */
+final class PetSession {
+    private final Context app;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final SharedPreferences prefs;
+    private final MutableContextWrapper context;
+    private MainActivity activity;
+    private PetOverlayService overlay;
+    private WebView web;
+    private boolean paused = true;
+    private volatile String surface = "{}";
+    private volatile String snapshot;
+
+    static PetSession get(Context context) {
+        return ((CompanionApp) context.getApplicationContext()).session;
+    }
+
+    static boolean tablet(Context context) {
+        return context.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+    }
+
+    PetSession(CompanionApp context) {
+        app = context;
+        this.context = new MutableContextWrapper(app);
+        prefs = app.getSharedPreferences("companions", Context.MODE_PRIVATE);
+        String data = prefs.getString("session", null);
+        snapshot = valid(data) ? data : "null";
+    }
+
+    private static boolean valid(String data) {
+        if (data == null || data.length() > 4 * 1024 * 1024) return false;
+        try {
+            JSONObject object = new JSONObject(data);
+            return object.getInt("version") == 1 &&
+                !object.getJSONObject("state").getJSONObject("pet").getString("breed").isEmpty();
+        } catch (JSONException invalid) {
+            return false;
+        }
+    }
+
+    boolean ready() {
+        return web != null && !"null".equals(snapshot);
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private WebView create() {
+        WebView view = new WebView(context);
+        view.setBackgroundColor(Color.TRANSPARENT);
+        view.setHorizontalScrollBarEnabled(false);
+        view.setVerticalScrollBarEnabled(false);
+        view.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
+        WebSettings settings = view.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setBlockNetworkLoads(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setJavaScriptEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setSupportZoom(false);
+        settings.setGeolocationEnabled(false);
+        view.setWebViewClient(new LocalPages(app.getAssets(), this));
+        view.addJavascriptInterface(new Host(), "QPetHost");
+        return view;
+    }
+
+    private void detach() {
+        if (web != null && web.getParent() instanceof ViewGroup)
+            ((ViewGroup) web.getParent()).removeView(web);
+    }
+
+    private void mount(Context owner, ViewGroup target) {
+        if (web.getParent() != target) {
+            detach();
+            context.setBaseContext(owner);
+            target.addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        web.requestFocus();
+    }
+
+    void enter(MainActivity owner, ViewGroup room) {
+        activity = owner;
+        PetOverlayService old = overlay;
+        overlay = null;
+        boolean first = web == null;
+        if (first) {
+            context.setBaseContext(owner);
+            try {
+                web = create();
+            } catch (RuntimeException unsupported) {
+                owner.renderFailure();
+                return;
+            }
+        }
+        mount(owner, room);
+        setPaused(false);
+        if (first) web.loadUrl(LocalPages.ROOT + (ready() ? "index.html" : "welcome.html"));
+        if (old != null) old.close();
+    }
+
+    void pause(MainActivity owner) {
+        if (activity == owner && overlay == null) setPaused(true);
+    }
+
+    void leave(MainActivity owner) {
+        if (activity != owner) return;
+        activity = null;
+        if (overlay == null) release();
+    }
+
+    boolean floatInto(PetOverlayService service, ViewGroup target) {
+        if (activity == null || !activity.isVisible() || !ready() || !tablet(activity)) return false;
+        overlay = service;
+        mount(service, target);
+        setPaused(false);
+        if (activity.moveTaskToBack(true)) return true;
+        overlay = null;
+        activity.recreate();
+        return false;
+    }
+
+    void stopFloating(PetOverlayService service) {
+        if (overlay != service) return;
+        overlay = null;
+        setPaused(true);
+        detach();
+        context.setBaseContext(app);
+        if (activity == null) release();
+    }
+
+    void screenOff(PetOverlayService service, boolean off) {
+        if (overlay == service) setPaused(off);
+    }
+
+    private void setPaused(boolean value) {
+        paused = value;
+        if (web != null && !value) web.onResume();
+        refresh();
+        if (web != null && value) web.onPause();
+    }
+
+    void refresh() {
+        Context owner = overlay != null ? overlay : activity != null ? activity : app;
+        String side = overlay != null ? overlay.side() : null;
+        surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
+                + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
+        if (web != null)
+            web.evaluateJavascript("window.QPetSurface && window.QPetSurface.set(" + surface + ")", null);
+    }
+
+    void message(int resource) {
+        String text = app.getString(resource);
+        if (web == null || paused) Toast.makeText(app, text, Toast.LENGTH_SHORT).show();
+        else web.evaluateJavascript("window.QPetSurface && window.QPetSurface.error(" +
+                JSONObject.quote(text) + ")", null);
+    }
+
+    boolean back() {
+        if (web == null || overlay != null) return false;
+        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.back()", null);
+        return true;
+    }
+
+    void pageReady(WebView view) {
+        if (web != view) return;
+        refresh();
+        // Report an outdated WebView or unavailable WebGL instead of showing a blank room.
+        String page = view.getUrl();
+        ui.postDelayed(() -> {
+            if (view != web || page == null || !page.equals(view.getUrl()) || paused) return;
+            view.evaluateJavascript("Boolean(window.__qpetReady || (window.intro && document.querySelector('#choices button')))",
+                ok -> {
+                    if (!"true".equals(ok) && web == view && page.equals(view.getUrl())) rendererGone(view);
+                });
+        }, 12000);
+    }
+
+    void rendererGone(WebView view) {
+        if (view != web) return;
+        PetOverlayService old = overlay;
+        overlay = null;
+        release();
+        if (old != null) old.close();
+        if (activity != null && activity.isVisible()) activity.renderFailure();
+    }
+
+    private void release() {
+        if (web != null) {
+            detach();
+            web.destroy();
+            web = null;
+        }
+        context.setBaseContext(app);
+    }
+
+    // Android calls these on a WebView bridge thread. Read immutable snapshots
+    // only. Post all platform/UI operations to the main looper without waiting.
+    final class Host {
+        @JavascriptInterface public String load() { return snapshot; }
+        @JavascriptInterface public String environment() { return surface; }
+
+        @JavascriptInterface public void store(String data) {
+            if (valid(data) && !data.equals(snapshot)) {
+                prefs.edit().putString("session", data).apply();
+                snapshot = data;
+            }
+        }
+
+        @JavascriptInterface public void background() {
+            ui.post(() -> {
+                if (activity == null || overlay != null) return;
+                if (ready()) activity.moveTaskToBack(true);
+                else activity.finish();
+            });
+        }
+
+        @JavascriptInterface public void floatPet() {
+            ui.post(() -> { if (activity != null && overlay == null) activity.requestFloating(); });
+        }
+
+        @JavascriptInterface public void openApp() {
+            ui.post(() -> { if (overlay != null) overlay.openRoom(); });
+        }
+
+        @JavascriptInterface public void beginDrag() {
+            ui.post(() -> { if (overlay != null) overlay.beginDrag(); });
+        }
+
+        @JavascriptInterface public void dragBy(float dx, float dy) {
+            ui.post(() -> { if (overlay != null) overlay.dragBy(dx, dy); });
+        }
+
+        @JavascriptInterface public void endDrag(boolean snap) {
+            ui.post(() -> { if (overlay != null) overlay.endDrag(snap); });
+        }
+
+        @JavascriptInterface public void undock() {
+            ui.post(() -> { if (overlay != null) overlay.undock(); });
+        }
+
+        @JavascriptInterface public void notice() {
+            ui.post(() -> { if (overlay != null) overlay.notice(); });
+        }
+    }
+}

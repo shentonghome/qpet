@@ -98,6 +98,8 @@
     const say = (response, strict = true) => ({ response, strict });
     const cleaned = text.replace(/[，。！～、,“”‘’：:!?「」\s]/g, '');
     const explicit = { explicit: true };
+    if (/^请?(?:你|能不能)?(?:(?:我?想|好想)?听听?(?:猫咪|你)?的?)?(?:给我)?(?:来|打)?个?(?:呼噜+|咕噜咕噜|purr)(?:声|一下|一会儿)?(?:吧|好吗|吗|呀)?[？~]*$/i.test(cleaned))
+      return { cmd: 'purr' };
     if (
       /^(请|帮我|你)?(忘记|忘了|取消|清除|撤销|别再记)/.test(cleaned) &&
       !/^(忘了|忘记)(吃饭|喝水|带伞)/.test(cleaned)

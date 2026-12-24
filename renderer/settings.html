@@ -125,6 +125,14 @@
 
   </section>
   <section id="desktop" hidden>
+  <div id="tabletMode" hidden>
+    <h3>平板悬浮</h3>
+    <div class="weather-box">
+      <p>第一次打开需要允许 QPet 显示在其他应用上层。拖动顶部把手移动，轻点右上角返回。回到应用时，小窗会自动收起。</p>
+      <button type="button" class="mini-btn" id="startFloating">切换到悬浮小窗</button>
+    </div>
+  </div>
+  <div class="desktop-controls">
   <h3>桌面窗口</h3>
   <fieldset id="inPetSize" aria-describedby="petSizeHint">
     <legend>宠物大小</legend>
@@ -143,11 +151,13 @@
   <label class="check"><input type="checkbox" id="inShortcuts"> 启用全局快捷键</label>
   <div id="keys"></div>
   <div class="hint">调试菜单默认隐藏。按快捷键后右键点击托盘图标即可看到，再按一次隐藏。动作预览不会改变日记。与其他程序冲突的组合会标记为不可用。</div>
+  </div>
   <h3>小窝与室内环境</h3>
 <label>专属窝垫<select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
 <label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
 <label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
 <div class="hint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
+<div class="desktop-controls">
 <h3>环境感知 · 天气（可选，默认关闭）</h3>
   <div class="weather-box">
     <label class="check"><input type="checkbox" id="inWeatherEnabled"> 启用天气感知（让宠物感知外面天气）</label>
@@ -208,6 +218,7 @@
     </div>
     <div class="status-line" id="weatherStatus"></div>
     <div class="hint">仅在启用后按所选方式获取天气；联网模式会向所选天气服务发送查询所需的城市或坐标。失败不会影响宠物运行。</div>
+  </div>
   </div>
 
 

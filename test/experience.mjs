@@ -31,6 +31,7 @@ for (const {id, species} of core.BREEDS) {
   state.sleeping = true;
   assert.ok(!chooseSound({actionId:'meow'},state));
   const chin = {actionId:'pet',touch:{part:'chin'}};
+  assert.equal(chooseSound({actionId:'purr'},state)?.clip,species==='cat' ? 'purr' : undefined);
   assert.equal(chooseSound(chin,state)?.clip,species === 'cat' ? 'purr' : undefined);
   assert.ok(!chooseSound({...chin,touch:{style:'dislike'}},state));
 }

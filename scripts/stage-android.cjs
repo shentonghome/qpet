@@ -1,0 +1,58 @@
+'use strict';
+const path = require('node:path');
+const fs = require('node:fs');
+const root = path.resolve(__dirname, '..');
+const generated = path.join(root,'android/app/build/generated/qpet');
+const web = path.join(generated,'assets');
+const res = path.join(generated,'res');
+
+function stage() {
+  // Local assets are the same renderer and the npm-locked Three.js build.
+  // Only these explicit subtrees are distributable. No config, test fixtures,
+  // developer tools, recordings or keys from the working directory.
+  const three = 'node_modules/three/build/three.module.min.js';
+  if (!fs.existsSync(path.join(root,three))) throw Error('Missing three. Run npm ci in '+root);
+  const put = (file, data) => {
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,data);
+  };
+  const get = rel => fs.readFileSync(path.join(root,rel));
+  const copy = (rel, name=rel) => put(path.join(web,name),get(rel));
+  function subtree(dir,pattern) {
+    for (const f of fs.readdirSync(path.join(root,dir),{withFileTypes:true})) {
+      const name = dir+'/'+f.name;
+      if (f.isDirectory()) subtree(name,pattern);
+      else if (f.isFile() && pattern.test(name) && !f.name.startsWith('debug')) copy(name);
+    }
+  }
+  if (fs.existsSync(generated)) {
+    if (fs.realpathSync(generated)!==path.join(fs.realpathSync(root),'android/app/build/generated/qpet'))
+      throw Error('Unsafe output path '+generated);
+    fs.rmSync(generated,{recursive:true,force:true});
+  }
+  subtree('assets/sounds',/\.mp3$/);
+  subtree('renderer',/\.(js|css|webp|png)$/);
+  subtree('mobile',/\.(js|css)$/);
+  const shared=['platform','companionship','petCore','dialogue','interaction','memory','reminders','localSession'];
+  for (const name of shared) copy('shared/'+name+'.js');
+  copy(three);
+  copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');
+  for (const page of ['welcome','index','settings']) {
+    const rel='renderer/'+page+'.html';
+    const deps = page==='settings'?['platform']:shared;
+    const html = get(rel).toString('utf8')
+      .replace(/\s*<script src="\.\.\/shared\/\w+\.js"><\/script>/g,'')
+      .replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
+      .replace('</head>', '<link rel="stylesheet" href="../mobile/touch.css">\n</head>')
+      .replace('<body>', '<body class="touch '+page+'">')
+      .replace('<script type="module"', deps.map(id=>'<script src="../shared/'+id+'.js"></script>').join('\n')+
+        '\n<script src="../mobile/bridge.js"></script>\n<script type="module"');
+    if (!html.includes('mobile/bridge.js')) throw Error('Missing module entry in '+rel);
+    put(path.join(web, rel), html);
+  }
+  put(path.join(res,'drawable-nodpi/qpet.png'),get('assets/icon.png'));
+  return {web,res};
+}
+module.exports={stage,web,res,generated};
+if (require.main===module) console.log(stage());

@@ -23,6 +23,8 @@ export function chooseSound(event, state, random = Math.random, last) {
   if (!voice) return null;
   const id = event.actionId;
   const touch = event.touch;
+  if (id === 'purr' && voice.purr && !state.sick)
+    return { clip:'purr', rate:voice.purr, level:state.sleeping ? 0.52 : 0.69, delay:0.12, duration:10.3 };
   if (id === 'blanket' && state.blanket) return { clip: 'tuck', rate: 0.92, level: 0.19 };
   if (touch && ['dodge', 'dislike', 'highfive'].includes(touch.style)) return null;
   if (voice.purr && (id === 'pet' || (id === 'pat' && touch?.favorite) ||
@@ -92,6 +94,12 @@ export class PetSound {
     }
     return this.cache.get(name);
   }
+  get purrLevel() {
+    if (this.clip !== 'purr' || !this.source || this.ctx.state !== 'running') return 0;
+    const time = this.ctx.currentTime - this.purrStart;
+    return Math.max(0, Math.min(1, time / 0.81, (this.purrLength - time) / 1.54)) *
+      (0.84 - 0.16 * Math.cos(time * 2.14));
+  }
   stop() {
     this.epoch++;
     this.clip = null;
@@ -109,8 +117,9 @@ export class PetSound {
     if (!opts.preview && (state.preferences?.quiet || event.vitals?.quiet || opts.busy)) return false;
     if (this.clip === 'purr' && ['pat','pet','nuzzle'].includes(id) && !opts.preview &&
         !['dodge', 'dislike'].includes(event.touch?.style)) return false;
-    if (this.clip && !['idle','sit','lie','loaf','chin_rest','gaze'].includes(id)) this.stop();
-    if (!opts.preview && (now < this.nextCue || (!user &&
+    if (id === 'purr' && this.clip === 'purr' && this.source) return true;
+    if (this.clip && !['idle','sit','lie','loaf','chin_rest','gaze','slow_blink'].includes(id)) this.stop();
+    if (!opts.preview && (now < this.nextCue && id !== 'purr' || (!user &&
         (now < this.nextAuto || !this.prefs.autoVoice || Math.random() >= (voices[state.pet.breed]?.chance || 0)))))
       return false;
     const cue = opts.cue || chooseSound(event, state, Math.random, this.previous);
@@ -133,6 +142,8 @@ export class PetSound {
     gain.gain.value = 0;
     gain.gain.setValueAtTime(0, t);
     if (cue.clip === 'purr') {
+      this.purrStart = t;
+      this.purrLength = dur;
       // Each breath has a gentler exhale. Let the cat settle back to silence.
       for (let j = 1; j <= 48; j++) {
         const x = dur * j / 48;

@@ -90,7 +90,7 @@ options.forEach((b, i) => {
 });
 $('prev').onclick = () => select(index - 1);
 $('next').onclick = () => select(index + 1);
-$('close').onclick = () => window.close();
+$('close').onclick = () => window.intro.close ? window.intro.close() : window.close();
 canvas.onclick = greet;
 window.addEventListener('keydown', (e) => {
   if (e.isComposing || e.repeat || e.target === $('name')) return;

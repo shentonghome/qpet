@@ -34,10 +34,10 @@ let prefs = platform.preferences();
 function configureExperience() {
   prefs = platform.preferences(config?.experience);
   document.body.classList.toggle('no-effects', !prefs.scenery);
-  sound.configure(prefs, !!config?.docked || document.hidden || !!state?.preferences?.quiet);
+  sound.configure(prefs, !!(config?.docked || config?.paused || document.hidden || state?.preferences?.quiet));
   const wasDocked = edge.side;
   edge.set(config?.docked, state?.pet.breed);
-  if (config?.docked || document.hidden) {
+  if (config?.docked || config?.paused || document.hidden) {
     atmosphere?.clear();
     cancelAnimationFrame(frameRequest);
     frameRequest = 0;
@@ -137,7 +137,9 @@ function onResize() {
   const w = radialOpen ? $('#stage').clientWidth : window.innerWidth,
     h = radialOpen ? $('#stage').clientHeight : window.innerHeight;
   if (!w || !h) return;
-  const ratio = Math.min((window.devicePixelRatio || 1) * 1.45, 2);
+  const ratio = config?.capabilities.touch
+    ? Math.min(window.devicePixelRatio || 1, 1.75, Math.sqrt(880000 / (w * h)))
+    : Math.min((window.devicePixelRatio || 1) * 1.45, 2);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   screenShadow?.resize();
@@ -344,10 +346,13 @@ function updateDebug(dt) {
   qpet.sendDebug(lines.join('\n'));
 }
 
-function loop() {
+let lastDraw = 0;
+function loop(timestamp = 0) {
   frameRequest = 0;
-  if (config?.docked || document.hidden) return;
+  if (config?.docked || config?.paused || document.hidden) return;
   frameRequest = requestAnimationFrame(loop);
+  if (config?.capabilities.touch && timestamp && timestamp - lastDraw < 30) return;
+  lastDraw = timestamp;
   const dt = clock.getDelta();
   if (handoff && !handoff.update(dt)) finishHandoff();
   if (animator && !handoff) {
@@ -376,6 +381,7 @@ function loop() {
         last + (target - last) * (1 - Math.exp(-speed * Math.min(0.1, dt)));
     }
     animator.setPointer(pointer.x, pointer.y);
+    animator.purr = sound.purrLevel;
     animator.setPresence(presenceCtx);
     animator.setDragTarget(dragFacing);
     animator.setCuriousTarget(typingTarget);
@@ -898,7 +904,8 @@ function aimRadial(press, e) {
     button?.classList.add('aimed');
     press.target = button;
     rm.querySelector('strong').textContent = button?.textContent || state.pet.name;
-    rm.querySelector('small').textContent = button ? '松开执行' : '滑到外圈 · 松开选择';
+    rm.querySelector('small').textContent = button ? '松开执行' :
+      press.touch && !press.sliding ? '轻点选择 · 点中间收起' : '滑到外圈 · 松开选择';
     rm.classList.toggle('aiming', !!button);
     if (button) rm.style.setProperty('--angle', (index * 360) / buttons.length + 'deg');
   }
@@ -973,7 +980,27 @@ async function openRadialMenu(press) {
   });
   rm.style.setProperty('--slice', 360 / entries.length + 'deg');
   rm.classList.remove('hidden', 'aiming');
+  if (press.touch) {
+    rm.querySelector('small').textContent = '轻点选择 · 点中间收起';
+    // WebView can retarget the long press's synthetic click to the menu
+    // that just opened under the finger. Require a new tap on the wheel.
+    rm.onpointerdown = () => { press.tapped = true; };
+    rm.onclick = (e) => {
+      if (!press.persistent || press !== rightPress || (!press.tapped && (e.detail || e.pointerId > 0))) return;
+      const button = e.target.closest('button');
+      cancelRightPress();
+      if (button?.dataset.tool) selectTool(button.dataset.tool);
+      if (button?.dataset.func) radialAction(button.dataset.func);
+    };
+  }
   refreshHover();
+}
+
+function mobileMenu() {
+  if (rightPress || radialOpen) return cancelRightPress();
+  closeChat();
+  const press = rightPress = {touch:true, persistent:true, id:-1, x:innerWidth/2,y:innerHeight/2};
+  openRadialMenu(press);
 }
 
 function radialAction(id) {
@@ -989,6 +1016,7 @@ function closeRadialMenu() {
   radialOpen = false;
   const rm = $('#radialMenu');
   rm.classList.add('hidden');
+  rm.onclick = rm.onpointerdown = null;
   rm.replaceChildren();
   $('#stage').removeAttribute('style');
   qpet.restoreWheel();
@@ -999,6 +1027,7 @@ function closeRadialMenu() {
 // ---------- context menu / chat ----------
 
 function openChat() {
+  if (config.floating) return qpet.compose();
   cancelRightPress();
   hideToolFx();
   try {
@@ -1044,7 +1073,17 @@ async function sendChat() {
   const ph = input.placeholder;
   input.placeholder = '它正在回应…';
   try {
-    await qpet.chat(text);
+    const result = await qpet.chat(text);
+    if (result?.notice && result.reply) showToast(result.reply);
+    if (result?.cue === 'purr') {
+      closeChat();
+      if (!prefs.sound || !prefs.purr || !prefs.volume)
+        showToast('可以在「陪伴偏好」中打开声音和呼噜声');
+      else if (config.docked || config.paused || state.preferences?.quiet || core.mind.senses(state).quiet)
+        showToast('现在正安静地陪着你');
+      else if (!await sound.play({ actionId:'purr', source:'command' }, state))
+        showToast('暂时无法播放呼噜声，请检查声音输出');
+    }
   } catch (e) {
     showToast('消息发送失败：' + (e.message || e));
   } finally {
@@ -1139,9 +1178,12 @@ function bindUi() {
   });
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (rightPress?.persistent) return cancelRightPress();
     if (radialOpen || rightPress) return;
-    if (e.button === 2) {
+    const touch = config.capabilities.touch && e.button === 0;
+    if (e.button === 2 || touch) {
       if (chatOpen || dragState || rightPress || !overPetModel(e.clientX, e.clientY)) return;
+      if (touch) e.preventDefault();
       lastMouse.x = e.clientX;
       lastMouse.y = e.clientY;
       const press = (rightPress = {
@@ -1149,7 +1191,7 @@ function bindUi() {
         x: e.clientX,
         y: e.clientY,
         id: e.pointerId,
-        threshold: Math.max(5, Math.min(9, innerWidth * 0.04)),
+        touch, threshold: touch ? 11 : Math.max(5, Math.min(9, innerWidth * 0.04)),
         fired: false,
         cancelled: false,
         travel: 0,
@@ -1252,13 +1294,20 @@ function bindUi() {
     if (rightPress) {
       const rp = rightPress;
       if (rp.id !== e.pointerId) return;
-      if (e.type !== 'pointerup' || e.button !== 2) return cancelRightPress();
+      if (e.type !== 'pointerup' || e.button !== (rp.touch ? 0 : 2)) return cancelRightPress();
       const selected = aimRadial(rp, e);
+      if (rp.touch && rp.fired && !rp.sliding) {
+        rp.persistent = true;
+        rp.id = -1;
+        return;
+      }
       cancelRightPress();
       if (selected?.dataset.tool) selectTool(selected.dataset.tool);
       else if (selected?.dataset.func) radialAction(selected.dataset.func);
-      else if (!rp.fired && !rp.cancelled && Math.hypot(e.clientX - rp.x, e.clientY - rp.y) < rp.threshold)
-        performToolAction('right', rp.hit);
+      else if (!rp.fired && !rp.cancelled && Math.hypot(e.clientX - rp.x, e.clientY - rp.y) < rp.threshold) {
+        if (rp.touch) handleTap(rp.hit);
+        else performToolAction('right', rp.hit);
+      }
       return;
     }
     if (!dragState || dragState.id !== e.pointerId) return;
@@ -1432,6 +1481,7 @@ function bindIpc() {
     if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
   });
   qpet.onUi((what) => {
+    if (what?.type === 'notice') return showToast(what.text);
     if (what === 'guide') {
       dismissFromBlur();
       guide.start(config);
@@ -1519,6 +1569,10 @@ async function boot() {
   updateToolUi();
   updateHud();
   initThree();
+  if (config.capabilities.touch) {
+    const { attachRoom } = await import('../mobile/room.js');
+    attachRoom(qpet, state, { menu:mobileMenu, chat:openChat, hud:showHud });
+  }
   if (!config.hintGestureSeen) guide.start(config);
   loadPet(state.pet.breed);
   if (!state.sleeping) {

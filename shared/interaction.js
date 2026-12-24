@@ -162,7 +162,7 @@
   // A gentle action borrows an existing resting pose. Preserve that pose
   // across repeated pats, including the delay before a new autonomous plan.
   function continueRest(state, next, now) {
-    if (state.sleeping || !['pat', 'pet', 'gaze', 'heal', 'tease', 'play'].includes(next)) return null;
+    if (state.sleeping || !['pat', 'pet', 'gaze', 'slow_blink', 'heal', 'tease', 'play'].includes(next)) return null;
     const prior = state.behavior;
     if (!prior || prior.endsAt <= now) return null;
     const base = prior.restingOn || prior.actionId;
@@ -390,5 +390,218 @@
     return Object.assign({ state: state, reply: reply }, res);
   }
 
-  return { actionName, emoteFor, localReplyFor, interact, continueRest };
+
+  function reactionSteps(state, payload, opts = {}, now = Date.now()) {
+    const resting = core.resting(payload.actionId);
+    let durMs = Math.max(300, Math.round(payload.dur || 2000));
+    const sense = core.mind.senses(state, now);
+    if (resting) durMs = core.restSeconds(state) * 1000;
+    else if (opts.pace) durMs = Math.round(core.pacedSeconds(state, payload.actionId, durMs / 1000) * 1000);
+    if (
+      [
+        'pet',
+        'pat',
+        'play',
+        'tease',
+        'wave',
+        'flex_paw',
+        'come',
+        'look',
+        'head_tilt',
+        'rub',
+        'hop',
+        'wake',
+        'run'
+      ].includes(payload.actionId)
+    ) {
+      durMs = Math.round(durMs * (1 + 0.64 * sense.inertia) * (sense.style === 'gentle' ? 1.13 : 1));
+      if (sense.inertia > 0.43 && (payload.actionId === 'play' || payload.actionId === 'tease'))
+        state.afterNap = now + 240000;
+    }
+    const step = {
+      action: payload.actionId,
+      label: payload.label || actionName(payload.actionId),
+      seconds: Math.max(0.3, Math.round(durMs / 100) / 10),
+      mode: resting ? 'hold' : payload.mode || 'once',
+      shot: payload.shot,
+      touch: payload.touch,
+      say: payload.say || '',
+      emote: payload.emote || null,
+      payloadDur: durMs
+    };
+    // Return to the prior resting pose when a short gesture finishes.
+    const steps = [step];
+    const resume = continueRest(state, step.action, now);
+    if (resume) {
+      step.restingOn = resume.action;
+      steps.push(resume);
+    } else if (step.touch?.style === 'cuddle') steps.push({ action: 'idle', seconds: 15, mode: 'hold' });
+    return steps;
+  }
+
+  function command(state, text, understood, request, host, now) {
+    const { memAdd, beginSleepTimeline, playImmediate, broadcastState } = host;
+    if (request === 'purr') {
+      const dog = core.getBreed(state.pet.breed).species === 'dog';
+      const reply = dog ? '想听呼噜声，可以在陪伴偏好里试听小猫的声音。' :
+        state.sick ? '有点不舒服，先让我歇一会儿吧。' : '';
+      // Keep the sleep clock, blanket and touch tolerance intact. An awake
+      // companion settles where it is, without an imaginary hand appearing.
+      if (!reply && !state.sleeping)
+        playImmediate({actionId:'slow_blink', dur:3600, source:'command'}, {preApplied:true});
+      broadcastState();
+      return { reply, notice:!!reply, cue:reply ? null : 'purr', action:null, state };
+    }
+    const handleInteract = (id, part) => interact(state, id, part, host, now);
+    const region =
+      !understood.response &&
+      !understood.cmd &&
+      text.match(/(?:摸摸?|拍拍?|挠挠?)(?:你的|它的)?(头|脑袋|耳朵|下巴|后背|背|肚皮|肚子|爪子?|尾巴)/);
+    let cmd = core.speciesCommand(state.pet.breed, request);
+    if (region || cmd === 'pet') {
+      const part = region
+        ? {
+            头: 'head',
+            脑袋: 'head',
+            耳朵: 'ear',
+            下巴: 'chin',
+            后背: 'body',
+            背: 'body',
+            肚皮: 'belly',
+            肚子: 'belly',
+            爪: 'paw',
+            爪子: 'paw',
+            尾巴: 'tail'
+          }[region[1]]
+        : 'head';
+      const r = handleInteract(region?.[0].includes('拍') ? 'pat' : 'pet', part);
+      const reply = r.reply || r.say;
+      memAdd('chat_pet', reply, 3);
+      return { reply, action: r.action, state };
+    }
+    if (cmd === 'tease' && core.getBreed(state.pet.breed).species === 'dog') cmd = 'play';
+    if (cmd === 'bark' && core.getBreed(state.pet.breed).species === 'cat') cmd = 'meow';
+    if (cmd === 'meow') {
+      const B0 = core.getBreedBehavior(state.pet.breed);
+      if (B0.species === 'dog') cmd = B0.voice;
+    }
+    if (['scoop', 'blanket', 'uncover'].includes(cmd)) {
+      const sr = handleInteract(cmd, cmd === 'blanket' ? 'cover' : null);
+      memAdd('chat_pet', sr.reply, 3);
+      // The blanket stays on the sleeping pose. No new action will carry speech.
+      return { reply: sr.reply, notice: !sr.action, action: sr.ok ? sr.action || cmd : null, state };
+    }
+    if (cmd) {
+      const requested = cmd;
+      if (!understood.agreed) cmd = core.mind.mischief(state, cmd, now);
+      const res = core.applyAction(state, cmd, now, {});
+      const invite = res.ok && cmd === 'flex_paw' && (/击个?掌/.test(text) || understood.cmd === 'flex_paw');
+      if (res.ok && cmd === 'sleep') state.waitToWake = !!understood.wait;
+      if (res.ok && ['play', 'tease', 'run', 'hop'].includes(cmd)) {
+        state.intent = null;
+        state.waitingPlay = 0;
+      }
+      if (invite) res.dur = 6400;
+      let reply = res.ok
+        ? requested !== cmd
+          ? '嗷？是这样吗？'
+          : request === 'blep' && cmd === 'wink'
+            ? '我给你眨眨眼吧～'
+            : invite
+              ? '来，点一下我伸出来的小爪子！'
+              : localReplyFor(cmd)
+        : res.say || '才不要呢～';
+      if (
+        core.mind.senses(state, now).inertia > 0.48 &&
+        res.ok &&
+        ['tease', 'play', 'come', 'flex_paw'].includes(cmd)
+      )
+        reply = invite ? '嗯……慢慢碰一下。' : '唔……等我睁开眼睛。';
+      memAdd(
+        'event',
+        '主人指令：“' +
+          text.slice(0, 40) +
+          '” → ' +
+          (res.ok ? '成功：' + actionName(cmd) : '失败：' + (res.say || '不满足条件')),
+        3,
+        { actionId: cmd, ok: res.ok }
+      );
+      if (reply) memAdd('chat_pet', reply, 3);
+      if (res.ok && cmd === 'sleep') {
+        state.lastAutoThink = now;
+        beginSleepTimeline(now, reply, 'command');
+      } else {
+        playImmediate(
+          {
+            actionId: res.action || cmd,
+            dur: res.dur,
+            say: reply,
+            source: 'command',
+            emote: res.ok ? emoteFor(cmd) : '💢'
+          },
+          { preApplied: true, pace: res.ok && !invite }
+        );
+      }
+      broadcastState();
+      return {
+        reply: reply,
+        action: res.ok ? (res.ok && cmd === 'sleep' ? 'sleep' : cmd) : null,
+        state: state
+      };
+    }
+    return null;
+  }
+
+  function localAnswer(state, text, understood, host, now, weatherReport) {
+    const { memAdd, playImmediate, broadcastState } = host;
+    const B = core.getBreedBehavior(state.pet.breed);
+    const rhythm = core.rhythmOf(state);
+    const localIds = [...rhythm.favorites, B.voice || 'meow', 'look', 'head_tilt'].filter(
+      (id) =>
+        core.getBreedPlanActions(state.pet.breed).includes(id) &&
+        core.planAllowed(state, id, now) &&
+        (!core.ACTIONS[id].cond || core.ACTIONS[id].cond(state))
+    );
+    const asksWeather = /天气|下雨|会冷吗|带伞|气温|几度/.test(text);
+    const report = asksWeather && weatherReport?.();
+    const friendly =
+      understood.response ||
+      (asksWeather
+        ? ['look', report?.say || '我还不知道外面的天气呀。']
+        : core.friendlyReply(state, text, now));
+    const pick = friendly
+      ? friendly[0]
+      : core.mind.senses(state, now).quiet
+        ? 'slow_blink'
+        : localIds[Math.floor(Math.random() * localIds.length)] || 'look';
+    const res = core.applyAction(state, pick, now, {});
+    const reply = res.ok
+      ? friendly
+        ? friendly[1]
+        : Math.random() < 0.43
+          ? rhythm.reply
+          : localReplyFor(pick)
+      : res.say || '唔…';
+    memAdd('chat_pet', reply, 3);
+    memAdd(
+      'action',
+      '本地反应：' + actionName(pick) + '（' + pick + '）',
+      (core.ACTIONS[pick] && core.ACTIONS[pick].importance) || 1,
+      { actionId: pick, ok: res.ok }
+    );
+    playImmediate(
+      {
+        actionId: res.ok ? pick : res.action,
+        dur: res.ok ? core.pacedSeconds(state, pick, res.dur / 1000) * 1000 : res.dur,
+        say: reply,
+        source: 'local',
+        emote: res.ok ? emoteFor(pick) : '💢'
+      },
+      { preApplied: true }
+    );
+    broadcastState();
+    return { reply: reply, action: res.ok ? pick : null, state: state };
+  }
+
+  return { actionName, emoteFor, localReplyFor, interact, continueRest, command, localAnswer, reactionSteps };
 });

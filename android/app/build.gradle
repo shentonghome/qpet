@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repo = rootProject.file('..')
+def pkg = new groovy.json.JsonSlurper().parse(new File(repo, 'package.json'))
+def staged = layout.buildDirectory.dir('generated/qpet')
+
+android {
+    namespace 'com.qpet.mobile'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.qpet.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName pkg.version
+    }
+    sourceSets {
+        main.assets.srcDir(staged.get().dir('assets'))
+        main.res.srcDir(staged.get().dir('res'))
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+        }
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+def stageAssets = tasks.register('stageAssets', Exec) {
+    workingDir repo
+    commandLine 'node', 'scripts/stage-android.cjs'
+    inputs.files(fileTree(repo) {
+        include 'renderer/**', 'mobile/**', 'shared/**', 'assets/sounds/**',
+                'assets/icon.png', 'scripts/stage-android.cjs', 'node_modules/three/LICENSE',
+                'node_modules/three/build/three.module.min.js'
+    })
+    outputs.dir staged
+}
+tasks.named('preBuild').configure { dependsOn stageAssets }
