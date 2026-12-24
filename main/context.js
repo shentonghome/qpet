@@ -114,6 +114,11 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
   const cost = () => estimate({ messages, tools }) + 36;
   if (cost() > input) throw Error('输入预算不足，保留本轮原话并在本地回应');
   const detail = core.describeState(s, t, env).split('\n');
+  if (!sleep && !chat) {
+    const next = mind.opportunity(s,t,info,env);
+    if (cost()+estimate(next)<input-96) dynamic.content += '\n' + next;
+    if (env.moment && cost()+estimate(env.moment)<input-96) dynamic.content += '\n' + env.moment;
+  }
   if (!sleep)
     for (const prefix of priorities) {
       for (const line of detail.filter((l) => l.startsWith(prefix))) {

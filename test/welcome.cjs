@@ -76,6 +76,12 @@ async function check(w, app, phase, getMenu, press) {
       assert.equal(info[0], b.id);
       assert.ok(core.ACTIONS[info[1]] && info[3] > 0, JSON.stringify(info));
       assert.equal(info[2], b.name);
+      const place = await js(`(async () => {
+        const img = document.getElementById('landscape');
+        await img.decode();
+        return [img.naturalWidth, img.src, document.getElementById('place').textContent];
+      })()`);
+      assert.ok(place[0]>900 && place[1].endsWith('/'+b.id+'.webp') && place[2]);
       assert.equal(info[4], 0);
       assert.ok(info[5] <= 0, JSON.stringify(info));
       greeting.push(info[1]);

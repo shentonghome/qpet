@@ -547,6 +547,9 @@ dialog form {
 .sound-row output { font-variant-numeric:tabular-nums; min-width:3em; font-size:13px; text-align:right; }
 .sound-row button { margin-left:auto; white-space:nowrap; }
 .sound-row button:disabled { opacity:0.47; }
+#comfort .score-select { display:flex; align-items:center; gap:12px; }
+#comfort .score-select select { flex:1; margin:0; }
+#comfort [hidden] { display:none; }
 #keys .unavailable {
   color: #9c4820;
 }

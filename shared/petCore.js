@@ -212,7 +212,7 @@
     state.lastOwnerAt = now;
     state.doze = null;
     state.napUntil = 0;
-    if (['invite_play', 'seek_touch', 'greet', 'celebrate'].includes(state.intent?.type)) state.intent = null;
+    if (['invite_play', 'seek_touch', 'offer_paw', 'greet', 'celebrate'].includes(state.intent?.type)) state.intent = null;
     if (!state.sleeping) state.awakeUntil = now + rhythmOf(state).wake * 60000;
   }
   function protectedAwake(state, now = Date.now()) {
@@ -240,9 +240,24 @@
   // Chat can request an explicit state. Repeating “盖好” must not uncover it.
   function tuckIn(state, now = Date.now(), cover = !state.blanket) {
     if (!state.sleeping) return { ok: false, reply: '等我睡着再盖毯子吧。' };
-    if (cover && !state.blanket) recordCare(state, 'blanket', now);
+    let reward = '';
+    if (cover && !state.blanket) {
+      const first = state.life?.daily?.blanket !== calendarDay(now);
+      const senses = mind.senses(state,now);
+      recordCare(state, 'blanket', now);
+      if (first) {
+        const {stats} = state;
+        const mood = Math.min(100-stats.mood, senses.cold > 0.25 ? 8 : senses.hot > 0.4 ? 2 : 5);
+        const closeness = Math.min(100-stats.attachment,2);
+        stats.mood += mood;
+        stats.attachment += closeness;
+        reward = [mood >= 0.5 && '心情 +' + Math.round(mood),
+          closeness >= 0.5 && '好感 +' + Math.round(closeness)].filter(Boolean).join(' · ');
+      }
+    }
     state.blanket = !!cover;
-    return { ok: true, covered: state.blanket, reply: cover ? '盖好了，轻轻的。' : '小毯子收好啦。' };
+    const reply = cover ? BLANKETS[state.pet.breed] + ' · ' + (reward || '已盖好') : '小毯子收好啦。';
+    return { ok: true, covered: state.blanket, reply, reward };
   }
   function sleepingTouch(state, id, part, now = Date.now()) {
     if (!state.sleeping || !['pet', 'pat'].includes(id)) return null;
@@ -516,6 +531,7 @@
       met: now,
       daysTogether: 1,
       lastVisit: calendarDay(now),
+      exchanges: [],
       touches: {},
       memories: [],
       firsts: {},
@@ -537,6 +553,7 @@
       life.daysTogether = Math.max(1, Math.floor(Number(old.daysTogether) || 1));
       life.lastVisit = Number(old.lastVisit) || calendarDay(life.met);
       if (Number.isFinite(old.bond)) life.bond = Math.max(0, Math.floor(old.bond));
+      life.exchanges = mind.history(old.exchanges,now);
       for (const k of Object.keys(PARTS))
         life.touches[k] = clamp(Number(old.touches && old.touches[k]) || 0, 0, 1e7);
       if (old.firsts && typeof old.firsts === 'object') life.firsts = old.firsts;
@@ -650,6 +667,8 @@
     const l = state.life,
       day = calendarDay(now);
     const kind = action === 'pat' ? 'pet' : action === 'tease' ? 'play' : action;
+    if (mind.resolveOffer(state,now,kind))
+      remember(state, 'exchange', '第一次回应我的小邀请，我们越来愈有默契了', now);
     (l.lastCare ||= {})[kind] = now;
     if (kind === 'play' || kind === 'highfive') mind.learn(state, kind, now);
     if (kind === 'feed') mind.learn(state, 'meal', now);
@@ -3299,6 +3318,7 @@
     out.chatHistory = Array.isArray(out.chatHistory) ? out.chatHistory.slice(-24) : [];
     if (typeof out.sleeping !== 'boolean') out.sleeping = false;
     out.blanket = out.sleeping && state.blanket === true;
+    out.pendingOffer = out.answeredOffer = null;
     out.lastTrick = clamp(Number(state.lastTrick) || 0, 0, Date.now());
     if (typeof out.sick !== 'boolean') out.sick = false;
     out.sleepPats = { count: 0, firstAt: 0, lastAt: 0 };

@@ -14,7 +14,8 @@
   function configFor(input = {}, defaults = {}) {
     const cfg = {...defaults, ...input};
     return {
-      experience: platform.preferences(defaults.experience, input?.experience),
+      experience: defaults.experience ? platform.preferences(defaults.experience, input?.experience)
+        : platform.preferences(input?.experience),
       bedding: ['always','off'].includes(cfg.bedding) ? cfg.bedding : 'auto',
       roomMode: ['cool','normal','warm','custom'].includes(cfg.roomMode) ? cfg.roomMode : 'auto',
       roomTemp: Math.max(10,Math.min(36, Number(cfg.roomTemp)||23)),
@@ -174,6 +175,8 @@
     start(step,source,now,apply) {
       const s=this.state;
       const id=step.action;
+      if (step.offer && (platform.night(this.config.experience,now) ||
+          !core.planAllowed(s,id,now) || s.preferences?.quiet)) return false;
       if (apply && id!=='idle' && !step.resumePose) {
         const res=core.applyAction(s,id,now,{autonomy:true,plan:true,silent:true});
         if (!res.ok) return false;
@@ -183,6 +186,7 @@
       const directed=['ui','command','local'].includes(source);
       this.nextAction=now+dur;
       this.active={action:id,endsAt:this.nextAction,directed,startedAt:now,apply};
+      if (step.offer) core.mind.startOffer(s,now,step.offer,step.wait);
       s.activity=id;
       s.activityUntil=this.nextAction;
       s.behavior={actionId:id,mode,restingOn:step.restingOn,source,startedAt:now,endsAt:this.nextAction};
@@ -214,6 +218,7 @@
       const now=this.now();
       const s=this.state;
       if (!s) return;
+      if(s.pendingOffer) core.mind.resolveOffer(s,now,null,!visible || docked);
       if (docked!==this.docked) {
         this.docked=docked;
         this.queue=[];
@@ -261,6 +266,12 @@
           this.broadcast();
           return;
         }
+      }
+      if (!this.queue.length && ownerActive && !s.intent && now-Math.max(s.lastOwnerAt,this.lastNudge)>150000 &&
+          !platform.night(this.config.experience,now) && this.random()<0.14) {
+        const info=core.lifeSummary(s,now);
+        const kind=core.mind.wish(s,now,info);
+        if(kind) this.queue=core.mind.offerSteps(s,kind,info);
       }
       if (!this.queue.length) this.queue=core.localPlanSteps(s,now,45,this.random).steps.slice();
       while (this.queue.length) {

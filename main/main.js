@@ -8,6 +8,7 @@ const {
   Menu,
   ipcMain,
   nativeImage,
+  nativeTheme,
   protocol,
   safeStorage,
   screen,
@@ -19,7 +20,9 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const core = require('../shared/petCore.js');
-const { capabilities, preferences } = require('../shared/platform.js');
+const { capabilities, preferences, night } = require('../shared/platform.js');
+const { DeskMoments, observeDesktop } = require('./ambient.js');
+const desk = new DeskMoments();
 const { BreakClock } = require('../shared/reminders.js');
 const { sides, nearestEdge, edgeBounds, alongEdge } = require('./edge.js');
 const platform = capabilities(process.platform);
@@ -315,6 +318,7 @@ function selectCompanion(id) {
   core.visit(state, now);
 }
 function publishCompanion(changed, reset) {
+  if (changed || reset) desk.reset();
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) {
     config.tool = 'hand';
     saveConfig();
@@ -718,9 +722,11 @@ function openSettingsWindow() {
   settingsWin.loadURL('app://qpet/renderer/settings.html');
   settingsWin.once('ready-to-show', function () {
     if (settingsWin) settingsWin.show();
+    sendToRenderer('pet:config', publicConfig());
   });
   settingsWin.on('closed', function () {
     settingsWin = null;
+    sendToRenderer('pet:config', publicConfig());
   });
 }
 
@@ -999,6 +1005,7 @@ function sendToRenderer(channel, payload) {
 function publicConfig() {
   return {
     capabilities: platform,
+    settingsOpen: !!settingsWin?.isVisible(),
     docked: config.dockSide || null,
     experience: preferences(config.experience),
     llm: {
@@ -1148,6 +1155,8 @@ function getEnv() {
     dragCountToday: counters.drags || 0,
     patsToday: counters.pats || 0,
     ownerTyping: !!typingInfo.active,
+    night: night(config.experience),
+    moment: config.experience.systemEvents ? desk.context(Date.now()) : '',
     ownerActiveMin: ownerActiveMin,
     experience: config.experience
   };
@@ -1604,7 +1613,7 @@ function planActionsSchema(ids) {
     type: 'function',
     function: {
       name: 'plan_actions',
-      description: '可空，最多三步，安静为主。邀请用invite，等待主人回应。',
+      description: '最多三步，可空。偶尔用意图 seek_touch 求抚摸、invite_play 邀玩或 offer_paw 击掌，由本地等待。其他时刻安静陪伴。',
       parameters: {
         type: 'object',
         properties: {
@@ -1780,6 +1789,18 @@ function finalizePlan(rawSteps, opts) {
 
 function makeLocalPlan(now, windowSec) {
   const win = Math.max(8, Math.min(MAX_PLAN_SEC, Number(windowSec) || defaultWindowSec()));
+  if (!llmReady() && !carePaused && !state.intent && attentionFree(now) &&
+      now-Math.max(state.lastOwnerAt,state.life.met)>150000 && Math.random()<0.14) {
+    const info=core.lifeSummary(state,now);
+    const kind=core.mind.wish(state,now,info,getEnv());
+    if(kind) {
+      const steps=core.mind.offerSteps(state,kind,info);
+      if(steps.every(s=>core.planAllowed(state,s.action,now))) {
+        const seconds=steps.reduce((n,s)=>n+s.seconds,0);
+        return {steps,source:'habit',planKind:'intent',windowSec:seconds,nextThinkSeconds:seconds};
+      }
+    }
+  }
   const r = core.localPlanSteps(state, now || Date.now(), win, Math.random);
   const plan = finalizePlan(r.steps, {
     windowSec: win,
@@ -1936,6 +1957,10 @@ function startCurrentStep(now) {
     }
     const isIdle = step.action === 'idle';
     if (!isIdle && !core.ACTIONS[step.action]) continue;
+    if (step.offer && tl.planKind !== 'chat' &&
+        (envLocked || typingInfo.active || chatOpen || config.dockSide || settingsWin?.isVisible() ||
+         !win?.isVisible() || wheelBase || dragPos || night(config.experience,now) ||
+         !core.planAllowed(state,step.action,now) || ownerPresenceEnv(now).idleSec>120)) continue;
     if (
       !tl.skipApply &&
       tl.planKind !== 'chat' &&
@@ -2009,6 +2034,7 @@ function startCurrentStep(now) {
       payloadDur: step.payloadDur || durMs
     };
     tl.active = active;
+    if (step.offer) core.mind.startOffer(state,now,step.offer,step.wait);
     state.activity = step.action;
     state.activityUntil = active.endsAt;
     state.behavior = {
@@ -2038,7 +2064,7 @@ function startCurrentStep(now) {
       loop: active.mode === 'loop',
       say: active.say || null,
       source: active.source,
-      emote: active.emote,
+      emote: tl.source === 'ambient' ? '' : active.emote,
       planLeft: tl.steps.length - tl.i,
       windowLeftMs: Math.max(0, tl.windowEnd - now)
     });
@@ -2127,14 +2153,15 @@ function learnedRoutine(now) {
         : h.chin?.familiar && done.chin !== today
           ? 'chin'
           : '';
-  if (!choice) return false;
+  if (!choice || !core.mind.wish(state,now,core.lifeSummary(state,now),getEnv())) return false;
   const action = choice === 'highfive' ? 'flex_paw' : 'rub';
   if (!core.planAllowed(state, action, now)) return false;
   done[choice] = today;
   markNudge(now);
   const seq = [
     { action: 'look', seconds: 2.1, mode: 'once' },
-    { action, seconds: action === 'flex_paw' ? 6.4 : 3, mode: 'once' },
+    { action, seconds: action === 'flex_paw' ? 6.4 : 3, mode: 'once',
+      offer:action === 'flex_paw' ? 'offer_paw' : 'seek_touch', wait: action === 'flex_paw' ? 6.4 : 11 },
     { action: 'sit', seconds: 13, mode: 'hold' }
   ];
   if (action === 'rub') core.mind.intent(state, now, 'seek_touch', { duration: 17, style: 'gentle' });
@@ -2165,16 +2192,23 @@ function completeIntent(plan, now) {
       seq.push({ ...gesture, seconds: Math.min(4, gesture.seconds) });
     const pose = { british: 'sit', orange: 'loaf', american: 'sit' }[state.pet.breed] || 'lie';
     seq.push(hold(pose, Math.max(2, Math.min(180, secondsLeft - (seq[0]?.seconds || 0)))));
-  } else if (intent.type === 'invite_play' && core.planAllowed(state, 'invite', now)) {
-    seq = [once('look', 1.8), once('invite', 6.4), hold('sit', Math.min(16, secondsLeft)), hold('lie', 24)];
-  } else if (['seek_touch', 'greet', 'celebrate'].includes(intent.type)) {
+  } else if (['invite_play','seek_touch','offer_paw'].includes(intent.type)) {
+    const info=core.lifeSummary(state,now);
+    seq=core.mind.offerSteps(state,intent.type,info,gesture?.action);
+    if ((plan.planKind!=='chat' && !core.mind.wish(state,now,info,getEnv())) ||
+        !core.planAllowed(state,seq[1].action,now)) {
+      seq=[hold('sit',Math.min(40,secondsLeft))];
+      plan.say='';
+      state.intent=null;
+    }
+  } else if (['greet', 'celebrate'].includes(intent.type)) {
     seq = [
       gesture || once({ seek_touch: 'rub', greet: 'come', celebrate: 'wave' }[intent.type], 3),
       hold('sit', Math.min(20, secondsLeft))
     ];
   }
   if (!seq) return plan;
-  seq[0].say = say;
+  seq[0].say = state.intent ? say : '';
   plan.steps = seq;
   plan.windowSec = seq.reduce((sum, step) => sum + step.seconds, 0);
   plan.nextThinkSeconds = plan.windowSec;
@@ -2807,7 +2841,8 @@ function ownerGreetLLMTrigger(now) {
 function handleOwnerReturn(source) {
   const now = Date.now();
   envLocked = false;
-  if (!state || config.dockSide) return;
+  desk.reset();
+  if (!state || config.dockSide || !config.experience.systemEvents) return;
   core.pushEvent(state, source === 'resume' ? '主人回到了电脑前' : '主人解锁了电脑，回到电脑前了', now);
   memAdd('event', source === 'resume' ? '主人回到了电脑前' : '主人解锁了电脑，回到电脑前了', 2);
   if (state.sleeping) {
@@ -3194,7 +3229,36 @@ function fastTick() {
     if (SMOKE) smokeLogs.push({ level: 9, message: 'fastTick error: ' + ((e && e.stack) || e) });
   }
 }
+// Desktop signals can only replace a quiet gap. They never start a model
+// request, post a notification or preempt an interaction.
+function respondToDesk(now) {
+  const blocked = !config.experience.systemEvents || SMOKE || carePaused || envLocked ||
+    !petWindowVisible() || state.sleeping || state.preferences?.quiet || night(config.experience,now);
+  if (blocked) {
+    desk.reset();
+    return false;
+  }
+  if (now < desk.sampleAt) return false;
+  desk.sampleAt=now+1000;
+  const {idleSec}=ownerPresenceEnv(now);
+  desk.observe(now,idleSec,typingInfo.active);
+  if (!desk.pending) return false;
+  const busy = llmBusy || pendingPlan || !attentionFree(now) || idleSec>90 ||
+    settingsWin?.isVisible() || wheelBase || dragPos || timeline?.active?.say ||
+    ['reaction','chat','intent'].includes(timeline?.planKind) ||
+    (timeline?.active && timeline.i<timeline.steps.length);
+  const steps=desk.take(now,state,{busy});
+  if (!steps) return false;
+  const allowed=steps.filter(s=>core.planAllowed(state,s.action,now));
+  if (!allowed.length) return false;
+  beginTimeline({steps:allowed,source:'ambient',planKind:'intent',
+    windowSec:allowed.reduce((n,s)=>n+s.seconds,0)},now,{quietLog:true});
+  return true;
+}
+
 function fastTickInner(now) {
+  if (state?.pendingOffer) core.mind.resolveOffer(state,now,null,
+    !!(config.dockSide || envLocked || typingInfo.active || !petWindowVisible() || settingsWin?.isVisible()));
   if (!state || config.dockSide || now < handoffUntil) return;
   if (state.appointment?.day < core.mind.day(now)) state.appointment = null;
   if (state.sleeping) {
@@ -3217,6 +3281,7 @@ function fastTickInner(now) {
   }
   if (timeline?.active?.action === 'sleep') clearTimeline();
   if (lifeTick(now)) return;
+  if (respondToDesk(now)) return;
   tickTimeline(now);
   // Let a direct interaction finish before replacing it with another request.
   if (
@@ -3268,6 +3333,7 @@ function setupIpc() {
   ipcMain.handle('qpet:saveConfig', function (e, patch) {
     patch = patch || {};
     config.experience = preferences(config.experience, patch.experience);
+    if (!config.experience.systemEvents) desk.reset();
     if (config.dockSide && !config.experience.snap) setDock(null);
     if (patch.experience) refreshTrayMenu();
     if (patch.llm) {
@@ -3679,6 +3745,11 @@ function startCompanion() {
     });
   } catch (e) {}
   if (config.weather.enabled) refreshWeather(true);
+  const stopObserving=observeDesktop({powerMonitor,screen,nativeTheme},id=>{
+    if (config.experience.systemEvents && !envLocked && !config.dockSide && petWindowVisible())
+      desk.signal(id,Date.now());
+  });
+  app.once('before-quit',stopObserving);
   scheduler = setInterval(schedulerTick, 10000);
   fastTimer = setInterval(fastTick, 500);
   typingTimer = setInterval(function () {

@@ -1,19 +1,23 @@
+import { MusicDirector } from './music.js';
+import { MotionCues, motionClips } from './motionAudio.js';
+
 // A single local mixer per surface. An explicit interaction unlocks audio
 // on touch devices. No audio element, download, timer or autoplay on launch.
 export const voices = {
-  siamese: { calls: ['mew', 'plead', 'hello', 'chirp'], pitch: 1.08, chance: 0.72, purr: 1.03 },
-  british: { calls: ['mellow', 'chirp', 'mew'], pitch: 0.88, chance: 0.19, purr: 0.89 },
-  orange: { calls: ['chirp', 'mellow', 'hello'], pitch: 0.93, chance: 0.35, purr: 0.96 },
-  american: { calls: ['pip', 'mew', 'chirp'], pitch: 1.14, chance: 0.5, purr: 1.11 },
-  husky: { calls: ['talk', 'ruff', 'double'], pitch: 0.92, chance: 0.48 },
-  golden: { calls: ['ruff', 'woof', 'double'], pitch: 0.84, chance: 0.34 }
+  siamese: { calls: ['mew', 'plead', 'hello', 'chirp', 'bright'], pitch: 1.08, chance: 0.72, purr: 1.03 },
+  british: { calls: ['mellow', 'chirp', 'mew', 'trill'], pitch: 0.88, chance: 0.19, purr: 0.89 },
+  orange: { calls: ['chirp', 'mellow', 'hello', 'trill'], pitch: 0.93, chance: 0.35, purr: 0.96 },
+  american: { calls: ['pip', 'mew', 'chirp', 'bright'], pitch: 1.14, chance: 0.5, purr: 1.11 },
+  husky: { calls: ['talk', 'ruff', 'double', 'woop'], pitch: 0.92, chance: 0.48 },
+  golden: { calls: ['ruff', 'woof', 'double', 'woop'], pitch: 0.84, chance: 0.34 }
 };
 const foley = {
-  feed: ['crunch', 0.35, 0.32], water: ['lap', 0.32, 0.35], shake: ['shake', 0.19, 0.23],
-  dance: ['taps', 0.14, 0.4], hop: ['land', 0.63, 0.27], pounce: ['land', 0.7, 0.31],
+  shake: ['shake', 0.19, 0.23],
+  dance: ['taps', 0.14, 0.34],
   blanket: ['tuck', 0, 0.19], dig: ['taps', 0.36, 0.25], sneeze: ['huff', 0.51, 0.12]
 };
 export const soundNames = [...new Set([
+  ...motionClips, 'growl', 'hiss',
   ...Object.values(voices).flatMap((p) => p.calls), 'howl', 'woo', 'purr', ...Object.values(foley).map((f) => f[0])
 ])];
 
@@ -36,6 +40,15 @@ export function chooseSound(event, state, random = Math.random, last) {
     }
   }
   if (state.sleeping) return null;
+  if (id === 'hiss' && voice.purr) return { clip:'hiss', rate:voice.pitch, level:0.26 };
+  if (id === 'growl' && !voice.purr) return { clip:'growl', rate:voice.pitch, level:0.33 };
+  if (id === 'reply') {
+    const pool = voice.purr ? (breed === 'american' ? ['pip','trill','bright'] : ['trill','chirp','mew'])
+      : ['woop','ruff',breed === 'husky' ? 'talk' : 'woof'];
+    const choices = pool.filter(x => x !== last);
+    return { clip:choices[Math.floor(random()*choices.length)] || pool[0],
+      rate:voice.pitch * (0.97 + 0.07 * random()), level:voice.purr ? 0.56 : 0.38 };
+  }
   if (id === 'howl' && breed === 'husky')
     return { clip: random() < 0.5 ? 'howl' : 'woo', rate: 0.91, level: 0.48, delay: 0.38 };
   if (id === 'meow' || id === 'bark' || (id === 'welcome_wag' && random() < voice.chance)) {
@@ -55,6 +68,8 @@ export function chooseSound(event, state, random = Math.random, last) {
 
 export class PetSound {
   constructor() {
+    this.music = new MusicDirector();
+    this.cues = new Set();
     this.cache = new Map();
     this.volume = 0;
     this.nextAuto = 0;
@@ -63,18 +78,24 @@ export class PetSound {
   }
   configure(prefs, quiet = false) {
     this.prefs = prefs;
+    this.quiet = quiet;
+    this.music.configure(prefs, quiet);
     this.volume = prefs.sound && !quiet ? Math.pow(prefs.volume / 100, 1.28) : 0;
-    if (!this.volume || (!prefs.purr && this.clip === 'purr')) this.stop();
+    if (!this.volume) this.stop();
+    else if (!prefs.purr && this.clip === 'purr') this.stopVoice();
+    if (!prefs.chimes) for (const cue of this.cues) if (cue.bell) this.fadeCue(cue);
     if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.055);
   }
   unlock() {
-    if (!this.volume || !globalThis.AudioContext) return;
+    this.music.lastInput = Date.now();
+    if (this.quiet || (!this.volume && !(this.prefs?.music && this.prefs?.musicVolume)) || !globalThis.AudioContext) return;
     try {
       if (!this.ctx) {
         this.ctx = new AudioContext({ latencyHint: 'interactive' });
         this.master = this.ctx.createGain();
         this.master.gain.value = this.volume;
         this.master.connect(this.ctx.destination);
+        this.music.attach(this.ctx);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch { /* Audio is optional on devices without an output route. */ }
@@ -101,6 +122,11 @@ export class PetSound {
       (0.84 - 0.16 * Math.cos(time * 2.14));
   }
   stop() {
+    this.motion = null;
+    this.stopVoice();
+    for (const cue of this.cues) this.fadeCue(cue);
+  }
+  stopVoice() {
     this.epoch++;
     this.clip = null;
     if (!this.source) return;
@@ -110,21 +136,98 @@ export class PetSound {
     this.source.stop(t + 0.29);
     this.source = null;
   }
+  fadeCue(cue) {
+    if (!this.cues.delete(cue)) return;
+    const t = this.ctx.currentTime;
+    cue.gain.gain.cancelScheduledValues(t);
+    cue.gain.gain.setTargetAtTime(0, t, 0.023);
+    cue.source.stop(t + 0.12);
+  }
+  async effect(cue, motion) {
+    if (!this.volume || !this.ctx || this.ctx.state !== 'running') return;
+    const data = await this.buffer(cue.clip);
+    if (!data || motion !== this.motion || !this.volume || this.ctx.state !== 'running') return;
+    const bell = ['chime','jingle','tinkle'].includes(cue.clip);
+    if (bell && !this.prefs.chimes) return;
+    if (this.cues.size >= 3) this.fadeCue(this.cues.values().next().value);
+    const ctx = this.ctx;
+    const gain = ctx.createGain(), source = ctx.createBufferSource();
+    const playing = {gain, source, bell, clip:cue.clip};
+    gain.gain.value = cue.level;
+    source.buffer = data;
+    source.playbackRate.value = cue.rate;
+    source.connect(gain).connect(this.master);
+    source.onended = () => {
+      this.cues.delete(playing);
+      source.disconnect();
+      gain.disconnect();
+    };
+    this.cues.add(playing);
+    source.start();
+    this.nextAuto = Date.now() + (180 + Math.random()*240)*1000;
+  }
+  // Register the clip once. Short sounds are attached to visible contacts
+  // in sample(), independently of a continuing purr or a spoken reaction.
+  begin(event, state, { direct, busy = false, night = false } = {}) {
+    const id = event.actionId;
+    this.music.activity(id, direct);
+    this.motion = null;
+    for (const cue of this.cues) this.fadeCue(cue);
+    if (!this.volume || this.ctx?.state !== 'running' || state.preferences?.quiet ||
+        event.vitals?.quiet || id === 'sleep' || (state.sleeping && !['pet','pat','wake'].includes(id))) {
+      if (id === 'sleep' || event.vitals?.quiet) this.stopVoice();
+      return;
+    }
+    if (!direct && (night || busy || !this.prefs.autoVoice || Date.now() < this.nextAuto ||
+        Math.random() >= (voices[state.pet.breed]?.chance || 0))) return;
+    const dog = !voices[state.pet.breed]?.purr;
+    this.motion = new MotionCues(event,dog,direct);
+    if (['feed','water','hop','pounce','tease','play','dance','meow','bark','howl','hiss','growl','yawn'].includes(id))
+      this.stopVoice();
+    if (id === 'feed' || id === 'water') this.buffer(id === 'feed' ? 'crunch' : 'lap');
+    if (id === 'hop' || id === 'pounce') this.buffer(dog ? 'paw_dog' : 'paw_soft');
+    if (['pet','pat','nuzzle','shake','sneeze','dig','dance','nose_touch','welcome_wag'].includes(id))
+      this.play({...event, directed:true},state);
+  }
+  sample(actor,state,options) {
+    this.music.update(state,actor,{ ...options, duck: !!this.clip || !!this.cues.size });
+    const m = this.motion;
+    if (!m || !this.volume || this.ctx?.state !== 'running') return;
+    if (m.id !== actor.action || (!m.direct && (options.busy || options.night || !this.prefs.autoVoice))) {
+      this.motion = null;
+      return;
+    }
+    m.sample(actor,this.ctx.currentTime,this.prefs, cue => {
+      if (!cue.voice) return this.effect(cue,m);
+      if (this.clip === 'purr' || (cue.actionId === 'reply' && this.clip)) return;
+      const event = {actionId:cue.actionId,directed:true};
+      const voice = chooseSound(event,state,Math.random,this.previous);
+      if (voice) this.play(event,state,{cue:{...voice, delay:0}, contact:true});
+    });
+  }
+  async reply(actor,state) {
+    if (!this.prefs?.replies || !this.volume || state.sleeping || actor?.mods?.sleeping ||
+        actor?.vitals.quiet || !actor || this.clip || !['idle','sit','lie','loaf','curl','stand','chin_rest','look','daze','sunbathe'].includes(actor.action)) return;
+    const before = actor.start;
+    if (await this.play({actionId:'reply', source:'ui'},state) && actor.start === before) {
+      actor.chirp = { start:actor.clock(), duration:Math.min(1.08,this.source?.buffer.duration || 0.46) };
+    }
+  }
   async play(event, state, opts = {}) {
     const now = Date.now();
     const id = event.actionId, user = event.directed || ['ui','command','preview'].includes(event.source);
     if (!this.volume || !this.ctx || this.ctx.state !== 'running' || !state?.pet) return false;
-    if (!opts.preview && (state.preferences?.quiet || event.vitals?.quiet || opts.busy)) return false;
+    if (!opts.preview && (state?.preferences?.quiet || event.vitals?.quiet || opts.busy)) return false;
     if (this.clip === 'purr' && ['pat','pet','nuzzle'].includes(id) && !opts.preview &&
         !['dodge', 'dislike'].includes(event.touch?.style)) return false;
     if (id === 'purr' && this.clip === 'purr' && this.source) return true;
-    if (this.clip && !['idle','sit','lie','loaf','chin_rest','gaze','slow_blink'].includes(id)) this.stop();
-    if (!opts.preview && (now < this.nextCue && id !== 'purr' || (!user &&
+    if (this.clip && !['idle','sit','lie','loaf','chin_rest','gaze','slow_blink'].includes(id) && !(this.clip === 'purr' && id === 'reply')) this.stopVoice();
+    if (!opts.preview && !opts.contact && (now < this.nextCue && id !== 'purr' || (!user &&
         (now < this.nextAuto || !this.prefs.autoVoice || Math.random() >= (voices[state.pet.breed]?.chance || 0)))))
       return false;
     const cue = opts.cue || chooseSound(event, state, Math.random, this.previous);
     if (!cue || (cue.clip === 'purr' && !this.prefs.purr)) return false;
-    this.stop();
+    this.stopVoice();
     const ticket = this.epoch;
     this.clip = cue.clip;
     const data = await this.buffer(cue.clip);

@@ -1,4 +1,5 @@
 import { PetSound } from './sound.js';
+import { chooseTrack, tracks } from './music.js';
 const audition = new PetSound();
 const $ = (s) => document.querySelector(s);
 const qpet = window.qpet;
@@ -142,16 +143,48 @@ function buildBreedGrid() {
 }
 
 const preferenceFields = [...document.querySelectorAll('[data-pref]')];
+for (const [value,label] of Object.entries(tracks)) $('#score').add(new Option(label,value));
 const prefsFromForm = () => Object.fromEntries(preferenceFields.map((el) =>
-  [el.dataset.pref, el.type === 'range' ? Number(el.value) : el.checked]));
+  [el.dataset.pref, el.type === 'range' ? Number(el.value) : el.tagName === 'SELECT' ? el.value : el.checked]));
+let previewEnd;
+function endMusic() {
+  clearTimeout(previewEnd);
+  audition.music.stop();
+  $('#hearMusic').textContent = '试听';
+  $('#hearMusic').setAttribute('aria-pressed','false');
+}
+async function listenMusic() {
+  if ($('#hearMusic').getAttribute('aria-pressed') === 'true') return endMusic();
+  const prefs = prefsFromForm();
+  const id = prefs.score === 'auto' ? chooseTrack({...state,pet:{...state.pet,breed:selectedBreed}},state.activity) : prefs.score;
+  audition.stop();
+  audition.unlock();
+  if (!audition.ctx) return toast('当前设备没有可用的声音输出');
+  $('#hearMusic').textContent = '停止';
+  $('#hearMusic').setAttribute('aria-pressed','true');
+  await audition.ctx.resume();
+  audition.music.volume(Math.pow(prefs.musicVolume/100,1.12));
+  if (await audition.music.start(id,0.25)) {
+    toast('正在试听《' + tracks[id] + '》');
+    previewEnd = setTimeout(endMusic,17000);
+  } else if ($('#hearMusic').getAttribute('aria-pressed') === 'true') {
+    endMusic();
+    toast('暂时无法播放音乐');
+  }
+}
 function updateSoundControls() {
   const prefs = prefsFromForm();
   $('#levelText').textContent = prefs.volume + '%';
   $('#hearVoice').disabled = !prefs.sound || !prefs.volume;
   $('#hearPurr').disabled = $('#hearVoice').disabled || !prefs.purr;
   audition.configure(prefs);
+  $('#scoreLevelText').textContent = prefs.musicVolume + '%';
+  $('#hearMusic').disabled = !prefs.music || !prefs.musicVolume;
+  if ($('#hearMusic').disabled) endMusic();
+  else if (audition.music.ctx) audition.music.volume(Math.pow(prefs.musicVolume / 100,1.12));
 }
 async function listen(purr) {
+  endMusic();
   const dog = ['husky','golden'].includes(selectedBreed);
   const breed = purr && dog ? 'siamese' : selectedBreed;
   audition.stop();
@@ -166,7 +199,7 @@ async function listen(purr) {
 function fill() {
   const prefs = window.QPetPlatform.preferences(config.experience);
   for (const el of preferenceFields) {
-    if (el.type === 'range') el.value = prefs[el.dataset.pref];
+    if (el.type === 'range' || el.tagName === 'SELECT') el.value = prefs[el.dataset.pref];
     else el.checked = prefs[el.dataset.pref];
   }
   updateSoundControls();
@@ -374,6 +407,8 @@ async function boot() {
   companions = b.companions;
   fill();
   if (config.capabilities.touch) {
+    $('#eventsRow').hidden = true;
+    $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
@@ -385,7 +420,12 @@ async function boot() {
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
   $('#hearVoice').onclick = () => listen(false);
   $('#hearPurr').onclick = () => listen(true);
-  window.addEventListener('pagehide', () => audition.stop());
+  $('#hearMusic').onclick = listenMusic;
+  $('#score').onchange = endMusic;
+  window.addEventListener('pagehide', () => { audition.stop(); endMusic(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { audition.stop(); endMusic(); }
+  });
   $('#inName').oninput = updatePage;
   qpet.onConfig((c) => {
     if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
@@ -403,6 +443,7 @@ async function boot() {
   for (const button of document.querySelectorAll('nav button'))
     button.onclick = () => {
       audition.stop();
+        endMusic();
       for (const el of document.querySelectorAll('nav button')) el.classList.toggle('active', el === button);
       for (const page of document.querySelectorAll('main section'))
         page.hidden = page.id !== button.dataset.tab;

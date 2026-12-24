@@ -51,7 +51,21 @@
     <div class="reset"><button id="btnResetPet" class="danger">重置这只伙伴</button></div>
   </section>
   <section id="comfort" hidden>
-    <h3>声音</h3>
+    <h3>陪伴音乐</h3>
+    <div class="weather-box">
+      <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
+      <label class="score-select">曲目<select id="score" data-pref="score">
+        <option value="auto">跟随心情和场景</option>
+      </select></label>
+      <div class="sound-row">
+        <label for="musicLevel">音乐</label>
+        <input type="range" id="musicLevel" data-pref="musicVolume" min="0" max="100" step="1">
+        <output id="scoreLevelText" for="musicLevel"></output>
+        <button class="mini-btn" type="button" id="hearMusic">试听</button>
+      </div>
+      <div class="hint" id="scoreHint">自动选曲会考虑品种、性格和当下的心情。安静陪伴三分钟后淡出，指定曲目可持续循环。勿扰时音乐暂停。</div>
+    </div>
+    <h3>叫声和小动静</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="sound">开启宠物叫声与动作音效</label>
       <div class="sound-row">
@@ -64,6 +78,8 @@
         <label class="check"><input type="checkbox" data-pref="purr">猫咪放松时打呼噜</label>
         <button class="mini-btn" type="button" id="hearPurr">听呼噜</button>
       </div>
+      <label class="check"><input type="checkbox" data-pref="chimes">带铃铛的项圈会轻轻响</label>
+      <label class="check"><input type="checkbox" data-pref="replies">聊天和表情用猫叫或狗叫回应</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
       <label class="check"><input type="checkbox" data-pref="quietNight">夜里十点到早上八点只回应我的操作</label>
       <div class="hint">摸摸猫咪的下巴，或对它说「打个呼噜」。四只猫和两只狗都有自己的嗓音，主动出声至少间隔三分钟。</div>
@@ -73,6 +89,8 @@
       <label class="check"><input type="checkbox" data-pref="scenery">动作时短暂出现星光、爱心和小场景</label>
       <label class="check"><input type="checkbox" data-pref="visitors">偶尔有蝴蝶、小鸟、瓢虫和飞碟来访</label>
       <div class="hint">双击伙伴，输入「来只蝴蝶」「小鸟」「瓢虫」或「飞碟」也可以主动邀请。</div>
+      <label class="check" id="eventsRow"><input type="checkbox" data-pref="systemEvents">回应解锁、工作间歇、电源、外接屏幕与深浅色切换</label>
+      <label class="check" id="tiltRow" hidden><input type="checkbox" data-pref="tilt">轻轻倾斜手机或平板，陪它拨一拨毛线球</label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕边缘收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">拖出边缘的小爪子或耳朵即可回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>

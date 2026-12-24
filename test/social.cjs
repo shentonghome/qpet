@@ -1,0 +1,103 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {EventEmitter}=require('node:events');
+const core=require('../shared/petCore.js');
+const {reactionSteps}=require('../shared/interaction.js');
+const {DeskMoments,observeDesktop}=require('../main/ambient.js');
+const {makeMessages}=require('../main/context.js');
+const {mind}=core;
+const t=new Date(2026,5,1,11).getTime();
+const desk=new DeskMoments();
+const powerMonitor=new EventEmitter(),screen=new EventEmitter(),nativeTheme=new EventEmitter();
+nativeTheme.shouldUseDarkColors=false;
+const observed=[];
+const stop=observeDesktop({powerMonitor,screen,nativeTheme},id=>observed.push(id));
+for(const event of ['on-ac','on-battery']) powerMonitor.emit(event,{secret:'never copy'});
+for(const event of ['display-added','display-removed']) screen.emit(event,{id:1001});
+nativeTheme.emit('updated');
+nativeTheme.shouldUseDarkColors=true;
+nativeTheme.emit('updated');
+nativeTheme.shouldUseDarkColors=false;
+nativeTheme.emit('updated');
+stop();
+screen.emit('display-added');
+assert.deepEqual(observed,['connected','unplugged','added','removed','darker','lighter']);
+const ctx={idleSec:0,locked:false,ownerTyping:false,experience:{}};
+for(const {id,species} of core.BREEDS){
+  const s=core.createState(id);
+  const info=core.lifeSummary(s,t);
+  const kind=mind.wish(s,t,info,ctx);
+  assert.ok(['seek_touch','offer_paw','invite_play'].includes(kind));
+  for(const cause of [{locked:true},{ownerTyping:true},{idleSec:150},{busy:true},{night:true}])
+    assert.equal(mind.wish(s,t,info,cause),'');
+  for(const offer of ['seek_touch','offer_paw','invite_play']) {
+    const seq=mind.offerSteps(s,offer,info,'listen');
+    assert.equal(seq[0].action,'listen');
+    assert.ok(seq.every(step=>core.ACTIONS[step.action] && step.seconds>0));
+    assert.equal(seq[1].offer,offer);
+    assert.equal(seq.at(-1).mode,'hold');
+    const care={seek_touch:'pet',offer_paw:'highfive',invite_play:'play'}[offer];
+    assert.ok(mind.startOffer(s,t,offer,seq[1].wait));
+    const before=s.stats.attachment;
+    assert.equal(mind.resolveOffer(s,t+1600,'chat'),false);
+    core.recordCare(s,care,t+2350);
+    assert.ok(s.life.exchanges.at(-1).answered);
+    assert.equal(s.stats.attachment,before+1);
+    const act=care==='highfive'?'wave':care==='play' && species==='cat'?'tease':care;
+    const touch=care==='highfive'?{style:'highfive'}:null;
+    const response=reactionSteps(s,{actionId:act,dur:2800,touch},{},t+2370);
+    assert.ok(response.length>1, id+' '+offer);
+    assert.equal(s.answeredOffer,null);
+  }
+  assert.ok(!mind.wish(s,t+2600,info));
+  assert.ok(!mind.startOffer({...s,sleeping:true},t,'seek_touch',12));
+  s.life.exchanges=[];
+  const before={...s.stats};
+  for(let i=0;i<2;i++){
+    const now=t+i*1900000;
+    assert.ok(mind.startOffer(s,now,'invite_play',11));
+    assert.ok(!mind.resolveOffer(s,now+11050,''));
+    assert.equal(s.life.exchanges.at(-1).answered,false);
+    assert.deepEqual(s.stats,before);
+  }
+  assert.equal(mind.wish(s,t+1900000+26*60000,info),'');
+  assert.ok(mind.wish(s,t+1900000+47*60000,info));
+  const clean=mind.history([{kind:'arbitrary',at:t,answered:true},...s.life.exchanges],t+2000000);
+  assert.equal(clean.length,2);
+  assert.ok(mind.startOffer(s,t,'seek_touch',12));
+  mind.resolveOffer(s,t+60,null,true);
+  assert.equal(s.pendingOffer,null);
+  assert.equal(s.life.exchanges.length,2);
+  for (const ev of [...observed,'returned','pause']) {
+    desk.reset();
+    desk.signal(ev,t);
+    assert.ok(!desk.take(t,s,{}));
+    assert.ok(!desk.take(t+2000,s,{busy:true}));
+    const steps=desk.take(t+2500,s,{});
+    assert.ok(steps?.every(a=>core.ACTIONS[a.action] && !a.say));
+    assert.ok(desk.context(t+3000));
+    desk.signal('connected',t+3100);
+    assert.ok(!desk.take(t+5000,s,{}));
+    assert.equal(desk.context(t+100000),'');
+    desk.signal(ev,t+300000);
+    assert.ok(!desk.take(t+302000,s,{blocked:true}));
+    assert.ok(!desk.take(t+302500,s,{}));
+  }
+}
+const s=core.createState('siamese');
+desk.reset();
+desk.observe(t,359,false);
+desk.observe(t+4000,0,false);
+assert.equal(desk.pending.id,'returned');
+desk.reset();
+for(let i=0;i<116;i++) desk.observe(t+i*1000,0,true);
+desk.observe(t+130000,15,false);
+assert.equal(desk.pending.id,'pause');
+desk.take(t+132000,s,{});
+const moment=desk.context(t+133000);
+const args=['awake','安静陪伴',t+133000,{...ctx,moment},45,45,[]];
+const messages=makeMessages(s,...args);
+assert.ok(messages.some(m=>m.content.includes('本地等回应')));
+assert.ok(messages.some(m=>m.content.includes('持续输入后')));
+assert.ok(!JSON.stringify(messages).includes('never copy'));
+console.log('Social: 6 breeds, real answers, quiet exits, invitation backoff, context hints and 8 desktop signals passed.');

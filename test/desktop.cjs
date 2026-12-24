@@ -89,6 +89,13 @@ async function check(win, phase) {
       s.unlock();
       await s.ctx.resume();
       const clips = await Promise.all(soundNames.map(id=>s.buffer(id)));
+      const {tracks} = await import('./music.js');
+      const recordings = {};
+      s.music.volume(0);
+      for (const id of Object.keys(tracks)) {
+        if (await s.music.start(id,0.02)) recordings[id] = s.music.playing.source.buffer.duration;
+      }
+      s.music.stop();
       const state = await qpet.getState();
       const sound = {actionId:'pet',touch:{part:'chin'},source:'ui'};
       const started = await s.play(sound,state);
@@ -100,9 +107,11 @@ async function check(win, phase) {
       s.configure(prefs,true);
       const silent = !(await s.play({actionId:'meow'},state,{preview:true}));
       await s.ctx.close();
-      return {started, clip, soothing, off, silent, files:clips.map(x=>x?.duration)};
+      return {started, clip, soothing, off, silent, recordings, files:clips.map(x=>x?.duration)};
     })()`, true);
-    assert.equal(out.files.length, 20);
+    assert.equal(out.files.length, 34);
+    assert.equal(Object.keys(out.recordings).length, 5);
+    assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 90), JSON.stringify(out.recordings));
     assert.ok(out.files.every(x => x > 0.1 && x < 18), JSON.stringify(out));
     assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));
   }

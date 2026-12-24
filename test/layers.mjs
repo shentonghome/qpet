@@ -25,8 +25,13 @@ for (const { id, species } of core.BREEDS) {
   const act = (cmd, part, t = now) => interactions.interact(s, cmd, part, host, t);
   assert.ok(!act('blanket').ok);
   act('sleep');
-  const cold = core.mind.senses(s, now).cold;
-  assert.ok(act('blanket', 'cover').covered);
+  const {cold, comfort} = core.mind.senses(s, now);
+  const {mood,attachment} = s.stats;
+  const bonus = act('blanket', 'cover');
+  assert.ok(bonus.covered && bonus.reward);
+  assert.ok(s.stats.attachment > attachment && s.stats.mood > mood);
+  assert.ok(core.mind.senses(s,now).comfort > comfort);
+  const firstMood = s.stats.mood, firstBond = s.life.bond;
   assert.ok(act('blanket', 'cover').covered);
   assert.ok(core.mind.senses(s, now).cold < cold);
   assert.ok(core.sanitizeState(s).blanket);
@@ -34,7 +39,9 @@ for (const { id, species } of core.BREEDS) {
   assert.equal(s.sleepPats.count, 0);
   assert.ok(s.sleeping && s.blanket && s.activity === 'sleep');
   assert.equal(act('uncover').covered, false);
-  act('blanket');
+  assert.equal(act('blanket').reward,'');
+  assert.equal(s.life.bond, firstBond+2); // A first ear rub also counts as care.
+  assert.ok(s.stats.mood >= firstMood);
   for (const i of [1,2,3]) assert.equal(act('pat', 'paw', now + i * 800).woke, i === 3);
   assert.ok(!s.sleeping && !s.blanket);
   const profile = core.createState(id);

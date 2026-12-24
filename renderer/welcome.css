@@ -84,54 +84,75 @@ main {
   overflow: hidden;
   min-width: 0;
 }
-#count {
+#landscape {
   position: absolute;
-  top: 17px;
-  left: 21px;
-  color: #426958;
-  font:
-    600 13px 'Trebuchet MS',
-    sans-serif;
-  letter-spacing: 1px;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: 50% 27%;
+  z-index: -3;
 }
-#sun {
-  width: 78%;
-  aspect-ratio: 1;
-  border-radius: 50%;
+#stageBox::before {
+  content: '';
   position: absolute;
-  top: 16%;
-  background: linear-gradient(#fffdf299, #fff7e000);
+  inset: 0;
+  background: radial-gradient(ellipse 41% 39% at 50% 58%, #fff9ed91, transparent),
+    linear-gradient(180deg, #21384c22, transparent 23%, transparent 75%, #36300d33);
   z-index: -2;
 }
-.twinkle {
+#location, #audition, #stageBox p {
+  background: #fffef1df;
+  box-shadow: 0 2px 11px #3a44231a, inset 0 0 0 1px #ffffff75;
+  backdrop-filter: blur(9px);
+  border-radius: 24px;
+  z-index: 1;
+}
+#location {
   position: absolute;
-  color: #fffef9;
-  line-height: 1;
-  z-index: -1;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #24483b;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
 }
-.star1 {
-  left: 17%;
-  top: 24%;
-  font-size: 24px;
+#count {
+  font: 600 12px 'Trebuchet MS', sans-serif;
+  letter-spacing: 0.8px;
+  color: #5d7467;
+  border-right: 1px solid #3b604438;
+  padding-right: 9px;
 }
-.star2 {
-  right: 21%;
-  top: 16%;
-  font-size: 17px;
+#audition {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
 }
+#audition[aria-pressed=true] { background: #206653; }
+#audition[aria-pressed=true] svg { stroke: #fff; }
+#audition:hover { box-shadow: 0 0 0 3px #fffff483; }
 #shade {
   position: absolute;
   background: radial-gradient(ellipse closest-side, #53482e45, #755f2a00);
   width: 76%;
-  height: 15%;
-  bottom: 10%;
+  height: 12%;
+  bottom: 11%;
   z-index: -1;
 }
 canvas {
   width: 100%;
-  height: 100%;
+  height: 88%;
   position: absolute;
-  inset: 0;
+  inset: 10% 0 2%;
   cursor: pointer;
   outline-offset: -4px;
   border-radius: 26px;
@@ -171,7 +192,9 @@ svg {
   bottom: 15px;
   margin: 0;
   font-size: 12px;
-  color: #547061;
+  color: #405c4a;
+  padding: 6px 15px;
+  letter-spacing: 0.45px;
   pointer-events: none;
 }
 #profile {
@@ -281,20 +304,10 @@ small {
   text-align: center;
   margin-top: 12px;
 }
-body:has([data-breed='british'][aria-pressed='true']) #stageBox {
-  --tint: #dce8f3;
-}
-body:has([data-breed='orange'][aria-pressed='true']) #stageBox {
-  --tint: #f7e1bf;
-}
-body:has([data-breed='american'][aria-pressed='true']) #stageBox {
-  --tint: #e4e3f1;
-}
-body:has([data-breed='husky'][aria-pressed='true']) #stageBox {
-  --tint: #cfe9ed;
-}
-body:has([data-breed='golden'][aria-pressed='true']) #stageBox {
-  --tint: #f8d9c6;
+@media (max-width: 485px), (max-height: 462px) {
+  #location { top: 8px; left: 8px; padding: 5px 8px; font-size: 11px; }
+  #audition { top: 7px; right: 7px; }
+  #landscape { object-position: 50% 20%; }
 }
 @media (max-height: 462px) {
   header {

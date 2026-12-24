@@ -431,6 +431,9 @@
     };
     // Return to the prior resting pose when a short gesture finishes.
     const steps = [step];
+    const response = core.mind.answerMotion(state,now,step.action,step.touch);
+    if (response && core.planAllowed(state,response,now))
+      steps.push({ action:response, seconds:2.4, mode:'once', say:'' });
     const resume = continueRest(state, step.action, now);
     if (resume) {
       step.restingOn = resume.action;

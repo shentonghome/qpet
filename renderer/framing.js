@@ -62,6 +62,8 @@ export function framePet(camera, animator, dt, view) {
     0.379 * p.scratch + 0.24 * (animator.quiltWeight || 0) * (1 - p.nest);
   const watch = animator.curiousW * (1 - animator.dragW);
   theta *= 1 - watch;
+  // Keep the raised tail beside the ears, especially in the first greeting.
+  if (animator.action === 'stretch') theta += 0.53 * p.bow;
   if (['gaze', 'nose_touch', 'nuzzle', 'peekaboo'].includes(animator.action)) theta = 0;
   if (animator.orientationSource === 'chat') theta *= 0.38;
   const yaw = view.orbitYaw || 0;

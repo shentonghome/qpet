@@ -4,6 +4,7 @@ import { PetAnimator } from '../renderer/animator.js';
 import { Accessories, lightProps } from '../renderer/accessories.js';
 import { framePet } from '../renderer/framing.js';
 import { Atmosphere } from '../renderer/atmosphere.js';
+import { preparePlace } from '../renderer/scenery.js';
 import { visitors } from '../renderer/visitors.js';
 
 const core = window.QPetCore;
@@ -14,7 +15,8 @@ const scene = new T.Scene();
 lightProps(scene);
 const camera = new T.PerspectiveCamera(26, 1, 0.1, 80);
 
-export function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false }) {
+export async function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false, orbit = false }) {
+  if (scenery) await preparePlace(breed);
   const pet = buildPet(breed);
   scene.add(pet.group);
   const props = new Accessories(scene, pet.rig.S.dog);
@@ -66,6 +68,12 @@ export function sheet({ breed, moves, samples, size = 181, columns = 6, side = f
       if (side) {
         camera.position.set(13.4, 2.8, 0.71);
         camera.lookAt(0, 2.03 - a.lastPose.lie * 0.76, 0);
+      }
+      if (orbit) {
+        const azimuth = (i % samples.length) * Math.PI * 2 / samples.length;
+        const tilt = i % samples.length === samples.length-1 ? 1.36 : 0.25;
+        camera.position.set(12*Math.cos(tilt)*Math.sin(azimuth), 1.1+12*Math.sin(tilt), 12*Math.cos(tilt)*Math.cos(azimuth));
+        camera.lookAt(0, 1.1, 0);
       }
       props.update(a, camera);
       if (!camera.position.toArray().every(Number.isFinite)) throw Error('Non-finite camera ' + id);

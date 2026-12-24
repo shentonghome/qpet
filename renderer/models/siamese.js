@@ -68,7 +68,7 @@ export function build() {
     iris: [0x0e224c, 0x1f7ec8, 0x5ad4fa],
     nose: [0x331c27, 0x965150],
     band: [0x197967, 0x66bea1],
-    charm: 'flower',
+    charm: 'bell',
     build: [1, 1, 1, 1, 1]
   });
 }

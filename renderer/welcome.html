@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'">
   <title>QPet · 初次见面</title>
   <link rel="stylesheet" href="./welcome.css">
 </head>
@@ -11,8 +11,11 @@
 <header><span class="wordmark">QPet</span><span>初次见面</span><button type="button" id="close" aria-label="退出">×</button></header>
 <main>
   <section id="stageBox" aria-label="伙伴预览">
-    <div id="count"></div>
-    <div id="sun"></div>
+    <img id="landscape" alt="">
+    <div id="location"><span id="count"></span><span id="place"></span></div>
+    <button type="button" id="audition" aria-pressed="false" aria-label="试听主题音乐">
+      <svg viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/></svg>
+    </button>
     <div id="shade"></div>
     <canvas id="preview" aria-label="点一下打个招呼" tabindex="0" role="button"></canvas>
     <button id="prev" aria-label="上一只"><svg viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></svg></button>

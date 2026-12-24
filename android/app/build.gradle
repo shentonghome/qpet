@@ -42,7 +42,7 @@ def stageAssets = tasks.register('stageAssets', Exec) {
     workingDir repo
     commandLine 'node', 'scripts/stage-android.cjs'
     inputs.files(fileTree(repo) {
-        include 'renderer/**', 'mobile/**', 'shared/**', 'assets/sounds/**',
+        include 'renderer/**', 'mobile/**', 'shared/**', 'assets/sounds/**', 'assets/music/**',
                 'assets/icon.png', 'scripts/stage-android.cjs', 'node_modules/three/LICENSE',
                 'node_modules/three/build/three.module.min.js'
     })

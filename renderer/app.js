@@ -1,5 +1,6 @@
 import { PetSound } from './sound.js';
 import { Atmosphere } from './atmosphere.js';
+import { preparePlace } from './scenery.js';
 import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
 import { Guide } from './guide.js';
@@ -34,7 +35,8 @@ let prefs = platform.preferences();
 function configureExperience() {
   prefs = platform.preferences(config?.experience);
   document.body.classList.toggle('no-effects', !prefs.scenery);
-  sound.configure(prefs, !!(config?.docked || config?.paused || document.hidden || state?.preferences?.quiet));
+  sound.configure(prefs, !!(config?.docked || config?.paused || config?.settingsOpen ||
+    document.hidden || state?.preferences?.quiet));
   const wasDocked = edge.side;
   edge.set(config?.docked, state?.pet.breed);
   if (config?.docked || config?.paused || document.hidden) {
@@ -58,9 +60,17 @@ function configureExperience() {
   }
 }
 function respondWithSound(event) {
-  const direct = event.directed || ['command', 'ui', 'preview'].includes(event.source);
-  if (document.hidden || config?.docked || (!direct && platform.night(prefs))) return;
-  sound.play(event, state, { busy: !direct && (chatOpen || radialOpen || typingTarget.active) });
+  if (document.hidden || config?.docked || config?.paused || event.source==='ambient') return;
+  if (event.actionId === 'blanket') {
+    sound.effect({clip:'tuck',rate:0.92,level:0.21},sound.motion);
+    return;
+  }
+  const direct = ['command', 'ui', 'preview','chat'].includes(event.source) ||
+    !!(sendBusy || event.directed && event.source !== 'local' && event.source !== 'system');
+  if (direct) sound.unlock();
+  sound.begin({...event,chat:sendBusy}, state, {
+    direct, busy:chatOpen || radialOpen || typingTarget.active, night:platform.night(prefs)
+  });
 }
 
 function showErr(e) {
@@ -384,6 +394,10 @@ function loop(timestamp = 0) {
     animator.setDragTarget(dragFacing);
     animator.setCuriousTarget(typingTarget);
     animator.update(dt);
+    sound.sample(animator,state,{
+      busy: chatOpen || radialOpen || typingTarget.active,
+      night:platform.night(prefs)
+    });
   }
   if (props && animator?.lastPose)
     props.bed.update(animator, dt, handoff ? 'off' : config?.bedding || 'auto');
@@ -436,6 +450,7 @@ function loadPet(breedId, changed = false) {
     sound.stop();
     atmosphere.clear();
     const next = buildPet(breedId);
+    if (prefs.scenery) preparePlace(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
     actor.setModifiers(state, core.lifeSummary(state), core.mind.senses(state));
@@ -585,7 +600,9 @@ function updateHud() {
   if (!state) return;
   const life = core.lifeSummary(state);
   $('#hud strong').textContent = state.pet.name + ' · ' + life.stage;
-  $('#hud small').textContent = '相识第 ' + life.days + ' 天 · ' + life.trust;
+  $('#hud small').textContent = state.sleeping ?
+    (state.blanket ? '已盖毯' : '睡梦中') + ' · 舒适度 ' + Math.round(core.mind.senses(state).comfort*100) :
+    '相识第 ' + life.days + ' 天 · ' + life.trust;
   const src = './portraits/' + state.pet.breed + '.webp';
   if ($('#hud img').getAttribute('src') !== src) $('#hud img').setAttribute('src', src);
   const rows = $('#hud').querySelectorAll('.row');
@@ -1003,7 +1020,7 @@ function mobileMenu() {
 
 function radialAction(id) {
   if (id === 'blanket') {
-    qpet.interact('blanket').then((r) => showToast(r.covered ? core.BLANKETS[state.pet.breed] + ' · 已盖好' : r.reply));
+    qpet.interact('blanket').then((r) => showToast(r.reply));
   }
   else if (['feed', 'water', 'bathe', 'heal', 'scoop', 'play', 'sleep', 'wake'].includes(id)) qpet.interact(id);
   else if (id === 'chat') openChat();
@@ -1031,6 +1048,7 @@ function openChat() {
   try {
     window.focus();
   } catch (e) {}
+  if (!chatOpen) sound.reply(animator,state);
   chatOpen = true;
   typingTarget.active = false;
   typingTarget.tx = typingTarget.ty = 0;
@@ -1062,7 +1080,10 @@ async function sendChat() {
     input.value = '';
     closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
-    else if (!handoff && !config.docked) atmosphere.invite(visitor, true);
+    else if (!handoff && !config.docked) {
+      atmosphere.invite(visitor, true);
+      sound.music.activity('visitor',true);
+    }
     return;
   }
   sendBusy = true;
@@ -1136,7 +1157,7 @@ function bindUi() {
   document.addEventListener('pointerdown', () => sound.unlock(), true);
   document.addEventListener('keydown', () => sound.unlock(), true);
   document.addEventListener('visibilitychange', configureExperience);
-  window.addEventListener('pagehide', () => sound.stop());
+  window.addEventListener('pagehide', () => { sound.stop(); sound.music.stop(); });
   orbit.bind(canvas, {
     allowed: (e) => !chatOpen && !radialOpen && !handoff &&
       (e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
@@ -1569,7 +1590,7 @@ async function boot() {
   initThree();
   if (config.capabilities.touch) {
     const { attachRoom } = await import('../mobile/room.js');
-    attachRoom(qpet, state, { menu:mobileMenu, chat:openChat, hud:showHud });
+    attachRoom(qpet, state, { menu:mobileMenu, chat:openChat, hud:showHud, toast:showToast });
   }
   if (!config.hintGestureSeen) guide.start(config);
   loadPet(state.pet.breed);

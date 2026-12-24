@@ -1,19 +1,11 @@
 import * as T from './three.js';
 import { TAU, smooth, clamp } from './math.js';
-import { group, bead, stem, star, heart, glow, mount, fade, discard } from './miniatures.js';
+import { group, bead, star, heart, glow, mount, fade, discard } from './miniatures.js';
 import { lightPoint } from './moves/companions.js';
 import { makeVisitor, visitors } from './visitors.js';
 
-// Pet-specific leaves, blossoms, afternoon light and a tint for first adoption.
-const palettes = {
-  siamese: [0x327e70,0x89c791,0xffa369,0xffd671,'#d9eee3'],
-  british: [0x4c8094,0x99c4af,0xae95e2,0xfcd9a2,'#e4e5f5'],
-  orange: [0x718636,0xb5cb5e,0xff7c3f,0xffb752,'#fae1ba'],
-  american:[0x328779,0x8cd6c2,0xff7976,0xffcf64,'#d7eee9'],
-  husky: [0x397ca1,0x9dc4de,0xfef4ff,0x9bcfff,'#d4e8fa'],
-  golden: [0x799143,0xc6cc63,0xffc034,0xffc66e,'#ffebbb']
-};
-export const welcomeTint = breed => palettes[breed][4];
+import { places, scenery } from './scenery.js';
+export const welcomeTint = breed => places[breed].tint;
 const {sin,cos,PI} = Math;
 const calm = new Set(['idle','daze','loaf','stand','sit','lie','look','chin_rest','listen']);
 const moments = {
@@ -92,66 +84,10 @@ function dance(layer) {
     r.rotation.z=-0.38+0.38*sin(2.37*t-0.861);
   };
 }
-function grove(layer, breed, full) {
-  const [shade,leaf,flower,sun] = palettes[breed];
-  const frozen = breed === 'husky';
-  const stems = [];
-  function sapling(x,y,h,dir,blossom) {
-    const o = group(layer,x,y,0.01 + 0.114*y);
-    o.scale.setScalar(h);
-    stems.push(o);
-    stem(o,shade,[[0,0],[dir*0.161,0.478,0.025],[dir*0.084,1]],0.019);
-    for (let j=0; j<4; j++) {
-      const side = j%2 ? dir : -dir;
-      const tip = bead(o,[shade,leaf],0.114*dir+0.084*side,0.295+j*0.182,0.012,
-        0.082,0.216-j*0.018,0.039,p => {
-          p.z += 0.426*p.y*p.y;
-          p.x *= 1 - Math.max(0,p.y)*0.58;
-        });
-      tip.rotation.z = side * (-0.76+j*0.084);
-    }
-    if (!blossom) return;
-    const bloom = group(o,dir*0.081,1.016,0.083);
-    bloom.rotation.z = dir*0.28;
-    for (let j=0; j<5; j++) {
-      const phi=j*TAU/5;
-      bead(bloom,[flower,0xfff8db],0.097*sin(phi),0.097*cos(phi),0,0.074,0.117,0.054).rotation.z=-phi;
-    }
-    bead(bloom,0xffad26,0,0,0.047,0.088);
-  }
-  if (full) {
-    glow(layer,sun,0.41,0.527,-0.37,1.114,1.114,0.58);
-    const orb = bead(layer,[sun,0xfff9db],0.457,0.54,-0.306,0.267,0.267,0.035);
-    orb.material.userData.level = 0.9;
-    bead(layer,[shade,leaf],0.108,-0.621,-0.224,0.832,0.168,0.044).material.userData.level = 0.51;
-    if (frozen) crescent(layer,-0.574,0.504,0.143);
-  } else {
-    glow(layer,leaf,0,-0.33,-0.61,1.968,1.188,0.44);
-    glow(layer,sun,0.437,0.359,-0.573,0.94,1.134,0.316);
-  }
-  for (const side of [-1,1]) {
-    const wide = side === (breed === 'american' ? 1 : -1);
-    sapling(side*0.686,-0.577,wide ? 0.654:0.487,side,true);
-    sapling(side*0.572,-0.548,wide ? 0.784:0.693,-side,false);
-    sapling(side*0.793,-0.56,wide ? 0.367:0.292,side,false);
-    if (full) {
-      for (let j=0;j<4;j++) {
-        const x=side*(0.432+j*0.117);
-        bead(layer,[shade,leaf],x,-0.625+0.051*sin(j),0.036,0.123,0.102,0.054).rotation.z=-side*j*0.24;
-      }
-      const cap=group(layer,side*0.59,-0.613,0.152);
-      bead(cap,0xffecc5,0,0.074,0,0.045,0.092,0.042);
-      bead(cap,[flower,0xffcb9a],0,0.143,0,0.107,0.076,0.084,p=>{
-        if (p.y < 0) p.y *= 0.28;
-      });
-      for (const [a,b] of [[-0.045,0.175],[0.016,0.201],[0.061,0.162]]) bead(cap,0xfff6da,a,b,0.07,0.014);
-    }
-  }
-  const glint = lights(layer,[[-0.76,0.39,0.081],[-0.516,0.684,0.052],[0.75,0.319,0.069],[0.61,0.12,0.041]]);
-  return t => {
-    glint(t);
-    stems.forEach((o,i) => { o.rotation.z = 0.079 * sin(1.67*t+i*0.3); });
-  };
+function stage(layer, breed) {
+  const scene = scenery(layer,breed,{stage:true});
+  const spotlights = dance(layer);
+  return t => { scene(t); spotlights(t); };
 }
 
 const durations = {love:3.55, spark:2.55, moon:5.2, grove:4.7, stage:6.25};
@@ -172,7 +108,7 @@ export class Atmosphere {
   welcome(breed) {
     this.clear();
     this.layer = group(this.scene);
-    this.feature = {kind:'welcome',start:this.now(),tick:grove(this.layer,breed,true),depth:28};
+    this.feature = {kind:'welcome',start:this.now(),tick:scenery(this.layer,breed,{welcome:true}),depth:28};
   }
   play(event, breed, prefs, preview = false) {
     const id = event.actionId;
@@ -195,7 +131,7 @@ export class Atmosphere {
     if (id==='pet' && !event.touch?.favorite && !preview) return false;
     this.clear();
     this.layer = group(this.scene);
-    const tick = kind==='stage' ? dance(this.layer) : kind==='grove' ? grove(this.layer,breed,false)
+    const tick = kind==='stage' ? stage(this.layer,breed) : kind==='grove' ? scenery(this.layer,breed)
       : kind==='love' ? hearts(this.layer) : kind==='moon' ? night(this.layer) : sparkle(this.layer);
     const duration = Math.min(durations[kind], (event.dur || 6000)/1000 + 0.38);
     this.feature = {kind,tick,depth:background ? 28 : 3, start:now, duration};

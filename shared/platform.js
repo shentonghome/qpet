@@ -19,20 +19,28 @@
     };
   }
 
+  const scores = Object.freeze(['auto', 'court', 'lake', 'meadow', 'pudding', 'pillow']);
   const defaults = Object.freeze({
     sound: true, purr: true, volume: 28, autoVoice: true, quietNight: true,
+    music: true, musicVolume: 14, score: 'auto', chimes: true, replies: true,
+    systemEvents: true, tilt: true,
     scenery: true, visitors: true, snap: true,
     remindStand: true, remindWater: true, remindCare: true
   });
 
   function preferences(current, patch) {
     const next = { ...defaults };
+    // Respect an existing installation's explicit choice to be silent.
+    if (current?.music === undefined && (current?.sound === false || current?.volume === 0))
+      next.music = false;
     for (const source of [current, patch]) {
       if (!source || typeof source !== 'object') continue;
       for (const k of Object.keys(defaults)) {
         const value = source[k];
-        if (k === 'volume') {
-          if (Number.isFinite(value)) next.volume = Math.min(100, Math.max(0, Math.round(value)));
+        if (k === 'volume' || k === 'musicVolume') {
+          if (Number.isFinite(value)) next[k] = Math.min(100, Math.max(0, Math.round(value)));
+        } else if (k === 'score') {
+          if (scores.includes(value)) next.score = value;
         } else if (typeof value === 'boolean') next[k] = value;
       }
     }
@@ -44,5 +52,5 @@
     return !!prefs.quietNight && (hours >= 22 || hours < 8);
   }
 
-  return { capabilities, preferences, defaults, night };
+  return { capabilities, preferences, defaults, scores, night };
 });

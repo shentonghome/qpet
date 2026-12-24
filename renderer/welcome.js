@@ -4,6 +4,9 @@ import { PetAnimator } from './animator.js';
 import { framePet, stagePixelRatio } from './framing.js';
 import { lightProps } from './accessories.js';
 import { Atmosphere, welcomeTint } from './atmosphere.js';
+import { places } from './scenery.js';
+import { PetSound } from './sound.js';
+import { tracks } from './music.js';
 
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
@@ -24,6 +27,24 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 const scene = new THREE.Scene();
 const atmosphere = new Atmosphere(scene);
+const soundtrack = new PetSound();
+let listen = false, demo;
+const musicButton = $('audition');
+function updateMusic() {
+  const id = places[demo.pet.breed].music;
+  soundtrack.configure({ sound:false, music:listen, musicVolume:18, score:id });
+  musicButton.setAttribute('aria-pressed',String(listen));
+  musicButton.title = (listen ? '停止试听' : '试听') + '《' + tracks[id] + '》';
+  musicButton.setAttribute('aria-label',musicButton.title);
+  if (listen) soundtrack.unlock();
+}
+musicButton.onclick = () => { listen = !listen; updateMusic(); };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    listen = false;
+    updateMusic();
+  }
+});
 lightProps(scene);
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
 function resize() {
@@ -59,6 +80,10 @@ function select(i) {
   index = (i + options.length) % options.length;
   const b = options[index];
   $('count').textContent = `0${index + 1}  /  06`;
+  $('place').textContent = places[b.id].title;
+  const picture = $('landscape');
+  picture.src = './places/' + b.id + '.webp';
+  picture.alt = places[b.id].alt;
   $('name').placeholder = core.NAMES[b.id];
   $('name').value = drafts.get(b.id) ?? core.NAMES[b.id];
   $('breed').textContent = b.name;
@@ -72,7 +97,8 @@ function select(i) {
   pet = buildPet(b.id);
   scene.add(pet.group);
   actor = new PetAnimator(pet.rig, pet);
-  const demo = core.createState(b.id);
+  demo = core.createState(b.id);
+  updateMusic();
   actor.setModifiers(demo, core.lifeSummary(demo), core.mind.senses(demo));
   view = { tx: 0, ty: 0, tz: 0, theta: 0, phi: 0, dist: 0 };
   gesture = 0;
@@ -125,6 +151,7 @@ function tick(timestamp = 0) {
   const dt = Math.min(0.08, clock.getDelta());
   if (performance.now() > next) greet();
   actor.update(dt);
+  if (listen) soundtrack.music.update(demo,actor,{welcome:true});
   framePet(camera, actor, dt, view);
   atmosphere.update(camera, actor);
   renderer.render(scene, camera);

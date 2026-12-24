@@ -17,7 +17,7 @@ final class LocalPages extends WebViewClient {
     private static final String HOST = "appassets.androidplatform.net";
     static final String ROOT = "https://" + HOST + "/renderer/";
     private static final Pattern FILE = Pattern.compile(
-        "/(renderer|shared|mobile|assets/sounds|node_modules/three)/[a-zA-Z0-9_./-]+");
+        "/(renderer|shared|mobile|assets/sounds|assets/music|node_modules/three)/[a-zA-Z0-9_./-]+");
     private final AssetManager assets;
     private final PetSession session;
 

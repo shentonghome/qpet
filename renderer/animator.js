@@ -217,6 +217,7 @@ export class PetAnimator {
       this.blendDur = 1.12;
     if (action === 'sleep' && this.sleepStart === null) this.sleepStart = now;
     if (action !== 'sleep' && !(['pat', 'pet'].includes(action) && this.mods.sleeping)) this.sleepStart = null;
+    this.chirp = null;
     this.action = action || 'idle';
     this.actionLabel = label || '';
     this.start = now;
@@ -462,6 +463,15 @@ export class PetAnimator {
     p.snuffle =
       anim === 'sniff' ? Math.sin(12.4 * t) : 0.64 * Math.sin(9.7 * t) * gateTouch(t % 11, 3, 4.7, 0.21);
     if (this.encounter) Object.assign(p, this.encounter);
+    if (this.chirp && awake && !speaking && !this.encounter) {
+      const progress = (t - this.chirp.start) / this.chirp.duration;
+      const response = gateTouch(progress,0,1,0.31);
+      p.jaw = lerp(p.jaw,0.46,response);
+      p.tongue *= 1-response;
+      p.earL += 0.09*response;
+      p.nod -= 0.052*response;
+      if (progress >= 1) this.chirp = null;
+    }
     glance(this, p, ctx, age);
     p.eyes *= 1 - clamp(p.close || 0);
     p.eyes = clamp(p.eyes);

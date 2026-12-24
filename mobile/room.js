@@ -65,7 +65,11 @@ export function attachRoom(api, state, ui) {
     $('#roomProfile small').textContent='相伴第 '+life.days+' 天 · 默契 Lv.'+life.level;
     $('#roomFeed span').textContent=s.sleeping?(s.blanket?'收毯':'盖毯'):'喂饭';
     $('#roomFeed svg').outerHTML=icon(s.sleeping?'blanket':'feed');
-    $('#roomFeed').onclick=()=>api.interact(s.sleeping?'blanket':'feed');
+    $('#roomFeed').onclick=async ()=>{
+      const cover = s.sleeping;
+      const result = await api.interact(cover?'blanket':'feed');
+      if (cover && result?.reply) ui.toast(result.reply);
+    };
   }
   show(state);
   api.onState(show);

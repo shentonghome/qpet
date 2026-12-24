@@ -27,6 +27,7 @@
     'greet',
     'rest',
     'seek_touch',
+    'offer_paw',
     'watch',
     'celebrate'
   ];
@@ -185,7 +186,8 @@
       excitement: clamp(exercise + 0.24 * interest) * awake,
       curiosity: awake * interest * (quiet ? 0.18 : 1),
       social: clamp((s.stats.attachment + 25) / 100 + interest * 0.25),
-      comfort: clamp(safety + 0.27 - 0.35 * (hot + cold)),
+      comfort: clamp(safety + 0.27 - 0.35 * (hot + cold) +
+        (s.sleeping && s.blanket ? 0.12 * (1-hot) : 0)),
       focus: intent?.attention || 'ambient',
       intent,
       quiet,
@@ -313,6 +315,104 @@
       explicit: !!opts.explicit
     };
   }
+  // A bid for contact is resolved by a real hand, toy or paw tap. Persist
+  // just the last few outcomes, never an unfinished gesture across a restart.
+  const bids = { seek_touch:'pet', invite_play:'play', offer_paw:'highfive' };
+  const labels = { seek_touch:'求摸摸', invite_play:'邀玩', offer_paw:'伸爪击掌' };
+  function history(list, now) {
+    return !Array.isArray(list) ? [] : list.slice(-6).filter(e=>e &&
+      Object.hasOwn(bids,e.kind) && Number.isFinite(e.at) && e.at>now-30*86400000 &&
+      e.at<=now && typeof e.answered==='boolean').map(({kind,at,answered})=>({kind,at,answered}));
+  }
+  function startOffer(s, t, kind, seconds) {
+    if (!Object.hasOwn(bids,kind) || s.sleeping || s.preferences?.quiet || s.pendingOffer) return false;
+    s.pendingOffer = { kind, at:t, until:t+1000*clamp(seconds,4,19) };
+    return true;
+  }
+  function resolveOffer(s, t, response, unavailable=false) {
+    const offer=s.pendingOffer;
+    if (!offer) return false;
+    if (unavailable || s.sleeping || s.preferences?.quiet) {
+      s.pendingOffer=null;
+      return false;
+    }
+    const answered=response===bids[offer.kind] && t<=offer.until && t>=offer.at;
+    if (t<=offer.until && !answered) return false;
+    s.pendingOffer=null;
+    if (t-offer.until>10000) return false;
+    const result={kind:offer.kind,at:t,answered};
+    s.life.exchanges=history([...(s.life.exchanges||[]),result],t);
+    if (answered) {
+      s.answeredOffer=result;
+      s.stats.attachment=clamp(s.stats.attachment+1,0,100);
+    }
+    if (s.intent?.type===offer.kind) s.intent=null;
+    return answered;
+  }
+  function answerMotion(s, t, action, touch) {
+    const last=s.answeredOffer;
+    if (!last || t-last.at>1600 || t<last.at || s.sleeping || s.sick) return;
+    const actual=touch?.style==='highfive'?'highfive':action==='pat'?'pet':action==='tease'?'play':action;
+    if (actual!==bids[last.kind]) return;
+    s.answeredOffer=null;
+    return DOGS.includes(s.pet.breed) ? (s.pet.breed==='husky'?'head_tilt':'welcome_wag')
+      : (s.pet.breed==='american' && actual!=='pet'?'wink':'slow_blink');
+  }
+
+  function wish(s,t,info,env={}) {
+    const {stats,pet} = s;
+    const prior=s.life?.exchanges||[], last=prior.at(-1);
+    const didNotRespond=last && !last.answered;
+    const slow=didNotRespond && prior.at(-2)?.answered===false;
+    const delay=(slow ? 42 : didNotRespond ? 20 : 9)*60000;
+    const pause = s.sleeping || s.doze || s.waking?.end>t || s.waitingPlay>t ||
+      s.sick || s.shyUntil>t || s.pendingOffer || s.preferences?.quiet || senses(s,t).quiet ||
+      env.ownerTyping || env.locked || env.idleSec>120 || env.busy || env.night ||
+      stats.energy<32 || stats.mood<35 || Math.min(stats.fullness,stats.hydration)<26 ||
+      (last && t-last.at<delay);
+    if (pause) return '';
+    const habit=info.habits;
+    const playful = stats.energy>54 && stats.boredom>42;
+    const scores={
+      seek_touch:(pet.personality==='clingy'?3:1)+Number(!!info.part)+
+        Number(!!(habit.chin?.familiar || habit.bedtime?.familiar))*3,
+      offer_paw:(pet.breed==='golden'||pet.breed==='american'?3:1)+Number(!!habit.highfive?.familiar)*3,
+      invite_play:(playful?4:0)+Number(!!habit.play?.familiar)*3+Number(pet.breed==='husky')
+    };
+    for(const e of prior) if (e.answered) scores[e.kind]+=0.37;
+    if(last) scores[last.kind]-=last.answered?1.55:6;
+    if (stats.energy<47 || t-(s.lastInvite||0)<360000) scores.invite_play=-1;
+    if (stats.energy<38 || s.petStreak?.count>2 && t-s.lastOwnerAt<45000) scores.seek_touch=-1;
+    return Object.keys(bids).sort((a,b)=>scores[b]-scores[a])[0];
+  }
+
+  function opportunity(s,t,info,env) {
+    const last=s.life?.exchanges?.at(-1);
+    const recent=last && t-last.at<86400000 ?
+      '上次'+labels[last.kind]+(last.answered?'有回应。':'没有回应，不追问。'):'';
+    const wanted=wish(s,t,info,env);
+    if(!wanted) return recent+'现在安静相伴，不索取互动。';
+    return recent+'偶尔可用 '+wanted+'（'+labels[wanted]+'），交给本地等回应。不要假定主人答应。';
+  }
+
+  function offerSteps(s, requested, info, initial) {
+    const dog=DOGS.includes(s.pet.breed);
+    const quiet=s.pet.breed==='british'||s.pet.personality==='lazy';
+    const intro = ['look','listen','head_tilt','slow_blink','sniff'].includes(initial) ? initial :
+      (dog?'head_tilt':quiet?'slow_blink':'look');
+    const action = {offer_paw:'flex_paw',invite_play:'invite',
+      seek_touch:quiet?'slow_blink':(info.favorite==='chin'||!dog?'rub':'head_tilt')}[requested];
+    if(!action) return [];
+    const seconds=requested==='offer_paw'?7.2:requested==='invite_play'?6.4:3.4;
+    const wait=requested==='offer_paw'?0:info.familiarity>0.35?9:6;
+    const rest=dog?'chin_rest':quiet?'loaf':'lie';
+    const steps=[{ action:intro===action?'look':intro,seconds:2.36,mode:'once' },
+      { action,seconds,mode:'once',offer:requested,wait:seconds+wait }];
+    if(wait) steps.push({action:'sit',seconds:wait,mode:'hold'});
+    steps.push({action:rest,seconds:19+8*info.familiarity,mode:'hold'});
+    return steps;
+  }
+
   function mischief(s, id, t, rng = Math.random) {
     if (
       s.pet.breed !== 'husky' ||
@@ -340,6 +440,7 @@
     ritual,
     intent,
     intentTypes,
+    history, startOffer, resolveOffer, answerMotion, wish, opportunity, offerSteps,
     mischief
   };
 });

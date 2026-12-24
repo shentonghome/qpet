@@ -31,6 +31,7 @@ function stage() {
     fs.rmSync(generated,{recursive:true,force:true});
   }
   subtree('assets/sounds',/\.mp3$/);
+  subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
   const shared=['platform','companionship','petCore','dialogue','interaction','memory','reminders','localSession'];
