@@ -1,23 +1,28 @@
 # QPet · 今天想和谁一起？
 
-QPet 0.2.0 有四只猫和两只狗。它们会伸爪等你击掌，趴在原地抬眼看你。摸摸猫咪的下巴，它会慢慢眯起眼打呼噜。每只伙伴有独立的昵称、成长日记和喜欢被摸的地方。
+QPet 0.3.0 有四只猫和两只狗。暹罗会带着铃铛伸爪等你击掌，橘猫裹着橘子花纹的小毯子睡觉，金毛会趴下来把下巴枕在前爪上。每只伙伴都有自己的名字、成长日记、熟悉的动作和喜欢被摸的地方。
 
-![暹罗猫挥爪、英短猫面包、美短追光点、哈士奇跳舞、金毛枕爪和橘猫盖毯](preview/companions/companions-0.2.jpg)
+[下载安装包和 SHA-256 校验文件](https://github.com/shentonghome/qpet/releases/tag/v0.3.0) · [听听金色庭院](assets/music/court.mp3) · [听听猫咪的呼噜](assets/sounds/purr.mp3)
 
-[40 秒动作演示，最后一段有猫咪的呼噜声](preview/companions/companions-0.2.mp4) · [单独听呼噜](assets/sounds/purr.mp3) · [初次见面](preview/companions/adopt.png) · [手机小窝](preview/companions/room.png) · [触屏菜单](preview/companions/touch.png) · [睡前盖毯](preview/companions/bedtime.png)
+![暹罗猫在泰国王宫的庭院里和你打招呼](preview/companions/adopt.png)
+
+[英短的英伦宫苑](preview/companions/palace.png) · [橘猫的江南油菜花田](preview/companions/fields.png) · [美短的美国农场](preview/companions/farm.png) · [哈士奇的极光雪谷](preview/companions/snow.png) · [金毛的苏格兰高地](preview/companions/highland.png)
 
 ## 打开 QPet
 
 | 平台 | 入口与功能 |
 |---|---|
-| Windows x64 | 先完整解压免安装包，再运行 `QPet.exe`。源码打包后的入口是 `dist/win-unpacked/QPet.exe`。请保留旁边的资源目录。`build/native/QPetCaret.exe` 只负责定位输入光标。 |
-| macOS 11 及以上 | 选择 Apple 芯片版 `arm64` 或 Intel 版 `x64`，打开 `QPet.app`。菜单栏里可以找到设置。外部输入光标跟随需要辅助功能权限，未授权时仍可正常养宠。预览包未经开发者签名和公证，系统可能拦截首次打开。 |
-| Android 8.0 及以上 | 安装调试版 APK，打开应用进入小窝。设备需要支持现代 JS 模块和 WebGL 的 Android System WebView。手机在应用内互动，平板还可选择悬浮。 |
+| Windows x64 | 安装版双击安装程序。免安装版先完整解压 ZIP，再运行 `QPet.exe`。源码打包后的入口是 `dist/win-unpacked/QPet.exe`。请保留旁边的资源目录。`build/native/QPetCaret.exe` 只负责定位输入光标。 |
+| macOS 11 及以上 | 选择 Apple 芯片版 `arm64` 或 Intel 版 `x64`，打开 `QPet.app`。菜单栏里可以找到设置。外部输入光标跟随需要辅助功能权限，未授权时仍可正常养宠。DMG 内为本机临时签名，未经 Apple Developer ID 签名和公证，系统可能拦截首次打开。 |
+| Android 8.0 及以上 | 安装正式签名的 APK，打开应用进入小窝。旧调试版用户请先读下面的搬家说明。设备需要支持现代 JS 模块和 WebGL 的 Android System WebView。手机在应用内互动，平板还可选择悬浮。 |
+| Linux x64 体验版 | 为 AppImage 加上执行权限后运行。托盘、窗口透明和置顶效果依赖桌面环境。未启用输入光标定位和鼠标穿透。 |
 | iPhone 和 iPad | 已预留触屏能力配置，尚未提供安装包。 |
 
 更换桌面版本前先从托盘或菜单栏退出旧版。同一用户重复打开 QPet 会唤回已有伙伴。Android 应用内和悬浮窗共用一个伙伴、同一份状态。
 
 Android 平板在最小宽度达到 600 dp 时显示「设置 → 小窝 → 保存并切换到悬浮小窗」。首次开启会请求系统的悬浮权限。拖顶部把手移动，点右上角返回应用。权限未开启时仍可使用小窝。手机端没有外部光标跟随和全局快捷键。Android 使用本地对话、存档和声音，没有联网权限。在线模型和天气仅在桌面版提供。
+
+**Android 旧版搬家**　0.2 的调试签名与正式签名不同。请先保留旧应用，用原调试签名构建的 0.3 过渡包覆盖安装，在「设置 → 小窝 → 导出小窝备份」选取本机文档目录。看到已核对备份的提示后，确认文件保存在应用以外，再卸载调试版、安装正式 APK。在首次领养页点「从备份恢复」，核对伙伴名和数量。已领养的设备不会显示导入入口。明文 JSON 含所有伙伴和私人对话，请妥善保管。签名不匹配或导出失败时请保留旧应用。
 
 ## 和它相处
 
@@ -33,12 +38,23 @@ Android 平板在最小宽度达到 600 dp 时显示「设置 → 小窝 → 保
 | 回正镜头 | 按 Shift 单击、中键单击或 Esc | 双指轻点 |
 | 挪位置、进入勿扰 | 左键拖动，靠近屏幕边缘后松开 | 平板悬浮时拖动顶部把手 |
 
-- **睡前**　对猫咪说「哄睡」，睡着后打开菜单或说「盖毯子」。每只伙伴都有专属花纹，毯子会随身体起伏。说「收毯子」可取下，醒来自动收起。轻轻顺毛可以让它继续睡，短时间连拍三次会唤醒它。
+- **一起听歌**　在「设置 → 陪伴偏好」试听、指定单曲，或让五首原创器乐曲跟随品种、性格、心情和动作切换。第一次点击或轻触后，背景音乐以 14% 音量起步。叫声和踩地声响起时会降低音乐音量。自动模式在停止互动约三分钟后淡出。音乐和动作音效可以分别关闭。
+- **小动静**　跳起后着地、咀嚼、舔水和打哈欠时听到对应的声音。暹罗项圈上的铃铛会随摆幅响，聊天用短促的猫叫或狗叫回应。铃铛、聊天回应、自主出声和夜间安静都可以单独调整。
+- **手机拨球**　在小窝点「毛线球」，轻轻倾斜设备，或用指尖把球拨向它。球滚到身边，它会看过去、伸爪回传。只有在应用内玩球时才监听传感器。进入后台、收起游戏或切换到悬浮窗会停止监听。
+- **它也会主动**　它会记得你是否接住过它伸出的爪子。你在忙，它会收爪休息，逐渐拉长下次邀请的间隔。在桌面端，工作停顿、离开后回来、切换深浅色、切换供电和外接屏幕也可能让它抬头、伸腰或眨眼。可在陪伴偏好中关闭。
+- **睡前**　对猫咪说「哄睡」，睡着后打开菜单或说「盖毯子」。每只伙伴都有专属花纹，加厚绒边会跟着肩背和尾巴起伏，盖好后能在状态里看到舒适度。每天首次盖毯会增加默契和好感，天气越冷，增加的心情越多。说「收毯子」可取下，醒来自动收起。轻轻顺毛可以让它继续睡，短时间连拍三次会唤醒它。
 - **呼噜声**　对猫咪说「打个呼噜」，或轻轻摸下巴。它会放松眼皮，呼吸和呼噜声一起起伏。打开「设置 → 陪伴偏好」可试听叫声和呼噜声、调音量、单独关闭呼噜或关闭所有声音。默认音量 28%，自主出声至少间隔三分钟，22 点到次日 8 点默认只回应操作。
 - **姿态与表情**　先说「猫面包」，再说「看着我」。它会收着爪子看你。趴着、坐着或躺着时也能对视。狗狗喜欢「下巴枕爪」和摇尾迎接。想看近景，可以说「贴贴」「碰鼻尖」或「蹭蹭」。
 - **偶尔热闹一下**　试试「跳舞」，猫狗的步子不同。说「来只蝴蝶」「小鸟」「瓢虫」或「飞碟」能邀请小客人。它们也会偶尔自己来。爱心、星光、月亮和小场景会淡出，设置里可分别关闭装饰和随机来访。
 - **安静陪伴**　拖到边缘后，桌面或平板小窗只留一小段耳朵、尾巴或爪子。轻点或拉出即可回来。勿扰时停止主动互动和声音。站立和喝水提醒仍可出现，和日常关心一样，都能在「陪伴偏好」里单独关闭。Android 只在小窝可见或悬浮时计时提醒。
 - **慢慢熟起来**　多来几天，摸摸它喜欢的部位，回应它伸出的爪子。性格会影响叫声、回应和主动行为。熟悉后可能看到慢眨眼再贴近，或摇着尾巴再递爪。「成长日记」可以查看默契、相处时间和回忆。
+
+<p>
+  <img src="preview/companions/room.png" width="23%" alt="Android 小窝">
+  <img src="preview/companions/touch.png" width="23%" alt="触屏菜单">
+  <img src="preview/companions/yarn.png" width="23%" alt="毛线球回传">
+  <img src="preview/companions/bedtime.png" width="23%" alt="橘猫盖上绒毯">
+</p>
 
 ## 从源码运行
 
@@ -55,13 +71,16 @@ Windows 也可在安装依赖后双击 `start-qpet.bat`。启动脚本会尝试�
 |---|---|
 | `npm run pack` | 在 Windows 构建免安装目录。`npm run dist` 使用 Windows 安装器配置 |
 | `npm run pack:mac` / `npm run dist:mac` | 在 Mac 构建两个架构的应用目录或 DMG。发布签名和公证需另行配置 |
-| `npm run pack:android` | 用仓库内的 Gradle Wrapper 构建 `dist/QPet-0.2.0-android-debug.apk` |
+| `npm run pack:android` | 用仓库内的 Gradle Wrapper 构建 `dist/QPet-0.3.0-android-debug.apk` |
+| `npm run dist:android` | 使用指定的签名密钥构建正式 APK，校验签名和对齐 |
 | `npm test` | 检查六个品种的动作、表情、接地、互动、日记及离线会话 |
 | `npm run inspect:motion -- siamese,golden wave,groom 0.2,0.5,0.8 --side` | 按品种、动作和进度生成侧面检查图。可选 `--scene`、`--bed` 或 `--cover` |
 
 构建 Android 需 JDK 17、Android SDK Platform 35 和 Build Tools 34.0.0，配置 `JAVA_HOME` 和 `ANDROID_HOME`。Gradle 8.9 与 Android Gradle Plugin 8.7.3 已固定版本。构建会从 npm 依赖复制 Three.js 及其许可证，生成应用内使用的本地页面。调试签名适合开发和试用。
 
-[早期设计与验收记录](docs/生命感与双向陪伴.md) · [挥爪重心转移](preview/companions/wave-weight-shift.mp4) · [支撑前腿对照](preview/companions/wave-support-leg.mp4)
+正式 APK 由本机签名，构建环境变量为 `QPET_ANDROID_KEYSTORE`、`QPET_ANDROID_ALIAS` 和 `QPET_ANDROID_PASSWORD`。Windows 下可用 `scripts/sign-android.ps1` 复用本机密钥。只有第一次创建新的签名身份时才传 `-Initialize`。密码由当前 Windows 用户的 DPAPI 保护，请在迁移系统前另行安全备份密钥及解密所需凭据。切勿将密钥、密码或存档加入仓库。
+
+[0.2 版动作演示](preview/companions/companions-0.2.mp4) · [早期设计与验收记录](docs/生命感与双向陪伴.md) · [挥爪重心转移](preview/companions/wave-weight-shift.mp4) · [支撑前腿对照](preview/companions/wave-support-leg.mp4)
 
 ### 数据目录
 
@@ -152,6 +171,7 @@ main/typing.js          按同一行连续位移、输入间隔、鼠标移动�
 main/shortcuts.js       全局快捷键与调试动作分组
 scripts/build-caret.cjs   启动或打包时按平台编译定位程序
 scripts/unpacked.cjs     Windows 免安装预览版的本地运行时、图标和版本配置
+main/ambient.js         主人回到桌前、工作间歇、供电、外接屏幕和外观变化
 main/weather.js         手动天气、Open-Meteo、定制 API、时效与每日简报
 main/context.js         上下文分层、估算、裁剪与供应商用量统计
 shared/dialogue.js      否定、时间条件、复指、约定及宠物身份边界
@@ -186,7 +206,11 @@ renderer/posture.js     在休息姿势上叠加抚摸、对视、追视、玩�
 renderer/orbit.js       桌面环视、双指环视与回正
 renderer/atmosphere.js / visitors.js    短暂场景与偶遇
 renderer/guide.js / edgeTab.js          新手引导与屏幕边缘的勿扰入口
-renderer/sound.js / assets/sounds/      本地音效、呼噜和呼吸节奏
+renderer/sound.js / motionAudio.js / assets/sounds/   叫声、铃铛和落地等动作声音
+renderer/music.js / assets/music/   五首本地器乐曲、选曲、音量和交叉淡化
+renderer/scenery.js / places/       六处风景和各自的前景小物件
+renderer/blanket.js / quiltFit.js   根据身体表面和尾巴位置更新绒毯
+mobile/yarn.js / rolling.js         重力、手指拨球和接球动作
 renderer/handoff.js     交接时的双宠动作与镜头
 renderer/accessories.js / contact.js  实体道具与触摸定位
 renderer/portraits/     由正式模型渲染的 6 张伙伴头像
@@ -286,6 +310,10 @@ start-qpet.bat          Windows 启动脚本
   - 按预算读取成长、习惯、约定、近期记忆、主人是否忙碌、天气和身体感受。
 - 工具 schema：`plan_actions({next_think_seconds?: 8~300, steps: [{action, seconds, mode: once|hold|loop, say?}]})`；兼容旧式多个 `do_action`（单步快捷）。不含 `repeat`（输入也会忽略）。
 - `max_tokens`：自主计划 900；聊天 420；睡眠梦话 70；全量摘要 320。
+
+模型可以用 `offer_paw`、`seek_touch`、`invite_play` 提议击掌、求抚摸和邀玩。身体状态、忙碌和夜间限制由本地判断。等到点击肉垫、抚摸或开始玩耍才会记作回应。每只伙伴只保留最近六次邀请结果。收到回应后约九分钟再考虑邀请，一次没有回应延至二十分钟，连续两次延至四十二分钟。切到勿扰等中断不会被当成拒绝。
+
+桌面事件只传递类别和时间，不抓取输入文字、窗口名称或屏幕内容。短时间内的事件会合并，回应后安静四分钟。已启用大模型时，一句简短的近期事件描述可能进入下一次正常请求，不会为此单独发起请求。
 
 ### 2. 本地计划限额 `normalizePlanSteps`
 
@@ -630,7 +658,7 @@ Electron 烟雾模式在临时目录创建独立的 `.qpet`，跳过旧配置迁
 
 ## 已知限制与排障
 
-- **移动端**　调试 APK 没有做应用市场签名或上架。Android 系统模拟检查和浏览器触控检查不能覆盖所有真机的 WebView、显卡驱动与悬浮权限策略。若设备的 WebView 过旧，可先更新系统 WebView。
+- **移动端**　正式 APK 可直接安装，未上架应用市场。Android 系统模拟检查和浏览器触控检查不能覆盖所有真机的 WebView、显卡驱动与悬浮权限策略。若设备的 WebView 过旧，可先更新系统 WebView。
 - **透明窗口**：依赖系统合成器。Linux 不支持 Electron forward 鼠标穿透（自动关闭 clickThrough）。
 - **听不到呼噜**　先在「陪伴偏好」检查音效、音量和呼噜开关，点「听呼噜」试听。初次启动需先触摸或点击。应用进入后台或宠物收在屏幕边缘时，声音会淡出。
 - **打字检测**：连续移动插入光标的行为也可能来自方向键、程序自动编辑等操作。慢速输入、频繁换行或不提供坐标的编辑器可能不触发。没有坐标时不会开始新的跟随。macOS 的 `native/QPetCaret.c` 使用系统辅助功能读取插入位置，没有授权或遇到受保护的输入框时会放弃定位。普通鼠标轻瞥可独立触发。
