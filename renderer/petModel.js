@@ -14,9 +14,9 @@ export const PET_MODELS = {
   golden: { breed: 'golden', species: 'dog', builder: buildGolden }
 };
 
-export function buildPet(breedId) {
+export function buildPet(breedId, density = .245) {
   const cfg = PET_MODELS[breedId] || PET_MODELS.siamese;
-  return cfg.builder();
+  return cfg.builder(density);
 }
 
 export function disposePet(pet) {

@@ -338,10 +338,12 @@ function hand(parent) {
       const screen = hit.clone().project(camera);
       const left = smooth(0.045, 0.46, screen.x);
       const low = smooth(-0.12, -0.63, screen.y);
-      g.rotateZ(lerp(0.59 + 1.38 * low, -0.82 - 1.36 * low, left));
+      const base=lerp(0.59+1.38*low,-0.82-1.36*low,left);
+      const steer=a.stroke?.influence||0;
+      g.rotateZ(lerp(base,a.stroke?.angle||0,steer*.87));
       g.translateZ(0.078 + (0.31 + 0.081 * stroke) * (1 - k));
       g.translateY(pat ? 0.071 * (1 + stroke) : 0.041 * stroke);
-      g.translateX(pat ? 0 : (part === 'head' ? 0.181 : 0.103) * stroke);
+      g.translateX(pat ? 0 : (part === 'head' ? 0.181 : 0.103) * stroke*(1-steer));
       palm.rotation.z = 0.061 * stroke;
       palm.rotation.x = -0.096 + 0.055 * stroke;
       for (let i = 0; i < 4; i++) fingers[i].rotation.x = 0.063 * sin(8 * u - 0.23 * i);

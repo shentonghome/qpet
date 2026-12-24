@@ -129,7 +129,7 @@ function build(breed) {
   // The top is at the animal's ground plane. The raised edge cups its paws.
   return { g, mat, h, rx };
 }
-const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf', 'chin_rest', 'sleep', 'sunbathe']);
+const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf','loaf_paws', 'chin_rest', 'sleep', 'sunbathe']);
 export class Bed {
   constructor(root) {
     this.root = root;

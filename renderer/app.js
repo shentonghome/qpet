@@ -1,4 +1,5 @@
 import { PetSound } from './sound.js';
+import { renderFlight } from './flight.js';
 import { Atmosphere } from './atmosphere.js';
 import { preparePlace } from './scenery.js';
 import { invitedVisitor } from './visitors.js';
@@ -6,9 +7,12 @@ import { EdgeTab } from './edgeTab.js';
 import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
 import { Handoff } from './handoff.js';
+import {stroke} from './strokes.js';
 import { contactAt } from './contact.js';
 import { Accessories, lightProps } from './accessories.js';
 import { icon, handCursor } from './icons.js';
+import {Lab} from './lab.js';
+const lab=new Lab();
 const core = window.QPetCore;
 let props = null,
   handoff = null,
@@ -133,6 +137,7 @@ const STAT_DEFS = [
 ];
 
 const TOOL_SVGS = {
+  ...Object.fromEntries(['box','duck','pom'].map(id=>[id,icon(id).replaceAll('"22"','"44"').replace('currentColor','#79533f')])),
   hand: handCursor,
   wand: `<svg viewBox="0 0 64 64" aria-hidden="true"><line x1="10" y1="55" x2="40" y2="25" stroke="#9a5c2e" stroke-width="4.2" stroke-linecap="round"/><path d="M40 24 C48 8 60 10 56 22 C54 31 44 32 40 24Z" fill="#ff8fb3" stroke="#7a3d5a" stroke-width="2"/><path d="M42 23 C36 12 30 12 31 22 C32 28 38 29 42 23Z" fill="#ffd166" stroke="#7a5a2a" stroke-width="2"/><circle cx="54" cy="14" r="2.4" fill="#fff2a8"/><circle cx="35" cy="12" r="1.8" fill="#fff2a8"/></svg>`,
   frisbee: `<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="35" rx="26" ry="10" fill="#ff8b3d" stroke="#7a3d18" stroke-width="2.4"/><ellipse cx="32" cy="33" rx="15" ry="5" fill="#ffd166" stroke="#9a5a20" stroke-width="1.6"/><path d="M11 33 q21 -11 42 0" fill="none" stroke="#fff4d6" stroke-width="1.6" opacity="0.75"/></svg>`
@@ -145,8 +150,9 @@ function breedOf(id) {
 // ---------- Three.js stage ----------
 function onResize() {
   if (!renderer) return;
-  const w = radialOpen ? $('#stage').clientWidth : window.innerWidth,
-    h = radialOpen ? $('#stage').clientHeight : window.innerHeight;
+  const sized=radialOpen||!!document.querySelector('#settingsSheet.lab');
+  const w = sized ? $('#stage').clientWidth : window.innerWidth,
+    h = sized ? $('#stage').clientHeight : window.innerHeight;
   if (!w || !h) return;
   const ratio = stagePixelRatio(w, h, window.devicePixelRatio, config?.capabilities.touch);
   if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
@@ -170,7 +176,7 @@ function initThree() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
   scene = new THREE.Scene();
-  atmosphere = new Atmosphere(scene);
+  atmosphere = new Atmosphere(scene,()=>lab.active?lab.now:performance.now()/1000);
   lightProps(scene);
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
   camera.lookAt(0.35, 2.0, 0.05);
@@ -365,6 +371,15 @@ function loop(timestamp = 0) {
   const dt = clock.getDelta();
   if (handoff && !handoff.update(dt)) finishHandoff();
   if (animator && !handoff) {
+    const heart = animator.rig.heart;
+    const connected = llmStatus?.ready && llmStatus.connectedUntil>Date.now() && !llmStatus.lastError;
+    heart.visible = !!(connected && config?.llm?.enabled && !(lab.active && lab.offline));
+    if (heart.visible) {
+      const pulse = Math.pow(.5 + .5 * Math.sin(timestamp * .0048), 8);
+      heart.scale.setScalar(heart.userData.size * (1 + .055 * pulse));
+      heart.material.color.setRGB(.81+.15*pulse,.043+.015*pulse,.083+.024*pulse);
+    }
+    animator.corner = (lab.active&&lab.side)||config?.corner||0;
     // The main process ticks every ten seconds. Re-evaluate continuous
     // physiology locally so breathing, drowsiness and alertness blend smoothly.
     if (
@@ -395,7 +410,11 @@ function loop(timestamp = 0) {
     animator.setDragTarget(dragFacing);
     animator.setCuriousTarget(typingTarget);
     yarn?.before(animator,dt);
-    animator.update(dt);
+    const delta=lab.advance(animator,dt);
+    animator.flight=atmosphere.flight(animator);
+    if(delta<0)endPreview();
+    if(delta>0)animator.update(delta);
+    lab.draw(animator.rig);
     sound.sample(animator,state,{
       busy: chatOpen || radialOpen || typingTarget.active,
       night:platform.night(prefs)
@@ -416,12 +435,14 @@ function loop(timestamp = 0) {
   }
   updateDebug(dt);
   const occupied = !!(yarn?.active || chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
-    rightPress || previewTimer || state.sleeping || state.preferences?.quiet);
+    rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
   atmosphere.update(camera, animator, {
     visitors: prefs.visitors && !animator?.vitals?.quiet && !platform.night(prefs),
-    scenery: prefs.scenery, busy: occupied, hidden: !!(yarn?.active || radialOpen || handoff || dragState)
+    scenery: prefs.scenery, busy: occupied, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState)
   });
-  renderer.render(scene, camera);
+  const flight=atmosphere.feature?.flight;
+  if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
+  else renderer.render(scene, camera);
   if (pet) screenShadow.draw(animator.lastPose);
   updateCuriosity();
 }
@@ -452,7 +473,7 @@ function loadPet(breedId, changed = false) {
   try {
     sound.stop();
     atmosphere.clear();
-    const next = buildPet(breedId);
+    const next = buildPet(breedId, config?.capabilities?.touch ? .135 : .245);
     if (prefs.scenery) preparePlace(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
@@ -464,7 +485,7 @@ function loadPet(breedId, changed = false) {
     if (dragState) {
       dragState = null;
       dragFacing.active = false;
-      qpet.dragEnd();
+      qpet.dragEnd(true);
     }
     latestAction = null;
     if (clickTimer) {
@@ -491,13 +512,13 @@ function loadPet(breedId, changed = false) {
   }
 }
 
-// A tray preview never calls the care or memory code. Preserve real sleeping
+// A lab preview never calls the care or memory code. Preserve real sleeping
 // and scheduled poses; an actual interaction always ends the preview.
 let previewTimer = null;
 function endPreview(resume = true) {
   if (!previewTimer) return;
   atmosphere.clear();
-  clearTimeout(previewTimer);
+  lab.end(animator);
   previewTimer = null;
   delete $('#stage').dataset.preview;
   if (!animator || handoff) return;
@@ -509,10 +530,19 @@ function endPreview(resume = true) {
     animator.play(b.actionId, b.endsAt - Date.now(), core.ACTIONS[b.actionId]?.name || '', { mode: b.mode });
   } else resumePet();
 }
-function previewAction(id) {
+function previewAction(input) {
+  const cmd=typeof input==='string'?{op:'play',id:input}:input;
+  if(cmd?.op==='home')orbit.reset();
+  if(cmd&&!['play','close','stop'].includes(cmd.op)){
+    lab.command(cmd);
+    return;
+  }
+  const id=cmd?.op==='play'?cmd.id:null;
   if (!id) return endPreview();
-  const def = core.ACTIONS[id];
-  if (!def || !animator || !Object.hasOwn(animator.moves.actions, id)) return;
+  const guest=Object.hasOwn(platform.guests,id);
+  const action=guest?'sit':id;
+  const def = core.ACTIONS[action];
+  if (!def || !animator || !Object.hasOwn(animator.moves.actions,action)) return;
   endPreview(false);
   if (handoff) {
     latestAction = null;
@@ -526,12 +556,22 @@ function previewAction(id) {
   if (id === 'pant') senses.pant = 1;
   animator.setModifiers(demo, core.lifeSummary(state), senses);
   animator.nextClimate = animator.vitals;
-  const duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
-  respondWithSound({ actionId: id, source: 'preview', dur: duration });
-  atmosphere.play({ actionId: id, dur: duration }, demo.pet.breed, prefs, true);
-  animator.play(id, duration, '预览 · ' + def.name, { mode: def.kind });
+  let duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
+  const startScene=()=>{
+    if(guest){
+      atmosphere.invite(id,true);
+      duration=atmosphere.feature.duration*1000;
+    }else{
+      respondWithSound({ actionId:id, source:'preview',dur:duration });
+      atmosphere.play({actionId:id,dur:duration},demo.pet.breed,prefs,true);
+    }
+  };
+  lab.start(animator,cmd,startScene);
+  startScene();
+  animator.play(action,duration,'预览 · '+(guest?platform.guests[id]:def.name),
+    {mode:guest?'hold':def.kind});
   $('#stage').dataset.preview = id;
-  previewTimer = setTimeout(endPreview, duration);
+  previewTimer = true;
   updateDebug(1);
 }
 function receiveAction(payload) {
@@ -564,10 +604,14 @@ function receiveAction(payload) {
       props.contact = payload.touch && pending?.part === payload.touch.part ? pending : null;
       props.pending = null;
     }
+    if (payload.score) sound.music.suggest(payload.score, state.pet.breed);
     respondWithSound(payload);
     const direct = payload.directed || ['command','ui'].includes(payload.source);
     if (direct || (!state.preferences?.quiet && !chatOpen && !typingTarget.active && !platform.night(prefs)))
       atmosphere.play(payload, state.pet.breed, prefs);
+    const ball=payload.actionId==='pom';
+    const toss=ball&&nextThrow?.until>performance.now()?nextThrow:null;
+    if(ball)nextThrow=null;
     animator.play(payload.actionId, payload.dur || 2400, payload.label || '', {
       mode: payload.mode,
       hold: !!payload.hold,
@@ -576,7 +620,11 @@ function receiveAction(payload) {
       say: payload.say,
       shot: payload.shot,
       vitals: payload.vitals,
-      enterSleep: payload.enterSleep
+      enterSleep: payload.enterSleep, sleepStyle:payload.sleepStyle, tone:payload.tone,
+      side:toss?.side, pace:toss?.pace,
+      gentle:ball && (state.stats.energy<31 || animator.vitals?.inertia>.35 ||
+        (core.resting(animator.layer?.base||animator.action)&&state.pet.breed==='british'&&(!toss||toss.pace<1))),
+      sleepy:ball && animator.vitals?.inertia>.61
     });
   }
   if (payload.say) showBubble(payload.say, Math.max(2800, Math.min(10000, (payload.dur || 2400) + 800)));
@@ -838,7 +886,42 @@ function playToolAnim(kind) {
     vis.classList.remove(cls);
   }, dur);
 }
+let nextThrow=null;
 const toyRay = new THREE.Raycaster();
+function hitToy(x,y){
+  const rack=pet?.rig.toys;
+  if(!rack?.root.visible||!rack.current?.visible||!['pom','duck','bat_ball','hide_box'].includes(animator?.action))return null;
+  toyRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera);
+  const hit=toyRay.intersectObject(rack.current,true).find(h=>!h.object.material?.transparent);
+  return hit?{part:'toy',side:hit.point.x>0?1:-1}:null;
+}
+function answerGame(hit){
+  if(!animator?.round)return false;
+  const {action,round,motionU}=animator;
+  if(action==='hide_box'&&motionU<.78&&['head','ear','chin','paw','toy'].includes(hit?.part)) {
+    if(hit.part==='toy'||motionU<.14||round.found!==Infinity)return true;
+    round.found=9.7*motionU;
+    if(!previewTimer) qpet.interact('hide_box','found');
+    if(prefs.effects!==false)showEmote('❤️');
+    return true;
+  }
+  if(hit?.part!=='toy')return false;
+  if(action==='duck'){
+    round.tipped=animator.ambientTime;
+    round.push=-hit.side;
+    return true;
+  }
+  if(action==='pom'||action==='bat_ball'){
+    if(previewTimer)return true;
+    if(motionU>.5)throwBall(hit.side*19,0);
+    return true;
+  }
+  return false;
+}
+function throwBall(x,y){
+  nextThrow={side:x>0?-1:1,pace:.79+Math.min(.44,Math.hypot(x,y)/140),until:performance.now()+1800};
+  return qpet.interact('pom');
+}
 function hitsOffer(x, y) {
   if (
     animator?.action !== 'invite' ||
@@ -853,9 +936,13 @@ function hitsOffer(x, y) {
 function pickAt(x, y) {
   if (!pet || !animator?.lastPose || handoff) return null;
   if (hitsOffer(x, y)) return { part: 'offer' };
+  const toy=hitToy(x,y);
+  if(toy)return toy;
   return contactAt(camera, pet.rig, (x * 2) / window.innerWidth - 1, 1 - (y * 2) / window.innerHeight);
 }
 function performToolAction(side, hit) {
+  if(side==='left' && answerGame(hit))return;
+  if(hit?.part==='toy')return;
   endPreview();
   const t = activeTool();
   if (
@@ -869,16 +956,18 @@ function performToolAction(side, hit) {
   if (side === 'left' && hit?.part === 'offer' && animator?.action === 'invite')
     return qpet.interact(pet.rig.S.dog ? 'play' : 'tease');
   const offered =
-    animator?.action === 'flex_paw' &&
+    ['flex_paw','shake_hands'].includes(animator?.action) &&
     hit?.part === 'paw' &&
     animator.lastPose?.give > 0.32 &&
     hit.parent === pet.rig.legs.find((l) => l.front && l.s < 0)?.foot;
   if (side === 'right' || t.id === 'hand' || !t.actionLeft || offered) {
     const kind = side === 'right' ? 'pet' : 'pat';
     if (props) props.pending = hit || null;
+    stroke(animator,hit,lastMouse.x,lastMouse.y,kind==='pat');
     playToolAnim(kind);
     return qpet.interact(kind, offered ? 'offered' : hit?.part);
   }
+  if(t.id==='pom')return throwBall(innerWidth/2-lastMouse.x,0);
   return qpet.interact(t.actionLeft);
 }
 
@@ -974,7 +1063,7 @@ async function openRadialMenu(press) {
     ['bathe', '洗澡'],
     ['heal', '看病'],
     hasPoop() ? ['scoop', '打扫'] : ['play', '陪玩'],
-    ...tools.map((t) => state.sleeping && t.id !== 'hand'
+    ...tools.filter((t,i)=>!state.sleeping||i<2).map((t) => state.sleeping && t.id !== 'hand'
       ? ['blanket', state.blanket ? '收毯' : '盖毯']
       : [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
     ['chat', '聊天', 'link'],
@@ -1088,6 +1177,7 @@ async function sendChat() {
     input.value = '';
     closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
+    else if(visitor==='ufo' && !atmosphere.canFly(animator)) showToast('等它歇下来再叫飞碟吧');
     else if (!handoff && !config.docked) {
       atmosphere.invite(visitor, true);
       sound.music.activity('visitor',true);
@@ -1126,7 +1216,7 @@ function overPetModel(x, y) {
   if (!pet || !animator?.lastPose || !camCur.ready) return false;
   if (handoff) return false;
   return (
-    hitsOffer(x, y) ||
+    hitsOffer(x, y) || !!hitToy(x,y) ||
     hitsPet(camera, pet.rig, (x * 2) / window.innerWidth - 1, 1 - (y * 2) / window.innerHeight)
   );
 }
@@ -1171,7 +1261,7 @@ function bindUi() {
       (e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
     cancel() {
       cancelRightPress();
-      if (dragState) qpet.dragEnd();
+      if (dragState) qpet.dragEnd(true);
       dragState = null;
       dragFacing.active = false;
       clearTimeout(clickTimer);
@@ -1259,7 +1349,8 @@ function bindUi() {
       canvas.setPointerCapture(e.pointerId);
     } catch (err) {}
     showToolAt(e.clientX, e.clientY);
-    qpet.dragStart();
+    if(activeTool().id==='pom')dragState.toss=true;
+    else qpet.dragStart();
   });
   canvas.addEventListener('pointermove', (e) => {
     if (rightPress && !rightPress.fired && rightPress.id === e.pointerId) {
@@ -1281,10 +1372,12 @@ function bindUi() {
           p.cancelled = true;
       }
       if (!p.cancelled) return;
+      if(p.touch&&activeTool().id==='pom'){p.toss=true;clearTimeout(p.timer);$('#holdRing').classList.add('hidden');return;}
       clearTimeout(p.timer);
       $('#holdRing').classList.add('hidden');
       const hit = pickAt(e.clientX, e.clientY);
-      if (hit) {
+      if (hit && hit.parent) {
+        stroke(animator,hit,e.clientX,e.clientY);
         if (
           !rightPress.stroking ||
           (hit.part !== rightPress.region && performance.now() - rightPress.lastStroke > 700) ||
@@ -1302,6 +1395,7 @@ function bindUi() {
     const dx = e.screenX - dragState.sx,
       dy = e.screenY - dragState.sy;
     if (!dragState.moved && Math.hypot(dx, dy) > 4) dragState.moved = true;
+    if(dragState.toss)return;
     if (dragState.moved) {
       const ddx = dx - dragState.lastDx,
         ddy = dy - dragState.lastDy;
@@ -1329,6 +1423,7 @@ function bindUi() {
         return;
       }
       cancelRightPress();
+      if(rp.toss)return throwBall(e.clientX-rp.x,e.clientY-rp.y);
       if (selected?.dataset.tool) selectTool(selected.dataset.tool);
       else if (selected?.dataset.func) radialAction(selected.dataset.func);
       else if (!rp.fired && !rp.cancelled && Math.hypot(e.clientX - rp.x, e.clientY - rp.y) < rp.threshold) {
@@ -1338,15 +1433,16 @@ function bindUi() {
       return;
     }
     if (!dragState || dragState.id !== e.pointerId) return;
-    const { moved, hit } = dragState;
+    const { moved, hit, toss, sx, sy } = dragState;
     dragState = null;
     dragFacing.active = false;
     try {
       canvas.releasePointerCapture(e.pointerId);
     } catch (err) {}
-    qpet.dragEnd();
+    if(!toss)qpet.dragEnd(e.type !== 'pointerup');
+    else if(moved&&e.type==='pointerup')return throwBall(e.screenX-sx,e.screenY-sy);
     if (!moved && e.type === 'pointerup') {
-      if (hit?.part === 'offer' || (animator?.action === 'flex_paw' && hit?.part === 'paw'))
+      if (hit?.part === 'offer' || (['flex_paw','shake_hands'].includes(animator?.action) && hit?.part === 'paw'))
         performToolAction('left', hit);
       else handleTap(hit);
     }
@@ -1437,7 +1533,7 @@ function dismissFromBlur() {
 }
 
 function handleTap(hit) {
-  if (chatOpen) return;
+  if (chatOpen||answerGame(hit)) return;
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
@@ -1508,6 +1604,7 @@ function bindIpc() {
     if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
   });
   qpet.onUi((what) => {
+    if (what?.type === 'edge-ready') return document.body.classList.toggle('edge-ready',!!what.side);
     if (what?.type === 'notice') return showToast(what.text);
     if (what === 'guide') {
       dismissFromBlur();
@@ -1516,6 +1613,7 @@ function bindIpc() {
     }
     if (what?.type === 'break') {
       if (config.docked) edge.notice(what.text);
+      else if (config.floating && innerWidth <= 120) showToast(what.water ? '喝口水吧' : '起来走走吧');
       else showBubble(what.text, 5300);
       return;
     }
@@ -1530,6 +1628,11 @@ function bindIpc() {
   qpet.onLlm((st) => {
     llmStatus = st;
     updateDebug(1);
+  });
+  qpet.onScroll?.(({mode,direction})=>{
+    if(chatOpen||handoff||!animator||previewTimer||rightPress||radialOpen||state.sleeping||dragState)return;
+    animator.scroll={at:animator.ambientTime,direction:Math.sign(direction)||-1};
+    if(mode==='look')animator.triggerNotice(presenceCtx.cursor.tx,.37*animator.scroll.direction);
   });
   if (qpet.onTyping) {
     qpet.onTyping((t) => {
@@ -1602,10 +1705,10 @@ async function boot() {
       menu:mobileMenu,chat:openChat,hud:showHud,toast:showToast,scene,
       snapshot:()=>({state,config}),
       ready:()=>!!animator && !handoff && !previewTimer && !chatOpen && !radialOpen && !config.floating,
-      playMusic:()=>{
+      playMusic:(id='play')=>{
         hideHud();
         atmosphere.clear();
-        sound.music.activity('play',true);
+        sound.music.activity(id,true);
       },
       hit:()=>sound.effect({clip:'paw_soft',rate:1.16,level:0.18},sound.motion)
     });

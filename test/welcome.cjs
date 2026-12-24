@@ -84,6 +84,7 @@ async function check(w, app, phase, getMenu, press) {
       assert.ok(place[0]>900 && place[1].endsWith('/'+b.id+'.webp') && place[2]);
       assert.equal(info[4], 0);
       assert.ok(info[5] <= 0, JSON.stringify(info));
+      if(b.id==='siamese')assert.equal(await js("document.getElementById('name').value"),'图图');
       greeting.push(info[1]);
       await snap(w, b.id);
       // Check the rendered animal, not just the presence of a WebGL canvas.
@@ -122,6 +123,7 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(b.state.pet.name, '雪糕');
   assert.deepEqual(Object.values(b.companions).filter((c) => c.days).length, 1);
   assert.ok(!findDebug());
+  assert.equal(b.config.keys.length,4);
   if (phase === 'adopt') {
     assert.equal(b.config.hintGestureSeen,false);
     await snap(w, 'guide');
@@ -145,16 +147,31 @@ async function check(w, app, phase, getMenu, press) {
   await api('showGuide()');
   assert.equal(await js("document.getElementById('firstSteps').hidden"),false);
   await js("document.querySelector('[data-skip]').click()");
-  press('Ctrl+Alt+Shift+D');
+  async function settingsPage(start){
+    const opened=once(app,'browser-window-created');
+    await start();
+    const [,page]=await opened;
+    await ready(page);
+    const run=stmt=>page.webContents.executeJavaScript(stmt);
+    return {run,async close(){
+      const gone=once(page,'closed');page.close();await gone;await wait(95);
+    }};
+  }
+  const unlock=await settingsPage(()=>api('openSettings()'));
+  assert.ok(await unlock.run("document.getElementById('debugLink').hidden"));
+  await unlock.run("for(let n=0;n<5;n++)document.getElementById('version').click()");
+  await wait(265);
   assert.ok(findDebug());
-  const preview = (id) => getMenu().getMenuItemById('preview:' + id);
-  assert.ok(
-    preview('gaze') && preview('nose_touch') && preview('peekaboo') && preview('howl') && !preview('loaf')
-  );
-  preview('feed').click();
+  assert.equal(await unlock.run("document.getElementById('debug').hidden"),false);
+  const list=page=>page.run("Array.from(document.querySelectorAll('[data-clip]'),b=>b.dataset.clip)");
+  const clips=await list(unlock);
+  for(const id of ['gaze','nose_touch','peekaboo','howl','talk_back','feed']) assert.ok(clips.includes(id),id);
+  assert.ok(!clips.includes('loaf')&&!clips.includes('loaf_paws'));
+  await unlock.run("document.querySelector('[data-clip=feed]').click()");
   await wait(400);
   assert.equal(await js('document.querySelector("#stage").dataset.preview'), 'feed');
   assert.deepEqual((await api('getState()')).life.lastCare, {});
+  await unlock.close();
   press('Ctrl+Alt+1');
   await wait(190);
   assert.equal(await js('document.querySelector("#stage").dataset.preview'), undefined);
@@ -186,13 +203,14 @@ async function check(w, app, phase, getMenu, press) {
   await wait(190);
   assert.ok((await api('getState()')).life.lastCare.play);
   await api("chat('躲猫猫')");
-  assert.equal((await api('getState()')).behavior.actionId, 'peekaboo');
+  assert.equal((await api('getState()')).behavior.actionId, 'hide_box');
   press('Ctrl+Alt+D');
   await wait(510);
   assert.ok((await api('bootstrap()')).config.debug.enabled);
   assert.ok(w.getChildWindows().some((d) => d.isVisible() && !d.isFocused()));
   await api("interact('sleep')");
-  preview('peekaboo').click();
+  const again=await settingsPage(()=>press('Ctrl+Alt+Shift+D'));
+  await again.run("document.querySelector('[data-clip=peekaboo]').click()");
   await wait(270);
   assert.equal(await js("document.querySelector('#stage').dataset.preview"), 'peekaboo');
   assert.ok((await api('getState()')).sleeping);
@@ -202,6 +220,8 @@ async function check(w, app, phase, getMenu, press) {
   await wait(180);
   assert.equal(await js("document.querySelector('#stage').dataset.preview"), undefined);
   assert.ok((await api('getState()')).sleeping);
+  assert.equal(await again.run("document.getElementById('debug').hidden"),false);
+  await again.close();
   const created = once(app, 'browser-window-created');
   await api('openSettings()');
   const [, settings] = await created;
@@ -214,21 +234,26 @@ async function check(w, app, phase, getMenu, press) {
     diary.includes('吃饭今天') && diary.includes('喝水今天') && diary.includes('洗澡暂无记录'),
     diary
   );
+  assert.deepEqual(await ui("Array.from(document.querySelectorAll('#careTimes dt'),e=>e.textContent)"),
+    ['吃饭','喝水','洗澡','看病','玩耍']);
   assert.equal(await ui("document.querySelectorAll('#keys kbd').length"), 6);
   await snap(settings, 'diary');
   settings.close();
   await wait(160);
   await api("updatePet({breed:'orange'})");
   await wait(490);
-  assert.ok(!preview('bark') && preview('loaf') && preview('sharpen_claws'));
   assert.equal(await js("document.body.classList.contains('handoff')"), true);
   assert.deepEqual((await api('getState()')).life.lastCare, {});
   assert.ok(!(await js("!!document.querySelector('.toast.show,.bubble.show,.emote.show')")));
   await snap(w, 'handoff');
+  const orange=await settingsPage(()=>findDebug().submenu.items.find(i=>i.label==='动作调试…').click());
+  const orangeClips=await list(orange);
+  assert.ok(!orangeClips.includes('bark') && ['loaf','loaf_paws','sharpen_claws','sniff_food'].every(k=>orangeClips.includes(k)));
+  await orange.close();
   await api("updatePet({breed:'husky'})");
   assert.equal((await api('getState()')).life.lastCare.nose_touch, reply.life.lastCare.nose_touch);
   await api('saveConfig({shortcuts:false})');
-  assert.ok(!findDebug());
+  assert.ok(findDebug());
   assert.ok((await api('bootstrap()')).config.keys.every((k) => !k.available));
 }
 if (!process.versions.electron) run();

@@ -21,6 +21,25 @@ const exe = packed ? packedPath() : require('electron');
 const report = path.join(root, 'smoke-result.json');
 const before = fs.existsSync(report) ? fs.statSync(report).mtimeMs : 0;
 try {
+  if (packed) {
+    const mac = process.platform === 'darwin';
+    const resources = path.resolve(path.dirname(exe), mac ? '../Resources' : 'resources');
+    const asar = require('@electron/asar');
+    const archive = path.join(resources, 'app.asar');
+    const version = JSON.parse(asar.extractFile(archive, 'package.json')).version;
+    assert.equal(version, require('../package.json').version, 'outdated package');
+    if (mac || process.platform === 'win32') {
+      const helper = path.join(resources, 'native', mac ? 'QPetCaret' : 'QPetCaret.exe');
+      assert.ok(fs.existsSync(helper) && fs.statSync(helper).size > 0, 'missing native helper ' + helper);
+      fs.accessSync(helper, fs.constants.X_OK);
+    }
+    for (const dir of ['assets/music', 'renderer/places']) {
+      for (const file of fs.readdirSync(path.join(root, dir)).filter(f => /\.(mp3|webp)$/.test(f))) {
+        const name = path.join(dir, file);
+        assert.ok(asar.extractFile(archive, name).equals(fs.readFileSync(path.join(root, name))), name);
+      }
+    }
+  }
   const child = spawnSync(exe, [...(packed ? [] : [root]), '--smoke'], {
     cwd: root,
     timeout: 150000,

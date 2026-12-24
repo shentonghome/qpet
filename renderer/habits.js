@@ -11,7 +11,7 @@ export class Habits {
     this.current = null;
   }
   sample(anim, t, attention) {
-    const quiet = ['idle', 'sit', 'stand', 'lie', 'loaf', 'daze', 'sunbathe', 'curl'].includes(anim);
+    const quiet = ['idle', 'sit', 'stand', 'lie', 'loaf','loaf_paws', 'daze', 'sunbathe', 'curl'].includes(anim);
     if (!quiet) {
       this.current = null;
       this.next = Math.max(this.next, t + 2.25);
@@ -25,7 +25,7 @@ export class Habits {
       const eligible = choices.filter(
         (k) =>
           k !== this.previous &&
-          (!['lie', 'loaf', 'curl', 'sunbathe'].includes(anim) || !['blep', 'pant', 'stretchPaw'].includes(k)) &&
+          (!['lie', 'loaf','loaf_paws', 'curl', 'sunbathe'].includes(anim) || !['blep', 'pant', 'stretchPaw'].includes(k)) &&
           (k !== 'scratch' || anim === 'sit' || anim === 'idle') &&
           (k !== 'shake' || anim === 'stand' || anim === 'idle')
       );
@@ -40,7 +40,7 @@ export class Habits {
               : 1.34 + Math.random() * 0.8;
       this.current = { kind, span, start: t, dir: Math.random() < 0.5 ? -1 : 1 };
       this.previous = kind;
-      const resting = ['lie', 'loaf', 'curl', 'sunbathe'].includes(anim);
+      const resting = ['lie', 'loaf','loaf_paws', 'curl', 'sunbathe'].includes(anim);
       this.next = t + span + (resting ? 3.45 : 1.58) * (min + Math.random() * (max - min));
     }
     if (!this.current) return null;

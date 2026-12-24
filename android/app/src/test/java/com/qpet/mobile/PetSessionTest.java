@@ -57,7 +57,55 @@ public final class PetSessionTest {
         };
     }
 
-    @Test public void roomIsLocalAndPhoneNeverRequestsOverlays() throws Exception {
+    @Test public void weatherIsOptionalAndNeverTravelsWithAnArchive() throws Exception {
+        try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = c.get();
+            WebView view = web(a.findViewById(android.R.id.content));
+            PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
+            assertTrue(view.getSettings().getBlockNetworkLoads());
+            assertNull(shadowOf(a).getLastRequestedPermission());
+            JSONObject config = new JSONObject().put("weather",new JSONObject().put("enabled",true)
+                    .put("openMeteo",new JSONObject().put("city","上海"))).put("tool","hand");
+            String saved = new JSONObject(SAVE).put("config",config).toString();
+            host.store(saved);
+            JSONObject exported = new JSONObject(PetSession.forBackup(saved));
+            assertFalse(exported.getJSONObject("config").has("weather"));
+            assertEquals("hand",exported.getJSONObject("config").getString("tool"));
+            assertEquals(saved,host.load());
+            host.locateWeather(20);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertArrayEquals(new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
+                    shadowOf(a).getLastRequestedPermission().requestedPermissions);
+            a.onRequestPermissionsResult(WeatherLocation.PERMISSION,
+                    new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION},
+                    new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(saved,host.load());
+        }
+    }
+
+    @Test public void coarseWeatherUsesOnlyKnownEndpoints() throws Exception {
+        java.util.List<String> urls=new java.util.ArrayList<>();
+        WeatherClient.Transport fake=url -> {
+            urls.add(url);
+            if(url.contains("/search?"))
+                return new JSONObject().put("results",new org.json.JSONArray().put(
+                        new JSONObject().put("latitude",31.2196).put("longitude",121.4531)));
+            return new JSONObject().put("current",new JSONObject().put("temperature_2m",8)).put("secret","private");
+        };
+        JSONObject input=new JSONObject().put("city","A&redirect=https://example.org/");
+        JSONObject out=WeatherClient.query(input.toString(),fake);
+        assertEquals(2,urls.size());
+        assertTrue(urls.get(0).startsWith("https://geocoding-api.open-meteo.com/"));
+        assertFalse(urls.get(0).contains("&redirect="));
+        assertTrue(urls.get(1).startsWith("https://api.open-meteo.com/v1/forecast?latitude=31.2&longitude=121.5&"));
+        assertFalse(out.has("secret"));
+        assertEquals(8,out.getJSONObject("current").getInt("temperature_2m"));
+        try { WeatherClient.coarse(91,0); fail("out-of-range location"); }
+        catch (org.json.JSONException expected) {}
+    }
+
+    @Test public void roomIsLocalAndPhoneRequiresExplicitConsent() throws Exception {
         try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = c.get();
             WebView view = web(activity.findViewById(android.R.id.content));
@@ -82,9 +130,12 @@ public final class PetSessionTest {
             host.store(SAVE);
             host.store("incomplete update");
             assertEquals(SAVE, host.load());
+            assertNull(shadowOf(activity).getNextStartedActivity());
+            ShadowSettings.setCanDrawOverlays(false);
             host.floatPet();
             shadowOf(Looper.getMainLooper()).idle();
-            assertNull(shadowOf(activity).getNextStartedActivity());
+            assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    shadowOf(activity).getNextStartedActivity().getAction());
             assertNull(shadowOf(activity).getNextStartedService());
             c.pause();
             assertTrue(new JSONObject(host.environment()).getBoolean("paused"));
@@ -138,13 +189,17 @@ public final class PetSessionTest {
     }
 
     @Test @Config(qualifiers="sw800dp-w1100dp-h800dp")
-    public void tabletAsksFirstThenMovesOneViewBackAndForth() throws Exception {
+    public void tabletAsksFirstThenMovesOneViewBackAndForth() throws Exception { checkTransfer(true); }
+
+    @Test public void phoneUsesSameSingleSession() throws Exception { checkTransfer(false); }
+
+    private void checkTransfer(boolean tablet) throws Exception {
         try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = c.get();
             View content = activity.findViewById(android.R.id.content);
             WebView view = web(content);
             PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
-            assertTrue(new JSONObject(host.environment()).getBoolean("tablet"));
+            assertEquals(tablet,new JSONObject(host.environment()).getBoolean("tablet"));
             host.store(SAVE);
             assertNull(shadowOf(activity).getNextStartedActivity());
             ShadowSettings.setCanDrawOverlays(false);
@@ -164,6 +219,10 @@ public final class PetSessionTest {
             assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
             assertNull(web(content));
             assertTrue(view.getParent() instanceof ViewGroup);
+            assertFalse(new JSONObject(host.environment()).getBoolean("large"));
+            host.resizePet();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(new JSONObject(host.environment()).getBoolean("large"));
             service.get().beginDrag();
             service.get().dragBy(-1800, 0);
             service.get().endDrag(true);

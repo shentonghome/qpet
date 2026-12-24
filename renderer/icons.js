@@ -1,10 +1,14 @@
 // Small two-tone line drawings sized for the transparent 240px window.
 const paths = {
+  stroll: '<path d="M2 18l6-11 4 6 3-5 7 10z" fill="#c6e5c3"/><circle cx="14" cy="4" r="2" fill="#ffcb73"/><path d="M6 21c11-2-1-3 8-6" stroke-width="1.8"/>',
   yarn: '<circle cx="11" cy="11" r="8" fill="#ffaaa1"/><path d="M5 6q8 0 13 8M3 9q9 0 13 8M4 12q6 0 9 6M9 6l4-2M13 8l4-2M16 11l3-1M7 14l-1 2M15 18q3 4 7 1"/>',
   blanket: '<path d="M3 6q8-6 18 0v12Q11 14 3 20ZM3 9q8-5 18 0"/><path d="M14 10a3 3 0 1 1-4 4 4 4 0 0 0 4-4Z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   hand: '<path d="M6 12V6a1.6 1.6 0 0 1 3.2 0V4a1.6 1.6 0 1 1 3.2 0v1a1.6 1.6 0 1 1 3.2 0v2a1.6 1.6 0 1 1 3.2 0v7c0 10-11 10-14 4l-3-6q0-3 2.7-1L6 13M9 6v4m3.4-5v5m3.2-3v4"/>',
   wand: '<path d="m3 21 11-11m-8 9-2-2M14 10C10 2 22 0 21 6q-1 6-7 4Zm0 0q-4 9 4 8 5-5-4-8Z"/>',
+  pom: '<circle cx="12" cy="12" r="8" fill="#ff987c"/><path d="M4 10q10 2 13 8M8 5q8 3 12 9M10 11l6-4M6 17l5-4M16 19q3 4 6 0"/>',
+  duck: '<path fill="#ffcf59" d="M7 12a5 5 0 1 1 8 0q4 1 6-2 2 10-9 11Q3 20 4 14Z"/><path fill="#ff8c55" d="M6 8H2q0 4 5 3"/><path d="M10 15q4 4 7 0M9 7v.4"/>',
+  box: '<path fill="#efb981" d="M3 8l9-5 9 5v9l-9 5-9-5Z"/><path d="M3 8l9 4 9-4m-9 4v9M8 6l8 4v4"/>',
   frisbee: '<ellipse cx="12" cy="12" rx="10" ry="6"/><ellipse cx="12" cy="10.5" rx="6" ry="3.2"/>',
   feed: '<path fill="#f9c383" d="M5 12C4 9 6 6 9 7c2-5 7-4 8 0 2 0 4 2 3 5Z"/><path d="M2 12h20l-3 7H5Z" fill="#fff2dc"/><path d="M10 15.5h4"/>',
   water:

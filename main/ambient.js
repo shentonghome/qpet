@@ -12,11 +12,12 @@ const cues = {
   darker: ['刚切成深色外观', 'slow_blink', 'loaf', 'chin_rest'],
   lighter: ['刚切成浅色外观', 'look', 'stretch', 'stretch']
 };
-const calm = new Set(['idle','daze','look','sit','lie','loaf','chin_rest','listen','stand']);
+const calm = new Set(['idle','daze','look','sit','lie','loaf','loaf_paws','company','chin_rest','listen','stand']);
 class DeskMoments {
   constructor() { this.reset(); }
   reset() {
     this.pending = this.recent = null;
+    this.scrollUntil = 0;
     this.away = false;
     this.firstKey = this.lastKey = this.next = this.sampleAt = 0;
   }
@@ -60,7 +61,13 @@ class DeskMoments {
       mode:calm.has(second)?'hold':'once'});
     return steps;
   }
+  sawScroll(t) {
+    // Keep no coordinates, app identity, count or direction. The next
+    // ordinary planning turn can choose to notice it or leave it alone.
+    this.scrollUntil=t+56000;
+  }
   context(t) {
+    if (t<this.scrollUntil) return '最近察觉到页面滚动。';
     if (!this.recent || t>this.recent.until) return '';
     return '刚才'+cues[this.recent.id][0]+'，已经用动作回应，可继续安静陪伴。';
   }

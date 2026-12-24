@@ -2,6 +2,7 @@ import * as T from '../renderer/three.js';
 import { buildPet, disposePet } from '../renderer/petModel.js';
 import { PetAnimator } from '../renderer/animator.js';
 import { Accessories, lightProps } from '../renderer/accessories.js';
+import { renderFlight } from '../renderer/flight.js';
 import { framePet } from '../renderer/framing.js';
 import { Atmosphere } from '../renderer/atmosphere.js';
 import { preparePlace } from '../renderer/scenery.js';
@@ -60,6 +61,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       do {
         const dt = Math.min(0.08, end - now);
         now += dt;
+        a.flight=effects.flight(a);
         a.update(dt);
         props.bed.update(a, dt, bed);
         framePet(camera, a, dt, view);
@@ -77,7 +79,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       }
       props.update(a, camera);
       if (!camera.position.toArray().every(Number.isFinite)) throw Error('Non-finite camera ' + id);
-      gl.render(scene, camera);
+      renderFlight(pet.rig,camera,effects.feature?.flight,()=>gl.render(scene,camera));
       const x = (i % columns) * w, y = Math.floor(i / columns) * h;
       ctx.fillStyle = (i + Math.floor(i / columns)) % 2 ? '#eef0ed' : '#e5e9ea';
       ctx.fillRect(x, y, w, h);

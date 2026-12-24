@@ -200,7 +200,7 @@
       reply: '嗯……我听着呢。'
     }
   };
-  const resting = (id) => ['chin_rest', 'lie', 'loaf', 'curl', 'sunbathe'].includes(id);
+  const resting = (id) => ['chin_rest', 'lie', 'loaf', 'loaf_paws', 'curl', 'sunbathe'].includes(id);
   function rhythmOf(state) {
     return RHYTHMS[personalityOf(state).id];
   }
@@ -284,6 +284,10 @@
         (state.lastAffection && now - state.lastAffection < 150000))
     )
       return false;
+    if (activeGames.includes(id) && (state.sleeping || state.doze || state.sick ||
+        state.stats.energy<28 || state.preferences?.quiet || state.waking?.end>now ||
+        mind.senses(state,now).quiet || now-(state.lastGame||0)<150000)) return false;
+    if (id==='hide_box' && (now-(state.lastBox||0)<900000 || state.missedBox>=2)) return false;
     if (tricks.includes(id) && (state.stats.energy < 36 || state.stats.mood < 42 ||
         state.preferences?.quiet || state.sick || now - (state.lastTrick || 0) < 240000)) return false;
     if (id === 'sleep') return !protectedAwake(state, now);
@@ -341,7 +345,7 @@
     const lines = [
       p.line,
       getBreed(state.pet.breed).species === 'cat'
-        ? '只有喝水和舔爪才伸舌头。可以猫面包（loaf），藏好四只爪，尾巴绕回身边。'
+        ? '只有喝水和舔爪才伸舌头。猫面包有揣手手（loaf_paws）和全收（loaf）两种姿势。'
         : '用耳朵和尾巴表达开心，安静时闭嘴，热或运动后才喘气。',
       `偏爱 ${p.favorites.join('、')}。自主动作平均间隔至少 ${p.gap} 秒。选好休息姿态后，一次停留 ${p.rest[0]}～${p.rest[1]} 秒，只动耳尖、眼睛、尾巴，之后留白。`
     ];
@@ -515,7 +519,7 @@
     tail: '尾巴'
   };
   const NAMES = {
-    siamese: '小暹',
+    siamese: '图图',
     british: '团子',
     orange: '橘饼',
     american: '银豆',
@@ -655,6 +659,7 @@
       water: '喝你倒的水',
       play: '接住飞盘',
       tease: '追逐羽毛',
+      pom:'伏低身子扑住小毛球',bat_ball:'跟你来回拨小毛球',duck:'和你轮流顶不倒鸭',hide_box:'和你玩纸箱躲猫猫',
       pet: '享受你的抚摸',
       pat: '被你轻轻拍了拍',
       bathe: '洗香香',
@@ -666,7 +671,7 @@
     visit(state, now);
     const l = state.life,
       day = calendarDay(now);
-    const kind = action === 'pat' ? 'pet' : action === 'tease' ? 'play' : action;
+    const kind = action === 'pat' ? 'pet' : action === 'tease' || toyActions.includes(action) ? 'play' : action;
     if (mind.resolveOffer(state,now,kind))
       remember(state, 'exchange', '第一次回应我的小邀请，我们越来愈有默契了', now);
     (l.lastCare ||= {})[kind] = now;
@@ -691,6 +696,14 @@
   function touchResponse(state, part, isPat, now = Date.now()) {
     const info = nextPetting(state, isPat, now);
     part = Object.hasOwn(PARTS, part) ? part : 'head';
+    if(state.feeling?.until<=now)state.feeling=null;
+    if(state.feeling && !isPat && ['head','chin','body'].includes(part) && now-state.feeling.at>1400) {
+      const mood=state.feeling.mood;
+      state.feeling=null;
+      state.shyUntil=0;
+      return {...info,over:false,region:PARTS[part],touch:{part,style:'comfort',personality:info.personality},
+        say:mood==='shy'?'有你在就安心了。':'嗯……再靠一会儿。',gainScale:1,delight:.4};
+    }
     const shy = info.personality === 'tsundere',
       clingy = info.personality === 'clingy';
     const sensitive = shy && (part === 'tail' || part === 'paw' || part === 'belly');
@@ -720,6 +733,7 @@
     }
     if (sensitive || info.over) {
       touch.style = 'dislike';
+      if(info.over&&!sensitive&&info.count===info.tolerance+1) info.action='sulk';
       if (!info.over) {
         info.over = true;
         info.action = 'refuse';
@@ -874,6 +888,30 @@
     };
   }
 
+  // Abilities are keyed by permanent breed IDs. A saved name, relationship,
+  // medical history or habit therefore survives a change of coat.
+  const signature = {
+    siamese:'glass_high', british:'soft_knead', american:'bat_ball',
+    orange:'sniff_food', husky:'talk_back', golden:'shake_hands'
+  };
+  const daily = {
+    company:['陪你忙',14000], look_up:['仰头望你',12000], look_back:['回头望你',12000],
+    belly_sun:['晒肚皮',15000,'cat'], nod_off:['撑不住了',16000,'cat'],
+    paws_sleep:['捂眼睡',16000,'cat'], tidy:['回身理毛',13800,'cat'],
+    glass_single:['单爪扒屏幕',5600,'cat'], glass_pair:['双爪扒屏幕',5900,'cat'],
+    glass_high:['站起来扒屏幕',6300,'cat'], reach_out:['朝你伸爪',4400,'cat'],
+    pom:['扑小毛球',8320,'cat'], duck:['顶不倒鸭',8320,'dog'], hide_box:['纸箱躲猫猫',9700],
+    soft_knead:['踩踩软垫',12000,'british'], bat_ball:['来回拨球',12000,'american'],
+    sniff_food:['闻到饭香',12000,'orange'], talk_back:['我有话说',12000,'husky'],
+    shake_hands:['等你握手',12000,'golden'], sulk:['生闷气',8400], shy:['有点胆怯',5800]
+  };
+  const sleepStyles = ['paws_sleep','nod_off'];
+  const toyActions = ['pom','duck','bat_ball','hide_box'];
+  const activeGames = [...toyActions,'glass_single','glass_pair','glass_high','reach_out','talk_back','shake_hands'];
+  function supports(breed,id) {
+    const who=daily[id]?.[2];
+    return !who || who===breed || who===getBreed(breed).species;
+  }
   const ACTIONS = {
     stand: { name: '站立', dur: 6300, effects: {}, autonomy: true, importance: 1 },
     run: {
@@ -1041,8 +1079,12 @@
       },
       event: '坐好了'
     },
+    loaf_paws: {
+      name: '猫面包 · 揣手手',label:'揣手手',dur:5400,effects:{energy:2},
+      interactive:true,autonomy:true,importance:1,event:'把两只前爪折在胸前'
+    },
     loaf: {
-      name: '猫面包',
+      name: '猫面包 · 全收',
       label: '猫面包',
       dur: 5000,
       effects: { energy: 2 },
@@ -1280,8 +1322,16 @@
     }
   };
 
+  for (const [id,[name,dur]] of Object.entries(daily)) {
+    const toy=toyActions.includes(id);
+    ACTIONS[id]={name,dur,importance:1,autonomy:!sleepStyles.includes(id),daily:true,
+      effects:toy ? {boredom:-11,mood:3,energy:-2} : {},
+      cond:toy ? s=>!s.sick && s.stats.energy>=16 : undefined,
+      failSay:toy ? '让我歇一会儿，待会儿再玩。' : undefined};
+  }
   // User-triggerable interactive actions (daze/giggle are autonomous only, never user-triggered)
   const INTERACTIVE_LIST = [
+    ...Object.keys(daily),
     ...affection,
     ...tricks,
     'chin_rest',
@@ -1299,6 +1349,7 @@
     'sit',
     'lie',
     'loaf',
+    'loaf_paws',
     'meow',
     'bark',
     'sleep',
@@ -1351,7 +1402,13 @@
       actionLeft: 'play',
       actionRight: 'pet',
       anim: 'frisbee'
-    }
+    },
+    { id:'pom', name:'小毛球', icon:'🧶', desc:'点一下滚过来，拖动后松手抛球',
+      species:'cat', actionLeft:'pom', actionRight:'pet', anim:'pom' },
+    { id:'duck', name:'不倒鸭', icon:'🐥', desc:'点一下，和我轮流顶小鸭',
+      species:'dog', actionLeft:'duck', actionRight:'pet', anim:'duck' },
+    { id:'box', name:'纸箱', icon:'📦', desc:'躲猫猫，点到耳朵就找到我了',
+      species:null, actionLeft:'hide_box', actionRight:'pet', anim:'box' }
   ];
   function toolsForBreed(breedId) {
     const sp = getBreed(breedId).species;
@@ -1394,6 +1451,7 @@
     idle: { kind: 'once', modes: ['once'], range: [0.5, 1, 5] },
     sit: { kind: 'hold', modes: ['hold', 'once'], range: [5, 20, 90], perMin: { energy: 0.15 } },
     lie: { kind: 'hold', modes: ['hold', 'once'], range: [8, 35, 180], perMin: { energy: 0.5 } },
+    loaf_paws: {kind:'hold',modes:['hold'],range:[12,55,180],perMin:{energy:.6,mood:.25},maxPerPlan:1},
     loaf: { kind: 'hold', modes: ['hold'], range: [12, 60, 180], perMin: { energy: 0.6, mood: 0.25 } },
     curl: {
       kind: 'hold',
@@ -1494,7 +1552,7 @@
     play: 1,
     groom: 2
   };
-  const QUIET_HOLD_ACTIONS = ['chin_rest', 'stand', 'lie', 'loaf', 'daze', 'sit', 'curl', 'sunbathe', 'sleep'];
+  const QUIET_HOLD_ACTIONS = ['chin_rest', 'stand', 'lie', 'loaf', 'daze', 'sit', 'loaf_paws', 'curl', 'sunbathe', 'sleep'];
   for (const id in ACTIONS) {
     const a = ACTIONS[id];
     const p = ACTION_PLAN[id] || {
@@ -1510,7 +1568,8 @@
     a.modes = p.modes || ['once'];
     a.range = p.range || [1, (a.dur || 2400) / 1000, 6];
     a.perMin = p.perMin || null;
-    a.maxPerPlan = p.maxPerPlan || PLAN_MAX_PER[id] || 2;
+    a.maxPerPlan = p.maxPerPlan || PLAN_MAX_PER[id] || (a.daily ? 1 : 2);
+    if(a.daily) a.range=[a.dur*.00088,a.dur*.001,a.dur*.00116];
   }
 
   const BREED_BEHAVIOR = {
@@ -1524,6 +1583,7 @@
         ['daze', 2],
         ['sit', 2],
         ['loaf', 2.2],
+        ['loaf_paws', 1.8],
         ['curl', 1.5]
       ],
       extra: [
@@ -1556,6 +1616,7 @@
         ['daze', 3],
         ['lie', 1.5],
         ['loaf', 3.1],
+        ['loaf_paws', 1.8],
         ['curl', 1],
         ['slow_blink', 1]
       ],
@@ -1585,6 +1646,7 @@
         ['sunbathe', 2],
         ['sit', 1],
         ['loaf', 2.5],
+        ['loaf_paws', 1.8],
         ['curl', 1]
       ],
       extra: [
@@ -1613,6 +1675,7 @@
         ['sit', 2.7],
         ['lie', 1.4],
         ['loaf', 1.6],
+        ['loaf_paws', 1.8],
         ['curl', 1],
         ['daze', 1]
       ],
@@ -1734,10 +1797,13 @@
       if (ACTIONS[id] && list.indexOf(id) === -1) list.push(id);
     };
     COMMON_ACTIONS.forEach(add);
+    for(const id of Object.keys(daily))
+      if (supports(breedId,id) && !sleepStyles.includes(id)) add(id);
     affection.forEach(add);
     add('invite');
     add(B.species === 'cat' ? 'loaf' : 'blep');
     if (B.species === 'cat') {
+      add('loaf_paws');
       add('sharpen_claws');
       add('stalk');
     } else {
@@ -1758,6 +1824,7 @@
   }
   function getBreedToolActions(breedId) {
     const list = getBreedPlanToolActions(breedId);
+    if(getBreed(breedId).species==='cat') list.push(...sleepStyles);
     // A cue can still elicit a trick outside the pet's usual solo repertoire.
     if (breedId === 'orange') list.push('pounce');
     if (breedId === 'american') list.push('knead');
@@ -1982,6 +2049,21 @@
       addAct('dance', (playful ? 4.1 : 1.65) * joy * (history.stage === '成熟' ? 0.6 : 1));
       addAct('stalk', (playful ? 4.8 : 1.6) * (history.stage === '幼年' ? 1.5 : 0.85));
       addAct('welcome_wag', 1.35 + 4 * history.familiarity);
+    }
+    if (state.feeling?.until>now)addAct(state.feeling.mood,13);
+    else if(state.stats.mood<39 || (state.pet.personality==='tsundere' && history.familiarity<.32)) addAct('shy',4.3);
+    addAct('company',3+history.familiarity*6);
+    addAct('look_up',2.2+history.familiarity*4);
+    addAct('look_back',1.8+history.familiarity*4.5);
+    addAct('tidy',1.5);
+    addAct('belly_sun',history.bond>=8?5.4:1);
+    if (!quietNight) {
+      addAct(signature[state.pet.breed],(playful?4.3:3.1)+history.familiarity*4);
+      if(h.play?.familiar || history.bond>=10) {
+        addAct('pom',playful?3.7:2);
+        addAct('duck',playful?3.4:2);
+        addAct('hide_box',history.familiarity*2.2);
+      }
     }
     if (history.visits >= 3 && history.bond >= 8) addAct('nuzzle', 1.7 + history.familiarity * 5);
     addAct('gaze', history.bond >= 12 ? 15 : 10);
@@ -2264,6 +2346,26 @@
   }
 
   const COMMAND_RULES = [
+    [/^(?:来|请|你|给我|陪我|一起|玩|来个|宝宝)*(?:纸箱躲猫猫|躲进纸箱|躲猫猫|捉迷藏|hide_box)[吧啊呀！!。~～ ]*$/i,'hide_box'],
+    [/晒肚皮|露肚皮|翻肚皮|四脚朝天|仰躺|^belly_sun$/,'belly_sun'],
+    [/捂眼睡|捂着眼|蒙头睡|^paws_sleep$/,'paws_sleep'],
+    [/打瞌睡|困得撑不住|^nod_off$/,'nod_off'],
+    [/回身理毛|舔屁股|舔后腿|^tidy$/,'tidy'],
+    [/回头望|回头看|^look_back$/,'look_back'],
+    [/抬头看|仰头望|抬头望|^look_up$/,'look_up'],
+    [/陪我忙|陪我工作|陪你忙|^company$/,'company'],
+    [/站起来扒|起身扒|^glass_high$/,'glass_high'],
+    [/单爪扒|一只爪子扒|^glass_single$/,'glass_single'],
+    [/扒拉?屏幕|双爪扒|扒拉?玻璃|^glass_pair$/,'glass_pair'],
+    [/朝我伸爪|朝外扒|^reach_out$/,'reach_out'],
+    [/来回拨球|^bat_ball$/,'bat_ball'],
+    [/小?毛球|扑球|^pom$/,'pom'],
+    [/不倒鸭|顶小鸭|^duck$/,'duck'],
+    [/踩踩软垫|^soft_knead$/,'soft_knead'],
+    [/闻到饭香|^sniff_food$/,'sniff_food'],
+    [/我有话说吧|说两句|^talk_back$/,'talk_back'],
+    [/等你握手|递个爪|^shake_hands$/,'shake_hands'],
+    [/^生闷气$|^sulk$/,'sulk'], [/^有点胆怯$|^shy$/,'shy'],
     [/^(?:请|来|给我|我们|一起|跳个|跟我|陪我)*(?:跳支舞|跳个舞|跳舞|小舞步|踩点小舞步|跳一支舞|dance\b|tiao\b)/i, 'dance'],
     [/下巴枕爪|枕着爪|趴爪|枕爪|^chin_rest\b/i, 'chin_rest'],
     [/摇摇?尾巴|摇尾迎接|^welcome_wag\b/i, 'welcome_wag'],
@@ -2311,7 +2413,8 @@
     [/陪我玩|玩吧|一起玩|玩耍|玩飞盘|接飞盘|扔飞盘|play/i, 'play'],
     [/摸摸|撸|抱抱(?!我)|rua|pet/i, 'pet'],
     [/坐下|坐好|sit/i, 'sit'],
-    [/猫面包|母鸡蹲|香箱坐|揣揣手|面包蹲|^loaf\b/i, 'loaf'],
+    [/农民[揣踹]|[揣踹]揣?手手?|半收爪|^loaf_paws\b/i, 'loaf_paws'],
+    [/猫面包|母鸡蹲|香箱坐|面包蹲|收好爪子|完全收起|把爪子藏起来|全收爪?|^loaf\b/i, 'loaf'],
     [/趴下|躺下|趴着|lie/i, 'lie'],
     [/击个?掌|伸爪|伸爪子|伸个爪|flex_paw|flex/i, 'flex_paw'],
     [/伸懒腰|伸个懒腰|stretch/i, 'stretch'],
@@ -2323,11 +2426,18 @@
 
   function speciesCommand(breed, action) {
     const dog = getBreed(breed).species === 'dog';
+    if (Object.hasOwn(daily,action) && !supports(breed,action)) {
+      if (sleepStyles.includes(action)) return 'sleep';
+      if (toyActions.includes(action)) return dog ? 'duck' : 'pom';
+      if (action==='shake_hands') return 'flex_paw';
+      if (action==='sniff_food') return 'sniff';
+      return action==='belly_sun' ? 'roll' : 'head_tilt';
+    }
     if (dog && action === 'sharpen_claws') return 'dig';
     if (dog && action === 'stalk') return 'play_bow';
     if (!dog && action === 'chin_rest') return 'lie';
     if (!dog && action === 'welcome_wag') return 'tailplay';
-    if (dog && action === 'loaf') return 'lie';
+    if (dog && (action === 'loaf' || action === 'loaf_paws')) return 'lie';
     if (!dog && action === 'blep') return 'wink';
     return action;
   }
@@ -2606,6 +2716,7 @@
       }
       state.sleeping = false;
       state.sleepSince = 0;
+      state.sleepStyle=null;
       state.blanket = false;
       state.awakeSince = now;
       const hour = new Date(now).getHours();
@@ -2658,6 +2769,7 @@
       state.interruptedNight = false;
       (state.life.lastCare ||= {}).sleep = now;
       state.sleepSince = now;
+      state.sleepStyle = sleepStyles.includes(opts.sleepStyle) && supports(state.pet.breed,opts.sleepStyle) ? opts.sleepStyle : null;
       state.blanket = false;
       state.sleeping = true;
       state.sleepPats = { count: 0, firstAt: 0, lastAt: 0 };
@@ -2681,6 +2793,13 @@
     const last = state.recentActions?.at(-1);
     if (opts.autonomy && ((last === 'slow_blink' && id === 'nuzzle') ||
         (last === 'welcome_wag' && id === 'flex_paw'))) state.ritualDay = dayKey(now);
+    if (id==='sulk'||id==='shy') state.feeling={mood:id,at:now,until:now+(id==='sulk'?52000:29000)};
+    if (activeGames.includes(id)) state.lastGame=now;
+    if (!opts.autonomy && ['pom','duck','tease','play','bat_ball'].includes(id)) state.missedBox=0;
+    if (id==='hide_box') {
+      state.lastBox=now;
+      state.missedBox=opts.autonomy?Math.min(2,(state.missedBox||0)+1):0;
+    }
     if (tricks.includes(id)) state.lastTrick = now;
     if (affection.has(id)) state.lastAffection = now;
     if (id === 'invite') {
@@ -3114,7 +3233,7 @@
     else if (hh >= 14 && hh < 18) daypart = '下午';
     else if (hh >= 18 && hh < 22) daypart = '傍晚';
     const wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
-    const name = state.pet.name || '小暹';
+    const name = state.pet.name || NAMES[state.pet.breed];
     const breed = getBreed(state.pet.breed);
     const lines = [];
     lines.push(
@@ -3318,11 +3437,17 @@
     out.chatHistory = Array.isArray(out.chatHistory) ? out.chatHistory.slice(-24) : [];
     if (typeof out.sleeping !== 'boolean') out.sleeping = false;
     out.blanket = out.sleeping && state.blanket === true;
+    out.sleepStyle = out.sleeping && sleepStyles.includes(state.sleepStyle) && supports(out.pet.breed,state.sleepStyle) ? state.sleepStyle : null;
+    for (const stamp of ['lastGame','lastBox']) out[stamp]=clamp(Number(state[stamp])||0,0,Date.now());
+    const nowS=Date.now();
+    out.feeling=state.feeling && ['shy','sulk'].includes(state.feeling.mood) && state.feeling.until>nowS &&
+       state.feeling.at<=nowS && state.feeling.until<=nowS+52000 ?
+      {mood:state.feeling.mood,at:Number(state.feeling.at),until:Number(state.feeling.until)}:null;
+    out.missedBox=clamp(Number(state.missedBox)||0,0,2);
     out.pendingOffer = out.answeredOffer = null;
     out.lastTrick = clamp(Number(state.lastTrick) || 0, 0, Date.now());
     if (typeof out.sick !== 'boolean') out.sick = false;
     out.sleepPats = { count: 0, firstAt: 0, lastAt: 0 };
-    const nowS = Date.now();
     out.interruptedNight = !!state.interruptedNight;
     out.awakeUntil = clamp(Number(state.awakeUntil) || 0, 0, nowS + rhythmOf(out).wake * 60000);
     out.shyUntil = out.approachedUntil = 0;
@@ -3392,6 +3517,7 @@
     createState: createState,
     sanitizeState: sanitizeState,
     parseCommand: parseCommand,
+    sleepStyles, toyActions, signature,
     speciesCommand,
     applyDecay: applyDecay,
     applyAction: applyAction,

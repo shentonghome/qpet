@@ -2,6 +2,7 @@
 // physical screen coordinates or "-" per response. No keyboard hooks, text
 // retrieval, window names, logging, IPC servers or background polling.
 using System;
+using System.Threading;
 using System.Runtime.InteropServices;
 using Accessibility;
 using System.Windows.Automation;
@@ -79,16 +80,104 @@ internal static class QPetCaret {
         return Locate(thread, out pt) ? pt.x + " " + pt.y : "-";
     }
 
+    // A message-only window receives copies of mouse reports. Leave normal input
+// routing alone. The only fields read from RAWMOUSE are wheel flags and delta.
+sealed class ScrollWindow : System.Windows.Forms.NativeWindow {
+    [StructLayout(LayoutKind.Sequential)]
+    struct Device {
+        public ushort page, usage;
+        public uint flags;
+        public IntPtr target;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool RegisterRawInputDevices(ref Device device, uint count, uint size);
+
+    [DllImport("user32.dll")]
+    static extern uint GetRawInputData(IntPtr handle, uint command, IntPtr data, ref uint size, uint header);
+
+    const int WM_INPUT = 0xff, RI_MOUSE_WHEEL = 0x400, RIDEV_INPUTSINK = 0x100;
+    const uint RID_INPUT = 0x10000003;
+    readonly int header = 8 + 2 * IntPtr.Size;
+    readonly IntPtr report = Marshal.AllocHGlobal(64);
+
+    protected override void WndProc(ref System.Windows.Forms.Message m) {
+        if (m.Msg == WM_INPUT) {
+            uint size = 64;
+            uint bytes = GetRawInputData(m.LParam, RID_INPUT, report, ref size, (uint)header);
+            if (bytes != uint.MaxValue && bytes >= header + 8 &&
+                Marshal.ReadInt32(report) == 0 &&
+                (Marshal.ReadInt16(report, header + 4) & RI_MOUSE_WHEEL) != 0) {
+                int delta = Marshal.ReadInt16(report, header + 6);
+                if (delta != 0) { Interlocked.Add(ref travel, Math.Abs(delta)); Interlocked.Exchange(ref dir, Math.Sign(delta)); }
+            }
+        }
+        base.WndProc(ref m);
+    }
+
+
+        static int travel, dir;
+        static bool started;
+        static void Listen() {
+            ScrollWindow window = null;
+            try {
+                window = new ScrollWindow();
+                window.CreateHandle(new System.Windows.Forms.CreateParams { Parent = new IntPtr(-3) });
+                Device d = new Device { page=1, usage=2, flags=RIDEV_INPUTSINK, target=window.Handle };
+                if (RegisterRawInputDevices(ref d, 1, (uint)Marshal.SizeOf(d)))
+                    System.Windows.Forms.Application.Run();
+            } catch (Exception) { /* Caret probing still works without wheel input. */ }
+            finally {
+                if (window != null) {
+                    window.DestroyHandle();
+                    Marshal.FreeHGlobal(window.report);
+                }
+            }
+        }
+        [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+        internal static string Sample() {
+            if (!started) {
+                started=true;
+                new Thread(Listen) { IsBackground=true }.Start();
+            }
+            int amount=Interlocked.Exchange(ref travel,0);
+            if (amount>0) {
+                int state;
+                if (SHQueryUserNotificationState(out state)==0 && state>=1 && state<=4) amount=0;
+            }
+            return " " + Math.Min(4096,amount) + " " + dir;
+        }
+    }
+
+    private static void Locate() {
+        try {
+            using (var watcher = new System.Device.Location.GeoCoordinateWatcher(
+                       System.Device.Location.GeoPositionAccuracy.Default)) {
+                if (!watcher.TryStart(false, TimeSpan.FromSeconds(12))) return;
+                var pos = watcher.Position;
+                if (pos.Location.IsUnknown || DateTimeOffset.Now - pos.Timestamp > TimeSpan.FromHours(1)) return;
+                Console.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "{0:F1} {1:F1}", pos.Location.Latitude, pos.Location.Longitude));
+            }
+        } catch (Exception) { /* The settings sheet offers manual input. */ }
+    }
+
     [MTAThread]
-    static void Main() {
+    static void Main(string[] args) {
+        // This separate invocation cannot be started by a polling request.
+        if (args.Length == 1 && args[0] == "--locate") {
+            Locate();
+            return;
+        }
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
         catch (EntryPointNotFoundException) { SetProcessDPIAware(); }
-        while (Console.ReadLine() != null) {
+        string request;
+        while ((request=Console.ReadLine()) != null) {
             string line = "-";
             try {
                 line = Position(0);
             } catch (Exception) { /* Provider unavailable or window closed. */ }
-            Console.WriteLine(line);
+            Console.WriteLine(line + (request=="w" ? ScrollWindow.Sample() : ""));
         }
     }
 }

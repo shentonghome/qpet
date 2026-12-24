@@ -35,6 +35,8 @@ for (const file of fs.readdirSync(web, {recursive:true})) {
 }
 for (const file of ['classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
   'assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3','assets/renderer/places/siamese.webp',
+  'assets/assets/music/veranda.mp3','assets/assets/music/lantern.mp3','assets/assets/music/windpath.mp3',
+  'assets/mobile/stroll.js','assets/shared/climate.js','assets/renderer/flight.js',
   'assets/mobile/yarn.js','assets/renderer/index.html','assets/renderer/welcome.html'])
   if (!files.has(file)) throw Error('Android package missing '+file);
 const save = path.join(root,'dist','QPet-'+version+'-android'+apkSuffix+'.apk');

@@ -137,6 +137,15 @@ export function respondToTouch(p, touch, u) {
     p.headZ -= 0.128 * w;
     return;
   }
+  if(style==='comfort'){
+    const soften=smooth(.08,.72,u);
+    p.look+=.56*(1-soften);
+    p.earBack-=.197*(1-soften);
+    p.headZ+=.177*soften;
+    p.headY-=.083*soften;
+    p.gazeX-=.129*(1-soften);
+    p.tilt-=.119*soften;
+  }
   const shy = style === 'shy';
   if (part === 'chin') {
     p.nod -= 0.29 * w;

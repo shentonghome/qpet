@@ -1,13 +1,13 @@
 {
   "name": "qpet",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "QPet - 3D companion pets for desktop and Android",
   "main": "main/main.js",
   "author": "QPet",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/motion.mjs && node test/layers.mjs && node test/experience.mjs && node test/palette.mjs && node test/social.cjs && node test/atmosphere.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/windowLayout.cjs && node test/localSession.cjs",
+    "test": "node test/motion.mjs && node test/layers.mjs && node test/experience.mjs && node test/palette.mjs && node test/social.cjs && node test/atmosphere.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/windowLayout.cjs && node test/localSession.cjs && node test/stories.mjs",
     "inspect:motion": "node test/studio.cjs",
     "test:desktop": "node test/desktop.cjs && node test/single.cjs",
     "test:welcome": "node test/welcome.cjs",
@@ -61,6 +61,11 @@
       "target": "dmg",
       "category": "public.app-category.entertainment",
       "minimumSystemVersion": "11.0",
+      "extendInfo": {
+        "NSLocationUsageDescription": "仅在你点选获取位置时，用大致位置填写天气地点。",
+        "NSLocationWhenInUseUsageDescription": "按你的请求获取一次大致位置，用于填写天气地点。",
+        "NSLocationDefaultAccuracyReduced": true
+      },
       "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "extraResources": [
         {

@@ -10,6 +10,10 @@ import { pupilWidth, sleepingPose, respondToTouch, dine, replyBeats, speak } fro
 import { poseRig } from './kinematics.js';
 import { gate as gateTouch } from './moves/gestures.js';
 import { progress, character, dogMouth } from './vitality.js';
+import {dailyLocks,startDaily,sampleDaily,prepareRig,finishDaily} from './daily.js';
+import {startledPose} from './flight.js';
+import {brushShake,settleStroke} from './strokes.js';
+import { attentionPose } from './attention.js';
 import { Habits } from './habits.js';
 import { smooth, clamp, lerp } from './math.js';
 
@@ -22,8 +26,9 @@ const MOVES = {
   golden: goldenMoves
 };
 
-const quiet = new Set(['chin_rest', 'sleep', 'curl', 'lie', 'loaf', 'sunbathe', 'roll', 'wake']);
+const quiet = new Set(['chin_rest', 'sleep', 'curl', 'lie', 'loaf','loaf_paws','company','belly_sun','paws_sleep','nod_off','sunbathe', 'roll', 'wake']);
 const faceLocks = new Set([
+  ...dailyLocks,
   'sleep',
   'wake',
   'pat',
@@ -63,7 +68,7 @@ const faceLocks = new Set([
   'play'
 ]);
 const bodyLocks = new Set([...faceLocks, 'hop', 'come', 'tailplay', 'play_bow', 'wave']);
-const channels = `snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
+const channels = `cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
  headX headY headZ look nod tilt pawL pawR digReach digLift swatL swatR give wash lick scratch itch wave waveShift waveReach wrist ripple
  eyes smile jaw tongue brow corners pupil wink ears earBack earL earR ask gazeX gazeY wag tailLift tailFan breath`;
 const neutral = Object.fromEntries(channels.split(/\s+/).map((k) => [k, 0]));
@@ -168,12 +173,13 @@ export class PetAnimator {
     // Hold and loop refreshes retain phase. A new one-shot gets a fresh attack.
     const resume =
       prior === action && (this.hold || this.loop) && (opts.mode === this.mode || opts.hold || opts.loop);
+    if(!resume) startDaily(this,action,opts);
     this.phaseOffset = resume ? this.phaseOffset + Math.max(0, now - this.start) : 0;
     if (this.lastPose && !resume) {
       this.blendFrom = this.lastPose;
       this.blendStart = now;
       const span =
-        action === 'loaf'
+        (action === 'loaf'||action === 'loaf_paws')
           ? 1.05
           : quiet.has(prior) || quiet.has(action)
             ? 0.68
@@ -203,11 +209,12 @@ export class PetAnimator {
     if ((action === 'wander' || action === 'run') && prior !== 'wander' && prior !== 'run')
       this.wanderDir = Math.random() < 0.5 ? -1 : 1;
     this.touch = opts.touch || null;
+    this.tone = opts.tone || null;
     this.shot = opts.shot || null;
     if (opts.vitals) this.vitals = opts.vitals;
     this.reply = replyBeats(opts.say, this.rig.S.dog, this.vitals.awake, this.vitals.style);
     if (action === 'sleep' && prior !== 'sleep' && prior !== 'pat' && opts.enterSleep && this.blendFrom)
-      this.blendDur = 8.6;
+      this.blendDur = this.sleepStyle || (!this.rig.S.dog && this.vitals.seed>.682) ? 1.04 : 8.6;
     if (
       action !== 'sleep' &&
       this.blendFrom?.sleep > 0.8 &&
@@ -243,6 +250,7 @@ export class PetAnimator {
     this.mods.sick = !!state.sick;
     this.mods.sleeping = !!state.sleeping;
     this.covered = !!(state.sleeping && state.blanket);
+    this.sleepStyle=state.sleepStyle||null;
     if (state.sleeping && this.sleepSince !== state.sleepSince && state.sleepSince) {
       this.sleepStart = this.clock() - Math.max(0, Date.now() - state.sleepSince) / 1000;
     }
@@ -364,7 +372,7 @@ export class PetAnimator {
     const awake = !this.mods.sleeping && anim !== 'sleep';
     // A sick or tired pet settles lower. Friends who like attention lean into
     // a visit; a reserved pet acknowledges it with a smaller ear movement.
-    const settled = awake && ['idle', 'sit', 'stand', 'lie', 'loaf', 'chin_rest', 'daze'].includes(anim);
+    const settled = awake && ['idle', 'sit', 'stand', 'lie', 'loaf','loaf_paws', 'chin_rest', 'daze'].includes(anim);
     const tired = this.mods.sick ? 1 : clamp((35 - this.mods.energy) / 25);
     this.fatigue = lerp(this.fatigue, tired, 1 - Math.exp(-dt * 2.5));
     if (settled) {
@@ -451,7 +459,7 @@ export class PetAnimator {
       p.sway += 0.043 * reach;
     }
     if (awake && !this.encounter) character(this, p, ctx, settled, age);
-    if (this.layer?.base === 'loaf') {
+    if (['loaf','loaf_paws'].includes(this.layer?.base)) {
       p.pawL = p.pawR = p.bounce = 0;
     }
     if (this.touch?.favorite && awake) {
@@ -472,6 +480,7 @@ export class PetAnimator {
       p.nod -= 0.052*response;
       if (progress >= 1) this.chirp = null;
     }
+    const post=sampleDaily(this,p,ctx);
     glance(this, p, ctx, age);
     p.eyes *= 1 - clamp(p.close || 0);
     p.eyes = clamp(p.eyes);
@@ -513,6 +522,9 @@ export class PetAnimator {
       p.yaw *= factor;
       p.look *= factor;
     }
+    attentionPose(this,p,dt,ctx);
+    brushShake(this,p,ctx);
+    startledPose(p,this.flight);
     const b = this.blendFrom;
     if (b) {
       const f = smooth(0, this.blendDur, t - this.blendStart);
@@ -524,6 +536,22 @@ export class PetAnimator {
         p[key] = lerp(b[key], end, delayed ? smooth(0.38, 1, f) : f);
       }
       if (f >= 1) this.blendFrom = null;
+    }
+    if (this.stroll && awake) {
+      const nav=this.stroll;
+      p.x=nav.x;
+      p.z=nav.z;
+      p.yaw=nav.yaw;
+      p.walk=nav.walk;
+      p.stand=lerp(p.stand,1,nav.ready);
+      p.sway+=.029*nav.turn;
+      p.look=lerp(p.look,nav.look,.88*nav.ready);
+      p.gazeX=lerp(p.gazeX,nav.gaze,nav.ready);
+      p.nod=lerp(p.nod,.077-.58*nav.watch,.85*nav.ready);
+      p.gazeY+=.046*nav.watch;
+      p.earL-=.1*Math.max(0,-nav.turn);
+      p.earR-=.1*Math.max(0,nav.turn);
+      p.wag+=nav.walk*.14;
     }
     if (this.yarn && awake) {
       const {x,z,paw,focus}=this.yarn;
@@ -555,7 +583,7 @@ export class PetAnimator {
     }
     const aperture = pupilWidth(this.hour, this.mods.mood, p.pupil, this.rig.S.dog);
     this.aperture = lerp(this.aperture ?? aperture, aperture, 1 - Math.exp(-dt * 3.4));
-    p.aperture = this.aperture;
+    p.aperture = clamp(this.aperture*(p.aperture||1),.12,1.4);
     this.lastPose = { ...p };
     // Blinks, ear flicks and breathing stay live through crossfades.
     const purr = this.purr || 0;
@@ -585,8 +613,11 @@ export class PetAnimator {
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;
-    this.phase = (this.phase + dt * tempo * (gait.walkHz * p.walk + gait.runHz * p.run)) % 1;
+    this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
+    prepareRig(this);
     poseRig(this.rig, p, this.ambientTime, this.phase, { ...gait, tailRate: amb.tailRate });
+    finishDaily(this,p,post);
+    settleStroke(this,dt);
   }
 
   updateFacing(dt, t, lockFace, canBody) {
@@ -632,7 +663,7 @@ export class PetAnimator {
       if (canBody) {
         // A reclined pet keeps its chin towards the owner, even at the
         // edge of the screen. Deliberate turns towards typing still win.
-        const resting = ['loaf', 'lie', 'chin_rest', 'curl'].includes(this.action);
+        const resting = ['loaf','loaf_paws', 'lie', 'chin_rest', 'curl'].includes(this.action);
         totYaw = this.restYawSm * (resting ? 0.28 : 1);
         totPitch = this.restPitchSm * (resting ? 0.46 : 1);
         if (this.curiousW > 0.001) {

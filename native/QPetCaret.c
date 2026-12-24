@@ -38,17 +38,30 @@ cleanup:
   return ok;
 }
 
-int main(void) {
+#include <string.h>
+extern int qpet_locate(void);
+
+int main(int argc, char *argv[]) {
+  if (argc == 2 && strcmp(argv[1], "--locate") == 0) return qpet_locate();
   AXUIElementRef system = AXUIElementCreateSystemWide();
   if (!system) return 1;
   AXUIElementSetMessagingTimeout(system, 0.12f);
+  // Read the session aggregate, without an event tap or a new permission.
+  uint32_t last = CGEventSourceCounterForEventType(kCGEventSourceStateCombinedSessionState, kCGEventScrollWheel);
   char line[16];
   while (fgets(line, sizeof line, stdin)) {
     CGPoint point;
     if (insertionPoint(system, &point))
-      printf("%.0f %.0f\n", point.x, point.y);
+      printf("%.0f %.0f", point.x, point.y);
     else
-      puts("-");
+      putchar('-');
+    if (line[0]=='w') {
+      uint32_t current = CGEventSourceCounterForEventType(kCGEventSourceStateCombinedSessionState, kCGEventScrollWheel);
+      uint32_t count = current>=last ? current-last : 0;
+      last = current;
+      printf(" %u 0", (count>96 ? 96 : count)*35u);
+    }
+    putchar('\n');
     fflush(stdout);
   }
   CFRelease(system);

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import core from '../shared/petCore.js';
 import { typingDetectStep } from '../main/typing.js';
-import { actionMenu, createShortcuts } from '../main/shortcuts.js';
+import platform from '../shared/platform.js';
+import { createShortcuts } from '../main/shortcuts.js';
 import { buildPet, disposePet } from '../renderer/petModel.js';
 import { PetAnimator } from '../renderer/animator.js';
 import { framePet } from '../renderer/framing.js';
@@ -105,6 +106,8 @@ mock.enable(true);
 assert.equal(mock.info().filter((o) => !o.available).length, 1);
 callbacks.get('Ctrl+Alt+1')();
 callbacks.get('Ctrl+Alt+1')();
+assert.ok(!callbacks.has('Ctrl+Alt+Shift+D'));
+mock.enable(true,true);
 callbacks.get('Ctrl+Alt+Shift+D')();
 assert.deepEqual(ids, ['feed', 'debug']);
 mock.stop();
@@ -114,7 +117,7 @@ for (const [text, id] of [
   ['看着我', 'gaze'],
   ['和我对视', 'gaze'],
   ['碰鼻尖', 'nose_touch'],
-  ['躲猫猫', 'peekaboo'],
+  ['躲猫猫', 'hide_box'], ['peekaboo','peekaboo'],
   ['别盯着我', null],
   ['看看我的代码', null]
 ])
@@ -123,7 +126,9 @@ for (const [text, id] of [
 const unique = new Set();
 for (const { id } of core.BREEDS) {
   const s = core.createState(id);
-  const preview = actionMenu(core, id, () => {}).flatMap((g) => g.submenu.map((x) => x.id.slice(8)));
+  const list=platform.clips(core,id);
+  const preview=list.filter(x=>x.group!=='guest').map(x=>x.id);
+  assert.deepEqual(list.filter(x=>x.group==='guest').map(x=>x.id),Object.keys(platform.guests));
   assert.deepEqual(preview.sort(), [...new Set([...core.getBreedToolActions(id), 'sneeze'])].sort());
   for (const name of ['gaze', 'peekaboo', 'nose_touch']) {
     assert.ok(core.getBreedPlanActions(id).includes(name));
@@ -165,5 +170,5 @@ for (const { id } of core.BREEDS) {
 }
 assert.equal(unique.size, 6);
 console.log(
-  'Affection: six distinct gazes, cooldown, quiet conditions, care timestamps, Lv.131, tray actions, shortcut conflicts and false typing triggers passed.'
+  'Affection: six distinct gazes, cooldown, quiet conditions, care timestamps, Lv.131, persistent preview list, shortcut conflicts and false typing triggers passed.'
 );

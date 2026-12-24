@@ -12,6 +12,8 @@
   <header>
     <div class="brand"><span>Q</span> QPet</div>
     <h1>陪伴手册</h1>
+    <button id="version" type="button" aria-label="应用版本"></button>
+    <button id="debugLink" type="button" hidden>调试</button>
     <button id="btnClose" type="button" title="关闭" aria-label="关闭">×</button>
   </header>
   <nav aria-label="设置分类">
@@ -47,59 +49,58 @@
       <h3>一起经历的小事</h3>
       <ol id="journal"></ol>
     </div>
-    <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。下方的照顾时间按每次实际互动更新。</div>
+    <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。照顾时间只记录吃饭、喝水、洗澡、看病和玩耍。</div>
     <div class="reset"><button id="btnResetPet" class="danger">重置这只伙伴</button></div>
   </section>
   <section id="comfort" hidden>
     <h3>陪伴音乐</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
-      <label class="score-select">曲目<select id="score" data-pref="score">
-        <option value="auto">跟随心情和场景</option>
-      </select></label>
       <div class="sound-row">
         <label for="musicLevel">音乐</label>
         <input type="range" id="musicLevel" data-pref="musicVolume" min="0" max="100" step="1">
         <output id="scoreLevelText" for="musicLevel"></output>
         <button class="mini-btn" type="button" id="hearMusic">试听</button>
       </div>
-      <div class="hint" id="scoreHint">自动选曲会考虑品种、性格和当下的心情。安静陪伴三分钟后淡出，指定曲目可持续循环。勿扰时音乐暂停。</div>
+      <div class="hint" id="scoreHint">根据场景、性格和心情自动选曲。安静陪伴三分钟后淡出，勿扰时暂停。</div>
     </div>
     <h3>叫声和小动静</h3>
     <div class="weather-box">
-      <label class="check"><input type="checkbox" data-pref="sound">开启宠物叫声与动作音效</label>
+      <label class="check"><input type="checkbox" data-pref="sound">开启音效</label>
       <div class="sound-row">
         <label for="soundLevel">音量</label>
         <input type="range" id="soundLevel" data-pref="volume" min="0" max="100" step="1">
         <output id="levelText" for="soundLevel"></output>
         <button class="mini-btn" type="button" id="hearVoice">听叫声</button>
       </div>
-      <div class="sound-row">
-        <label class="check"><input type="checkbox" data-pref="purr">猫咪放松时打呼噜</label>
-        <button class="mini-btn" type="button" id="hearPurr">听呼噜</button>
-      </div>
-      <label class="check"><input type="checkbox" data-pref="chimes">带铃铛的项圈会轻轻响</label>
-      <label class="check"><input type="checkbox" data-pref="replies">聊天和表情用猫叫或狗叫回应</label>
+      <label class="check"><input type="checkbox" data-pref="voice">动物叫声和呼噜声</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
-      <label class="check"><input type="checkbox" data-pref="quietNight">夜里十点到早上八点只回应我的操作</label>
-      <div class="hint">摸摸猫咪的下巴，或对它说「打个呼噜」。四只猫和两只狗都有自己的嗓音，主动出声至少间隔三分钟。</div>
+    </div>
+    <h3>免打扰</h3>
+    <div class="weather-box">
+      <label class="check"><input type="checkbox" data-pref="quietNight">定时免打扰</label>
+      <div class="row2" id="quietHours">
+        <label>开始时间<input type="time" data-pref="quietStart" required></label>
+        <label>结束时间<input type="time" data-pref="quietEnd" required></label>
+      </div>
+      <div class="hint" id="quietHint">可以跨过午夜。开始和结束时间相同表示全天免打扰。</div>
     </div>
     <h3>画面与互动</h3>
     <div class="weather-box">
-      <label class="check"><input type="checkbox" data-pref="scenery">动作时短暂出现星光、爱心和小场景</label>
-      <label class="check"><input type="checkbox" data-pref="visitors">偶尔有蝴蝶、小鸟、瓢虫和飞碟来访</label>
-      <div class="hint">双击伙伴，输入「来只蝴蝶」「小鸟」「瓢虫」或「飞碟」也可以主动邀请。</div>
-      <label class="check" id="eventsRow"><input type="checkbox" data-pref="systemEvents">回应解锁、工作间歇、电源、外接屏幕与深浅色切换</label>
-      <label class="check" id="tiltRow" hidden><input type="checkbox" data-pref="tilt">轻轻倾斜手机或平板，陪它拨一拨毛线球</label>
-      <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕边缘收起宠物，进入勿扰</label>
-      <div class="hint" id="dockingHelp">拖出边缘的小爪子或耳朵即可回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
+      <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
+      <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>
     <h3>提醒</h3>
     <div class="weather-box">
-      <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动一下</label>
-      <label class="check"><input type="checkbox" data-pref="remindWater">喝口水</label>
-      <label class="check"><input type="checkbox" data-pref="remindCare">用餐、作息和其他主动关心</label>
-      <div class="hint">全部取消勾选即可关闭这些提醒。</div>
+      <div class="interval">
+        <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动</label>
+        <label>每 <input aria-label="站立提醒间隔" type="number" min="5" max="240" data-pref="standMinutes"> 分钟</label>
+      </div>
+      <div class="interval">
+        <label class="check"><input type="checkbox" data-pref="remindWater">喝口水</label>
+        <label>每 <input aria-label="喝水提醒间隔" type="number" min="5" max="240" data-pref="waterMinutes"> 分钟</label>
+      </div>
+      <div class="hint">按活跃时间计时，可设置 5 到 240 分钟。取消勾选即可关闭相应提醒。</div>
     </div>
   </section>
   <section id="brain" hidden>
@@ -107,43 +108,61 @@
   <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
   <label>Base URL</label>
   <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
-  <div class="row2">
-    <div>
-      <label>模型名</label>
-      <input id="inModel" type="text" placeholder="gpt-4o-mini">
-    </div>
-    <div>
-      <label>清醒思考间隔（秒，15–300）</label>
-      <input id="inAutoSec" type="number" min="15" max="300" step="1" value="45">
-    </div>
-  </div>
-  <div class="row2">
-    <div>
-      <label>浅睡思考间隔（分钟，0 关闭）</label>
-      <input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45">
-    </div>
-    <div><label>上下文上限 (Tokens)</label><input id="inContext" type="number" min="2048" max="128000" value="8192"></div>
-  </div>
+  <label for="inModel">模型名</label>
+  <input id="inModel" type="text" placeholder="模型提供方给出的名称">
   <label for="inApiKey">API Key（可选，保存在本机）</label>
-  <input id="inApiKey" type="password" placeholder="可选（本地/内网模型可留空）" autocomplete="off">
+  <input id="inApiKey" type="password" placeholder="可选（本地或内网模型可留空）" autocomplete="off">
   <div class="hint" id="keyHint"></div>
-  <div class="hint">支持兼容 /chat/completions 的服务。启用后会向所填服务发送当前伙伴的状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
-
-
-  <h3>调试</h3>
+  <div class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
+  <details class="advanced" id="advancedModel">
+    <summary>高级配置</summary>
+    <div class="row2">
+      <label>清醒思考间隔（秒）<input id="inAutoSec" type="number" min="15" max="300" step="1" value="45"></label>
+      <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
+    </div>
+    <div class="hint">浅睡间隔设为 0 即关闭浅睡思考。间隔越短，可能产生的用量越大。</div>
+    <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
+    <div id="usage"></div>
+  </details>
+  </section>
+  <section id="debug" hidden>
+    <div class="lab-head"><h3>动作调试</h3><button class="mini-btn" id="exitPreview">结束预览</button></div>
+    <div class="hint" id="labNote">仅预览当前伙伴，不改变成长记录。点选其他动作可直接切换。</div>
+    <div class="lab-bar">
+      <input type="search" id="clipFilter" placeholder="找动作" aria-label="筛选动作">
+      <select id="clipRate" aria-label="播放速度"><option value="1">正常</option><option value=".5">半速</option><option value=".25">四分之一速</option></select>
+      <button class="mini-btn" id="clipPause">暂停</button><button class="mini-btn" id="clipStep">单帧</button>
+    </div>
+    <div id="clipGroups" aria-label="动作分类">
+      <button type="button" data-group="all" aria-pressed="true">全部</button>
+      <button type="button" data-group="daily" aria-pressed="false">新动作</button>
+      <button type="button" data-group="guest" aria-pressed="false">随机事件</button>
+    </div>
+    <div id="clipList"></div>
+    <div class="lab-options">
+      <label class="check"><input type="checkbox" id="clipLoop">循环</label>
+      <label class="check"><input type="checkbox" id="clipBones">关节</label>
+      <label class="check"><input type="checkbox" id="clipOffline">模拟断连</label>
+      <select id="clipSide" aria-label="模拟窗口位置"><option value="0">当前位置</option><option value="1">左上角</option><option value="-1">右上角</option></select>
+      <button class="mini-btn" id="clipHome">镜头回正</button>
+    </div>
+    <div class="desktop-controls">
+  <h3>运行信息</h3>
   <div class="weather-box">
     <label class="check"><input type="checkbox" id="inDebugEnabled"> 在宠物旁显示调试信息（鼠标可穿透）</label>
     <label class="check"><input type="checkbox" id="inDebugAction"> 显示当前动作与播放进度</label>
     <label class="check"><input type="checkbox" id="inDebugExpr"> 显示当前表情</label>
     <label class="check"><input type="checkbox" id="inDebugState"> 显示全部状态数值（包含健康/清洁/精力/无聊/亲密度）</label>
     <label class="check"><input type="checkbox" id="inDebugCamera"> 显示镜头角度、位移、帧率、窗口大小与屏幕缩放</label>
-    <div class="hint">调试面板跟随宠物移动，靠近屏幕边缘时自动换边。重启后保留开关状态。大模型请求日志（完整输入与输出）自动追加到用户目录 ~/.qpet/llm.log（JSONL，单文件超过 4MB 自动轮转）。</div>
+    <div class="hint">面板跟随伙伴移动，靠近边缘时自动换边。</div>
+    </div>
   </div>
 
 
   </section>
   <section id="desktop" hidden>
   <div id="localBackup" hidden>
+    <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
     <h3>给小窝搬家</h3>
     <div class="weather-box">
       <p>包含所有伙伴、成长记录和私人对话。备份文件是明文，请妥善保存在本机。新装后可在首次领养前恢复。</p>
@@ -151,9 +170,9 @@
     </div>
   </div>
   <div id="tabletMode" hidden>
-    <h3>平板悬浮</h3>
+    <h3>悬浮陪伴</h3>
     <div class="weather-box">
-      <p>第一次打开需要允许 QPet 显示在其他应用上层。拖动顶部把手移动，轻点右上角返回。回到应用时，小窗会自动收起。</p>
+      <p>第一次打开需要允许 QPet 显示在其他应用上层。手机默认超迷你，平板稍大。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回到应用时，小窗会自动收起。</p>
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
     </div>
   </div>
@@ -172,26 +191,29 @@
   <label class="check" id="ctRow"><input type="checkbox" id="inClickThrough"> 鼠标穿透（鼠标悬停宠物或弹出菜单时可点击，移开则点击穿透到桌面）</label>
 
 
+  <details class="advanced">
+  <summary>高级配置</summary>
   <h3>快捷键</h3>
   <label class="check"><input type="checkbox" id="inShortcuts"> 启用全局快捷键</label>
   <div id="keys"></div>
-  <div class="hint">调试菜单默认隐藏。按快捷键后右键点击托盘图标即可看到，再按一次隐藏。动作预览不会改变日记。与其他程序冲突的组合会标记为不可用。</div>
+  <div class="hint">快捷键与其他程序冲突时会标记为不可用。</div>
+  </details>
   </div>
   <h3>小窝与室内环境</h3>
 <label>专属窝垫<select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
 <label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
 <label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
 <div class="hint" id="climateHint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
-<div class="desktop-controls">
-<h3>环境感知 · 天气（可选，默认关闭）</h3>
+<div id="climateWeather">
+<h3>天气感知</h3>
   <div class="weather-box">
-    <label class="check"><input type="checkbox" id="inWeatherEnabled"> 启用天气感知（让宠物感知外面天气）</label>
+    <label class="check"><input type="checkbox" id="inWeatherEnabled"> 让伙伴感知天气</label>
     <label class="check"><input type="checkbox" id="inBriefing"> 每日天气简报 · 开启天气后，等我醒透了提醒你</label>
 <label>天气来源</label>
     <select id="inWeatherMode">
       <option value="manual">手动填写（不联网）</option>
       <option value="open-meteo">Open-Meteo（免 Key，需联网）</option>
-      <option value="custom">自定义 API</option>
+      <option value="custom" class="desktop-controls">自定义 API</option>
     </select>
     <div id="wManual">
       <div class="row2">
@@ -208,6 +230,12 @@
       </div>
     </div>
     <div id="wOpenMeteo">
+      <p class="hint">可填城市，或点「获取大致位置」申请一次系统定位。自动定位只填到小数点后一位。保存并启用后会把地点发给 Open-Meteo 查询天气。</p>
+      <div class="locate-row">
+        <button type="button" id="getLocation">获取大致位置</button>
+        <button type="button" id="forgetLocation">清除地点</button>
+      </div>
+      <div class="hint" role="status" id="locationHint"></div>
       <div class="row2">
         <div>
           <label>城市名（中文/拼音）</label>
@@ -217,11 +245,11 @@
       <div class="row2">
         <div>
           <label>纬度（可选，填了优先于城市）</label>
-          <input id="inWeatherLat" type="text" placeholder="31.23">
+          <input id="inWeatherLat" type="text" inputmode="decimal" placeholder="31.23">
         </div>
         <div>
           <label>经度（可选）</label>
-          <input id="inWeatherLon" type="text" placeholder="121.47">
+          <input id="inWeatherLon" type="text" inputmode="decimal" placeholder="121.47">
         </div>
       </div>
     </div>
@@ -238,11 +266,11 @@
         <input id="inWeatherRefresh" type="number" min="5" max="240" step="1" value="30">
       </div>
       <div>
-        <button class="mini-btn" id="btnWeatherRefresh" style="width:100%">立即刷新</button>
+        <button class="mini-btn" id="btnWeatherRefresh" style="width:100%">启用并刷新</button>
       </div>
     </div>
     <div class="status-line" id="weatherStatus"></div>
-    <div class="hint">仅在启用后按所选方式获取天气；联网模式会向所选天气服务发送查询所需的城市或坐标。失败不会影响宠物运行。</div>
+    <div class="hint" id="weatherCredit" hidden>天气由 <a href="https://open-meteo.com/" data-credit="source">Open-Meteo</a> 提供，按 <a href="https://creativecommons.org/licenses/by/4.0/" data-credit="license">CC BY 4.0</a> 授权。温度经取整，天气状况已转为中文。</div>
   </div>
   </div>
 

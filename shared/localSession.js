@@ -3,10 +3,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./petCore'),require('./interaction'),require('./dialogue'),
-      require('./memory'),require('./platform'),require('./reminders'));
+      require('./memory'),require('./platform'),require('./reminders'),require('./climate'));
   else root.QPetLocal = factory(root.QPetCore,root.QPetInteraction,root.QPetDialogue,
-    root.QPetMemory,root.QPetPlatform,root.QPetReminders);
-})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders) {
+    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate);
+})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate) {
   'use strict';
   const known = id => core.BREEDS.some(b => b.id === id);
   const copy = data => JSON.parse(JSON.stringify(data));
@@ -16,9 +16,12 @@
     return {
       experience: defaults.experience ? platform.preferences(defaults.experience, input?.experience)
         : platform.preferences(input?.experience),
+      weather: climate.preferences(cfg.weather),
+      briefDay:typeof cfg.briefDay==='string'?cfg.briefDay.slice(0,10):'',
       bedding: ['always','off'].includes(cfg.bedding) ? cfg.bedding : 'auto',
       roomMode: ['cool','normal','warm','custom'].includes(cfg.roomMode) ? cfg.roomMode : 'auto',
       roomTemp: Math.max(10,Math.min(36, Number(cfg.roomTemp)||23)),
+      debugUnlocked:cfg.debugUnlocked===true,
       hintGestureSeen: !!cfg.hintGestureSeen,
       tool: typeof cfg.tool === 'string' ? cfg.tool : 'hand'
     };
@@ -50,7 +53,7 @@
       s.behavior=null;
       s.activity=s.sleeping?'sleep':'idle';
       s.activityUntil=0;
-      s.roomC=core.mind.room(this.config.roomMode,this.config.roomTemp);
+      s.roomC=this.room();
       core.visit(s,now);
       if (!core.toolAllowedForBreed(this.config.tool,s.pet.breed)) this.config.tool='hand';
       this.active=null;
@@ -94,11 +97,38 @@
         return [id,s ? {name:s.pet.name,...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
       }));
     }
+    room() {
+      const cfg=this.config;
+      const recent=this.now()-this.fetchedAt<Math.max(60,cfg.weather.refreshMinutes*2)*60000;
+      return core.mind.room(cfg.roomMode,cfg.roomTemp,cfg.weather.enabled && recent ? this.weather?.tempC : undefined);
+    }
+    updateWeather(data) {
+      this.weather=data;
+      this.fetchedAt=this.now();
+      if(!this.state)return;
+      this.state.roomC=this.room();
+      this.broadcast();
+    }
+    brief(now) {
+      const s=this.state,cfg=this.config,day=core.mind.day(now),hour=new Date(now).getHours();
+      if (!cfg.weather.enabled || !cfg.weather.briefing || !this.weather || cfg.briefDay===day ||
+          !this.fetchedAt || now-this.fetchedAt>Math.max(60,cfg.weather.refreshMinutes*2)*60000 ||
+          now-this.lastNudge<60000 || hour<6 || hour>=23 || platform.night(cfg.experience,now) ||
+          s.preferences?.quiet || s.waking || s.doze || s.sleeping || s.sick || core.mind.senses(s,now).quiet)
+        return false;
+      const rem=climate.brief(this.weather,s.pet.breed,now);
+      if(!rem || !this.start({...rem,seconds:4.8},'weather',now,true))return false;
+      this.lastNudge=now;
+      cfg.briefDay=day;
+      this.broadcast();
+      return true;
+    }
     saveConfig(patch) {
+      if(patch?.weather) this.weather=null;
       this.config=configFor(patch,this.config);
       const s=this.state;
       if (!core.toolAllowedForBreed(this.config.tool,s.pet.breed)) this.config.tool='hand';
-      s.roomC=core.mind.room(this.config.roomMode,this.config.roomTemp);
+      s.roomC=this.room();
       this.publish('config');
       this.broadcast();
     }
@@ -137,23 +167,24 @@
     interact(id,part) {
       return actions.interact(this.state,id,part,this.host(),this.now());
     }
-    startToy() {
+    startToy(mode) {
       const now=this.now(), s=this.state;
       core.mind.resolveOffer(s,now,'play');
       core.noteInteraction(s,now);
       this.queue=[];
-      this.start({action:'sit',seconds:100,mode:'hold'},'toy',now,false);
+      this.start({action:mode==='stroll'?'stand':'sit',seconds:100,mode:'hold'},'toy',now,false);
       this.broadcast();
     }
-    endToy(hits) {
+    endToy(hits,mode) {
       const now=this.now(), s=this.state;
-      const played=hits>=1 && !s.sleeping && !s.sick;
+      const played=hits>=(mode==='stroll'?5:1) && !s.sleeping && !s.sick;
       if (played && now-(s.life.lastCare.play||0)>90000) {
         core.recordCare(s,'play',now);
         s.stats.boredom=Math.max(0,s.stats.boredom-9);
         s.stats.mood=Math.min(100,s.stats.mood+4);
         s.stats.energy=Math.max(0,s.stats.energy-2);
-        core.pushEvent(s,'和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
+        core.pushEvent(s,mode==='stroll'? '跟着你的方向，一起散了会儿步' :
+          '和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
       }
       if (s.behavior?.source==='toy') {
         this.active=null;
@@ -188,6 +219,7 @@
       this.publish('action',copy({
         label:actions.actionName(payload.actionId),...payload,
         vitals:{...core.mind.senses(s,this.now()),seed:s.sleepSeed},
+        sleepStyle:payload.actionId==='sleep'?s.sleepStyle:undefined,
         enterSleep:payload.actionId==='sleep' && this.now()-s.sleepSince<2000
       }));
     }
@@ -259,6 +291,7 @@
         return;
       }
       if (now-this.lastDecay>=10000 || now<this.lastDecay) {
+        s.roomC=this.room();
         this.decay(now);
         this.broadcast();
       }
@@ -286,7 +319,8 @@
         core.applySustainEffects(s,this.active.action,seconds);
       }
       this.active=null;
-      if (this.config.experience.remindCare && now-this.lastNudge>360000 && now-s.lastOwnerAt>12000 &&
+      if (ownerActive && !this.queue.length && this.brief(now)) return;
+      if (now-this.lastNudge>360000 && now-s.lastOwnerAt>12000 &&
           !core.mind.senses(s,now).quiet && !platform.night(this.config.experience,now)) {
         const reminder=core.careReminders(s,now,{ownerActive,ownerBreaks:false})[0];
         if (reminder) {
@@ -342,7 +376,8 @@
       if (id===state.pet.breed || !Number.isFinite(slot?.pausedAt)) reject();
       companions[id]={pausedAt:slot.pausedAt,petState:pet(slot.petState,id)};
     }
-    const result={version:1,config:configFor(data.config),state,companions};
+    // Imported data may never turn on network access or select a location.
+    const result={version:1,config:configFor({...data.config,weather:null}),state,companions};
     // Exercise activation and decay without a writer before offering import.
     new LocalSession({data:copy(result)}).companions();
     return result;

@@ -22,6 +22,8 @@ const commands = {
   眨眨眼: 'slow_blink',
   母鸡蹲: 'loaf',
   猫面包: 'loaf',
+  农民踹: 'loaf_paws',
+  揣手手: 'loaf_paws',
   下巴枕爪: 'chin_rest',
   摇尾迎接: 'welcome_wag',
   跳支舞: 'dance',

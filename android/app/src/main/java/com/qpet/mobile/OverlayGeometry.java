@@ -5,7 +5,8 @@ final class OverlayGeometry {
     private float density;
     private int left, top, right, bottom;
     private int x, y, width, height, startX, startY;
-    private boolean dragging, moved;
+    private boolean dragging, moved, large, tablet;
+    private String pending;
     private String side;
 
     static final class Box {
@@ -22,7 +23,17 @@ final class OverlayGeometry {
     private static int bound(int value, int min, int max) { return Math.max(min, Math.min(value, max)); }
     String side() { return side; }
 
-    void fit(int l, int t, int r, int b, float scale) {
+    boolean large() { return large; }
+    String pending() { return pending; }
+    // The hit area always matches the current visible surface. Resizing and
+    // reminders must not replace the full pet's relative position.
+    void toggleSize() {
+        large = !large;
+        fit(left, top, right, bottom, density, tablet);
+    }
+
+    void fit(int l, int t, int r, int b, float scale, boolean tablet) {
+        this.tablet = tablet;
         boolean first = density == 0;
         float fx = first ? .83f : (float) (x-left) / Math.max(1, right-left-width);
         float fy = first ? .61f : (float) (y-top) / Math.max(1, bottom-top-height);
@@ -31,12 +42,13 @@ final class OverlayGeometry {
         right=Math.max(l+1, r);
         bottom=Math.max(t+1, b);
         density=scale;
-        width=Math.min(right-left, dp(255));
-        height=Math.min(bottom-top, dp(342));
+        width=Math.min(right-left, dp(tablet ? (large ? 255 : 168) : (large ? 148 : 88)));
+        height=Math.min(bottom-top, dp(tablet ? (large ? 342 : 224) : (large ? 192 : 112)));
         x=bound(left+Math.round(fx*(right-left-width)), left, right-width);
         y=bound(top+Math.round(fy*(bottom-top-height)), top, bottom-height);
         align();
         dragging=false;
+        pending=null;
     }
 
     void start() {
@@ -44,13 +56,21 @@ final class OverlayGeometry {
         startY=y;
         dragging=side == null;
         moved=false;
+        pending=null;
     }
 
     boolean drag(float dx, float dy) {
         if (!dragging || !Float.isFinite(dx) || !Float.isFinite(dy)) return false;
         if (!moved && Math.hypot(dx,dy) < 4) return false;
         moved=true;
-        x=bound(Math.round(startX+dx*density), left, right-width);
+        int raw = Math.round(startX+dx*density);
+        // Ignore small corrections and vertical travel along an edge.
+        pending = null;
+        if (Math.abs(dx) > .32f * Math.abs(dy)) {
+            if (raw <= left - dp(24)) pending = "left";
+            if (raw >= right-width + dp(24)) pending = "right";
+        }
+        x=bound(raw, left, right-width);
         y=bound(Math.round(startY+dy*density), top, bottom-height);
         return true;
     }
@@ -58,22 +78,14 @@ final class OverlayGeometry {
     void end(boolean snap) {
         if (!dragging) return;
         dragging=false;
-        if (!snap || !moved) return;
-        int[] gaps = {x-left, right-x-width, y-top, bottom-y-height};
-        String[] names = {"left", "right", "top", "bottom"};
-        int closest=0;
-        for (int i=1; i<gaps.length; i++) if (gaps[i] < gaps[closest]) closest=i;
-        if (gaps[closest] < dp(13)) {
-            side=names[closest];
-            align();
-        }
+        if (snap && moved) side = pending;
+        pending = null;
+        align();
     }
 
     private void align() {
         if ("left".equals(side)) x=left;
         if ("right".equals(side)) x=right-width;
-        if ("top".equals(side)) y=top;
-        if ("bottom".equals(side)) y=bottom-height;
     }
 
     void restore() { side=null; }
@@ -81,13 +93,9 @@ final class OverlayGeometry {
     // Never overwrite the full footprint with the tiny tab or its transient reminder.
     Box bounds(boolean notice) {
         if (side==null) return new Box(x,y,width,height);
-        boolean vertical="left".equals(side) || "right".equals(side);
-        int w=Math.min(right-left, dp(notice ? 216 : vertical ? 43 : 62));
-        int h=Math.min(bottom-top, dp(notice && !vertical ? 88 : vertical ? 62 : 43));
-        int px=vertical ? ("left".equals(side) ? left : right-w) :
-            bound(x+(width-w)/2, left, right-w);
-        int py=vertical ? bound(y+(height-h)/2, top, bottom-h) :
-            ("top".equals(side) ? top : bottom-h);
-        return new Box(px,py,w,h);
+        int w=Math.min(right-left, dp(notice ? 216 : 43));
+        int h=Math.min(bottom-top, dp(62));
+        return new Box("left".equals(side) ? left : right-w,
+                bound(y+(height-h)/2, top, bottom-h), w, h);
     }
 }

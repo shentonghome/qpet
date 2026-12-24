@@ -34,6 +34,7 @@ final class PetSession {
     private volatile String snapshot;
     private volatile String incoming;
     private boolean transferring;
+    private boolean querying;
 
     static PetSession get(Context context) {
         return ((CompanionApp) context.getApplicationContext()).session;
@@ -142,7 +143,7 @@ final class PetSession {
     }
 
     boolean floatInto(PetOverlayService service, ViewGroup target) {
-        if (activity == null || !activity.isVisible() || !ready() || !tablet(activity)) return false;
+        if (activity == null || !activity.isVisible() || !ready()) return false;
         overlay = service;
         mount(service, target);
         setPaused(false);
@@ -178,6 +179,8 @@ final class PetSession {
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
         surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"large\":" + (overlay != null && overlay.large())
+                + ",\"atEdge\":" + (overlay != null && overlay.atEdge())
                 + ",\"tilt\":" + tilt.available()
                 + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
                 + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
@@ -196,13 +199,20 @@ final class PetSession {
         Toast.makeText(app, ok ? R.string.backup_done : R.string.backup_error, Toast.LENGTH_LONG).show();
     }
 
+    static String forBackup(String data) throws JSONException {
+        JSONObject snapshot = new JSONObject(data);
+        JSONObject config = snapshot.optJSONObject("config");
+        if (config!=null) config.remove("weather");
+        return snapshot.toString();
+    }
+
     void transfer(Uri uri, boolean exporting) {
         if (transferring || exporting == "null".equals(snapshot)) return;
         final String data = exporting ? snapshot : null;
         transferring = true;
         new Thread(() -> {
             try {
-                String text = BackupFiles.transfer(app.getContentResolver(), uri, data);
+                String text = BackupFiles.transfer(app.getContentResolver(), uri, exporting ? forBackup(data) : null);
                 ui.post(() -> {
                     transferring = false;
                     if (exporting) transferMessage(true);
@@ -211,10 +221,46 @@ final class PetSession {
                         offerBackup();
                     }
                 });
-            } catch (java.io.IOException | RuntimeException e) {
+            } catch (java.io.IOException | JSONException | RuntimeException e) {
                 ui.post(() -> { transferring = false; transferMessage(false); });
             }
         }, "QPet local backup").start();
+    }
+
+    void weatherResult(int id, JSONObject value) {
+        if (web == null) return;
+        String payload = value == null ? "null" : JSONObject.quote(value.toString());
+        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.weather(" +
+                id + "," + payload + ")",null);
+    }
+
+    private boolean inRoom() {
+        return ready() && !paused && overlay==null && activity!=null && activity.isVisible();
+    }
+
+    private void requestWeather(int id) {
+        if (!inRoom() || querying) { weatherResult(id,null); return; }
+        final String requested;
+        try {
+            JSONObject config=new JSONObject(snapshot).getJSONObject("config").getJSONObject("weather");
+            if (!config.optBoolean("enabled") || !"open-meteo".equals(config.optString("mode"))) {
+                weatherResult(id,null);
+                return;
+            }
+            requested=config.getJSONObject("openMeteo").toString();
+        } catch (JSONException unavailable) { weatherResult(id,null); return; }
+        querying=true;
+        WebView owner=web;
+        new Thread(() -> {
+            JSONObject fetched=null;
+            try { fetched=WeatherClient.query(requested,WeatherClient::get); }
+            catch (java.io.IOException | JSONException | RuntimeException ignored) {}
+            final JSONObject result=fetched;
+            ui.post(() -> {
+                querying=false;
+                if (web==owner) weatherResult(id,result);
+            });
+        }, "QPet local forecast").start();
     }
 
     private void offerBackup() {
@@ -281,6 +327,25 @@ final class PetSession {
             return data;
         }
 
+        @JavascriptInterface public void weatherCredit(boolean licence) {
+            ui.post(() -> {
+                if (!inRoom()) return;
+                Uri link = Uri.parse(licence ? "https://creativecommons.org/licenses/by/4.0/"
+                        : "https://open-meteo.com/");
+                try { activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,link)); }
+                catch (android.content.ActivityNotFoundException noBrowser) { /* no browser on this device */ }
+            });
+        }
+
+        @JavascriptInterface public void locateWeather(int id) {
+            ui.post(() -> {
+                if (inRoom()) activity.locateWeather(id);
+                else weatherResult(id,null);
+            });
+        }
+
+        @JavascriptInterface public void queryWeather(int id) { ui.post(() -> requestWeather(id)); }
+
         @JavascriptInterface public void trackGravity(boolean enabled) {
             ui.post(() -> tilt.enable(enabled && ready() && !paused && activity != null
                     && activity.isVisible() && overlay == null));
@@ -314,6 +379,14 @@ final class PetSession {
 
         @JavascriptInterface public void openApp() {
             ui.post(() -> { if (overlay != null) overlay.openRoom(); });
+        }
+
+        @JavascriptInterface public void resizePet() {
+            ui.post(() -> { if (overlay != null) overlay.toggleSize(); });
+        }
+
+        @JavascriptInterface public void closePet() {
+            ui.post(() -> { if (overlay != null) overlay.close(); });
         }
 
         @JavascriptInterface public void beginDrag() {

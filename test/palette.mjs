@@ -39,6 +39,12 @@ for(const {id:breed,species} of core.BREEDS) {
     }
     return cues;
   };
+  if(!dog){
+    const play=collect('pom');
+    assert.equal(play.filter(x=>x.startsWith('paw_')).length,1,breed+' pom');
+    assert.equal(play.some(x=>bells.includes(x)),breed==='siamese');
+  }
+  if(breed==='husky')assert.deepEqual(collect('talk_back'),['howl']);
   const hop=collect('hop');
   assert.equal(hop.filter(x=>x.startsWith('paw_')||x==='land').length,jumps[breed],breed);
   assert.equal(hop.some(x=>bells.includes(x)),breed==='siamese');
@@ -56,6 +62,10 @@ for(const {id:breed,species} of core.BREEDS) {
   assert.deepEqual(collect('groom'),[]);
   assert.equal(chooseTrack({...state,sleeping:true},'hop'),'pillow');
   assert.equal(chooseTrack(state,'dance'),'meadow');
+  assert.equal(chooseTrack(state,'company',{hour:14}),'veranda');
+  assert.equal(chooseTrack(state,dog?'duck':'pom'),'windpath');
+  assert.equal(chooseTrack({...state,sleepStyle:'paws_sleep',sleeping:true},'sleep'),'lantern');
+  assert.equal(chooseTrack({...state,sleeping:true},'sleep',{previous:'pillow'}),'lantern');
   assert.equal(chooseTrack(state,'nuzzle'),'pudding');
   assert.equal(chooseTrack({...state,sick:true},'hop'),'lake');
   assert.equal(chooseTrack(state,'idle',{hour:23}),'pillow');
@@ -86,10 +96,22 @@ director.lastInput=Date.now()-190000;
 director.nextCheck=0;
 director.update(s);
 assert.deepEqual(pending,['meadow']);
-director.configure({...prefs,score:'lake'},false);
+director.suggest({id:'lake',until:Date.now()+30000},s.pet.breed);
+director.update(s);
+assert.deepEqual(pending,['meadow']);
+director.activity('look',true);
 director.update(s);
 assert.deepEqual(pending,['meadow','lake']);
 director.configure(prefs,true);
 director.update(s);
 assert.equal(pending.length,2);
-console.log('Audio: 34 effects, 5 scores, 6 scenes, real paw, jaw, meal and collar timing, user preferences and quiet time passed.');
+director.configure(prefs,false);
+for(const {id} of core.BREEDS) {
+  const previewTrack=places[id].music;
+  director.nextCheck=0;
+  director.update(core.createState(id),{action:'dance'},{welcome:true,previewTrack});
+  assert.equal(pending.at(-1),previewTrack);
+}
+assert.deepEqual(new Set(Object.values(places).map(p=>p.music)),
+  new Set(['veranda','windpath','lantern','court','pudding','lake']));
+console.log('Audio: 34 effects, 8 scores, 6 scenes, real paw, jaw, meal and collar timing, user preferences and quiet time passed.');

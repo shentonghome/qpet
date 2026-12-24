@@ -392,7 +392,8 @@
       '上次'+labels[last.kind]+(last.answered?'有回应。':'没有回应，不追问。'):'';
     const wanted=wish(s,t,info,env);
     if(!wanted) return recent+'现在安静相伴，不索取互动。';
-    return recent+'偶尔可用 '+wanted+'（'+labels[wanted]+'），交给本地等回应。不要假定主人答应。';
+    return recent+'现在可提出互动。熟悉的玩法：'+Object.entries(info.habits)
+      .filter(([,v])=>v.familiar).map(([,v])=>v.name).join('、')+'。';
   }
 
   function offerSteps(s, requested, info, initial) {

@@ -1,41 +1,39 @@
 'use strict';
 
-const sides = ['left', 'right', 'top', 'bottom'];
+const sides = ['left', 'right'];
 const clamp = (n, a, b) => Math.round(Math.max(a, Math.min(b, n)));
 
-function nearestEdge(box, area, force = false) {
-  const gaps = [
-    box.x - area.x, area.x + area.width - box.x - box.width,
-    box.y - area.y, area.y + area.height - box.y - box.height
-  ];
-  const gap = Math.min(...gaps);
-  const side = sides[gaps.indexOf(gap)];
-  // A deliberate drag is required. Startup, size changes and wheel expansion
-  // never call this function. At a corner select only the closest edge.
-  return force || gap < 13 ? side : null;
+// Only explicit Hide uses force. Measure overshoot on the intended bounds
+// because the OS may already have constrained the native window to the screen.
+function nearestEdge(box, area, force = false, dx, dy = 0) {
+  const left = box.x - area.x, right = area.x + area.width - box.x - box.width;
+  const sign = left < right ? -1 : 1;
+  const push = Math.max(26, Math.min(48, box.width * .22));
+  if (!force && (Math.min(left, right) > -push ||
+    (dx !== undefined && dx * sign <= Math.max(0, Math.abs(dy) * .32)))) return null;
+  return sign < 0 ? 'left' : 'right';
+}
+
+function cornerLook(box, area) {
+  if (box.y - area.y > Math.min(80, area.height * .09)) return 0;
+  const margin = Math.min(96, area.width * .1);
+  if (box.x - area.x <= margin) return 1;
+  if (area.x + area.width - box.x - box.width <= margin) return -1;
+  return 0;
 }
 
 function edgeBounds(pet, area, side, notice = false) {
-  const vertical = side === 'left' || side === 'right';
-  const width = Math.min(area.width, notice ? 216 : vertical ? 43 : 62);
-  const height = Math.min(area.height, notice && !vertical ? 88 : vertical ? 62 : 43);
-  const right = area.x + area.width - width;
-  const bottom = area.y + area.height - height;
+  const width = Math.min(area.width, notice ? 216 : 43);
+  const height = Math.min(area.height, 62);
   return {
-    x: vertical ? (side === 'left' ? area.x : right) : clamp(pet.x + (pet.width - width) / 2, area.x, right),
-    y: vertical ? clamp(pet.y + (pet.height - height) / 2, area.y, bottom) : (side === 'top' ? area.y : bottom),
+    x: side === 'left' ? area.x : area.x + area.width - width,
+    y: clamp(pet.y + (pet.height - height) / 2, area.y, area.y + area.height - height),
     width, height
   };
 }
 
-// Persist a full-size footprint. Never restore a pet from the 43px tab or
-// a transient reminder's bounds, even after a monitor is unplugged.
+// Always save a full footprint, even when a reminder expands the tab.
 function alongEdge(pet, area, side) {
-  const box = { ...pet };
-  if (side === 'left') box.x = area.x;
-  if (side === 'right') box.x = area.x + area.width - box.width;
-  if (side === 'top') box.y = area.y;
-  if (side === 'bottom') box.y = area.y + area.height - box.height;
-  return box;
+  return { ...pet, x: side === 'left' ? area.x : area.x + area.width - pet.width };
 }
-module.exports = { sides, nearestEdge, edgeBounds, alongEdge };
+module.exports = { sides, nearestEdge, edgeBounds, alongEdge, cornerLook };

@@ -17,7 +17,7 @@ for (const os of ['win32', 'darwin', 'android', 'ios']) {
   const p = capabilities(os);
   assert.equal(p.tracking, p.desktop);
   assert.equal(p.caret, !p.touch);
-  assert.equal(p.overlay, false);
+  assert.equal(p.overlay, os === 'android');
   assert.equal(capabilities(os, true).overlay, os === 'android');
 }
 
@@ -57,7 +57,13 @@ const details = core.describeState(cat, lunch, env);
 assert.match(details, /口渴/);
 assert.doesNotMatch(details, /提醒主人喝水|连续使用电脑|惦记主人有没有喝水/);
 const prompt = context.makeMessages(cat, 'awake', '解锁', lunch, env, 45, 45, []);
-assert.match(prompt[0].content, /已关闭日常关心/);
+assert.ok(env.experience.remindCare);
+assert.doesNotMatch(prompt[0].content,/已关闭日常关心/);
+assert.equal(preferences({score:'lake'}).score,'auto');
+const work=preferences({quietStart:'13:25',quietEnd:'14:15'});
+assert.equal(night(work,new Date(2026,1,1,13,24)),false);
+assert.equal(night(work,new Date(2026,1,1,13,25)),true);
+assert.equal(night(work,new Date(2026,1,1,14,15)),false);
 assert.doesNotMatch(weather.brief({ condition:'晴', tempC:32 }, 'orange', lunch).say, /喝水/);
 const breaks = new reminders.BreakClock();
 let now = Date.now();
@@ -71,10 +77,10 @@ const advance = (minutes, opts = {}, active = true) => {
 };
 breaks.tick(now, true, prefs);
 assert.deepEqual(advance(30), [[true, false]]);
-assert.deepEqual(advance(30), [[false, true]]);
+assert.deepEqual(advance(30), [[true, true]]);
 assert.deepEqual(advance(30), [[true, false]]);
 assert.deepEqual(advance(120, {remindStand:false, remindWater:false}), []);
-assert.deepEqual(advance(120, {remindWater:false}), [[true,false],[true,false]]);
+assert.deepEqual(advance(120, {remindWater:false}), [[true,false],[true,false],[true,false],[true,false]]);
 assert.deepEqual(advance(120, {remindStand:false}), [[false,true],[false,true]]);
 assert.deepEqual(advance(29), []);
 assert.deepEqual(advance(60, {}, false), []);
@@ -83,4 +89,7 @@ assert.deepEqual(advance(28), [[true,false]]);
 now += 2 * 60 * minute;
 assert.deepEqual(advance(1), []);
 assert.equal(breaks.sitting,0);
+breaks.reset();
+breaks.tick(now,true,prefs);
+assert.deepEqual(advance(30,{standMinutes:10,waterMinutes:15}),[[true,false],[false,true],[true,false],[true,true]]);
 console.log('Experience: four platform profiles, six voices, sleeping purr, mute options and independent active-time reminders passed.');

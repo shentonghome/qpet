@@ -5,17 +5,17 @@ import { TAU, smooth } from './math.js';
 // One illustrated place, a physical souvenir and a local instrumental theme
 // for each companion. No network requests or image sequences.
 export const places = {
-  siamese: { title:'泰国王宫', alt:'曼谷的金塔、重檐与盛开的鸡蛋花', music:'court',
+  siamese: { title:'泰国王宫', alt:'曼谷的金塔、重檐与盛开的鸡蛋花', music:'veranda',
     leaf:0x328570, rim:0xffc353, petals:[0xffac3c,0xfff7e5], tint:'#f6dfbc' },
-  british: { title:'英伦宫苑', alt:'玫瑰花园里的英式宫殿和钟楼', music:'lake',
+  british: { title:'英伦宫苑', alt:'英式宫殿前的金门和玫瑰拱廊', music:'court',
     leaf:0x70845f, rim:0xffd09a, petals:[0xc64c7d,0xffd0c9], tint:'#e4e5f5' },
   orange: { title:'江南花田', alt:'中国乡村的油菜花田、白墙黛瓦与小石桥', music:'pudding',
     leaf:0x6a982d, rim:0xffb928, petals:[0xff9918,0xfff263], tint:'#ffebba' },
-  american: { title:'美洲牧场', alt:'美国农场的红谷仓、风车、向日葵和牧草', music:'meadow',
+  american: { title:'美洲牧场', alt:'美国农场的红谷仓、风车、向日葵和牧草', music:'windpath',
     leaf:0x568438, rim:0xffc948, petals:[0xe57b17,0xffef65], tint:'#e3f4d5' },
-  husky: { title:'极光雪谷', alt:'雪谷里点灯的小木屋和天空中的极光', music:'pillow',
+  husky: { title:'极光雪谷', alt:'雪谷里点灯的小木屋和天空中的极光', music:'lantern',
     leaf:0x549ccc, rim:0x98f2ff, petals:[0x95d9fe,0xf3fcff], tint:'#d4e8fa' },
-  golden: { title:'高地湖畔', alt:'苏格兰高地的湖水、城堡和秋日落叶', music:'lake',
+  golden: { title:'高地湖畔', alt:'苏格兰高地的湖水、城堡和石墙边的石楠花', music:'lake',
     leaf:0x93813e, rim:0xffb44b, petals:[0xc35122,0xffce68], tint:'#ffe9bf' }
 };
 

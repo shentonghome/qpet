@@ -17,10 +17,11 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** The singleTask activity owns the room. Only a tablet can initiate a floating session. */
+/** The singleTask activity owns the room. Floating starts only from this visible activity. */
 public final class MainActivity extends Activity {
     private FrameLayout room;
     private PetSession session;
+    private WeatherLocation weather;
     private boolean resumed;
     private boolean awaitingPermission;
     private int fileRequest;
@@ -44,6 +45,7 @@ public final class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         session = PetSession.get(this);
+        weather = new WeatherLocation(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
         fileRequest = saved == null ? 0 : saved.getInt("fileRequest");
     }
@@ -58,6 +60,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         session.enter(this, room);
+        weather.resume();
         if (awaitingPermission) {
             awaitingPermission = false;
             if (Settings.canDrawOverlays(this)) requestFloating();
@@ -67,11 +70,13 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        weather.pause();
         session.pause(this);
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        weather.destroy();
         session.leave(this);
         super.onDestroy();
     }
@@ -99,6 +104,13 @@ public final class MainActivity extends Activity {
         if (!session.back()) moveTaskToBack(true);
     }
 
+    void locateWeather(int id) { weather.request(id); }
+
+    @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] result) {
+        super.onRequestPermissionsResult(id,permissions,result);
+        if (id==WeatherLocation.PERMISSION) weather.permissionResult();
+    }
+
     boolean isVisible() {
         return resumed && !isFinishing() && !isDestroyed();
     }
@@ -123,7 +135,7 @@ public final class MainActivity extends Activity {
     }
 
     void requestFloating() {
-        if (!isVisible() || !PetSession.tablet(this) || awaitingPermission || !session.ready()) return;
+        if (!isVisible() || awaitingPermission || !session.ready()) return;
         try {
             if (Settings.canDrawOverlays(this)) {
                 startForegroundService(new Intent(this, PetOverlayService.class));

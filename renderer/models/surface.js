@@ -5,7 +5,8 @@ const { sin, cos, abs, sqrt, max, pow, min } = Math;
 // Local, seeded coat generation. Colors in these shaders are authored in display space.
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
 export function makeStudio(S) {
-  const density = 0.34;
+  const density = S.density ?? .34;
+  const brush={press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
   const dark = { value: 0 },
     mouth = { value: 0 },
     opening = { value: new T.Vector4() },
@@ -40,13 +41,17 @@ export function makeStudio(S) {
     throat = { value: V() };
   const lightV = `
 attribute vec3 tint;
+#ifdef HAIR
+ attribute float fibre;
+ uniform vec4 press,ruffle;
+#endif
 varying vec3 col,norm,eye,pos,world;
 #ifdef TRUNK
  uniform vec4 sections[33];
 #endif
 #ifdef BENT
  uniform mat4 frame[21];
- uniform float length0;
+ uniform float length0, haunch;
 #endif
 void main(){
  vec3 local=position,normal0=normal;
@@ -71,6 +76,31 @@ void main(){
  #endif
  world=(modelMatrix*vec4(local,1.)).xyz;
  col=tint;norm=normalMatrix*normal0;pos=position;
+ #ifdef HAIR
+ // Per-strand root weights keep the skin and the base of each hair fixed.
+ // The same uniforms are shared by the skull, limbs, chest and tail.
+ if(fibre>0. && press.w>.001){
+   vec3 d=world-press.xyz;
+   float area=press.w*(1.-smoothstep(.002,.194,dot(d,d)))*fibre;
+   world-=normalize(mat3(modelMatrix)*normal0)*.041*area;
+   col*=1.-.069*area;
+ }
+ #ifdef TRUNK
+ if(fibre>0. && ruffle.w>.001){
+   vec3 d=(position-ruffle.xyz)*vec3(1.,.82,1.);
+   float tuft=ruffle.w*(1.-smoothstep(.009,.448,dot(d,d)))*fibre;
+   float v=sin(dot(position,vec3(43.6,61.7,58.1)));
+   world+=mat3(modelMatrix)*(normal0*(.039+.034*v)+vec3(v*.022,.058,.0))*tuft;
+   norm+=normalMatrix*vec3(.138*v,.166,.0)*tuft;
+ }
+ #endif
+ #endif
+ #ifdef BENT
+ // Continue the warm saddle across the outside of the folded thigh.
+ float sock=haunch*smoothstep(.115,.437,s*.05)*(1.-smoothstep(.49,.745,s*.05));
+ col*=1.-vec3(.057,.123,.145)*sock;
+ col+=haunch*vec3(.083,.047,.034)*smoothstep(.49,.72,s*.05);
+ #endif
  #ifdef TRUNK
  // The underside of the soft coat flattens progressively against the floor.
  // View-space normals follow the derivative of that compression.
@@ -82,7 +112,7 @@ void main(){
  }
  vec4 mv=viewMatrix*vec4(world,1.);
  #else
- vec4 mv=modelViewMatrix*vec4(local,1.);
+ vec4 mv=viewMatrix*vec4(world,1.);
  #endif
  eye=-mv.xyz;
  gl_Position=projectionMatrix*mv;
@@ -101,10 +131,14 @@ float blob(vec3 delta,vec3 radii){
  return exp(-dot(scaled,scaled));
 }
 float occlusion(vec3 p){
- float occ=.31*(1.-smoothstep(.0,.195,p.y));
- occ+=.33*blob(p-gleam+vec3(-.022,.021,.026),vec3(.169,.19,.235));
- occ+=.132*blob(p-gleam+vec3(-.07,.056,.04),vec3(.266,.261,.24));
- occ+=.222*blob(p-throat,vec3(.914,.327,.907));
+ float occ=.241*(1.-smoothstep(.0,.191,p.y));
+ occ+=.0*blob(p-gleam+vec3(-.022,.021,.026),vec3(.169,.19,.235));
+ occ+=.0*blob(p-gleam+vec3(-.07,.056,.04),vec3(.266,.261,.24));
+ #ifndef MUZZLE
+ vec3 h=p-throat;
+ float dist=length(h/vec3(1.224,1.053,1.059));
+ occ+=.267*(1.-smoothstep(.995,1.294,dist))*smoothstep(.272,.847,-h.y);
+ #endif
  occ+=.154*blob(vec3(abs(p.x),p.yz)-vec3(.00,.51,.1),vec3(.21,.607,1.19));
  return min(.69,occ);
 }
@@ -118,12 +152,12 @@ void main(){
  c+=vec3(.069,.035,.021)*max(0.,-n.y)*(.75+.25*col);
  float shine=max(0.,dot(normalize(key+v),n));
  #ifdef HAIR
-  c+=vec3(.027,.023,.02)*pow(shine,11.)+vec3(.135,.109,.097)*rim+vec3(.191,.16,.122)*glow;
+  c+=vec3(.027,.023,.02)*pow(shine,11.)+vec3(.162,.11,.081)*rim+vec3(.142,.115,.079)*glow;
   #ifdef GROVE
    float band=.72+.19*smoothstep(-.22,-.17,a)+.085*smoothstep(.38,.45,a);
-   c=mix(c,col*band+vec3(.045,.025,.023)+vec3(.099,.069,.035)*smoothstep(.58,.64,glow),.32);
-   c=mix(vec3(.241,.146,.139),c,.695+.305*smoothstep(.035,.199,f));
-   c+=.025*(hash(gl_FragCoord.xy)-.5);
+   c=mix(c,col*band+vec3(.044,.032,.029)+vec3(.099,.069,.035)*smoothstep(.58,.64,glow),.32);
+   c=mix(vec3(.457,.278,.195),c,.861+.139*smoothstep(.035,.199,f));
+   c+=.005*(hash(gl_FragCoord.xy)-.5);
   #endif
  #elif defined(CLOTH)
   vec2 uv=vec2(pos.x+.63*pos.y,pos.z-.83*pos.y)*245.;
@@ -149,7 +183,7 @@ void main(){
  vec2 arm=normalize(vec2(q.x,min(q.y,-.004)));
  float sx=clamp(.111*arm.x,-.099,.087);
  float edge=length(q-vec2(sx,-sqrt(.012321-sx*sx)));
- float width=.012+.0045*smoothstep(-.1,-.01,sx)-.008*smoothstep(.025,.088,sx);
+ float width=.0115+.0045*smoothstep(-.1,-.01,sx)-.008*smoothstep(.025,.088,sx);
  float groove=length(p-vec2(0.,clamp(p.y,-.398,-.306)))-.011;
  float line=min(edge-width,groove);
  float pore=min(length(p-vec2(.241,-.339)),min(length(p-vec2(.294,-.386)),length(p-vec2(.332,-.326))))-.011;
@@ -157,14 +191,14 @@ void main(){
  float ink=1.-smoothstep(-aa,aa,line);
  float dots=1.-smoothstep(-.004,.004,pore);
  float front=smoothstep(.642,.812,pos.z);
- c=mix(c,vec3(.314,.154,.131),.61*dots*front);
- c=mix(c,vec3(.155,.077,.089),ink*front*.975);
+ c=mix(c,vec3(.457,.233,.173),.559*dots*front);
+ c=mix(c,vec3(.256,.113,.137),ink*front*.975);
  #endif
  c*=1.-occlusion(world)*vec3(.77,.976,.912);
  c=mix(c,c*vec3(.885,.872,.99)+vec3(.02,.01,.036),night*.75);
  gl_FragColor=vec4(c,1.);
 }`,
-      { night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dog ? 1.19 : 1 } },
+      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dog ? 1.19 : 1 } },
       { defines: { [style]: 1, GROVE: 1 }, side: T.DoubleSide }
     );
   }
@@ -194,6 +228,7 @@ void main(){
       }
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', attr(p));
+    if(mat?.defines?.HAIR)geo.setAttribute('fibre',new T.BufferAttribute(new Uint8Array(p.length/3),1,true));
     geo.setAttribute('tint', attr(c));
     geo.setAttribute('uv', attr(uv, 2));
     geo.setIndex(index);
@@ -231,9 +266,10 @@ void main(){
   }
 
   // Sample each surface by area, then groom tapered fibers in the local tangent plane.
-  function fur(o, count, len, flow, width = 0.007) {
+  function fur(o, count, len, flow, width = 0.007, tuftStrength = null) {
     const [amount, length, girth, ruffle, variation] = S.fur;
-    count = Math.round(count * density * amount);
+    const soft=count>40000;
+    count = Math.round(count * density * amount * (soft?1.17:1));
     len *= length;
     width *= girth * 1.33;
     const geo = o.geometry,
@@ -257,9 +293,12 @@ void main(){
       sum += b.cross(d).length();
       sums.push(sum);
     }
-    const P = new Float32Array(count * 9),
-      N = new Float32Array(count * 9),
-      C = new Float32Array(count * 9);
+    const size=soft?5:3;
+    const P = new Float32Array(count * size*3),
+      N = new Float32Array(P.length),
+      C = new Float32Array(P.length);
+    const ids=soft?new Uint32Array(count*9):null;
+    const mid=V(), comb=V(), bow=V();
     function bary(out, at, k, r, t) {
       return out
         .fromBufferAttribute(at, i[k])
@@ -282,36 +321,64 @@ void main(){
       bary(tc, c, j * 3, r, t);
       dir.set(0, -1, 0);
       let scale = flow ? flow(rt, nm, dir) : 1;
-      let l = len * (0.47 + rand() * 0.77) * (scale ?? 1);
+      if(soft){
+        // Adjacent roots follow the same wave, with loose guard hairs above the undercoat.
+        const weight = tuftStrength ? tuftStrength(rt) : 1;
+        const phase=rt.z*16+rt.y*25+rt.x*11;
+        const flock=weight*sin(phase+sin(rt.x*16-rt.y*9)+1.1*cos(rt.z*11));
+        const second=weight*sin(rt.x*33-rt.z*11+rt.y*4+cos(rt.y*18));
+        comb.set(.188*second,.192*flock,.146*second);
+        dir.add(comb);
+        scale*=1+.095*flock+.081*second;
+        tc.multiplyScalar(.993+.035*flock+.012*second);
+      }
+      const guard=soft&&rand()<.177;
+      let l = len * (guard?.94+rand()*.416:.42+rand()*.589) * (scale ?? 1);
       dir.addScaledVector(nm, -dir.dot(nm)).normalize();
       side.set(rnd(), rnd(), rnd()).normalize();
       dir
         .addScaledVector(side, ruffle)
-        .addScaledVector(nm, 0.47 + rand() * 0.37)
+        .addScaledVector(nm, (soft?.516:.432) + rand() * 0.391)
         .normalize();
       side
         .crossVectors(dir, side)
         .normalize()
-        .multiplyScalar(width * (0.31 + 0.43 * rand()) * (scale ?? 1));
+        .multiplyScalar(width * (0.322 + 0.458 * rand()) * (soft?Math.pow(scale,.65)*(guard?.674:1.286):scale));
       tip.copy(rt).addScaledVector(dir, l);
       rt.addScaledVector(nm, -0.0025);
-      let val = 1.001 + rnd() * variation,
-        k = 9 * h;
-      a.copy(rt).sub(side).toArray(P, k);
-      a.copy(rt)
-        .add(side)
-        .toArray(P, k + 3);
-      tip.toArray(P, k + 6);
-      nm.toArray(N, k);
-      nm.toArray(N, k + 3);
-      nm.addScaledVector(dir, 0.1)
-        .normalize()
-        .toArray(N, k + 6);
-      tc.multiplyScalar(val * 0.974).toArray(C, k);
-      tc.toArray(C, k + 3);
-      tc.multiplyScalar(1.079).toArray(C, k + 6);
+      const val=1+rnd()*variation;
+      let k=3*size*h;
+      a.copy(rt).sub(side).toArray(P,k);
+      a.copy(rt).add(side).toArray(P,k+3);
+      nm.toArray(N,k); nm.toArray(N,k+3);
+      a.copy(tc).multiplyScalar(val*(soft?.939:.975)).toArray(C,k);
+      a.toArray(C,k+3);
+      if(soft){
+        // Raised middle, tapered tip that falls back along the natural direction of the fur.
+        bow.copy(nm).multiplyScalar(.115).addScaledVector(comb,.098);
+        mid.lerpVectors(rt,tip,.47).addScaledVector(bow,l);
+        a.copy(mid).addScaledVector(side,-.649).toArray(P,k+6);
+        a.copy(mid).addScaledVector(side,.649).toArray(P,k+9);
+        a.copy(nm).addScaledVector(comb,.331).normalize().toArray(N,k+6);
+        a.toArray(N,k+9);
+        a.copy(tc).multiplyScalar(val*1.017).toArray(C,k+6);
+        a.toArray(C,k+9);
+        const j=5*h;
+        ids.set([j,j+1,j+2,j+2,j+1,j+3,j+2,j+3,j+4],h*9);
+        k+=6;
+      }
+      tip.toArray(P,k+6);
+      nm.addScaledVector(dir, .176).normalize().toArray(N,k+6);
+      tc.multiplyScalar(val*(guard?1.109:1.063)).toArray(C,k+6);
     }
     const fg = new T.BufferGeometry();
+    if(soft) fg.setIndex(new T.BufferAttribute(ids,1));
+    const weights=new Uint8Array(count*size);
+    for(let i=0;i<weights.length;i+=size){
+      if(soft)weights[i+2]=weights[i+3]=119;
+      weights[i+size-1]=255;
+    }
+    fg.setAttribute('fibre',new T.BufferAttribute(weights,1,true));
     fg.setAttribute('position', new T.BufferAttribute(P, 3));
     fg.setAttribute('normal', new T.BufferAttribute(N, 3));
     fg.setAttribute('tint', new T.BufferAttribute(C, 3));
@@ -398,7 +465,7 @@ void main(){
     cocoa,
     seal,
     pink,
-    dark,
+    dark,brush,
     gleam,
     throat,
     mouth,

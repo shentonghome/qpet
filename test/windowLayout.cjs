@@ -81,7 +81,12 @@ for (const [width, height, dpi] of [
           contained(full, area);
           contained(edgeBounds(full, area, side), area);
           contained(edgeBounds(full, area, side, true), area);
-          assert.ok(nearestEdge(full, area));
+          assert.equal(nearestEdge(full,area),null);
+          assert.equal(nearestEdge(full,area,true),side);
+          const dir=side==='left' ? -1 : 1;
+          const past={...full,x:full.x+dir*52};
+          assert.equal(nearestEdge(past,area,false,dir*52,0),side);
+          assert.equal(nearestEdge(past,area,false,dir*52,280),null);
           assert.deepEqual(petBounds(size, area, full), full);
         }
         contained(panel, area);

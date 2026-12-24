@@ -110,7 +110,7 @@ async function check(win, phase) {
       return {started, clip, soothing, off, silent, recordings, files:clips.map(x=>x?.duration)};
     })()`, true);
     assert.equal(out.files.length, 34);
-    assert.equal(Object.keys(out.recordings).length, 5);
+    assert.equal(Object.keys(out.recordings).length, 8);
     assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 90), JSON.stringify(out.recordings));
     assert.ok(out.files.every(x => x > 0.1 && x < 18), JSON.stringify(out));
     assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));
@@ -122,6 +122,10 @@ async function check(win, phase) {
     const dx = area.x + 6 - before.x;
     await run(`qpet.dragStart(); qpet.dragMove(${dx},-72); qpet.dragEnd()`);
     const read = async () => (await api('bootstrap()')).config.docked;
+    assert.equal(await read(), null, 'ordinary edge placement');
+    await run('qpet.dragStart();qpet.dragMove(-66,0);qpet.dragMove(-3,0);qpet.dragEnd()');
+    assert.equal(await read(), null, 'pulling back cancels the hint');
+    await run('qpet.dragStart();qpet.dragMove(-68,0);qpet.dragEnd()');
     assert.equal(await read(), 'left');
     assert.ok(win.getBounds().width <= 45 && win.getBounds().height <= 64, JSON.stringify(win.getBounds()));
     assert.ok(await run("document.body.matches('.docked') && document.querySelector('#edgeTab svg path') !== null"));
@@ -139,12 +143,18 @@ async function check(win, phase) {
     win.setBounds(before);
   }
   async function ring(expected) {
+    // Switching companions can include a handoff. Wait for the actual new rig
+    // rather than hitting an animal still in transit.
+    await run(`new Promise(resolve=>{
+      const ready=()=>document.body.classList.contains('handoff') ? requestAnimationFrame(ready) : resolve(true);
+      ready();
+    })`);
     // Let the newly loaded rig reach its pose and update its hit volumes.
     await require('node:timers/promises').setTimeout(expected === 'wake' ? 1450 : 330);
     const before = win.getBounds();
     const pos = {
       x: Math.round(before.width / 2),
-      y: Math.round(before.height * (expected === 'wake' ? 0.65 : 0.54))
+      y: Math.round(before.height * (expected === 'wake' ? 0.57 : 0.54))
     };
     win.webContents.sendInputEvent({
       type: 'mouseDown',
@@ -172,8 +182,10 @@ async function check(win, phase) {
       return {items:data,name:panel.querySelector('strong').textContent,w:r.width,h:r.height,open:!panel.classList.contains('hidden')};
     })()`);
     assert.ok(!info.error, JSON.stringify(info));
-    assert.equal(info.items.length, 11);
-    assert.equal(new Set(info.items.map((b) => b.id)).size, 11);
+    const size=['wake','blanket'].includes(expected)?11:13;
+    assert.equal(info.items.length, size);
+    assert.equal(new Set(info.items.map((b) => b.id)).size, size);
+    assert.ok(info.items.some(b=>b.id===(['wake','blanket'].includes(expected)?'blanket':'box')));
     assert.ok(info.items.some((b) => b.id === expected));
     assert.equal(info.w, info.h);
     assert.ok(info.open, 'left click ignored');
@@ -207,6 +219,15 @@ async function check(win, phase) {
       ready();
     })`);
     const closed = once(settings, 'closed');
+    assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),true);
+    assert.equal(await wc.executeJavaScript("!document.querySelector('#score, [data-pref=remindCare]') && !document.querySelector('#advancedModel').open"),true);
+    const delay = require('node:timers/promises').setTimeout;
+    await wc.executeJavaScript("for(let i=0;i<4;i++)document.getElementById('version').click()");
+    await delay(120);
+    assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),true);
+    await wc.executeJavaScript("document.getElementById('version').click()");
+    await delay(240);
+    assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),false);
     const selected = await wc.executeJavaScript(`(()=>{
       document.querySelector('[data-tab="desktop"]').click();
       const options=[...document.querySelectorAll('#inPetSize input')];
@@ -368,6 +389,44 @@ async function check(win, phase) {
   async function checkChat() {
     const wait = require('node:timers/promises').setTimeout;
     const wc = win.webContents;
+    {
+    const {once}=require('node:events');
+    const created=once(require('electron').app,'browser-window-created');
+    await api('openSettings()');
+    const [,settings]=await created;
+    const wc=settings.webContents;
+    if(wc.isLoading())await once(wc,'did-finish-load');
+    const inside=body=>wc.executeJavaScript(body);
+    await inside("new Promise(resolve=>{const ready=()=>document.getElementById('version').onclick?resolve(true):requestAnimationFrame(ready);ready()})");
+    assert.equal(await inside("document.getElementById('debugLink').hidden"),false);
+    await inside("document.querySelector('[data-tab=brain]').click();document.getElementById('advancedModel').open=true");
+    await wait(182);
+    const panel = () => inside("document.getElementById('usage').textContent");
+    assert.match(await panel(),/Token 用量.*近 1 天.*近 3 天.*近 7 天/);
+    assert.match(await panel(),/1,024.*12.5%.*50.0%/);
+    await inside("document.querySelectorAll('.usage-tabs button')[1].click()");
+    assert.match(await panel(),/72 小时/);
+    await inside("document.getElementById('debugLink').click()");
+    await wait(240);
+    for(const id of ['chin_rest','duck','hide_box']){
+      assert.equal(await inside("!document.getElementById('debug').hidden"),true);
+      await inside("document.querySelector('[data-clip="+id+"]').click()");
+      await wait(165);
+      assert.equal(await run("document.getElementById('stage').dataset.preview"),id);
+    }
+    await inside("document.querySelector('#clipGroups [data-group=guest]').click()");
+    assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),6);
+    await inside("document.querySelector('[data-clip=ufo]').click()");
+    await wait(190);
+    assert.equal(await run("document.getElementById('stage').dataset.preview"),'ufo');
+    await inside("for(const k of ['clipBones','clipPause','clipStep'])document.getElementById(k).click()");
+    await wait(128);
+    assert.equal(await inside("!document.getElementById('debug').hidden"),true);
+    const closed=once(settings,'closed');
+    await inside("document.getElementById('btnClose').click()");
+    await closed;
+    assert.equal((await api('bootstrap()')).config.debug.unlocked,true);
+    }
     await api(`saveConfig({debug:{enabled:true}})`);
     wc.send('pet:ui', 'chat');
     await wait(185);
@@ -581,6 +640,23 @@ async function check(win, phase) {
       assert.equal(after.behavior.startedAt, touch.state.behavior.startedAt);
       assert.ok(!after.life.firsts.feed);
       assert.doesNotMatch(JSON.stringify(after.memory), /之前的动作/);
+      await require('node:timers/promises').setTimeout(1250);
+      server.once('request',(req,res)=>{
+        req.resume();
+        res.end(JSON.stringify({
+          usage:{input_tokens:1024,output_tokens:35,input_tokens_details:{cached_tokens:512}},
+          choices:[{message:{content:'',tool_calls:[{id:'chat-expression',type:'function',
+            function:{name:'do_action',arguments:JSON.stringify({action:'sit',seconds:16,
+              goal:'坐在身边等摸摸',watch:'pet',score:'lake',emotion:'happy',attention:'owner',silent:true})}}]}}]
+        }));
+      });
+      const fresh=await api("chat('你猜云朵躲到哪里去了')");
+      assert.equal(fresh.action,'sit');
+      const usage = await api('usage()');
+      assert.equal(usage.latest.input,1024);
+      assert.equal(usage.windows[0].total,1059);
+      assert.equal(usage.windows[0].cached,512);
+      assert.ok(usage.windows[0].requests>=3);
       await api(`saveConfig({llm:{enabled:false}})`);
       await api(`saveConfig({petSize:'large'})`);
       await checkSize('large');
@@ -599,6 +675,7 @@ async function check(win, phase) {
     const core = require('../shared/petCore.js');
     assert.equal(seed.state.pet.name, '小晴');
     assert.equal(seed.config.petSize, 'large');
+    assert.equal(seed.config.debug.unlocked,true);
     assert.ok(seed.config.docked);
     await api('undock()');
     await checkSize('large');

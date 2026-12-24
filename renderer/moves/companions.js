@@ -1,3 +1,4 @@
+import {dailyMoves} from '../daily.js';
 import { gate, rest } from './gestures.js';
 import { clamp, smooth, TAU } from '../math.js';
 
@@ -107,6 +108,7 @@ export function companionMoves(breed) {
   const energy = { siamese: 1, british: 0.79, orange: 0.74, american: 1.15, golden: 1, husky: 1.17 }[breed];
   const side = ['american', 'british', 'husky'].includes(breed) ? -1 : 1;
   const moves = {
+    ...dailyMoves(breed),
     nuzzle: (ctx) => nuzzle(ctx, side, energy),
     dance: (ctx) => dance(ctx, dog, energy, side)
   };

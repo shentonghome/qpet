@@ -20,7 +20,7 @@ public static class CaretTest {
 }
 '@
 $wpf = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'WPF'
-Add-Type -TypeDefinition $source -ReferencedAssemblies @("Accessibility.dll","$wpf\UIAutomationTypes.dll","$wpf\UIAutomationClient.dll","$wpf\WindowsBase.dll")
+Add-Type -TypeDefinition $source -ReferencedAssemblies @("Accessibility.dll","System.Windows.Forms.dll","System.Device.dll","$wpf\UIAutomationTypes.dll","$wpf\UIAutomationClient.dll","$wpf\WindowsBase.dll")
 
 $window = New-Object Windows.Forms.Form
 $edit = New-Object Windows.Forms.TextBox
@@ -70,6 +70,9 @@ try {
   $c = Measure-Caret "QPet desktop`r`nQ"
   Write-Output "Caret: horizontal delta $($b.x-$a.x), line delta $($c.y-$b.y), return delta $($c.x-$a.x)"
   if ($b.x-$a.x -lt 25 -or $c.y-$b.y -lt 8 -or [math]::Abs($c.x-$a.x) -gt 4) { throw 'Caret did not follow the text' }
+  $process.StandardInput.WriteLine('w')
+  $sample = $process.StandardOutput.ReadLineAsync()
+  if (!$sample.Wait(1800) -or $sample.Result -notmatch '^(?:-|-?\d+ -?\d+) \d+ -?[01]$') { throw 'Invalid scroll summary' }
   $process.StandardInput.Close()
   if (!$process.WaitForExit(2500) -or $process.ExitCode -ne 0) { throw 'Probe did not exit cleanly' }
   if ($foreground) { Write-Output 'Foreground: passed via external helper' }

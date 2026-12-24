@@ -32,7 +32,7 @@ let listen = false, demo;
 const musicButton = $('audition');
 function updateMusic() {
   const id = places[demo.pet.breed].music;
-  soundtrack.configure({ sound:false, music:listen, musicVolume:18, score:id });
+  soundtrack.configure({ sound:false, music:listen, musicVolume:18 });
   musicButton.setAttribute('aria-pressed',String(listen));
   musicButton.title = (listen ? '停止试听' : '试听') + '《' + tracks[id] + '》';
   musicButton.setAttribute('aria-label',musicButton.title);
@@ -94,7 +94,7 @@ function select(i) {
   if (pet) disposePet(pet);
   $('stageBox').style.setProperty('--tint', welcomeTint(b.id));
   atmosphere.welcome(b.id);
-  pet = buildPet(b.id);
+  pet = buildPet(b.id, document.body.classList.contains('touch') ? .18 : .325);
   scene.add(pet.group);
   actor = new PetAnimator(pet.rig, pet);
   demo = core.createState(b.id);
@@ -172,7 +172,7 @@ function tick(timestamp = 0) {
   const dt = Math.min(0.08, clock.getDelta());
   if (performance.now() > next) greet();
   actor.update(dt);
-  if (listen) soundtrack.music.update(demo,actor,{welcome:true});
+  if (listen) soundtrack.music.update(demo,actor,{welcome:true,previewTrack:places[demo.pet.breed].music});
   framePet(camera, actor, dt, view);
   atmosphere.update(camera, actor);
   renderer.render(scene, camera);

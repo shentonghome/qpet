@@ -1,0 +1,104 @@
+import {V,clamp,smooth,lerp} from './math.js';
+import {contactWorld} from './contact.js';
+
+// Keep the contact in the selected bone's coordinates so the impression
+// follows a breathing chest and a moving ear after the pointer is released.
+export function stroke(a,hit,x,y,pat=false){
+  if(!a?.rig.brush||!hit?.parent||a.touch?.style==='dodge')return;
+  const at=a.ambientTime;
+  const s=a.stroke ||= {ear:[0,0],speed:[0,0],angle:0,turn:0,pressure:0,rough:0,travel:0};
+  const fresh=s.at===undefined||at-s.at>.33;
+  if(fresh){
+    s.travel=0;
+    s.angle=s.turn=0;
+    s.steer=0;
+  }else{
+    const dx=x-s.x,dy=y-s.y;
+    const length=Math.hypot(dx,dy);
+    if(length>1.2){
+      // The fingers lead a stroke without turning the palm upside down.
+      s.turn=clamp(-Math.atan2(dx,-dy+length*.54),-1.38,1.38);
+      s.steer=smooth(1,9,length);
+    }
+    // In spine coordinates -Y points to the tail. Ignore crossing from a
+    // different limb, belly rubs, and jumps across occluded geometry.
+    if(hit.parent===a.rig.torso && hit.part==='body' && s.hit.parent===hit.parent && s.hit.part==='body'){
+      const d=hit.local.y-s.hit.local.y;
+      if(Math.abs(d)<.45){
+        s.travel=clamp(s.travel+d,0,1.9);
+        if(d>0 && s.travel>.145){
+          s.rough=clamp(s.rough+d*2.8);
+          s.patch=hit.local.clone();
+          s.patch.y-=Math.min(.23,s.travel*.49);
+          s.tangled=at;
+        }else if(d<0)s.rough=max0(s.rough+d*.88);
+      }
+    }
+  }
+  s.x=x;s.y=y;s.hit=hit;s.at=at;
+  s.until=at+(pat?.176:.219);
+  s.pat=pat;
+}
+const max0=v=>Math.max(0,v);
+
+const restful = new Set(['idle','sit','stand','lie','loaf','loaf_paws','daze','chin_rest','sunbathe','company']);
+// Overlay the existing breed-specific shake on the planted body. The host
+// clock, current pose and next scheduled action stay intact.
+export function brushShake(a,p,ctx){
+  const s=a.stroke;
+  if(!s || !(s.rough>.01 || s.shaking))return;
+  const t=a.ambientTime;
+  const free=restful.has(a.action) && !a.mods.sleeping && !a.mods.sick && !a.chatOpen &&
+    !a.layer && !a.encounter && !a.yarn && !a.stroll && !a.shot && !a.vitals.quiet;
+  if(!free || t-s.at<1.25){s.shaking=null;return;}
+  if(!s.shaking && t-s.tangled>4.4 && t-s.tangled<20)s.shaking=t;
+  if(!s.shaking)return;
+  const u=(t-s.shaking)/2.16;
+  if(u>=1){s.shaking=null;return;}
+  const clip=a.moves.actions.shake({...ctx,action:'shake',u});
+  const amount=1-.42*Math.max(p.loaf,p.lie);
+  for(const key of ['look','tilt','sway','earL','earR','tailFan','tailLift','wag']){
+    if(Number.isFinite(clip[key]) && Number.isFinite(p[key]))p[key]+=clip[key]*amount;
+  }
+  if(u>.28)s.rough=0;
+}
+
+export function settleStroke(a,dt){
+  const s=a.stroke;
+  if(!s)return;
+  const {rig,ambientTime:at}=a;
+  const {brush}=rig;
+  const accepted=!['dodge','dislike'].includes(a.touch?.style);
+  const pressing=at<=s.until&&accepted&&['pet','pat'].includes(a.action);
+  const target=pressing?(s.pat?.58:.92):0;
+  s.pressure=lerp(s.pressure,target,1-Math.exp(-dt*(pressing?23:5.3)));
+  s.angle=lerp(s.angle,s.turn,1-Math.exp(-dt*9));
+  s.influence=(s.steer||0)*smooth(.49,.08,at-s.at);
+  const ear=rig.face.ears.indexOf(s.hit.parent);
+  // A lightly damped return, integrated in substeps on slow displays.
+  for(let i=0;i<2;i++){
+    const load=ear===i?target:0;
+    let left=dt;
+    while(left>.00001){
+      const h=Math.min(left,1/100);
+      s.speed[i]+=((load-s.ear[i])*315-s.speed[i]*(load?29:13.5))*h;
+      s.ear[i]+=s.speed[i]*h;
+      left-=h;
+    }
+    const k=clamp(s.ear[i],-.236,.96);
+    const e=rig.face.ears[i],side=i?1:-1;
+    e.rotation.x+=k*(rig.S.drop?.24:.61);
+    e.rotation.z-=side*k*(rig.S.drop?.12:.49);
+    if(!rig.S.drop)e.scale.y*=1-k*.126;
+  }
+  if(s.pressure>.001){
+    const q=contactWorld(s.hit,rig,s.hit.part);
+    brush.press.value.set(q.x,q.y,q.z,s.pressure);
+  }else brush.press.value.w=0;
+  if(a.action==='shake' && a.motionU>.28)s.rough=0;
+  if(s.rough>.01 && s.patch){
+    brush.ruffle.value.set(s.patch.x,s.patch.y,s.patch.z,s.rough);
+    if(at-s.tangled>22||a.mods.sleeping)s.rough*=Math.exp(-dt*1.65);
+  }else brush.ruffle.value.w=0;
+  if(!s.shaking&&s.rough<=.01&&s.pressure<=.001&&at-s.at>1.43)a.stroke=null;
+}

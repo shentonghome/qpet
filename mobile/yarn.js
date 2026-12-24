@@ -1,6 +1,7 @@
 import * as T from '../renderer/three.js';
 import { disposePet } from '../renderer/petModel.js';
 import { clamp, smooth, TAU, V } from '../renderer/math.js';
+import { Stroll } from './stroll.js';
 import { RollingBall } from './rolling.js';
 
 // Separate strands follow great circles drawn in overlapping bundles. One
@@ -128,8 +129,16 @@ export class YarnGame {
     this.counter=room.querySelector('#yarnHits');
     this.note=room.querySelector('#yarnHint');
     room.querySelector('#roomYarn').onclick=()=>this.start();
+    room.querySelector('#roomWalk').onclick=()=>this.start('stroll');
+    const ray = new T.Raycaster(), floor=new T.Plane(V(0,1,0),0), point=V();
+    const guide=e=>{
+      if (!this.active || !this.walk || !this.camera) return;
+      ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},this.camera);
+      if (ray.ray.intersectPlane(floor,point)) this.walk.aim(point.x,point.z);
+    };
+    pad.onpointermove=e=>{ if (this.pointer?.id===e.pointerId) guide(e); };
     room.querySelector('#yarnStop').onclick=()=>this.finish();
-    api.onTilt(({x,y})=>{if(this.active && this.sensing) this.ball.tilt(x,y);});
+    api.onTilt(({x,y})=>{if(this.active && this.sensing) (this.walk||this.ball).tilt(x,y);});
     api.onConfig(c=>{if(c.floating || c.paused || c.docked) this.finish(true);});
     api.onReset(()=>this.finish(true));
     api.onUi(v=>{if(v==='stop-toy')this.finish();});
@@ -139,12 +148,14 @@ export class YarnGame {
       if(!this.active || this.pointer) return;
       this.pointer={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};
       pad.setPointerCapture(e.pointerId);
+      guide(e);
     };
     pad.onpointercancel=pad.onlostpointercapture=()=>{this.pointer=null;};
     pad.onpointerup=e=>{
       const start=this.pointer;
       if(!this.active || e.pointerId!==start?.id) return;
       this.pointer=null;
+      if(this.walk) return guide(e);
       const dx=e.clientX-start.x, dy=e.clientY-start.y;
       if(Math.hypot(dx,dy)<11) {
         // A tap is a gentle pass to the closest waiting paw.
@@ -156,27 +167,47 @@ export class YarnGame {
       }
     };
   }
-  start() {
+  start(mode='yarn') {
     if(this.active || !this.ui.ready()) return;
     if(this.group) this.finish(true);
     const {state,config}=this.ui.snapshot();
     if(state.sleeping) return this.ui.toast('等它睡醒再一起玩吧');
     if(state.sick || state.stats.energy<16) return this.ui.toast('今天先陪它休息一会儿吧');
-    if(!this.api.playYarn(true)) return;
+    if(!this.api.playYarn(true,0,mode)) return;
+    this.mode=mode;
+    this.walk=mode==='stroll'?new Stroll():null;
     this.active=true;
     this.sensing=config.capabilities.tilt && config.experience.tilt;
-    this.ball=new RollingBall();
+    this.ball=this.walk?null:new RollingBall();
     const dog=window.QPetCore.getBreed(state.pet.breed).species==='dog';
     const group=this.group=new T.Group();
-    this.wool=skein(this.ball.radius,dog);
-    this.shadow=shade();
-    group.add(playMat(dog),this.shadow,this.wool);
+    const mat=playMat(dog);
+    group.add(mat);
+    if (this.walk) {
+      mat.position.z=0;
+      mat.scale.set(1.29,1.14,1);
+      const marker=this.marker=new T.Mesh(new T.RingGeometry(.176,.209,32),
+        new T.MeshBasicMaterial({color:0xfffcdd,transparent:true,opacity:.84,depthWrite:false}));
+      marker.rotation.x=-Math.PI/2;
+      marker.renderOrder=-8;
+      marker.visible=false;
+      group.add(marker);
+    } else {
+      this.wool=skein(this.ball.radius,dog);
+      this.shadow=shade();
+      group.add(this.shadow,this.wool);
+    }
     this.ui.scene.add(group);
-    this.ui.playMusic();
+    this.ui.playMusic(this.walk?'stroll':'play');
     this.root.style.setProperty('--vista','url("../renderer/places/'+state.pet.breed+'.webp")');
     document.body.classList.add('playing-yarn');
     this.counter.textContent='接球 0 次';
     this.note.textContent=this.sensing?'轻轻倾斜，或轻点传球':'手指拨球，或轻点传球';
+    if(this.walk){
+      this.counter.textContent='一起散步';
+      this.note.textContent=this.sensing?'轻倾设备带路，也可以点地面':'点点地面，带它走一走';
+      this.pad.setAttribute('aria-label','点地面带伙伴散步');
+    } else this.pad.setAttribute('aria-label','拨动毛线球');
     this.pad.focus({preventScroll:true});
   }
   finish(immediately=false) {
@@ -186,25 +217,39 @@ export class YarnGame {
       this.active=false;
       this.pointer=null;
       document.body.classList.remove('playing-yarn');
-      this.api.playYarn(false,this.ball.hits);
-      if(this.ball.hits && !immediately) this.ui.toast('一起接了 '+this.ball.hits+' 次球');
+      this.api.playYarn(false,this.walk?.steps??this.ball.hits,this.mode);
+      if(this.ball?.hits && !immediately) this.ui.toast('一起接了 '+this.ball.hits+' 次球');
     }
-    if(this.actor) this.actor.yarn=null;
+    if(this.actor) this.actor.stroll=this.actor.yarn=null;
     if(!this.mix && this.group) {
       disposePet({group:this.group});
-      this.group=this.shadow=this.wool=this.actor=null;
+      this.group=this.shadow=this.wool=this.actor=this.marker=this.walk=this.camera=null;
     }
   }
   before(actor,dt) {
     if(!this.group || !actor) return;
     this.actor=actor;
     const ball=this.ball;
-    if (this.active && (actor.mods.sleeping || actor.action!=='sit' || ball.seconds>90)) this.finish();
+    if (this.active && (actor.mods.sleeping || (this.walk ?
+      actor.action!=='stand' || this.walk.time>90 : actor.action!=='sit' || ball.seconds>90))) this.finish();
     this.mix=clamp(this.mix+dt*(this.active?2.2:-3.6));
     if(!this.mix) return this.finish(true);
     const k=smooth(0,1,this.mix);
     this.group.scale.setScalar(k);
     if(!this.active) return;
+    if (this.walk) {
+      this.walk.advance(dt,actor);
+      const goal=this.walk.destination;
+      this.marker.visible=!!goal;
+      if(goal) {
+        this.marker.position.set(goal.x,.024,goal.z);
+        this.marker.scale.setScalar(1+.15*Math.sin(this.walk.time*4.6));
+      }
+      const n=this.walk.steps;
+      if(n!==this.previousSteps) this.counter.textContent=n?'一起走了 '+n+' 步':'一起散步';
+      this.previousSteps=n;
+      return;
+    }
     const {x,z,hits}=ball;
     ball.advance(dt,actor.rig.root.scale.x);
     if (hits!==ball.hits) {
@@ -224,8 +269,12 @@ export class YarnGame {
   frame(camera) {
     if(!this.group) return;
     const k=smooth(0,1,this.mix);
-    const distance=Math.max(21.7,2.96/(Math.tan(camera.fov*Math.PI/360)*camera.aspect)+2.9);
-    const target=V(0,1.17,1.91), eye=V(0,0.52,0.854).multiplyScalar(distance).add(target);
+    this.camera=camera;
+    const tan=Math.tan(camera.fov*Math.PI/360);
+    const distance=this.walk ? Math.max(22.8,3.95/(tan*camera.aspect)+3.6) :
+      Math.max(21.7,2.96/(tan*camera.aspect)+2.9);
+    const target=this.walk?V(.18*this.walk.x,.88,.13*this.walk.z):V(0,1.17,1.91);
+    const eye=(this.walk?V(0,.658,.753):V(0,.52,.854)).multiplyScalar(distance).add(target);
     const pos=camera.position.clone(), dir=camera.quaternion.clone();
     camera.position.copy(eye);
     camera.lookAt(target);

@@ -22,7 +22,7 @@ export function makeFace(head, studio) {
     mix,
     mul,
     seal,
-    ivory,
+    ivory,cream,
     cocoa,
     sand,
     pink,
@@ -35,7 +35,7 @@ export function makeFace(head, studio) {
   function radius(y) {
     const q = clamp(y / 1.04, -1, 1),
       f = pow(max(0, 1 - pow(abs(q), power)), 1 / power);
-    const jowl = cheek * exp(-sq((q + 0.33) * 3.91)),
+    const jowl = cheek * exp(-sq((q + 0.295) * 3.41)),
       chin = 0.028 * smooth(-0.198, -0.872, q);
     return [1.224 * f * (1 - pear * q + jowl - chin), depth * f];
   }
@@ -57,24 +57,25 @@ export function makeFace(head, studio) {
         0.038 * exp(-0.84 * orbit)
       );
     }
-    const pad = 0.052 * gauss((ax - 0.166) / 0.173, (y + 0.406) / 0.149);
-    return (
-      muzzle *
-        (0.135 * gauss(x / 0.452, (y + 0.493) / 0.326) +
-          pad +
-          0.056 * gauss(x / 0.177, (y + 0.265) / 0.157)) +
-      0.043 * gauss((ax - 0.75) / 0.36, (y + 0.32) / 0.26) +
-      0.026 * gauss(x / 0.17, (y + 0.112) / 0.284) +
-      0.026 * gauss((ax - 0.406) / 0.35, (y - 0.228) / 0.105) -
-      0.083 * gauss((ax - eyeX) / (eyeW * 1.14), (y - eyeY) / eyeH)
-    );
+    // Keep a short eye-to-nose distance. Fold the bridge into the muzzle
+    // and keep the sides of the orbital rim back from the whisker pads.
+    const orbit = sq((ax-eyeX)/eyeW) + sq((y-eyeY)/eyeH);
+    const pad = .059 * gauss((ax-.162)/.178,(y+.406)/.149);
+    const bridge = .045 * gauss(x/.181,(y+.165)/.245)
+      + .054 * gauss(x/.169,(y+.268)/.147);
+    const jaw = .043 * gauss(x/.393,(y+.644)/.209);
+    const snout = muzzle*(.146*gauss(x/.45,(y+.46)/.33) + pad + bridge + jaw);
+    return snout*(.59+.41*smooth(.89,2.11,orbit))
+      + .044 * gauss((ax-.754)/.367,(y+.307)/.256)
+      + .027 * gauss((ax-.418)/.369,(y-.264)/.122)
+      - .082 * exp(-.802*orbit);
   }
   function faceZ(x, y) {
     const [rx, rz] = radius(y),
       f = sqrt(max(0, 1 - sq(x / max(0.0001, rx))));
     return rz * f + relief(x, y) * smooth(0.02, 0.36, f);
   }
-  const skull = grid(head, 164, 108, (u, v) => {
+  const skull = grid(head, 220, 144, (u, v) => {
     const a = (u - 0.5) * TAU,
       y = 1.04 * sin((v - 0.5) * PI),
       [rx, rz] = radius(y),
@@ -82,33 +83,74 @@ export function makeFace(head, studio) {
       z = rz * cos(a) + relief(x, y) * smooth(0.02, 0.36, cos(a));
     return [x, y, z, paint.face(x, y, z)];
   });
+  // Fade out periodic curls behind the ears. Individual fibres retain their random
+  // length, tint and direction, even where no tuft pattern is applied.
+  const headTufts = root => smooth(-.526, -.074, root.z);
   const facialCoat = fur(
     skull,
-    110000,
-    0.047,
+    147000,
+    0.069,
     (p, n, d) => {
-      const x = abs(p.x),
-        f = smooth(0.0, 0.87, p.z),
-        jowl = gauss((x - 1.136) / 0.315, (p.y + 0.281) / 0.37);
-      const swept = sin(p.x * 15 + p.y * 12 + p.z * 3) * 0.158 + cos(p.y * 29 + p.x * 6) * 0.104;
+      const x=abs(p.x), f=smooth(.04,.833,p.z);
+      const cheek=gauss((x-1.079)/.458,(p.y+.234)/.622);
+      const wave=headTufts(p)*(.106*sin(12*p.y+15*p.x+p.z*3)+.069*cos(29*p.y+6*p.x));
+      // The kitten has a smooth oval of soft down, brushed back into the neck.
       d.set(
-        p.x * (0.88 + f) + swept,
-        -0.61 + f * (smooth(-0.26, 0.42, p.y) * 1.85 - 0.21) + swept,
-        -0.51 - 0.22 * jowl
+        p.x*(.786+.964*f) + wave,
+        -.589+f*(smooth(-.253,.417,p.y)*1.77-.204) + wave-.135*cheek,
+        -.594-.298*cheek
       );
-      const softness = max(
-        0.08,
-        1 -
-          0.91 * f * gauss(x / 0.38, (p.y + 0.403) / 0.177) -
-          0.84 * f * gauss((x - eyeX) / eyeW, (p.y - eyeY) / eyeH)
-      );
-      return softness * (1.27 - f * 0.657 + 0.446 * jowl);
+      const eyes=gauss((x-eyeX)/eyeW,(p.y-eyeY)/eyeH);
+      const muzzle=gauss(x/.477,(p.y+.401)/.239);
+      const softness=1-f*clamp(max(1.88*eyes,1.279*muzzle),0,.969);
+      return softness*(.95-f*.392+.294*cheek);
     },
-    0.0088
+    0.0086,
+    headTufts
   );
   skull.material = facialCoat.material = surfaceMat('HAIR');
   skull.material.defines.MUZZLE = 1;
   skull.material.extensions.derivatives = true;
+  // A small lock of curved strands. The roots fill a volume, not a flat card.
+  function lock(parent,curve,r0,base,light,count,spread=.45) {
+    const geometry=new T.BufferGeometry();
+    const vertices=[],colors=[],normals=[],indices=[];
+    const path=new T.CubicBezierCurve3(...curve.map(p=>V(...p)));
+    const tangent=path.getTangent(.47);
+    const front=V(0,0,1),lateral=V().crossVectors(front,tangent).normalize();
+    const pt=V(),t=V(),n=V(),width=V(),face=V(),jitter=V(),edge=V();
+    for(let i=0;i<count;i++){
+      const theta=TAU*rand(),r=sqrt(rand()),u=cos(theta)*r,v=sin(theta)*r;
+      const length=clamp(.993-.277*r*r+.212*rnd(),.49,1.129);
+      const shaft=.00082+.00161*rand(),tone=.936+rand()*.103;
+      const offset=vertices.length/3;
+      jitter.set(rnd(),rnd(),rnd()).normalize();
+      for(let k=0;k<=6;k++){
+        const a=k/6,b=a*length;
+        path.getPoint(b,pt);path.getTangent(b,t);
+        const radius=r0*(1.033-.839*pow(b,1.35));
+        pt.addScaledVector(lateral,radius*u).addScaledVector(front,radius*v*spread)
+          .addScaledVector(jitter,a*.058);
+        face.copy(front).multiplyScalar(.849+v*.452).addScaledVector(lateral,u*.585).normalize();
+        n.copy(face).addScaledVector(t,.312).addScaledVector(jitter,.082).normalize();
+        width.crossVectors(face,t).normalize().multiplyScalar(shaft*(1-.983*a*a));
+        const col=mul(mix(base,light,clamp(.093+.722*a+v*.148)),tone*(1-.063*r*r));
+        for(const s of [-1,1]){
+          edge.copy(pt).addScaledVector(width,s);
+          vertices.push(edge.x,edge.y,edge.z);
+          colors.push(...col);normals.push(n.x,n.y,n.z);
+        }
+        if(k){const j=offset+2*k;indices.push(j-2,j-1,j,j,j-1,j+1);}
+      }
+    }
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geometry.setAttribute('tint',new T.Float32BufferAttribute(colors,3));
+    geometry.setIndex(indices);
+    const tuft=new T.Mesh(geometry,velvet);
+    tuft.userData.fur=true;
+    parent.add(tuft);
+  }
   const ears = [],
     contacts = [{ coat: facialCoat }],
     whiskerTips = [];
@@ -153,21 +195,21 @@ export function makeFace(head, studio) {
     const shell = grid(ear, 68, 53, (u, v) => {
       const a = (u - 0.5) * TAU,
         tip = sqrt(max(0, 1 - pow(v, S.breed === 'british' ? 3 : 7)));
-      const w = (0.582 - 0.411 * pow(v, 1.32)) * tip * smooth(0.01, 0.33, v);
+      const w = (0.581 - 0.447 * pow(v, 1.21)) * tip * smooth(0.01, 0.33, v);
       const dx = sin(a),
         front = cos(a),
         x = sign * (lean * v - 0.083 * (1 - v) + 0.025 * sin(PI * v)) + dx * w;
       let y = -0.376 + 1.492 * v - 0.142 * dx * sign * (1 - v);
       const hollow = smooth(0.52, 0.86, front) * smooth(0.27, 0.51, v) * smooth(0.937, 0.76, v);
-      let z = (0.427 - 0.262 * v) * front * tip * smooth(0.01, 0.34, v) - 0.151 * hollow + 0.082 * (1 - v);
+      let z = (0.427 - 0.262 * v) * front * tip * smooth(0.01, 0.34, v) - 0.145 * hollow + 0.082 * (1 - v);
       let color = mix(cocoa, seal, smooth(0.0, 0.69, v) * 0.79 + 0.184);
-      color = mul(color, 1 - 0.18 * smooth(0.31, 0.7, v));
-      let lining = mix(mul(cocoa, 0.79), pink, 0.95 * smooth(0.33, 0.78, front) * smooth(0.296, 0.658, v));
-      lining = mix(lining, ivory, 0.34 * gauss((dx + sign * 0.32) / 0.4, (v - 0.59) / 0.196));
+      color = mul(color, 1 - 0.108 * smooth(0.31, 0.7, v));
+      let lining = mix(mul(cocoa, 0.766), pink, 0.818 * smooth(0.34, 0.858, front) * smooth(0.347, 0.679, v));
+      lining = mix(lining, ivory, 0.298 * gauss((dx + sign * 0.32) / 0.4, (v - 0.59) / 0.196));
       color = mix(
         color,
         lining,
-        smooth(0.628, 0.85, front) * smooth(0.32, 0.485, v) * smooth(0.884, 0.739, v)
+        smooth(0.628, 0.85, front) * smooth(0.32, 0.485, v) * smooth(0.915, 0.748, v)
       );
       return [
         x,
@@ -178,34 +220,19 @@ export function makeFace(head, studio) {
     });
     const coat = fur(
       shell,
-      13100,
-      0.041,
+      16600,
+      0.046,
       (p, n, d) => {
         d.set(0.42 * sign, 1, -0.03);
-        return n.z > 0.74 ? 0.52 : 1.21;
+        return n.z > 0.74 ? 0.49 : 1.06;
       },
       0.008
     );
     contacts.push({ coat, ear });
-    for (let i = 0; i < 10; i++) {
-      const u = rand(),
-        h = 0.093 + u * 0.288,
-        x = sign * (lean * 0.46 - 0.12 * u + rnd() * 0.087),
-        z = 0.176 + 0.092 * u;
-      tube(
-        ear,
-        [
-          [x, h - 0.075, z],
-          [x + 0.067 * sign, h + 0.056, z - 0.037],
-          [x + sign * (0.116 + 0.166 * rand()), h + 0.116 + 0.164 * rand(), z - 0.12]
-        ],
-        (t) => 0.0058 * (1 - t * t) + 0.00016,
-        (p, t) => mix(sand, ivory, t * 0.88),
-        velvet,
-        8,
-        4
-      );
-    }
+    const fan=rows=>rows.map(([x,y,z])=>[sign*x,y,z]);
+    lock(ear,fan([[-.012,.094,.142],[.061,.299,.267],[.177,.444,.276],[.303,.468,.214]]),.069,mix(cocoa,sand,.49),cream,77);
+    lock(ear,fan([[-.041,.056,.208],[.004,.276,.282],[.054,.431,.264],[.152,.507,.221]]),.057,mix(cocoa,sand,.4),cream,61);
+    lock(ear,fan([[.033,.059,.157],[.08,.229,.226],[.268,.348,.244],[.33,.373,.217]]),.052,mix(cocoa,sand,.38),cream,46);
   }
   // Curved eye discs follow the face while the lid contours move. Iris fibers and
   // reflections are procedural, so the iris stays crisp even at close range.
@@ -231,26 +258,29 @@ void main(){
  float light=clamp(.45-.67*p.y+.07*p.x,0.,1.);
  vec3 iris=mix(deep,mid,smoothstep(.06,.88,light));
  iris=mix(iris,tip,smoothstep(.75,1.,light)*.95);
- iris+=vec3(.152,.172,.141)*(flecks*.79+.21)*(.22+light)*smoothstep(.44,.67,r);
- iris+=vec3(.045,.075,.096)*exp(-110.*(r-.71)*(r-.71));
+ iris+=vec3(.159,.181,.161)*(flecks*.58+.179)*(.22+light)*smoothstep(.44,.67,r);
+ iris+=vec3(.047,.065,.081)*exp(-110.*(r-.71)*(r-.71));
  iris=mix(iris,vec3(.052,.082,.159),smoothstep(.804,.966,r));
- vec3 pupil=mix(vec3(.026,.026,.058),vec3(.065,.099,.194),smoothstep(.1,.85,p.y));
- pupil+=vec3(.027,.051,.09)*smoothstep(.21,.63,-p.y);
+ vec3 pupil=mix(vec3(.058,.05,.096),vec3(.116,.139,.256),smoothstep(.1,.85,p.y));
+ pupil+=vec3(.043,.076,.137)*smoothstep(.18,.69,-p.y);
  float size=1.+.123*curious-.039*smile;
  iris=mix(iris,mix(mid,tip,.61),.28*smoothstep(.52,.912,light));
- vec2 axis = p*vec2(1.07/aperture,.975)/size;
+ vec2 axis = p*vec2(${S.dog ? '1.021' : '1.126/(.21+.79*aperture)'},1.021)/size;
  float edge = length(axis) + .245*(1.-min(1.,aperture))*abs(axis.x*axis.y);
  float aa = clamp(fwidth(edge)*.53,.018,.26);
  vec3 c=mix(pupil,iris,smoothstep(.665-aa,.665+aa,edge));
- c=mix(c,vec3(.066,.033,.049),smoothstep(.871-.045*xy.y,.951-.037*xy.y,b));
- c*=1.-.49*smoothstep(.35,.9,xy.y);
+ c=mix(c,vec3(.147,.088,.126),smoothstep(.884-.036*xy.y,.983-.051*xy.y,b));
+ c*=1.-.37*smoothstep(.35,.9,xy.y);
  c+=vec3(.115,.169,.23)*spot(q,vec2(-.127,.491),vec2(.722,.34),.48);
- c+=vec3(.163,.19,.175)*spot(q,vec2(.09,-.721),vec2(.361,.063),.867);
+ c+=vec3(.137,.147,.122)*spot(q,vec2(.009,-.738),vec2(.38,.056),.845);
+ c+=vec3(.12,.132,.168)*spot(q,vec2(.329,-.36),vec2(.179,.162),.714);
+ c+=vec3(.068,.095,.144)*spot(q,vec2(-.359,-.464),vec2(.142,.052),.541);
  c+=vec3(.224,.277,.31)*spot(q,vec2(-.317,.401),vec2(.287,.285),.68);
- c=mix(c,vec3(1.,.996,.977),spot(q,vec2(-.322,.401),vec2(.168,.18),.067));
+ c=mix(c,vec3(1.,.996,.977),spot(q,vec2(-.322,.401),vec2(.161,.167),.067));
  c=mix(c,vec3(1.),spot(q,vec2(-.052,.594),vec2(.059,.063),.149));
- c=mix(c,vec3(.941,1.,1.),spot(q,vec2(.396,-.364),vec2(.08,.087),.137));
- c=mix(vec3(.074,.037,.054),c,smoothstep(.1,.38,opened));
+ c=mix(c,vec3(.941,1.,1.),spot(q,vec2(.362,-.341),vec2(.073,.076),.137));
+ c=mix(c,vec3(.749,.933,1.),spot(q,vec2(.508,-.234),vec2(.029,.031),.284));
+ c=mix(vec3(.197,.102,.128),c,smoothstep(.1,.38,opened));
  gl_FragColor=vec4(c,1.);
 }`,
     {
@@ -284,13 +314,13 @@ void main(){
             eyeY +
             (tilt * o - 0.024 * (1 - o)) * a * s +
             b * (0.016 + (eyeH - 0.016) * o) * (1 - almond * a * a) +
-            (1 - o) * ((0.12 * smile - 0.071) * (1 - a * a) - 0.008);
+            (1 - o) * ((0.142 * smile - 0.066) * (1 - a * a) - 0.008);
         // A smooth corneal cap rounds off the profile. The lid returns
         // to the socket all around its rim, even during a half blink.
         const dome = S.dog
           ? (0.011 + 0.098 * o) * max(0, 1 - r2)
-          : (0.015 + 0.122 * o) * pow(max(0, 1 - r2), 0.75);
-        const z = faceZ(x, y) + 0.016 + dome;
+          : (0.013 + 0.106 * o) * pow(max(0, 1 - r2), 0.81);
+        const z = faceZ(x, y) + 0.017 + dome;
         pos.setXYZ(i, x, y, z);
       }
       pos.needsUpdate = true;
@@ -317,8 +347,8 @@ void main(){
     0,
     -0.285,
     0,
-    S.dog ? 0.164 : 0.103,
-    S.dog ? 0.097 : 0.066,
+    S.dog ? 0.164 : 0.101,
+    S.dog ? 0.097 : 0.065,
     S.dog ? 0.099 : 0.052,
     (q) => mix(rgb(S.nose[0]), rgb(S.nose[1]), smooth(-0.006, 0.076, q.y)),
     smoothMat,
@@ -334,7 +364,7 @@ void main(){
     -0.024,
     -0.255,
     faceZ(-0.024, -0.255) + (S.dog ? 0.101 : 0.052),
-    0.027,
+    0.022,
     0.007,
     0.004,
     0xf7aba0,
@@ -376,35 +406,35 @@ void main(){
   if (!S.dog)
     for (const s of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
-        const x = 0.773 + 0.055 * i;
+        const x = 0.788 + 0.054 * i;
         inkPath(
           [
-            [x * s - 0.012, -0.363],
-            [x * s, -0.341],
-            [x * s + 0.015, -0.32]
+            [x * s - 0.012, -0.364],
+            [x * s, -0.342],
+            [x * s + 0.015, -0.319]
           ],
           (u) => 0.0057 * sin(u * PI) + 0.0005,
-          0xffc09c,
-          0.023
+          0xffd9ac,
+          0.043
         );
-        const y = -0.409 - 0.055 * i,
+        const y = -0.422 - 0.049 * i,
           a = i * 0.5,
           root = 0.35 + 0.017 * i,
           z = faceZ(root, y),
-          b = 0.032 - 0.15 * a;
-        const end = [s * (1.524 - a * 0.144), y + 1.24 * b - 0.109 * a, z - 0.287];
+          b = 0.05 - 0.139 * a;
+        const end = [s * (1.526 - a * 0.138), y + .84 * b - 0.084 * a, z - 0.321];
         const whisker = group(head);
         whiskerTips.push({ end, whisker, root: s * root });
         tube(
           whisker,
           [
             [s * root, y, z - 0.006],
-            [0.674 * s, y + 0.44 * b, z - 0.053],
-            [1.042 * s, y + b, z - 0.158],
+            [0.674 * s, y + 0.718 * b, z - 0.031],
+            [1.042 * s, y + b + .006, z - 0.137],
             end
           ],
-          (u) => 0.0066 * (1 - 0.84 * u),
-          (p, t) => mix(rgb(0xbb8765), ivory, smooth(0.025, 0.416, t)),
+          (u) => 0.0062 * (1 - 0.911 * u),
+          (p, t) => mix(rgb(0xbd8369), ivory, smooth(0.025, 0.416, t)),
           velvet,
           36,
           6
@@ -474,9 +504,10 @@ void main(){
         earMatrix.multiplyMatrices(skullMatrix, ear.matrix);
       }
       const m = ear ? earMatrix.elements : skullMatrix.elements;
-      // Each strand is a triangle, with the tip stored last.
+      // Curved guard hairs have five vertices. The tip is always last.
       const pos = coat.geometry.attributes.position.array;
-      for (let i = 6; i < pos.length; i += 9 * 5) include(pos[i], pos[i + 1], pos[i + 2], m);
+      const stride = coat.geometry.index ? 15 : 9;
+      for (let i = stride - 3; i < pos.length; i += stride * 8) include(pos[i], pos[i + 1], pos[i + 2], m);
     }
     for (const { end, whisker } of whiskerTips) {
       whisker.updateMatrix();

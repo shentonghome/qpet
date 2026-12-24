@@ -24,12 +24,11 @@
       }
       this.sitting = prefs.remindStand ? this.sitting + dt : 0;
       this.drinking = prefs.remindWater ? this.drinking + dt : 0;
-      if (now - this.lastMessage < 10 * minute) return null;
-      const stand = this.sitting >= 30 * minute;
-      const water = this.drinking >= 60 * minute;
+      const stand=this.sitting>=(prefs.standMinutes||30)*minute;
+      const water=this.drinking>=(prefs.waterMinutes||60)*minute;
       if (!stand && !water) return null;
       this.lastMessage = now;
-      if (stand) this.sitting = -30 * minute;
+      if (stand) this.sitting = 0;
       if (water) this.drinking = 0;
       return {
         type: 'break', stand, water,

@@ -16,7 +16,8 @@ assert.equal(stagePixelRatio(420, 720, 3, false), 2);
 const none = () => {};
 const host = { active: null, bumpCounter: none, memAdd: none, playImmediate: none, emitAction: none,
   beginSleepTimeline: none, broadcastState: none, interruptBackground: none };
-assert.equal(core.ACTIONS.loaf.name, '猫面包');
+assert.equal(core.ACTIONS.loaf.name, '猫面包 · 全收');
+assert.equal(core.ACTIONS.loaf_paws.name,'猫面包 · 揣手手');
 assert.equal(new Set(Object.values(core.BLANKETS)).size, 6);
 for (const { id, species } of core.BREEDS) {
   const cat = species === 'cat';
@@ -70,7 +71,7 @@ for (const { id, species } of core.BREEDS) {
   const a = new PetAnimator(pet.rig, pet, () => clock.t);
   const tick = (n) => { for (let i = 0; i < n; i++) { clock.t += 1 / 30; a.update(1 / 30); } };
   const camera = new PerspectiveCamera(26, 0.79, 0.1, 80);
-  for (const base of ['sit', 'stand', 'lie', 'sunbathe', 'curl', cat ? 'loaf' : 'chin_rest']) {
+  for (const base of ['sit', 'stand', 'lie', 'sunbathe', 'curl', ...(cat?['loaf','loaf_paws']:['chin_rest'])]) {
     a.play(base, 50000, '', { mode: 'hold' });
     tick(58);
     const neutral = a.lastPose;
@@ -78,7 +79,7 @@ for (const { id, species } of core.BREEDS) {
       a.play(key, 2500, '', { touch: ['pet', 'pat'].includes(key) ? { part: 'chin' } : null });
       tick(32);
       assert.equal(a.layer.base, base);
-      for (const channel of ['stand','lie','loaf','curl']) assert.equal(a.lastPose[channel], neutral[channel]);
+      for (const channel of ['stand','lie','loaf','cuffs','curl']) assert.equal(a.lastPose[channel], neutral[channel]);
       tick(51);
       assert.equal(a.action, base);
     }

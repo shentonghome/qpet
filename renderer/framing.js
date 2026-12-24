@@ -36,6 +36,7 @@ function shotDistance(animator) {
       return S.dog ? 17.16 : 13.65;
     case 'sleep':
       return S.drop ? 14.21 : 13.21;
+    case 'loaf_paws':
     case 'loaf':
       return 11.98;
     case 'chin_rest':
@@ -66,10 +67,13 @@ export function framePet(camera, animator, dt, view) {
   if (animator.action === 'stretch') theta += 0.53 * p.bow;
   if (['gaze', 'nose_touch', 'nuzzle', 'peekaboo'].includes(animator.action)) theta = 0;
   if (animator.orientationSource === 'chat') theta *= 0.38;
+  const shot=animator.sceneShot;
+  if(shot)theta=shot[3];
   const yaw = view.orbitYaw || 0;
   theta += yaw;
   animator.viewerYaw = yaw;
-  const elevation = clamp((view.orbitPitch || 0) +
+  animator.viewerPitch = view.orbitPitch || 0;
+  const elevation = clamp((view.orbitPitch || 0) + (shot?shot[4]:
     0.126 +
     0.085 * p.lie +
     0.084 * rest +
@@ -80,7 +84,7 @@ export function framePet(camera, animator, dt, view) {
     0.18 * p.claw +
     0.085 * (animator.quiltWeight || 0) +
     0.048 * (animator.bedWeight || 0) +
-    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip)), -0.028, 1.16);
+    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip))), -0.028, 1.38);
   const right = V(Math.cos(theta), 0, -Math.sin(theta));
   const back = V(
     Math.sin(theta) * Math.cos(elevation),
@@ -97,7 +101,9 @@ export function framePet(camera, animator, dt, view) {
     (animator.action === 'play' && S.dog ? (S.drop ? -0.24 : 0.37) : 0) +
     (S.drop ? 0.165 : 0.245) * (1 - p.stand) +
     dir * (0.164 * p.walk - 0.324 * p.run);
-  const wide = Math.max(shotDistance(animator), S.drop ? 13.48 : 0);
+  const flight=animator.flight;
+  const room=flight?smooth(.11,1.38,flight.t)*smooth(7.82,6.11,flight.t):0;
+  const wide = shot ? Math.max(shot[5]/(2*tan),shot[6]/(2*ratio)) : Math.max(shotDistance(animator), S.drop ? 13.48 : 0);
   if (view.action !== animator.action || !view.ready) {
     view.action = animator.action;
     view.from = view.ready ? view.dist : wide;
@@ -109,6 +115,8 @@ export function framePet(camera, animator, dt, view) {
   const guide = lerp(view.from, wide, smooth(0, duration, view.age));
   const target = V(x, 1.98 - 0.206 * p.lie + 0.145 * (guide - 12.85) - 0.369 * p.dine, 0.116 * p.stand);
   // Keep the paws on the same desktop baseline as the animal grows.
+  if(shot) target.set(shot[0],shot[1],shot[2]);
+  target.y=lerp(target.y,2.459,room);
   target.y -= (1 - rig.root.scale.x) * 0.51;
   const point = V();
   let left = -Infinity,
@@ -174,7 +182,7 @@ export function framePet(camera, animator, dt, view) {
   animator.viewElevation = Math.PI / 2 - view.phi;
   const projected = half + Math.abs(bias - correction -
     ((view.tx - target.x) * right.x + (view.tz - target.z) * right.z));
-  const dist = Math.max(guide, projected / (ratio * 0.93), vertical);
+  const dist = Math.max(guide*(1+.182*room), projected / (ratio * 0.93), vertical);
   const zoom = view.ready ? 1 - Math.exp(-clamp(dt, 0, 0.12) * (dist > view.dist ? 12 : 3.4)) : 1;
   view.dist = Math.max(guide, projected / (ratio * 0.973), vertical * 0.921, lerp(view.dist, dist, zoom));
   view.ready = true;

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { Atmosphere } from '../renderer/atmosphere.js';
 import { visitors, invitedVisitor } from '../renderer/visitors.js';
+import { renderFlight, flightAt, touchdown } from '../renderer/flight.js';
 import { Scene, PerspectiveCamera, Group } from '../renderer/three.js';
+import platform from '../shared/platform.js';
 import core from '../shared/petCore.js';
 
+assert.deepEqual(new Set(visitors),new Set(Object.keys(platform.guests)));
 const scene = new Scene();
 const cam = new PerspectiveCamera(26,0.7,0.1,80);
 cam.position.set(3,3,12);
@@ -55,7 +58,7 @@ effects.update(cam,actor,{...env,busy:true});
 effects.update(cam,{...actor,action:'sleep'},env);
 assert.equal(scene.children.length,0);
 const seen = new Set();
-for (let i=0;i<4;i++) {
+for (let i=0;i<visitors.length;i++) {
   effects.update(cam,actor,env);
   const {kind,duration} = effects.feature;
   seen.add(kind);
@@ -72,6 +75,8 @@ for (let i=0;i<4;i++) {
 }
 assert.deepEqual(seen,new Set(visitors));
 assert.equal(invitedVisitor('来只蝴蝶'),'butterfly');
+assert.equal(invitedVisitor('来一片羽毛'),'feather');
+assert.equal(invitedVisitor('来架纸飞机'),'plane');
 assert.equal(invitedVisitor('小鸟'),'bird');
 assert.equal(invitedVisitor('来一架飞碟'),'ufo');
 assert.equal(invitedVisitor('我看到的这只小鸟是什么品种？'),undefined);
@@ -80,4 +85,47 @@ assert.equal(actor.rig.root.children.length,1);
 effects.update(cam,actor);
 assert.equal(actor.rig.root.children.length,0);
 effects.clear();
+// Check both a normal finish and an interrupt (e.g. dragging during the beam).
+const root=new Group(), kit=new Group();
+const shade={material:{uniforms:{alpha:{value:.52}}}};
+const rig={root,kit,legs:[],bodyShade:shade};
+kit.position.set(.12,0,-.2);
+root.position.set(-1,0,.55);
+root.rotation.y=.8;
+root.scale.setScalar(.92);
+root.add(kit);
+const saved=[kit.position.clone(),kit.scale.clone(),kit.quaternion.clone()];
+function restored(){
+  assert.ok([kit.position,kit.scale,kit.quaternion].every((v,i)=>v.equals(saved[i])));
+  assert.ok(kit.visible);
+  assert.equal(shade.material.uniforms.alpha.value,.52);
+}
+for(const aspect of [.48,.72,1,1.73]){
+  cam.aspect=aspect;cam.updateProjectionMatrix();
+  effects.invite('ufo',true);
+  const start=now;
+  for(const time of [1.2,2.56,3.37,3.8,4.66,5.31,5.68,touchdown,touchdown+.25,8.3]){
+    now=start+time;
+    effects.update(cam,actor,env);
+    const f=effects.feature?.flight;
+    renderFlight(rig,cam,f,()=>{
+      kit.updateWorldMatrix(true,false);
+      assert.ok(kit.matrixWorld.elements.every(Number.isFinite));
+      if(time===2.56)assert.ok(kit.scale.x<1&&shade.material.uniforms.alpha.value<.52);
+      if(time===3.8||time===4.66)assert.ok(!kit.visible);
+      if(time===touchdown||time>=8.2)restored();
+    });
+    restored();
+  }
+  assert.ok(!effects.feature);
+}
+effects.invite('ufo');
+now+=2.89;
+effects.update(cam,actor,env);
+assert.throws(()=>renderFlight(rig,cam,effects.feature.flight,()=>{throw new Error('interrupted')}),/interrupted/);
+restored();
+effects.update(cam,actor,{...env,busy:true});
+assert.equal(effects.flight(actor),null);
+assert.equal(flightAt(30),null);
+assert.equal(scene.children.length,0);
 console.log('Scenery: six adoption sets, bounded bursts, quiet poses, visitor rotation and gaze, cleanup and light target passed.');

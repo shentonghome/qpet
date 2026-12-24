@@ -34,7 +34,7 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
-  const shared=['platform','companionship','petCore','dialogue','interaction','memory','reminders','localSession'];
+  const shared=['platform','companionship','petCore','dialogue','interaction','memory','reminders','climate','localSession'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');

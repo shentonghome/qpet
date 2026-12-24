@@ -10,16 +10,30 @@ function build(ctx) {
   if (target === 'darwin') {
     const file = path.join(dir, 'QPetCaret');
     const source = path.join(home, 'native', 'QPetCaret.c');
+    const climate = path.join(home, 'native', 'WeatherLocation.m');
     if (process.platform !== target) {
       if (!fs.existsSync(file)) throw new Error('Build the macOS input helper on a Mac before packaging.');
       return;
     }
-    if (!ctx && fs.existsSync(file) && fs.statSync(file).mtimeMs > fs.statSync(source).mtimeMs) return;
+    const metadata=path.join(home,'package.json');
+    if (!ctx && fs.existsSync(file) && [source,climate,__filename,metadata]
+        .every(p=>fs.statSync(p).mtimeMs<fs.statSync(file).mtimeMs)) return;
     fs.mkdirSync(dir, { recursive: true });
+    // Also embed the usage descriptions for launches outside QPet.app,
+    // including npm start. A command-line helper has no separate app bundle.
+    const {appId,mac}=JSON.parse(fs.readFileSync(metadata,'utf8')).build;
+    const info=path.join(dir,'QPetCaret.plist');
+    const plist={CFBundleIdentifier:appId+'.caret',CFBundleName:'QPet',...mac.extendInfo};
+    const xml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    fs.writeFileSync(info,'<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'+
+      Object.entries(plist).map(([k,v])=>'<key>'+k+'</key>'+
+        (typeof v==='boolean'?'<'+v+'/>':'<string>'+xml(v)+'</string>')).join('')+'</dict></plist>');
     execFileSync('xcrun', [
       'clang', '-O2', '-Wall', '-arch', 'arm64', '-arch', 'x86_64',
-      '-mmacosx-version-min=11.0', source, '-framework', 'ApplicationServices',
-      '-framework', 'CoreFoundation', '-o', file
+      '-mmacosx-version-min=11.0', source, climate, '-framework', 'ApplicationServices',
+      '-framework', 'Foundation', '-framework', 'CoreLocation',
+      '-framework', 'CoreFoundation', '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT',
+      '-Xlinker', '__info_plist', '-Xlinker', info, '-o', file
     ], { stdio: 'inherit' });
     return;
   }
@@ -33,7 +47,7 @@ function build(ctx) {
   if (!ctx && fs.existsSync(file) && fs.statSync(file).mtimeMs > fs.statSync(source).mtimeMs) return;
   fs.mkdirSync(dir, { recursive: true });
   const refs = [
-    'Accessibility.dll',
+    'Accessibility.dll','System.Windows.Forms.dll','System.Device.dll',
     'WPF/UIAutomationClient.dll',
     'WPF/UIAutomationTypes.dll',
     'WPF/WindowsBase.dll'

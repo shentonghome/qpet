@@ -946,3 +946,10 @@ body:has(#stage[data-preview]) :is(.zzz, .emote, .bubble, #curiosity),
 body.handoff :is(.bubble, .toast, .zzz, .emote, .hud, .poop-btn, #curiosity) {
   visibility: hidden;
 }
+
+body.edge-ready:not(.docked)::after {
+  content:"松开收起"; pointer-events:none; position:absolute;
+  left:50%; top:5px; transform:translateX(-50%); z-index:55;
+  white-space:nowrap; border-radius:16px; padding:5px 10px;
+  background:#244d45ee; color:#fffef4; font-size:12px;
+}

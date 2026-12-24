@@ -3,9 +3,13 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 
+function splitResponse(buffer){
+  const match=/^(-|-?\d+ -?\d+)(?: (\d{1,4}) (-?[01]))?$/.exec(buffer.trim());
+  return match?[match[1],Math.min(4096,+match[2]||0),+match[3]||0]:['-',0,0];
+}
 // Probe during recent OS activity to confirm actual caret travel. Never block
 // Electron on a slow accessibility provider or keep old window positions.
-function createCaretProbe(app, screen) {
+function createCaretProbe(app, screen, onWheel) {
   const mac = process.platform === 'darwin';
   const executable = path.join(
     app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build'),
@@ -43,11 +47,14 @@ function createCaretProbe(app, screen) {
       if (child !== proc) return;
       buffer += chunk;
       if (!buffer.includes('\n')) return;
-      const match = /^(-?\d+) (-?\d+)$/.exec(buffer.trim());
+      const [coords,distance,direction] = splitResponse(buffer);
+      const match = /^(-?\d+) (-?\d+)$/.exec(coords);
       buffer = '';
+      const stale=Date.now()-received>650;
       received = Date.now();
       inflight = 0;
       point = null;
+      if(!stale && !discardReply && distance && onWheel)onWheel(received,distance,direction);
       if (match && !discardReply) {
         try {
           const pos = { x: Number(match[1]), y: Number(match[2]) };
@@ -73,7 +80,7 @@ function createCaretProbe(app, screen) {
     if (proc && !inflight) {
       discardReply = false;
       inflight = now;
-      proc.stdin.write('\n');
+      proc.stdin.write(onWheel?'w\n':'\n');
     }
     return now - received < 520 ? point : null;
   }
@@ -104,4 +111,4 @@ function typingAimAt(bounds, caret, cursor, previous) {
   };
 }
 
-module.exports = { createCaretProbe, typingAimAt };
+module.exports = {splitResponse, createCaretProbe, typingAimAt };

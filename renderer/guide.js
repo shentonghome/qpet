@@ -21,7 +21,7 @@ export class Guide {
   get open() { return !this.card.hidden; }
   start(config) {
     const touch = config.capabilities.touch;
-    const tablet = config.capabilities.overlay;
+    const overlay = config.capabilities.overlay;
     this.steps = [
       ['先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
         : '左键拍拍，右键顺毛。双击说「贴贴」。'],
@@ -29,11 +29,11 @@ export class Guide {
         : '按住右键滑选道具。睡着后，可以盖毯子。'],
       ['换个角度看', touch ? '双指一起拖动环视，双指轻点回正。'
         : '按住 Shift 拖动环视，Shift 单击回正。'],
-      touch ? (tablet ? ['换个地方陪你', '设置里可开启平板悬浮，轻点小窗上的返回键回来。']
+      touch ? (overlay ? ['换个地方陪你', '设置里可开启悬浮小窗，直接拖动，长按可放大或回小窝。']
         : ['一起拨毛线球', config.capabilities.tilt && config.experience.tilt
           ? '点毛线球，轻轻倾斜手机，也可以用手指拨给我。'
           : '点毛线球，用手指把球拨给我，看看我能接几次。'])
-        : config.experience.snap ? ['留一点安静', '拖到屏幕边缘收起，拉出来就回来。提醒可在设置里关。']
+        : config.experience.snap ? ['留一点安静', '贴边后继续向左或右推才收起，拉出来就回来。提醒可在设置里关。']
         : ['小客人来啦', '双击说「来只蝴蝶」。设置里能调整提醒和声音。']
     ];
     this.card.hidden = false;

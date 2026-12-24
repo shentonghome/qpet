@@ -29,7 +29,7 @@ import android.view.WindowManager;
 import android.view.WindowMetrics;
 import android.widget.FrameLayout;
 
-/** A tablet overlay exists only after a visible user action. It never restarts itself. */
+/** A pet overlay exists only after a visible user action. It never restarts itself. */
 public final class PetOverlayService extends Service {
     private static final String CHANNEL = "pet-window";
     private static final String STOP = "com.qpet.mobile.CLOSE_OVERLAY";
@@ -56,7 +56,7 @@ public final class PetOverlayService extends Service {
     @Override public IBinder onBind(Intent intent) { return null; }
 
     private boolean available() {
-        return PetSession.tablet(this) && Settings.canDrawOverlays(this);
+        return Settings.canDrawOverlays(this);
     }
 
     private Intent roomIntent() {
@@ -172,7 +172,7 @@ public final class PetOverlayService extends Service {
                 size.x - safe.getStableInsetRight(), size.y - safe.getStableInsetBottom());
         }
         box.fit(area.left, area.top, area.right, area.bottom,
-                frame.getResources().getDisplayMetrics().density);
+                frame.getResources().getDisplayMetrics().density, PetSession.tablet(frame.getContext()));
     }
 
     private void layout() {
@@ -201,7 +201,19 @@ public final class PetOverlayService extends Service {
 
     String side() { return box.side(); }
     void beginDrag() { box.start(); }
-    void dragBy(float dx, float dy) { if (box.drag(dx,dy)) resize(); }
+    void dragBy(float dx, float dy) {
+        String was = box.pending();
+        if (box.drag(dx,dy)) resize();
+        if (!java.util.Objects.equals(was, box.pending())) session.refresh();
+    }
+    boolean large() { return box.large(); }
+    boolean atEdge() { return box.pending() != null; }
+    void toggleSize() {
+        if (side() != null || closing) return;
+        box.toggleSize();
+        resize();
+        session.refresh();
+    }
 
     void endDrag(boolean snap) {
         box.end(snap);

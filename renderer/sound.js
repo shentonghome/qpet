@@ -82,7 +82,7 @@ export class PetSound {
     this.music.configure(prefs, quiet);
     this.volume = prefs.sound && !quiet ? Math.pow(prefs.volume / 100, 1.28) : 0;
     if (!this.volume) this.stop();
-    else if (!prefs.purr && this.clip === 'purr') this.stopVoice();
+    else if (prefs.voice===false || (!prefs.purr && this.clip === 'purr')) this.stopVoice();
     if (!prefs.chimes) for (const cue of this.cues) if (cue.bell) this.fadeCue(cue);
     if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.055);
   }
@@ -182,10 +182,10 @@ export class PetSound {
         Math.random() >= (voices[state.pet.breed]?.chance || 0))) return;
     const dog = !voices[state.pet.breed]?.purr;
     this.motion = new MotionCues(event,dog,direct);
-    if (['feed','water','hop','pounce','tease','play','dance','meow','bark','howl','hiss','growl','yawn'].includes(id))
+    if (['feed','water','hop','pounce','tease','play','dance','meow','bark','howl','hiss','growl','yawn','talk_back','pom','bat_ball','duck'].includes(id))
       this.stopVoice();
     if (id === 'feed' || id === 'water') this.buffer(id === 'feed' ? 'crunch' : 'lap');
-    if (id === 'hop' || id === 'pounce') this.buffer(dog ? 'paw_dog' : 'paw_soft');
+    if (id === 'hop' || id === 'pounce' || id === 'pom' || id === 'bat_ball') this.buffer(dog ? 'paw_dog' : 'paw_soft');
     if (['pet','pat','nuzzle','shake','sneeze','dig','dance','nose_touch','welcome_wag'].includes(id))
       this.play({...event, directed:true},state);
   }
@@ -207,7 +207,7 @@ export class PetSound {
   }
   async reply(actor,state) {
     if (!this.prefs?.replies || !this.volume || state.sleeping || actor?.mods?.sleeping ||
-        actor?.vitals.quiet || !actor || this.clip || !['idle','sit','lie','loaf','curl','stand','chin_rest','look','daze','sunbathe'].includes(actor.action)) return;
+        actor?.vitals.quiet || !actor || this.clip || !['idle','sit','lie','loaf','loaf_paws','company','curl','stand','chin_rest','look','daze','sunbathe'].includes(actor.action)) return;
     const before = actor.start;
     if (await this.play({actionId:'reply', source:'ui'},state) && actor.start === before) {
       actor.chirp = { start:actor.clock(), duration:Math.min(1.08,this.source?.buffer.duration || 0.46) };
@@ -226,7 +226,7 @@ export class PetSound {
         (now < this.nextAuto || !this.prefs.autoVoice || Math.random() >= (voices[state.pet.breed]?.chance || 0)))))
       return false;
     const cue = opts.cue || chooseSound(event, state, Math.random, this.previous);
-    if (!cue || (cue.clip === 'purr' && !this.prefs.purr)) return false;
+    if (this.prefs.voice===false || !cue || (cue.clip === 'purr' && !this.prefs.purr)) return false;
     this.stopVoice();
     const ticket = this.epoch;
     this.clip = cue.clip;

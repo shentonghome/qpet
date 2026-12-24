@@ -45,19 +45,25 @@
 }
 #roomProfile small { font-size: 12px; margin-top: 4px; opacity: 0.85; }
 #room #roomPreferences { width: 46px; height: 46px; background: #fffef6cc; }
-.touch.index #room #roomYarn {
+.touch.index #room :is(#roomYarn,#roomWalk) {
   height: 43px; padding: 0 13px; gap: 5px; margin: 0 7px 0 auto; background:#fffef6cc;
   font-size:13px; font-weight:600;
 }
-#roomYarn svg { width:23px; height:23px; }
-@media (max-width:360px) {
-  #room #roomYarn span { display:none; }
+#room #roomProfile { min-width:0; gap:5px; }
+#roomProfile > span { min-width:0; }
+#roomProfile small { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.touch.index #room #roomWalk { margin-left:0; }
+.touch.index #room :is(#roomYarn,#roomWalk,#roomPreferences) { flex-shrink:0; }
+:is(#roomYarn,#roomWalk) svg { width:23px; height:23px; }
+@media (max-width:421px) {
+  #room :is(#roomYarn,#roomWalk) span { display:none; }
+  .touch.index #room :is(#roomYarn,#roomWalk) { width:43px; padding:0; }
   #roomProfile b { max-width:38vw; }
 }
 #yarnPad, #yarnScore, #yarnHint,
 .playing-yarn .room-top, .playing-yarn .room-actions,
-.touch.index.playing-yarn :is(.poop-btn, #emote, #bubble), .touch.index:has(#firstSteps:not([hidden])) #room #roomYarn,
-.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room #roomYarn { display:none; }
+.touch.index.playing-yarn :is(.poop-btn, #emote, #bubble), .touch.index:has(#firstSteps:not([hidden])) #room :is(#roomYarn,#roomWalk),
+.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(#roomYarn,#roomWalk) { display:none; }
 .touch.index.playing-yarn #room::before {
   content:''; position:absolute; inset:0 0 35%; z-index:-1; pointer-events:none;
   background:var(--vista) center 18%/cover;
@@ -112,19 +118,47 @@
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) .room-actions { display:none; }
 .touch.index .poop-btn { bottom: 19%; right:6%; }
 .touch.index:has(#firstSteps:not([hidden])) .poop-btn { visibility: hidden; }
+#settingsSheet.lab {top:43%;height:57%;box-shadow:0 -3px 12px #243f3820;border-radius:18px 18px 0 0}
+body:has(#settingsSheet.lab) #stage {height:43%;pointer-events:none}
+body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-btn) {display:none !important}
+.touch.settings:has(#debug:not([hidden])) header,
+.touch.settings:has(#debug:not([hidden])) footer {padding:4px 11px}
+.touch.settings:has(#debug:not([hidden])) :is(#labNote,#debugLink,#version) {display:none}
+.touch.settings:has(#debug:not([hidden])) #btnClose {margin-left:auto}
+.touch.settings:has(#debug:not([hidden])) nav button {padding-block:7px}
+.touch.settings:has(#debug:not([hidden])) main {padding-block:5px}
+.touch.settings #debug .lab-head h3 {margin:0}
+.touch.settings #debug .lab-bar {margin:4px 0}
+.touch.settings #debug .lab-options {margin:4px 0; gap:5px}
+.touch.settings #debug .mini-btn {min-height:32px}
+.touch.settings #clipList {max-height:24vh;grid-template-columns:repeat(auto-fit,minmax(83px,1fr))}
+.touch.settings #clipList button {min-height:35px}
+.touch.settings #clipGroups button {min-height:29px}
+@media(orientation:landscape){
+  #settingsSheet.lab{top:0;left:47%;width:53%;height:100%;border-radius:18px 0 0 18px}
+  body:has(#settingsSheet.lab) #stage {width:47%;height:100%}
+}
 #settingsSheet { position:absolute; inset:0; width:100%; height:100%; z-index:100; border:0; }
-.float-controls, .floating :is(.room-top,.room-actions,#firstSteps) { display:none; }
-.floating .float-controls {
-  display:flex; top:4px; left:50%; transform:translateX(-50%); gap:5px;
-  color: #245944;
+.float-controls, #floatTouch, .floating :is(.room-top,.room-actions,#firstSteps,#hud,.poop-btn) { display:none !important; }
+.touch.floating:not(.docked) #floatTouch {
+  display:block !important; position:absolute; inset:0; z-index:18; touch-action:none;
+}
+.touch.floating:not(.docked) .float-controls.open {
+  display:flex !important; z-index:20; inset:0; margin:auto; padding:4px;
+  color:#245944; background:#f7fcf3f5; border-radius:16px; gap:2px;
+  width:min(100%,140px); height:min(100%,152px); flex-direction:column; box-sizing:border-box;
 }
 .touch.floating #room .float-controls button {
-  width:42px; height:34px; border:1px solid #8fa79874;
-  background:#fffef4e8; box-shadow:0 1px 5px #43232117;
+  width:100%; flex:1; border-radius:12px; font-size:clamp(12px,10vmin,16px);
 }
-.touch.floating #room #floatMove { width:66px; touch-action:none; }
-.touch.floating .bubble { top: 43px; font-size:12px; padding:4px 8px; }
-.touch.floating .toast { bottom: 15px; font-size:12px; }
+.touch.floating #room .float-controls button:active { background:#deefde; }
+.touch.floating #room #floatClose { color:#935449; }
+.touch.floating .bubble { top: 2px; font-size:11px; padding:3px 6px; max-width:96vw; }
+.touch.floating .toast { bottom: 3px; max-width:94vw; font-size:11px; }
+@media (max-width:120px) {
+  .touch.floating .bubble { display:none; }
+  .touch.floating .toast { white-space:normal; padding:3px 6px; }
+}
 .touch.floating .poop-btn { bottom: 6%; }
 .touch.floating #hud { top: 3px; max-height: 95vh; overflow:auto; gap: 7px; padding: 11px; }
 .touch.settings .desktop-controls { display:none; }

@@ -58,6 +58,7 @@
     pant: '哈…哈…',
     play_bow: '来玩呀！',
     head_tilt: '嗯？',
+    loaf_paws: '手手揣好了。',
     loaf: '爪爪藏好，变成小面包啦。',
     curl: '蜷起来暖乎乎的…',
     sunbathe: '晒太阳好舒服～',
@@ -65,7 +66,7 @@
     scoop: '便便铲干净啦，舒服多了！'
   };
   function localReplyFor(id) {
-    if (core.isAffection(id)) return '';
+    if (core.isAffection(id) || core.ACTIONS[id]?.daily) return '';
     return LOCAL_REPLY[id] || '嗯？';
   }
   function actionName(id) {
@@ -126,7 +127,7 @@
     return EMOTE_MAP[id] || null;
   }
   function describeOwnerEvent(state, id, text, prev, after) {
-    const name = state.pet.name || '小暹';
+    const name = state.pet.name || core.NAMES[state.pet.breed];
     const nm = '「' + actionName(id) + '」';
     if (id === 'feed')
       return (
@@ -179,6 +180,8 @@
       broadcastState, interruptBackground } = host;
     if (typeof id !== 'string' || core.INTERACTIVE_LIST.indexOf(id) === -1) return { ok: false, state: state };
     id = core.speciesCommand(state.pet.breed, id);
+    const sleepStyle=core.sleepStyles.includes(id)?id:null;
+    if (sleepStyle) id='sleep';
     if (id === 'meow') {
       const B0 = core.getBreedBehavior(state.pet.breed);
       if (B0.species === 'dog') id = B0.voice;
@@ -191,14 +194,27 @@
       }
       return { ...r, state };
     }
+    // Finding a pet should finish the same game. A second click cannot
+    // grant another reward, nor does it restart the animation.
+    if(id==='hide_box' && part==='found'){
+      if(active?.action!=='hide_box'||active.endsAt<=now||active.found) return {ok:false,state};
+      active.found=true;
+      state.missedBox=0;
+      core.noteInteraction(state,now);
+      state.stats.mood=Math.min(100,state.stats.mood+3);
+      if(!active.directed)core.recordCare(state,'hide_box',now);
+      memAdd('event','躲在纸箱后，只露出一点耳朵也被你找到啦。',2);
+      broadcastState();
+      return {ok:true,state};
+    }
     interruptBackground(true);
     core.noteInteraction(state, now);
-    if (id === 'play' || id === 'tease') {
+    if (id === 'play' || id === 'tease' || core.toyActions.includes(id)) {
       state.intent = null;
       state.waitingPlay = 0;
     }
     if (id === 'scoop') {
-      const name = state.pet.name || '小暹';
+      const name = state.pet.name || core.NAMES[state.pet.breed];
       const cr = core.cleanPoop(state, now);
       if (cr.ok) {
         core.recordCare(state, 'scoop', now);
@@ -221,7 +237,7 @@
       (id === 'pet' || id === 'pat') &&
       part === 'offered' &&
       !state.sleeping &&
-      active?.action === 'flex_paw' &&
+      ['flex_paw','shake_hands'].includes(active?.action) &&
       active.endsAt > now
     ) {
       bumpCounter('pats');
@@ -243,7 +259,7 @@
       if (id === 'pet') {
         emitAction({ actionId: 'pet', touch: pr.touch, dur: pr.dur, mode: 'once', source: 'ui' });
       } else if (pr.woke) {
-        memAdd('event', (state.pet.name || '小暹') + '被主人拍醒了', 3, { actionId: 'wake', ok: true });
+        memAdd('event', (state.pet.name || core.NAMES[state.pet.breed]) + '被主人拍醒了', 3, { actionId: 'wake', ok: true });
         playImmediate(
           { actionId: 'wake', dur: pr.dur, say: pr.say, source: 'ui', emote: '☀️' },
           { preApplied: true }
@@ -289,7 +305,7 @@
         text =
           '主人连续' +
           (id === 'pat' ? '拍' : '摸') +
-          (state.pet.name || '小暹') +
+          (state.pet.name || core.NAMES[state.pet.breed]) +
           '（8 秒内第 ' +
           np.count +
           ' 次，耐受约 ' +
@@ -311,7 +327,7 @@
           text =
             '主人' +
             (id === 'pat' ? '拍了拍' : '摸了摸') +
-            (state.pet.name || '小暹') +
+            (state.pet.name || core.NAMES[state.pet.breed]) +
             '（8 秒内第 ' +
             np.count +
             ' 次）→ 成功（说：“' +
@@ -321,7 +337,7 @@
           reply = res.say || '才不要呢～';
           emote = '💢';
           importance = 2;
-          text = '主人尝试摸' + (state.pet.name || '小暹') + ' → 失败：' + reply;
+          text = '主人尝试摸' + (state.pet.name || core.NAMES[state.pet.breed]) + ' → 失败：' + reply;
         }
       }
       if (np.dodge) text = '被轻摸时往旁边躲了躲：' + reply;
@@ -348,7 +364,7 @@
     const a = core.ACTIONS[id] || {};
     const prev = Object.assign({}, state.stats);
     const wasGreet = !!state.greetOnWake && id === 'wake';
-    const res = core.applyAction(state, id, now, {});
+    const res = core.applyAction(state, id, now, {sleepStyle});
     const after = state.stats;
     const sleepy = core.mind.senses(state, now).inertia > 0.48;
     const reply = res.ok
@@ -434,6 +450,10 @@
     const response = core.mind.answerMotion(state,now,step.action,step.touch);
     if (response && core.planAllowed(state,response,now))
       steps.push({ action:response, seconds:2.4, mode:'once', say:'' });
+    if(payload.touch?.style==='comfort') {
+      steps.push({action:'slow_blink',seconds:2.28,mode:'once',say:''},
+        {action:'nuzzle',seconds:3.51,mode:'once',say:''});
+    }
     const resume = continueRest(state, step.action, now);
     if (resume) {
       step.restingOn = resume.action;
@@ -461,6 +481,8 @@
       !understood.cmd &&
       text.match(/(?:摸摸?|拍拍?|挠挠?)(?:你的|它的)?(头|脑袋|耳朵|下巴|后背|背|肚皮|肚子|爪子?|尾巴)/);
     let cmd = core.speciesCommand(state.pet.breed, request);
+    const sleepStyle=core.sleepStyles.includes(cmd)?cmd:null;
+    if(sleepStyle) cmd='sleep';
     if (region || cmd === 'pet') {
       const part = region
         ? {
@@ -497,7 +519,7 @@
     if (cmd) {
       const requested = cmd;
       if (!understood.agreed) cmd = core.mind.mischief(state, cmd, now);
-      const res = core.applyAction(state, cmd, now, {});
+      const res = core.applyAction(state, cmd, now, {sleepStyle});
       const invite = res.ok && cmd === 'flex_paw' && (/击个?掌/.test(text) || understood.cmd === 'flex_paw');
       if (res.ok && cmd === 'sleep') state.waitToWake = !!understood.wait;
       if (res.ok && ['play', 'tease', 'run', 'hop'].includes(cmd)) {

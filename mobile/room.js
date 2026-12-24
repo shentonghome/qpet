@@ -11,6 +11,7 @@ export function attachRoom(api, state, ui) {
         <img alt=""><span><b></b><small></small></span>
       </button>
       <button type="button" id="roomYarn" aria-label="玩毛线球">${icon('yarn')}<span>毛线球</span></button>
+      <button type="button" id="roomWalk" aria-label="一起散步">${icon('stroll')}<span>散步</span></button>
       <button type="button" id="roomPreferences" aria-label="设置">${icon('settings')}</button>
     </div>
     <div id="yarnPad" tabindex="-1" aria-label="拨动毛线球"></div>
@@ -21,18 +22,11 @@ export function attachRoom(api, state, ui) {
       <button id="roomMenu" type="button">${icon('hand')}<span>互动</span></button>
       <button id="roomChat" type="button">${icon('chat')}<span>聊天</span></button>
     </nav>
-    <div class="float-controls">
-      <button type="button" aria-label="拖动悬浮窗" id="floatMove">
-        <svg width="22" height="14" fill="currentColor" aria-hidden="true" viewBox="0 0 22 14">
-          <circle cx="4" cy="4" r="1.6"/><circle cx="11" cy="4" r="1.6"/><circle cx="18" cy="4" r="1.6"/>
-          <circle cx="4" cy="10" r="1.6"/><circle cx="11" cy="10" r="1.6"/><circle cx="18" cy="10" r="1.6"/>
-        </svg>
-      </button>
-      <button type="button" aria-label="回到应用" id="floatBack">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-          <path d="M9 4H4v16h16V15M13 3h8v8M21 3 11 13"/>
-        </svg>
-      </button>
+    <div id="floatTouch"></div>
+    <div class="float-controls" role="group" aria-label="悬浮小窗">
+      <button type="button" id="floatResize">放大</button>
+      <button type="button" id="floatBack">回小窝</button>
+      <button type="button" id="floatClose">关闭悬浮</button>
     </div>`;
   document.body.append(room);
   const $ = s => room.querySelector(s);
@@ -40,21 +34,54 @@ export function attachRoom(api, state, ui) {
   $('#roomChat').onclick = ui.chat;
   $('#roomProfile').onclick = ui.hud;
   $('#roomPreferences').onclick = api.openSettings;
-  $('#floatBack').onclick = api.returnToApp;
-  const grip = $('#floatMove');
-  let drag;
+  const grip = $('#floatTouch'), controls = $('.float-controls');
+  let drag, timeout;
+  function dismiss() {
+    clearTimeout(timeout);
+    controls.classList.remove('open');
+  }
+  for (const [id,action] of [['Back',api.returnToApp],['Close',api.closeFloat],['Resize',api.resizeFloat]]) {
+    $('#float'+id).onclick=()=>{ dismiss(); action(); };
+  }
+  api.onConfig(c=>{
+    $('#floatResize').textContent=c.floatLarge?'缩小':'放大';
+    if (!c.floating || c.paused || c.docked) {
+      clearTimeout(drag?.press);
+      drag=null;
+      dismiss();
+    }
+  });
   grip.onpointerdown = e => {
-    if (drag) return;
+    if (drag || !e.isPrimary) return;
+    if (controls.classList.contains('open')) return dismiss();
     drag = {id:e.pointerId,x:e.screenX,y:e.screenY};
     grip.setPointerCapture(e.pointerId);
-    api.dragStart();
+    drag.press = setTimeout(()=>{
+      drag.held=true;
+      controls.classList.add('open');
+      timeout=setTimeout(dismiss,5200);
+    },520);
   };
   grip.onpointermove = e => {
-    if (drag?.id === e.pointerId) api.dragMove(e.screenX-drag.x,e.screenY-drag.y);
+    if (drag?.id !== e.pointerId || drag.held) return;
+    const dx=e.screenX-drag.x, dy=e.screenY-drag.y;
+    if (!drag.moving) {
+      if (Math.hypot(dx,dy)<6) return;
+      clearTimeout(drag.press);
+      drag.moving=true;
+      api.dragStart();
+    }
+    api.dragMove(dx,dy);
   };
   grip.onlostpointercapture = grip.onpointercancel = grip.onpointerup = e => {
     if (drag?.id !== e.pointerId) return;
-    api.dragEnd();
+    clearTimeout(drag.press);
+    if (drag.moving) api.dragEnd(e.type!=='pointerup');
+    else if (!drag.held && e.type==='pointerup') {
+      // A tiny window is a single hit target. Never use a previously armed
+      // care tool here, and do not wake a sleeping pet on accidental taps.
+      if (!ui.snapshot().state.sleeping) api.interact('pet','head');
+    }
     drag=null;
   };
   let lastBreed;

@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('qpet', {
   setWeatherApiKey: function (key) {
     return ipcRenderer.invoke('qpet:setWeatherApiKey', key);
   },
+  weatherCredit: target=>ipcRenderer.invoke('qpet:weatherCredit',target),
+  locateWeather: () => ipcRenderer.invoke('qpet:locate'),
   weatherRefresh: function () {
     return ipcRenderer.invoke('qpet:weatherRefresh');
   },
@@ -86,12 +88,16 @@ contextBridge.exposeInMainWorld('qpet', {
   dragMove: function (dx, dy) {
     ipcRenderer.send('qpet:dragMove', { dx: dx, dy: dy });
   },
-  dragEnd: function () {
-    ipcRenderer.send('qpet:dragEnd');
+  dragEnd: function (cancelled = false) {
+    ipcRenderer.send('qpet:dragEnd', !!cancelled);
   },
   onState: function (cb) {
     return on('pet:state', cb);
   },
+  usage:()=>ipcRenderer.invoke('qpet:usage'),
+  tapVersion:()=>ipcRenderer.invoke('qpet:tapVersion'),
+  preview:opt=>ipcRenderer.invoke('qpet:preview',opt),
+  onOpenLab:cb=>on('qpet:openLab',cb),
   onPreview: (cb) => on('pet:preview', cb),
   onAction: function (cb) {
     return on('pet:action', cb);
@@ -108,6 +114,7 @@ contextBridge.exposeInMainWorld('qpet', {
   onLlm: function (cb) {
     return on('pet:llm', cb);
   },
+  onScroll: cb=>on('pet:scroll',cb),
   onTyping: function (cb) {
     return on('pet:typing', cb);
   },

@@ -1,3 +1,4 @@
+import {setupUsage} from './usage.js';
 import { PetSound } from './sound.js';
 import { chooseTrack, tracks } from './music.js';
 const audition = new PetSound();
@@ -32,23 +33,7 @@ let companions = {};
 function showCareTimes(times = {}) {
   const list = $('#careTimes');
   list.replaceChildren();
-  const labels = {
-    feed: '吃饭',
-    water: '喝水',
-    bathe: '洗澡',
-    scoop: '打扫',
-    heal: '看病',
-    play: '玩耍',
-    pet: '抚摸',
-    highfive: '击掌',
-    chat: '聊天',
-    nose_touch: '碰鼻尖',
-    blanket: '盖毯子',
-    nuzzle: '贴贴',
-    dance: '一起跳舞',
-    sleep: '入睡',
-    wake: '醒来'
-  };
+  const labels={feed:'吃饭',water:'喝水',bathe:'洗澡',heal:'看病',play:'玩耍'};
   const two = (n) => String(n).padStart(2, '0');
   const now = new Date();
   const dateKey = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
@@ -143,9 +128,9 @@ function buildBreedGrid() {
 }
 
 const preferenceFields = [...document.querySelectorAll('[data-pref]')];
-for (const [value,label] of Object.entries(tracks)) $('#score').add(new Option(label,value));
-const prefsFromForm = () => Object.fromEntries(preferenceFields.map((el) =>
-  [el.dataset.pref, el.type === 'range' ? Number(el.value) : el.tagName === 'SELECT' ? el.value : el.checked]));
+const prefsFromForm = () => window.QPetPlatform.preferences(config?.experience,
+  Object.fromEntries(preferenceFields.map(el=>[el.dataset.pref,el.type==='checkbox'?el.checked:
+    ['number','range'].includes(el.type)?Number(el.value):el.value])));
 let previewEnd;
 function endMusic() {
   clearTimeout(previewEnd);
@@ -156,7 +141,7 @@ function endMusic() {
 async function listenMusic() {
   if ($('#hearMusic').getAttribute('aria-pressed') === 'true') return endMusic();
   const prefs = prefsFromForm();
-  const id = prefs.score === 'auto' ? chooseTrack({...state,pet:{...state.pet,breed:selectedBreed}},state.activity) : prefs.score;
+  const id = chooseTrack({...state,pet:{...state.pet,breed:selectedBreed}},state.activity);
   audition.stop();
   audition.unlock();
   if (!audition.ctx) return toast('当前设备没有可用的声音输出');
@@ -175,8 +160,10 @@ async function listenMusic() {
 function updateSoundControls() {
   const prefs = prefsFromForm();
   $('#levelText').textContent = prefs.volume + '%';
-  $('#hearVoice').disabled = !prefs.sound || !prefs.volume;
-  $('#hearPurr').disabled = $('#hearVoice').disabled || !prefs.purr;
+  $('#hearVoice').disabled = !prefs.sound || !prefs.voice || !prefs.volume;
+  $('#quietHours').hidden=$('#quietHint').hidden=!prefs.quietNight;
+  for(const [toggle,input] of [['remindStand','standMinutes'],['remindWater','waterMinutes']])
+    document.querySelector('[data-pref='+input+']').disabled=!prefs[toggle];
   audition.configure(prefs);
   $('#scoreLevelText').textContent = prefs.musicVolume + '%';
   $('#hearMusic').disabled = !prefs.music || !prefs.musicVolume;
@@ -199,7 +186,7 @@ async function listen(purr) {
 function fill() {
   const prefs = window.QPetPlatform.preferences(config.experience);
   for (const el of preferenceFields) {
-    if (el.type === 'range' || el.tagName === 'SELECT') el.value = prefs[el.dataset.pref];
+    if (el.type !== 'checkbox') el.value = prefs[el.dataset.pref];
     else el.checked = prefs[el.dataset.pref];
   }
   updateSoundControls();
@@ -286,6 +273,7 @@ function updateWeatherModeUi() {
   $('#wManual').style.display = mode === 'manual' ? 'block' : 'none';
   $('#wOpenMeteo').style.display = mode === 'open-meteo' ? 'block' : 'none';
   $('#wCustom').style.display = mode === 'custom' ? 'block' : 'none';
+  $('#weatherCredit').hidden = mode !== 'open-meteo';
 }
 
 function renderWeatherStatus(st) {
@@ -315,6 +303,11 @@ function renderWeatherStatus(st) {
 }
 
 async function save({ floatAfterSave = false } = {}) {
+  for(const el of preferenceFields) if(!el.disabled && !el.checkValidity()){
+    $('[data-tab=comfort]').click();
+    el.reportValidity();
+    return;
+  }
   const patch = {
     experience: prefsFromForm(),
     llm: {
@@ -398,6 +391,77 @@ async function resetPet() {
   }
 }
 
+function setupLab(){
+  const version=$('#version'), link=$('#debugLink');
+  version.textContent='v'+config.version;
+  link.hidden=!config.debug.unlocked;
+  version.onclick=async()=>{
+    if(config.debug.unlocked)return;
+    if(await qpet.tapVersion()){
+      link.hidden=false;
+      if(!config.capabilities.touch)toast('已开启调试，下次打开仍可使用');
+      link.click();
+    }
+  };
+  const list=$('#clipList');
+  const options=()=>({rate:Number($('#clipRate').value),bones:$('#clipBones').checked,
+    loop:$('#clipLoop').checked,side:Number($('#clipSide').value),offline:$('#clipOffline').checked});
+  const send=(op,id)=>qpet.preview({op,id,...options()});
+  let paused=false;
+  function pause(on){paused=on;$('#clipPause').textContent=on?'继续':'暂停';}
+  const open=async()=>{
+    const clips=await qpet.preview({op:'list'});
+    if(!Array.isArray(clips))return;
+    endMusic();
+    for(const el of document.querySelectorAll('nav button'))el.classList.remove('active');
+    for(const page of document.querySelectorAll('main section'))page.hidden=page.id!=='debug';
+    $('main').scrollTop=0;
+    list.replaceChildren();
+    $('#clipFilter').value='';
+    for(const {id,name,group} of clips){
+      const b=document.createElement('button');
+      b.dataset.clip=id;b.dataset.group=group;b.textContent=name;
+      b.onclick=()=>{
+        list.querySelector('.active')?.classList.remove('active');
+        b.classList.add('active');pause(false);
+        send('play',id);
+      };
+      list.append(b);
+    }
+    filter('all');
+  };
+  link.onclick=open;
+  qpet.onOpenLab?.(open);
+  if(location.hash==='#debug'&&config.debug.unlocked)open();
+  const groups=document.querySelectorAll('#clipGroups button');
+  let current='all';
+  function filter(group){
+    current=group;
+    const key=$('#clipFilter').value.trim().toLowerCase().replaceAll('踹','揣');
+    for(const b of groups)b.setAttribute('aria-pressed',String(b.dataset.group===group));
+    for(const el of list.children){
+      const id=el.dataset.clip;
+      const label=id==='loaf_paws'?el.textContent+' 农民揣 揣手手':el.textContent;
+      el.hidden=(group!=='all' && el.dataset.group!==group) || (!label.includes(key)&&!id.includes(key));
+    }
+    list.scrollTop=0;
+  }
+  for(const b of groups)b.onclick=()=>{
+    $('#clipFilter').value='';
+    filter(b.dataset.group);
+  };
+  $('#clipFilter').oninput=()=>filter(current);
+  for(const el of document.querySelectorAll('#debug .lab-options input,#clipSide,#clipRate'))
+    el.onchange=()=>send('adjust');
+  $('#clipPause').onclick=()=>{pause(!paused);send(paused?'pause':'resume');};
+  $('#clipStep').onclick=()=>{pause(true);send('step');};
+  $('#clipHome').onclick=()=>send('home');
+  $('#exitPreview').onclick=()=>{
+    pause(false);send('stop');
+    list.querySelector('.active')?.classList.remove('active');
+  };
+}
+
 async function boot() {
   const b = await qpet.bootstrap();
   state = b.state;
@@ -407,7 +471,6 @@ async function boot() {
   companions = b.companions;
   fill();
   if (config.capabilities.touch) {
-    $('#eventsRow').hidden = true;
     $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
@@ -418,14 +481,14 @@ async function boot() {
     }
     $('#tabletMode').hidden = !config.capabilities.overlay;
     $('#startFloating').onclick = () => save({ floatAfterSave: true });
-    $('#climateHint').textContent = '自动模式随季节模拟约 22～25℃ 的室温。冷热会影响睡姿和运动后喘气。';
-    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球，用手指拨动，或轻轻倾斜支持重力感应的设备。';
+    $('#inWeatherMode option[value=custom]').remove();
+    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球一起接球。散步时轻倾设备，或直接点地面带路。';
   }
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
   $('#hearVoice').onclick = () => listen(false);
-  $('#hearPurr').onclick = () => listen(true);
   $('#hearMusic').onclick = listenMusic;
-  $('#score').onchange = endMusic;
+  setupLab();
+  setupUsage(qpet);
   window.addEventListener('pagehide', () => { audition.stop(); endMusic(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { audition.stop(); endMusic(); }
@@ -435,6 +498,7 @@ async function boot() {
     if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
     if (c.debug.camera !== config.debug.camera) $('#inDebugCamera').checked = c.debug.camera;
     config = c;
+    $('#debugLink').hidden=!config.debug?.unlocked;
   });
   qpet.onState((s) => {
     if (!$('#diary').hidden && selectedBreed === s.pet.breed) {
@@ -446,8 +510,9 @@ async function boot() {
   });
   for (const button of document.querySelectorAll('nav button'))
     button.onclick = () => {
+      if(!$('#debug').hidden)qpet.preview({op:'close'});
       audition.stop();
-        endMusic();
+      endMusic();
       for (const el of document.querySelectorAll('nav button')) el.classList.toggle('active', el === button);
       for (const page of document.querySelectorAll('main section'))
         page.hidden = page.id !== button.dataset.tab;
@@ -468,6 +533,36 @@ async function boot() {
   $('#inApiKey').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') save();
   });
+  for (const link of document.querySelectorAll('[data-credit]')) link.onclick=e=>{
+    e.preventDefault();
+    qpet.weatherCredit?.(link.dataset.credit);
+  };
+  const locate = $('#getLocation'), hint=$('#locationHint');
+  let edit=0;
+  for (const id of ['City','Lat','Lon','Mode']) $('#inWeather'+id).addEventListener('input',()=>{edit++;hint.textContent='';});
+  $('#forgetLocation').onclick=()=>{
+    edit++;
+    for(const id of ['City','Lat','Lon']) $('#inWeather'+id).value='';
+    $('#inWeatherEnabled').checked=false;
+    hint.textContent='保存后会清除地点并停止天气查询。';
+  };
+  locate.hidden=!qpet.locateWeather;
+  locate.onclick=async()=>{
+    const stamp=++edit;
+    locate.disabled=true;
+    hint.textContent='正在申请一次系统定位…';
+    try {
+      const point=await qpet.locateWeather();
+      if(stamp!==edit)return;
+      if(!point || !Number.isFinite(point.lat) || !Number.isFinite(point.lon)) throw Error();
+      $('#inWeatherLat').value=point.lat.toFixed(1);
+      $('#inWeatherLon').value=point.lon.toFixed(1);
+      $('#inWeatherCity').value='';
+      hint.textContent='大致位置已填入。确认后可启用并保存，或直接点刷新。';
+    } catch {
+      if(stamp===edit)hint.textContent='暂时无法定位。请检查系统授权，或填入城市、手动设置天气。';
+    } finally { locate.disabled=false; }
+  };
   $('#inWeatherMode').addEventListener('change', updateWeatherModeUi);
   $('#btnWeatherRefresh').addEventListener('click', async () => {
     const el = $('#weatherStatus');
@@ -481,6 +576,7 @@ async function boot() {
         // 立即刷新会使用已保存配置；未保存的新 URL 先提示
       }
       const pre = await qpet.saveConfig({
+        refreshSeparately:true,
         weather: {
           enabled: true,
           briefing: $('#inBriefing').checked,

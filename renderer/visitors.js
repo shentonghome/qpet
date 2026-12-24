@@ -1,5 +1,7 @@
 import { group, bead, stem, glow, star } from './miniatures.js';
-import { TAU, smooth } from './math.js';
+import * as T from './three.js';
+import { flightAt } from './flight.js';
+import { TAU, smooth, clamp } from './math.js';
 
 const { sin, cos, PI } = Math;
 
@@ -94,31 +96,102 @@ function saucer(g) {
     const theta=(i-2.5)*0.43;
     windows.push(bead(g,0xffde6b,1.06*sin(theta),-0.026,0.903*cos(theta),0.084));
   }
-  const beam=glow(g,0x8df4ce,0,-0.925,-0.25,2.21,1.89,0.67,true);
-  const spark=star(g,0.45,-0.84,0.16);
+  const base=bead(g,[0x146585,0x9d93fc],0,-.204,0,.72,.19,.79);
+  base.renderOrder=-1;
+  bead(g,0xa9ffe6,0,-.342,.12,.351,.076,.42);
   return t => {
-    const a=t * 4;
-    g.rotation.z=0.125*sin(a);
-    g.rotation.x=0.13;
-    beam.rotation.z=-g.rotation.z;
-    for (const [j,m] of windows.entries()) m.scale.setScalar(0.065+0.048*(sin(j+a*2)+1)*0.5);
-    spark.position.y=-0.89+0.27*sin(a);
-    spark.rotation.z=-a/2;
+    const a=t*4;
+    g.rotation.z=.077*sin(a)+.18*smooth(1.38,.41,t)-.315*smooth(4,4.57,t);
+    g.rotation.x=.126;
+    for (const [j,m] of windows.entries()) m.scale.setScalar(.065+.052*(sin(j+a*2)+1)*.5);
   };
+}
+
+function abduction(layer,direction) {
+  const ship=group(layer), tick=saucer(group(ship));
+  const shaft=group(layer);
+  const cone=glow(shaft,0x7fffe8,0,0,-.27,2.27,2.51,.368,true);
+  const halo=glow(shaft,0x9affef,0,0,-.09,1.61,.233,.59);
+  const dust=Array.from({length:11},(_,i)=>star(shaft,0,0,.034,i%3?0x76eac7:0xffd057));
+  return {
+    duration:8.2,
+    update(t,aspect=1) {
+      const f=flightAt(t);
+      if (!f) return {x:0,y:0};
+      const tall=Math.min(.694,Math.max(0,1/aspect-1));
+      const size=.292+.138*tall;
+      const x=direction*(-1.26*(1-smooth(0,1.37,t))+.039*sin(t*3)+1.89*smooth(3.86,4.97,t));
+      const y=.637+.703*tall+.021*sin(4.71*t)+.59*smooth(4.18,4.86,t);
+      ship.position.set(x,y,0);
+      ship.scale.setScalar(size);
+      ship.visible=t<4.86;
+      tick(t);
+      shaft.visible=f.beam>.001;
+      if(shaft.visible) {
+        const ground=-.748-.439*tall,h=y-ground;
+        shaft.position.set(x,(y+ground)*.5,0);
+        cone.scale.set(.64+.36*f.beam,h/1.578,1);
+        cone.material.uniforms.alpha.value=cone.material.userData.level*f.beam;
+        halo.position.y=-.5*h;
+        halo.scale.set(f.beam,f.beam,1);
+        for(const [i,s] of dust.entries()) {
+          const u=(i*.643+t*.539)%1;
+          const angle=i*2.40+t*2.61;
+          s.position.set(cos(angle)*(.52-.411*u),h*(u-.5),-.082+.23*sin(angle));
+          s.rotation.z=angle;
+          s.scale.setScalar(f.beam*sin(PI*u)*(.016+.028*(i%3)/2));
+        }
+      }
+      return {x:clamp(x,-1,1),y:clamp(-y,-1,1),flight:{...f,x,y}};
+    }
+  };
+}
+
+function plane(g) {
+  const nose=[1.23,.096,0],crease=[-.676,-.064,0];
+  function panel(a,b,c,color) {
+    const mesh=new T.Mesh(new T.BufferGeometry().setFromPoints([a,b,c].map(v=>new T.Vector3(...v))),
+      new T.MeshPhongMaterial({color,transparent:true,side:T.DoubleSide,depthWrite:false,shininess:2}));
+    mesh.geometry.computeVertexNormals();
+    g.add(mesh);
+  }
+  for (const s of [-1,1]) {
+    const ridge=[-.91,.119,.152*s];
+    panel(nose,ridge,crease,0x5981b7);
+    panel(nose,[-1.04,.199,.854*s],ridge,s===1?0xfde7ae:0x99cdf9);
+    stem(g,0xf08a59,[[.855,.106,.14*s],[.341,.123,.31*s],[-.229,.16,.493*s]],.033);
+  }
+  return t=>{
+    g.rotation.set(.51+.68*sin(t*2.07),.42*cos(t*1.58),.22*cos(t*2.91)-.19);
+  };
+}
+
+function plume(g) {
+  stem(g,0x996f63,[[-.28,-1.09,.03],[0,.02,.03],[.28,.921,0]],.041);
+  for(const s of [-1,1]) for(let i=0;i<8;i++) {
+    const u=i/8, y=-.622+1.403*u;
+    const w=.218*(1-u*.69)+.066*sin(u*PI);
+    const barb=bead(g,[0xb35a58,0xffdbc1],.265*y+s*w*.62,y+.072,-.025,w*.567,.312-u*.137,.068);
+    barb.rotation.z=-.249-s*(.632-.349*u);
+  }
+  return t=>g.rotation.set(.246*cos(t*1.8),.74*cos(t*2.1),.85*sin(t*2.61)-.23);
 }
 
 const definitions = {
   butterfly: [butterfly, 7.3, 0.102],
   bird: [bird, 4.7, 0.106],
   ladybug: [ladybug, 8.8, 0.096],
-  ufo: [saucer, 6.4, 0.118]
+  plane: [plane, 5.49, .162],
+  feather: [plume, 7.47, .135],
+  ufo: null
 };
 export const visitors = Object.keys(definitions);
 export function invitedVisitor(message) {
-  const noun = /^(?:我?想看|看看|来[一只个架]*|请来|叫来|邀请|看)?(?:小)?(蝴蝶|鸟|瓢虫|飞碟|ufo)(?:来玩|吧|呀|！|!)?$/iu.exec(message.trim())?.[1];
-  return noun && ({'蝴蝶':'butterfly', '鸟':'bird', '瓢虫':'ladybug', '飞碟':'ufo', ufo:'ufo'})[noun.toLowerCase()];
+  const noun = /^(?:我?想看|看看|来[一只个架片根]*|请来|叫来|邀请|看)?(?:小)?(蝴蝶|鸟|瓢虫|纸飞机|羽毛|飞碟|ufo)(?:来玩|吧|呀|！|!)?$/iu.exec(message.trim())?.[1];
+  return noun && ({'蝴蝶':'butterfly', '鸟':'bird', '瓢虫':'ladybug', '纸飞机':'plane', '羽毛':'feather', '飞碟':'ufo', ufo:'ufo'})[noun.toLowerCase()];
 }
 export function makeVisitor(layer, kind, direction = 1) {
+  if(kind==='ufo') return abduction(layer,direction);
   const [builder, duration, scale] = definitions[kind];
   const mover = group(layer);
   const tick = builder(group(mover));
@@ -135,9 +208,12 @@ export function makeVisitor(layer, kind, direction = 1) {
         y = 0.716 + 0.126 * sin(3*TAU*u) - 0.425 * Math.pow(Math.abs(x), 4);
       } else if (kind === 'bird') {
         y = 0.629 + 0.163 * sin(PI * u) + 0.028 * cos(15 * t);
+      } else if(kind==='plane') {
+        x=-.952+1.899*u+.133*sin(TAU*u);
+        y=.61+.197*sin(2.23*TAU*u)-.576*u**3;
       } else {
-        x = -0.79 + smooth(0,0.443,u) * 0.93 + smooth(0.601,1,u) * 0.633;
-        y = 0.72 + 0.076 * sin(u*TAU*2) + 0.021 * sin(t*10);
+        x=.432*cos(1.89*t)*(.27+.73*(1-u))+.227-.48*u;
+        y=.954-1.744*u+.079*cos(3*t);
       }
       mover.position.set(x*direction,y,0);
       mover.scale.set(scale*direction,scale,scale);

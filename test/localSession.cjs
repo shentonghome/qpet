@@ -118,7 +118,7 @@ try {
   };
   minutes(60);
   assert.deepEqual(events.map(e=>[e.name,e.value.stand,e.value.water]),
-    [['ui',true,false],['ui',false,true]]);
+    [['ui',true,false],['ui',true,true]]);
   room.saveConfig({experience:{remindStand:false,remindWater:false}});
   events.length=0;
   minutes(80);

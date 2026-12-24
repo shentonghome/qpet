@@ -24,7 +24,7 @@ const { capabilities, preferences, night } = require('../shared/platform.js');
 const { DeskMoments, observeDesktop } = require('./ambient.js');
 const desk = new DeskMoments();
 const { BreakClock } = require('../shared/reminders.js');
-const { sides, nearestEdge, edgeBounds, alongEdge } = require('./edge.js');
+const { sides, nearestEdge, edgeBounds, alongEdge, cornerLook } = require('./edge.js');
 const platform = capabilities(process.platform);
 const breakClock = new BreakClock();
 let edgeTimer = null;
@@ -58,14 +58,17 @@ let compactTimer = null;
 let llmCalls = [];
 let llmBusy = false;
 const llmStatus = { phase: '', lastSource: '', lastAt: 0, lastError: '' };
-let llmLogSeq = 1;
+let llmLogSeq = 1,usageLedger;
+const {UsageLedger}=require('./usage');
+const agency = require('./agency');
 let autoCompactDisabled = false;
 let carePaused = false;
 let envLocked = false;
 let timeline = null;
 let pendingPlan = null;
 const { createCaretProbe, typingAimAt } = require('./caret.js');
-const caretProbe = createCaretProbe(app, screen);
+const scroll=require('./scroll').scrollInterest();
+const caretProbe = createCaretProbe(app, screen,scroll.add);
 let typingTimer = null;
 let typingState = null;
 let chatOpen = false;
@@ -113,7 +116,7 @@ const DEFAULT_CONFIG = {
   tool: 'hand',
   hintGestureSeen: false,
   shortcuts: true,
-  debug: { enabled: false, action: true, expression: true, state: false, camera: false },
+  debug: { unlocked:false,enabled: false, action: true, expression: true, state: false, camera: false },
   weather: {
     enabled: false,
     briefing: true,
@@ -131,6 +134,7 @@ function emitAction(payload) {
     payload.label = actionName(payload.actionId);
   if (state && payload) {
     payload.vitals = { ...core.mind.senses(state), seed: state.sleepSeed };
+    if (payload.actionId === 'sleep') payload.sleepStyle = state.sleepStyle;
     payload.enterSleep = payload.actionId === 'sleep' && Date.now() - state.sleepSince < 2000;
   }
   sendToRenderer('pet:action', payload);
@@ -230,6 +234,7 @@ function deepWeather(dst, src) {
 }
 
 function loadStore() {
+  usageLedger=new UsageLedger(filePath('usage.jsonl'));
   migrateLegacyData();
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
@@ -242,6 +247,8 @@ function loadStore() {
   config.llm = Object.assign({}, DEFAULT_CONFIG.llm, rawCfg.llm || {});
   config.weather = deepWeather(DEFAULT_CONFIG.weather, rawCfg.weather);
   config.debug = Object.assign({}, DEFAULT_CONFIG.debug, rawCfg.debug || {});
+  config.debug.unlocked=rawCfg.debug?.unlocked===true;
+  if(!config.debug.unlocked)config.debug.enabled=false;
   if (rawCfg.autonomySeconds === undefined) {
     if (rawCfg.autonomyMinutes)
       config.autonomySeconds = Math.max(15, Math.min(600, Math.round(Number(rawCfg.autonomyMinutes) * 60)));
@@ -272,7 +279,7 @@ function loadStore() {
         petState: core.sanitizeState(entry.petState)
       };
     }
-  state = rawState ? core.sanitizeState(rawState) : core.createState('siamese', '小暹');
+  state = rawState ? core.sanitizeState(rawState) : core.createState('siamese');
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
   ensureMemory();
   if (!state.counters) state.counters = { date: todayStr(), drags: 0, pats: 0 };
@@ -514,6 +521,7 @@ function setDock(side) {
     const b = win.getBounds();
     config.window = petBounds(config.petSize, screen.getDisplayMatching(b).workArea, b);
     interruptBackground(true);
+    agency.observe(state, 'quiet', Date.now());
     clearTimeline();
     clearTrayHoverOnHide();
     caretProbe.stop();
@@ -689,10 +697,12 @@ function createWindow() {
   if (SMOKE) setTimeout(runSmoke, 8000);
 }
 
-function openSettingsWindow() {
+function openSettingsWindow(tab) {
+  const lab=tab==='debug'&&config.debug.unlocked;
   if (settingsWin && !settingsWin.isDestroyed()) {
     settingsWin.show();
     settingsWin.focus();
+    if(lab)settingsWin.webContents.send('qpet:openLab');
     return;
   }
   const area = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea;
@@ -719,20 +729,22 @@ function openSettingsWindow() {
     }
   });
   settingsWin.setMenuBarVisibility(false);
-  settingsWin.loadURL('app://qpet/renderer/settings.html');
+  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':''));
   settingsWin.once('ready-to-show', function () {
     if (settingsWin) settingsWin.show();
     sendToRenderer('pet:config', publicConfig());
   });
   settingsWin.on('closed', function () {
     settingsWin = null;
+    if(config.debug.unlocked)sendToRenderer('pet:preview',{op:'close'});
     sendToRenderer('pet:config', publicConfig());
   });
 }
 
-const { createShortcuts, actionMenu } = require('./shortcuts.js');
+const { createShortcuts } = require('./shortcuts.js');
 const shortcuts = createShortcuts(globalShortcut, runShortcut);
-let showDebugMenu = false;
+const labTools=require('../shared/platform');
+const versionTap=labTools.unlockClicks();
 
 function changeDebug(key) {
   config.debug[key] = !config.debug[key];
@@ -745,14 +757,11 @@ function changeDebug(key) {
 }
 function runShortcut(id) {
   if (!win || win.isDestroyed() || envLocked) return;
-  if (id === 'debug') {
-    showDebugMenu = !showDebugMenu;
-    refreshTrayMenu();
-    tray?.setToolTip(showDebugMenu ? 'QPet · 调试菜单已开启' : 'QPet 桌面宠物');
-    sendToRenderer('pet:ui', showDebugMenu ? 'debug-on' : 'debug-off');
-    return;
+  if (id==='debug'||id==='panel'){
+    if(!config.debug.unlocked)return;
+    if(id==='debug')return openSettingsWindow('debug');
+    return changeDebug('enabled');
   }
-  if (id === 'panel') return changeDebug('enabled');
   if (wheelBase || dragPos || chatOpen || settingsWin?.isFocused()) return;
   if (['feed', 'water', 'play', 'gaze'].includes(id)) {
     if (config.dockSide) setDock(null);
@@ -761,7 +770,6 @@ function runShortcut(id) {
   }
 }
 function debugMenu() {
-  const breed = state.pet.breed;
   return {
     label: '调试',
     submenu: [
@@ -778,18 +786,8 @@ function debugMenu() {
         click: () => changeDebug('camera')
       },
       { type: 'separator' },
-      {
-        label: '动作列表',
-        submenu: actionMenu(core, breed, (id) => {
-          if (state.pet.breed !== breed || !win || envLocked) return;
-          if (!win.isVisible()) win.showInactive();
-          sendToRenderer('pet:preview', id);
-        })
-      },
-      { label: '结束动作预览', click: () => sendToRenderer('pet:preview', null) },
-      { label: '预览不改变饱食、健康或日记', enabled: false },
-      { type: 'separator' },
-      { label: '隐藏调试菜单', click: () => runShortcut('debug') }
+      { label:'动作调试…',click:()=>openSettingsWindow('debug') },
+      { label:'结束动作预览',click:()=>sendToRenderer('pet:preview',null) }
     ]
   };
 }
@@ -852,7 +850,7 @@ function buildTrayMenu() {
       }
     });
   }
-  if (showDebugMenu) items.push(debugMenu());
+  if (config.debug.unlocked) items.push(debugMenu());
   items.push({ type: 'separator' });
   items.push({
     label: '打开数据目录',
@@ -1007,6 +1005,8 @@ function publicConfig() {
     capabilities: platform,
     settingsOpen: !!settingsWin?.isVisible(),
     docked: config.dockSide || null,
+    corner: !config.dockSide && ['x','y','width','height'].every(k=>Number.isInteger(config.window?.[k]))
+      ? cornerLook(config.window, screen.getDisplayMatching(config.window).workArea) : 0,
     experience: preferences(config.experience),
     llm: {
       contextSize: config.llm.contextSize || 8192,
@@ -1027,8 +1027,10 @@ function publicConfig() {
     hintGestureSeen: !!config.hintGestureSeen,
     shortcuts: config.shortcuts !== false,
     keys: shortcuts.info(),
+    version:app.getVersion(),
     platform: process.platform,
     debug: {
+      unlocked:!!config.debug.unlocked,
       enabled: !!config.debug.enabled,
       action: !!config.debug.action,
       expression: !!config.debug.expression,
@@ -1217,7 +1219,38 @@ function typingWatcherTick(force) {
     sendToRenderer('pet:typing', typingInfo);
   }
   typingAim = aim;
+  if(state)respondToScroll(now,available,cursor);
   return typingInfo;
+}
+
+function respondToScroll(now,available,cursor){
+  const bounds=win?.isVisible()?win.getBounds():null;
+  const over=bounds&&cursor&&cursor.x>=bounds.x&&cursor.x<bounds.x+bounds.width&&
+    cursor.y>=bounds.y&&cursor.y<bounds.y+bounds.height;
+  const active=timeline?.active;
+  const blocked=!available||over||!config.experience.systemEvents||!bounds||carePaused||
+    !attentionFree(now)||night(config.experience,now)||settingsWin?.isVisible()||
+    dragPos||wheelBase||llmBusy||pendingPlan||active?.say||active?.directed||active?.touch||
+    (active&&!['idle','sit','lie','loaf','loaf_paws','stand','chin_rest','daze','company','sunbathe'].includes(active.action))||
+    timeline?.planKind==='chat'||timeline?.planKind==='reaction';
+  const result=scroll.take(now,state,blocked);
+  if(!result)return;
+  const {mode,direction}=result;
+  const action='glass_'+mode;
+  // A planned gesture stays in charge of the body. Let the eyes and ears
+  // react now, and leave the next choice to the regular model turn.
+  const planning=timeline?.source==='llm';
+  if(planning)desk.sawScroll(now);
+  if(planning||mode==='ear'||mode==='look'||!core.planAllowed(state,action,now)){
+    sendToRenderer('pet:scroll',{mode:mode==='ear'?'ear':'look',direction});
+    return;
+  }
+  const seconds=core.ACTIONS[action].dur/1000;
+  const steps=[{action,seconds,mode:'once',say:''}];
+  if(active&&active.endsAt-now>seconds*1000+2900)
+    steps.push({action:active.action,seconds:Math.min(85,(active.endsAt-now)/1000-seconds),mode:'hold',say:''});
+  beginTimeline({steps,source:'ambient',planKind:'intent',
+    windowSec:steps.reduce((n,s)=>n+s.seconds,0)},now,{quietLog:true});
 }
 
 // ---------- general orientation presence (screen position + global cursor) ----------
@@ -1307,8 +1340,17 @@ function weatherFetchCfg() {
     custom: Object.assign({}, w.custom || {}, { apiKey: readSecretField('weather') })
   });
 }
+let currentWeatherRequest;
 async function refreshWeather(force) {
+  if (currentWeatherRequest) return currentWeatherRequest;
+  const next = loadWeather(force);
+  currentWeatherRequest = next;
+  try { return await next; }
+  finally { if (currentWeatherRequest === next) currentWeatherRequest = null; }
+}
+async function loadWeather(force) {
   const res = await weather.fetchWeather(weatherFetchCfg(), force);
+  if (res?.status?.hasData) updateRoom();
   if (res && res.changed && res.status && res.status.hasData && config.weather.enabled) {
     memAdd('event', '外面天气变成了' + (res.status.data.condition || ''), 2);
     broadcastState();
@@ -1373,8 +1415,12 @@ function stats() {
     };
   return config.llmDay;
 }
+function clearConnection(){
+  Object.assign(llmStatus,{connectedUntil:0,lastSource:'',lastError:'',lastAt:0});
+}
 function fallback(reason) {
   if (!llmReady()) return;
+  if(!['模型忙','请求间隔/额度'].includes(reason))llmStatus.connectedUntil=0;
   const d = stats();
   d.fallbacks[reason] = (d.fallbacks[reason] || 0) + 1;
   d.lastFallback = reason;
@@ -1396,6 +1442,7 @@ function currentLlmStatus() {
     ready: llmReady(),
     reason: llmBlockReason(),
     busy: !!llmBusy,
+    connectedUntil:llmReady()?llmStatus.connectedUntil||0:0,
     phase: llmStatus.phase || '',
     lastSource: llmStatus.lastSource || '',
     lastAt: llmStatus.lastAt || 0,
@@ -1404,7 +1451,9 @@ function currentLlmStatus() {
   };
 }
 function notifyLlm() {
-  sendToRenderer('pet:llm', currentLlmStatus());
+  const status=currentLlmStatus();
+  sendToRenderer('pet:llm',status);
+  settingsWin?.webContents.send('pet:llm',{busy:status.busy,lastAt:status.lastAt});
 }
 function beginLlm(phase) {
   const job = (requestJob = { phase, canceled: false });
@@ -1428,20 +1477,12 @@ function llmLog(entry) {
     try {
       if (fs.existsSync(p) && fs.statSync(p).size > 4 * 1024 * 1024) fs.renameSync(p, filePath('llm.log.1'));
     } catch (e) {}
-    fs.appendFileSync(p, JSON.stringify(entry) + '\n', 'utf8');
+    // Don't log URLs, prompts, replies or tool arguments in the diagnostics.
+    const {type,id,ts,kind,model,durationMs}=entry;
+    fs.appendFileSync(p, JSON.stringify({type,id,ts,kind,model,durationMs,
+      messages:entry.messages?.length,tools:entry.tool_calls?.length,hasText:!!entry.content})+'\n','utf8');
   } catch (e) {}
 }
-function llmLogToolCalls(tcs) {
-  if (!Array.isArray(tcs)) return [];
-  return tcs.map(function (tc) {
-    return {
-      id: tc.id || '',
-      name: (tc.function && tc.function.name) || tc.name || '',
-      arguments: (tc.function && tc.function.arguments) || tc.arguments || ''
-    };
-  });
-}
-
 async function llmChatRaw(messages, opts) {
   opts = opts || {};
   const key = readSecretField('llm');
@@ -1483,6 +1524,8 @@ async function llmChatRaw(messages, opts) {
     tools: toolNames,
     messages: messages
   });
+  const request=usageLedger.start({at:startedAt,kind,model:body.model,limit:config.llm.contextSize||8192});
+  let measured;
   try {
     llmCalls.push(Date.now());
     stats().requests++;
@@ -1502,6 +1545,7 @@ async function llmChatRaw(messages, opts) {
     } catch (e) {
       throw new Error('bad response');
     }
+    measured=data?.usage;
     if (job?.canceled) throw new Error('superseded');
     context.usage(stats(), data?.usage);
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
@@ -1516,8 +1560,9 @@ async function llmChatRaw(messages, opts) {
       kind: kind,
       durationMs: Date.now() - startedAt,
       content: content,
-      tool_calls: llmLogToolCalls(toolCalls)
+      tool_calls: toolCalls
     });
+    llmStatus.connectedUntil=Date.now()+Math.max(90000,(config.autonomySeconds||45)*2400);
     llmStatus.lastSource = 'llm';
     llmStatus.lastAt = Date.now();
     llmStatus.lastError = '';
@@ -1539,6 +1584,7 @@ async function llmChatRaw(messages, opts) {
     llmStatus.lastAt = Date.now();
     throw e;
   } finally {
+    usageLedger.finish(request,measured);
     stats().ms += Date.now() - startedAt;
     stats().completed++;
     clearTimeout(timeout);
@@ -1578,6 +1624,7 @@ function chatActionIds() {
         ![
           'daze',
           'giggle',
+          ...core.sleepStyles,
           'sleep',
           'wake',
           'feed',
@@ -1595,8 +1642,8 @@ function chatActionIds() {
 // normalization and when entering a step, even for a prefetched plan.
 const intention = {
   intent: { type: 'string', enum: core.mind.intentTypes },
-  emotion: { type: 'string', enum: ['gentle', 'curious', 'happy', 'sleepy', 'puzzled', 'proud', 'hopeful'] },
-  attention: { type: 'string', enum: ['owner', 'toy', 'ambient'] },
+  ...agency.expressionSchema,
+  ...agency.schema,
   style: { type: 'string', enum: ['gentle', 'slow', 'normal', 'eager'] },
   duration: { type: 'number', description: '意图持续秒数，8～300' },
   initiative: { type: 'string', enum: ['normal', 'quiet'] },
@@ -1604,6 +1651,7 @@ const intention = {
 };
 function stepSchema(ids) {
   return {
+    ...agency.expressionSchema,
     action: { type: 'string', enum: ids },
     seconds: { type: 'number' },
     mode: { type: 'string', enum: ['once', 'hold', 'loop'] },
@@ -1615,7 +1663,7 @@ function planActionsSchema(ids) {
     type: 'function',
     function: {
       name: 'plan_actions',
-      description: '最多三步，可空。偶尔用意图 seek_touch 求抚摸、invite_play 邀玩或 offer_paw 击掌，由本地等待。其他时刻安静陪伴。',
+      description: '选择接下来的目标、动作与情绪。最多三步，允许安静留白。',
       parameters: {
         type: 'object',
         properties: {
@@ -1642,11 +1690,20 @@ function doActionSchema(ids) {
   };
 }
 function modelTools(kind) {
-  return kind === 'sleep'
+  const tools = kind === 'sleep'
     ? []
     : kind === 'chat'
       ? [doActionSchema(chatActionIds())]
       : [planActionsSchema(awakeActionIds())];
+  if (tools.length && config.llm.contextSize < 3500) {
+    const fields = tools[0].function.parameters.properties;
+    for (const key of ['style','duration','score','initiative']) delete fields[key];
+    if (fields.steps) {
+      delete fields.steps.items.properties.emotion;
+      delete fields.steps.items.properties.attention;
+    }
+  }
+  return tools;
 }
 function interpretIntent(calls, now) {
   const choice = calls.find(
@@ -1911,6 +1968,14 @@ function buildLLMPlanFromResponse(kind, r, now, baseWindow) {
   plan.activeSec = n.activeSec || 0;
   plan.limits = { activeCap: n.activeCap, activeSecCap: n.activeSecCap };
   plan.say = silence ? '' : content;
+  agency.arrange(plan, calls);
+  // Applying a prefetched intent now would alter the current interaction.
+  const request = calls.find(c => c.name === 'plan_actions' && Array.isArray(c.args?.steps) &&
+    (!c.args.steps.length || c.args.steps.some(raw => plan.steps.some(s => !s.autoQuiet && s.action === raw?.action))));
+  if (request) {
+    const { intent, emotion, attention, initiative, style, duration } = request.args;
+    plan.request = { name:'plan_actions', args:{ intent, emotion, attention, initiative, style, duration } };
+  }
   return plan;
 }
 
@@ -2016,6 +2081,7 @@ function startCurrentStep(now) {
               ok: false
             }
           );
+        if (tl.observation) agency.observe(state, 'blocked', now);
         tl.skipped = (tl.skipped || 0) + 1;
         continue;
       }
@@ -2036,6 +2102,7 @@ function startCurrentStep(now) {
       payloadDur: step.payloadDur || durMs
     };
     tl.active = active;
+    agency.performed(state, tl, step, now);
     if (step.offer) core.mind.startOffer(state,now,step.offer,step.wait);
     state.activity = step.action;
     state.activityUntil = active.endsAt;
@@ -2058,6 +2125,8 @@ function startCurrentStep(now) {
     emitAction({
       shot: step.shot,
       touch: step.touch,
+      tone: step.tone,
+      score: step.score && {id:step.score, until:Math.min(now+120000,tl.windowEnd)},
       directed: tl.planKind === 'chat' || tl.planKind === 'reaction',
       actionId: step.action,
       dur: active.payloadDur,
@@ -2091,10 +2160,15 @@ function beginTimeline(plan, now, opts) {
   opts = opts || {};
   now = now || Date.now();
   if (!plan || !plan.steps || !plan.steps.length) return;
+  if (plan.request && !plan.reminder) {
+    interpretIntent([plan.request], now);
+    completeIntent(plan, now);
+  }
   const windowSec = Math.max(1, Number(plan.windowSec) || defaultWindowSec());
   const prefetchLead = Math.min(PREFETCH_MS, windowSec * 1000 * 0.25);
   timeline = {
     steps: plan.steps,
+    attempt: plan.attempt,
     i: 0,
     active: null,
     windowStart: now,
@@ -2179,6 +2253,8 @@ function learnedRoutine(now) {
 function completeIntent(plan, now) {
   const { intent, quiet } = core.mind.senses(state, now);
   if (!intent) return plan;
+  if (plan.attempt && !quiet && (!plan.attempt.bid || plan.planKind==='chat' ||
+      core.mind.wish(state,now,core.lifeSummary(state,now),getEnv()))) return plan;
   const gesture = plan.steps.find((x) => !x.autoQuiet);
   const say = plan.steps[0]?.say || plan.say || '';
   const secondsLeft = Math.max(1, (intent.until - now) / 1000);
@@ -2211,6 +2287,7 @@ function completeIntent(plan, now) {
   }
   if (!seq) return plan;
   seq[0].say = state.intent ? say : '';
+  delete plan.attempt;
   plan.steps = seq;
   plan.windowSec = seq.reduce((sum, step) => sum + step.seconds, 0);
   plan.nextThinkSeconds = plan.windowSec;
@@ -2448,7 +2525,7 @@ function handleAutonomyResponse(kind, r, now, opts) {
       }
     }
   }
-  if (!opts?.reminder) completeIntent(plan, now);
+  if (opts?.reminder) { plan.reminder = true; delete plan.attempt; }
   if (opts && opts.immediate) beginTimeline(plan, Date.now());
   else deliverPlan(plan, Date.now());
   return {
@@ -2491,7 +2568,7 @@ async function runAutonomy(kind, opts) {
           ? '（睡眠中的一刻）'
           : '到了思考时间：接下来约 ' +
             win +
-            ' 秒由你安排（plan_actions）。你可以让宠物安静保持、只做一个动作，或编排一段连续动作簇；也可以填写 next_think_seconds 决定多久后再思考。';
+            ' 秒由你安排。';
     if (kind === 'wake' && state.greetOnWake && !state.preferences?.quiet) {
       trigger += ' 主人刚刚解锁电脑回到你身边了，请顺便向主人打个招呼。';
       state.greetOnWake = false;
@@ -2537,11 +2614,11 @@ async function runAutonomy(kind, opts) {
     const r = await llmChatRaw(messages, {
       kind: kind,
       tools: modelTools(kind),
-      maxTokens: 900,
+      maxTokens: context.responseLimit(kind,config.llm.contextSize),
       temperature: 0.85
     });
     if (owner !== state || state.sleeping || config.dockSide ||
-        (opts.reminder && !config.experience.remindCare)) return { superseded: true };
+        (opts.reminder && night(config.experience))) return { superseded: true };
     if (
       envLocked ||
       (opts.trigger && (typingInfo.active || chatOpen)) ||
@@ -2551,7 +2628,6 @@ async function runAutonomy(kind, opts) {
     )
       return { superseded: true };
     if (job.canceled) return { superseded: true };
-    interpretIntent(r.toolCalls.map(parseToolCall), Date.now());
     const out = handleAutonomyResponse(kind, r, Date.now(), {
       immediate: !!opts.trigger,
       reminder: opts.reminder
@@ -2584,7 +2660,7 @@ function reminderShot(id) {
   return ['rub', 'sniff', 'yawn', 'stretch', 'howl', 'slow_blink'].includes(id) ? 'face' : null;
 }
 function runNeedReflex(now) {
-  if (!state || state.sleeping || !config.experience.remindCare) return false;
+  if (!state || state.sleeping || night(config.experience)) return false;
   const need = core.needSpeech(state, now);
   if (!need) return false;
   const P = core.personalityOf(state);
@@ -2664,7 +2740,7 @@ function reminderActionFor(rem) {
   return 'look';
 }
 function deliverLocalReminder(rem, now) {
-  if (!state || state.sleeping || config.dockSide || !config.experience.remindCare) return;
+  if (!state || state.sleeping || config.dockSide || night(config.experience)) return;
   now = now || Date.now();
   let actionId = rem.action || reminderActionFor(rem);
   const a = core.ACTIONS[actionId];
@@ -2714,7 +2790,7 @@ function deliverCareReminder(rem, now) {
 function attentionFree(now) {
   if (config.dockSide) return false;
   const r = state.reminders;
-  const muted =
+  const muted = night(config.experience,now) ||
     state.sleeping ||
     state.doze ||
     state.waking?.end > now ||
@@ -2736,7 +2812,7 @@ function markNudge(now) {
   r.lastNudge = now;
 }
 function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(config.weather, now)) {
-  if (!config.experience.remindCare) return false;
+  if (night(config.experience,now)) return false;
   const hour = new Date(now).getHours(),
     day = core.mind.day(now);
   if (env.locked || !env.ownerActive || env.idleSec > 120 || hour < 6 || hour >= 23 || !attentionFree(now))
@@ -2775,7 +2851,7 @@ function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(con
   return true;
 }
 function runCareReminders(now) {
-  if (carePaused || !state || state.sleeping || !config.experience.remindCare) return 0;
+  if (carePaused || !state || state.sleeping || night(config.experience)) return 0;
   const env = ownerPresenceEnv(now);
   if (env.locked || !env.ownerActive || !attentionFree(now)) return 0;
   const r = state.reminders;
@@ -2793,7 +2869,7 @@ function runCareReminders(now) {
   return due.length;
 }
 function localGreeting(now) {
-  if (!config.experience.remindCare) return { say: '你回来啦～', actionId: 'look' };
+  if (night(config.experience)) return { say: '你回来啦～', actionId: 'look' };
   const hh = new Date(now).getHours();
   const P = core.personalityOf(state);
   if (hh >= 6 && hh < 11 && core.mind.habits(state, now).highfive?.familiar)
@@ -2878,6 +2954,7 @@ async function handleChat(text) {
     .slice(0, 300);
   if (!text) return { reply: '', action: null, state: state };
   const owner = state;
+  agency.observe(state, 'chat', now);
   const priority = interruptBackground(true);
   let attempted = false;
   const understood = dialogue.read(state, text, now);
@@ -2914,8 +2991,8 @@ async function handleChat(text) {
       const ids = chatActionIds();
       const r = await llmChatRaw(messages, {
         kind: 'chat',
-        tools: [doActionSchema(ids)],
-        maxTokens: 420,
+        tools: modelTools('chat'),
+        maxTokens: context.responseLimit('chat',config.llm.contextSize),
         temperature: 0.85
       });
       if (superseded()) return { reply: '', action: null, state };
@@ -2987,6 +3064,7 @@ async function handleChat(text) {
             ? ''
             : content || kept.find((s) => s.say)?.say || (lastAction && localReplyFor(lastAction)) || '唔…';
           plan.steps[0].say = reply;
+          agency.arrange(plan, calls);
           completeIntent(plan, Date.now());
           if (reply) memAdd('chat_pet', reply, 3);
           beginTimeline(plan, Date.now(), { planEffects: true, quietLog: true });
@@ -3045,7 +3123,9 @@ function interactionHost() {
   };
 }
 function handleInteract(id, part) {
-  return interact(state, id, part, interactionHost());
+  const res = interact(state, id, part, interactionHost());
+  agency.interacted(state, id, part, res, Date.now());
+  return res;
 }
 
 // ---------- scheduler ----------
@@ -3075,7 +3155,7 @@ function lifeTick(now) {
   const reminders = state.reminders;
   if (
     need &&
-    config.experience.remindCare &&
+    !night(config.experience,now) &&
     !engaged &&
     !wasWaking &&
     !wasDozing &&
@@ -3167,32 +3247,32 @@ function schedulerTick() {
   if (state.heat && now - state.heat.at > 240000) state.heat = null;
   if (state.intent && state.intent.until <= now) state.intent = null;
   if (!carePaused && core.maybePoop(state, now)) {
-    core.pushEvent(state, (state.pet.name || '小暹') + '在角落里拉便便了', now);
+    core.pushEvent(state, (state.pet.name || core.NAMES[state.pet.breed]) + '在角落里拉便便了', now);
     memAdd(
       'event',
-      (state.pet.name || '小暹') + '上午拉便便了，留下一坨便便等主人铲（超过一天不铲会影响健康）',
+      (state.pet.name || core.NAMES[state.pet.breed]) + '上午拉便便了，留下一坨便便等主人铲（超过一天不铲会影响健康）',
       2,
       { actionId: 'scoop', ok: true }
     );
   }
   if (info.becameSick) {
     core.pushEvent(state, state.pet.name + '生病了', now);
-    memAdd('event', (state.pet.name || '小暹') + '生病了，身体不舒服', 3);
-    if (!config.dockSide && config.experience.remindCare) playImmediate(
+    memAdd('event', (state.pet.name || core.NAMES[state.pet.breed]) + '生病了，身体不舒服', 3);
+    if (!config.dockSide && !night(config.experience,now)) playImmediate(
       { actionId: 'daze', dur: 3200, say: '呜…身体有点不舒服…', source: 'system' },
       { preApplied: false }
     );
   } else if (info.recovered) {
     core.pushEvent(state, state.pet.name + '康复了', now);
-    memAdd('event', (state.pet.name || '小暹') + '康复了', 3);
-    if (!config.dockSide && config.experience.remindCare) playImmediate(
+    memAdd('event', (state.pet.name || core.NAMES[state.pet.breed]) + '康复了', 3);
+    if (!config.dockSide && !night(config.experience,now)) playImmediate(
       { actionId: 'hop', dur: 1600, say: '我好像好起来啦！', source: 'system' },
       { preApplied: false }
     );
   }
   if (state.sleeping && state.stats.energy >= 97 && now - state.sleepSince > 60000 && !state.waitToWake) {
     const res = core.applyAction(state, 'wake', now, { silent: true, natural: true });
-    memAdd('event', (state.pet.name || '小暹') + '睡饱醒来了', 3, { actionId: 'wake', ok: true });
+    memAdd('event', (state.pet.name || core.NAMES[state.pet.breed]) + '睡饱醒来了', 3, { actionId: 'wake', ok: true });
     const wokeGreet = !!state.greetOnWake && !state.preferences?.quiet;
     state.greetOnWake = false;
     if (!config.dockSide) playImmediate(
@@ -3340,8 +3420,10 @@ function setupIpc() {
         ['enabled', 'baseUrl', 'model'].some(
           (k) => patch.llm[k] !== undefined && patch.llm[k] !== config.llm[k]
         )
-      )
+      ) {
         interruptBackground(true);
+        clearConnection();
+      }
       if (typeof patch.llm.baseUrl === 'string') config.llm.baseUrl = patch.llm.baseUrl.trim().slice(0, 300);
       if (Number.isFinite(patch.llm.contextSize))
         config.llm.contextSize = Math.max(2048, Math.min(128000, Math.round(patch.llm.contextSize)));
@@ -3408,30 +3490,26 @@ function setupIpc() {
     }
     if (typeof patch.shortcuts === 'boolean' && patch.shortcuts !== config.shortcuts) {
       config.shortcuts = patch.shortcuts;
-      shortcuts.enable(!SMOKE && config.shortcuts);
-      if (!config.shortcuts) {
-        showDebugMenu = false;
-        tray?.setToolTip('QPet 桌面宠物');
-      }
+      shortcuts.enable(!SMOKE && config.shortcuts,config.debug.unlocked);
       refreshTrayMenu();
     }
-    if (patch.debug && typeof patch.debug === 'object') {
+    if ((config.debug.unlocked||SMOKE) && patch.debug && typeof patch.debug === 'object') {
       const d = patch.debug;
       for (const k of ['enabled', 'action', 'expression', 'state', 'camera']) {
         if (typeof d[k] === 'boolean') config.debug[k] = d[k];
       }
       syncDebugWindow();
-      if (showDebugMenu) refreshTrayMenu();
+      if (config.debug.unlocked) refreshTrayMenu();
     }
     if (patch.alwaysOnTop !== undefined) setAlwaysOnTop(!!patch.alwaysOnTop);
     if (patch.clickThrough !== undefined) setClickThrough(!!patch.clickThrough);
     saveConfig();
-    if (patch.weather) weather.reset();
+    if (patch.weather) { currentWeatherRequest = null; weather.reset(); }
     updateRoom();
     broadcastState();
     if (patch.weather && config.weather.enabled) {
-      weatherLastTry = 0;
-      refreshWeather(true);
+      weatherLastTry = Date.now();
+      if (!patch.refreshSeparately) refreshWeather(true);
     }
     sendToRenderer('pet:config', publicConfig());
     notifyLlm();
@@ -3453,6 +3531,8 @@ function setupIpc() {
   });
 
   ipcMain.handle('qpet:setApiKey', function (e, key) {
+    interruptBackground(true);
+    clearConnection();
     writeSecretField('llm', key);
     const pc = publicConfig();
     sendToRenderer('pet:config', pc);
@@ -3464,6 +3544,20 @@ function setupIpc() {
     const pc = publicConfig();
     sendToRenderer('pet:config', pc);
     return pc;
+  });
+  ipcMain.handle('qpet:weatherCredit', (event, target) => {
+    if (event.sender!==settingsWin?.webContents || !settingsWin.isVisible()) return;
+    return shell.openExternal(target==='license' ? 'https://creativecommons.org/licenses/by/4.0/'
+      : 'https://open-meteo.com/');
+  });
+  let locating;
+  ipcMain.handle('qpet:locate', async (event) => {
+    if (event.sender !== settingsWin?.webContents || event.senderFrame !== event.sender.mainFrame ||
+        !settingsWin?.isVisible() || envLocked || locating) return null;
+    try {
+      locating = require('./locate').locate(app);
+      return await locating;
+    } catch { return null; } finally { locating = null; }
   });
   ipcMain.handle('qpet:weatherRefresh', async function () {
     const status = await refreshWeather(true);
@@ -3529,6 +3623,31 @@ function setupIpc() {
     setClickThrough(!!enabled);
     return config.clickThrough;
   });
+  ipcMain.handle('qpet:usage',()=>usageLedger.report(config.llm.model));
+  ipcMain.handle('qpet:tapVersion',(event)=>{
+    if(event.sender!==settingsWin?.webContents || !versionTap())return false;
+    config.debug.unlocked=true;
+    saveConfig();
+    shortcuts.enable(!SMOKE&&config.shortcuts!==false,true);
+    refreshTrayMenu();
+    const cfg=publicConfig();
+    sendToRenderer('pet:config',cfg);
+    event.sender.send('pet:config',cfg);
+    return true;
+  });
+  ipcMain.handle('qpet:preview',(event,input)=>{
+    if(event.sender!==settingsWin?.webContents || !config.debug.unlocked||envLocked||!win)return;
+    const items=labTools.clips(core,state.pet.breed);
+    if(input?.op==='list')return items;
+    const cmd=labTools.previewControl(input,items);
+    if(!cmd)return;
+    if(cmd.op==='play'){
+      if(config.dockSide)setDock(null);
+      if(!win.isVisible())win.showInactive();
+    }
+    sendToRenderer('pet:preview',cmd);
+    return true;
+  });
   ipcMain.handle('qpet:openSettings', function () {
     openSettingsWindow();
   });
@@ -3543,7 +3662,7 @@ function setupIpc() {
       return;
     }
     const b = win.getBounds();
-    dragPos = { x: b.x, y: b.y };
+    dragPos = { ...b, side: null };
   });
   ipcMain.on('qpet:dragMove', function (e, d) {
     if (!win || !dragPos || !d) return;
@@ -3551,18 +3670,30 @@ function setupIpc() {
       dragMoved = true;
       bumpCounter('drags');
     }
-    win.setPosition(Math.round(dragPos.x + (Number(d.dx) || 0)), Math.round(dragPos.y + (Number(d.dy) || 0)));
+    if (![d.dx, d.dy].every(Number.isFinite)) return;
+    const { width, height } = dragPos;
+    const raw = { x: Math.round(dragPos.x+d.dx), y: Math.round(dragPos.y+d.dy), width, height };
+    const display = screen.getDisplayMatching(raw);
+    const area = display.workArea;
+    const side = config.experience.snap && nearestEdge(raw, area, false, d.dx, d.dy);
+    if (side !== dragPos.side) {
+      dragPos.side = side;
+      sendToRenderer('pet:ui', {type:'edge-ready', side});
+    }
+    const pos = petBounds(config.petSize, area, raw);
+    win.setPosition(pos.x, pos.y);
   });
-  ipcMain.on('qpet:dragEnd', function () {
+  ipcMain.on('qpet:dragEnd', function (e, cancelled) {
     const moved = dragPos && dragMoved;
+    const side = !cancelled && dragPos?.side;
+    if (dragPos?.side) sendToRenderer('pet:ui',{type:'edge-ready',side:null});
     dragPos = null;
     dragMoved = false;
     if (moved && win) {
-      const b = win.getBounds();
-      const side = config.experience.snap && nearestEdge(b, screen.getDisplayMatching(b).workArea);
-      if (side) return setDock(side);
+      if (side && config.experience.snap) return setDock(side);
       reflowPet();
       saveConfig();
+      sendToRenderer('pet:config',publicConfig());
     }
   });
 
@@ -3594,7 +3725,7 @@ function applyDecayOnBoot() {
     core.pushEvent(state, state.pet.name + '生病了', now);
     memory.addItem(
       state.memory,
-      { kind: 'event', text: (state.pet.name || '小暹') + '生病了，身体不舒服', importance: 3 },
+      { kind: 'event', text: (state.pet.name || core.NAMES[state.pet.breed]) + '生病了，身体不舒服', importance: 3 },
       now
     );
   }
@@ -3602,7 +3733,7 @@ function applyDecayOnBoot() {
     core.pushEvent(state, state.pet.name + '康复了', now);
     memory.addItem(
       state.memory,
-      { kind: 'event', text: (state.pet.name || '小暹') + '康复了', importance: 3 },
+      { kind: 'event', text: (state.pet.name || core.NAMES[state.pet.breed]) + '康复了', importance: 3 },
       now
     );
   }
@@ -3611,7 +3742,7 @@ function applyDecayOnBoot() {
     state.activity = 'idle';
     memory.addItem(
       state.memory,
-      { kind: 'event', text: (state.pet.name || '小暹') + '睡饱醒来了', importance: 3 },
+      { kind: 'event', text: (state.pet.name || core.NAMES[state.pet.breed]) + '睡饱醒来了', importance: 3 },
       now
     );
   }
@@ -3724,7 +3855,7 @@ function startCompanion() {
     screen.on(event, reflowPet);
   }
   createTray();
-  shortcuts.enable(!SMOKE && config.shortcuts !== false);
+  shortcuts.enable(!SMOKE && config.shortcuts !== false,config.debug.unlocked);
   setupIpc();
   applyDecayOnBoot();
   try {
@@ -3866,7 +3997,7 @@ function startMockLLM() {
             };
           } else if (sys0.indexOf('你现在正在睡觉') !== -1) {
             message = { role: 'assistant', content: '唔…小鱼干…' };
-          } else if (sys0.indexOf('主人正在对你说话') !== -1) {
+          } else if (payload.tools?.[0]?.function?.name === 'do_action') {
             if (last.indexOf('动作测试') !== -1) {
               message = {
                 role: 'assistant',
@@ -4199,6 +4330,7 @@ async function runBrainTests(port) {
   const out = {};
   const t0 = Date.now();
   state = core.createState('siamese', '小暹');
+  config.experience = preferences(config.experience, {quietNight:false});
   handoffUntil = 0;
   state.memory = memory.createMemory();
   state.counters = { date: todayStr(), drags: 0, pats: 0 };
@@ -5200,11 +5332,9 @@ async function runBrainTests(port) {
     const greetMsgs = greetReq && greetReq.messages ? greetReq.messages : [];
     out.careGreeting.llmRequest = gotGreetReq;
     out.careGreeting.llmPromptHasRules = !!(
-      greetMsgs[0] &&
-      greetMsgs[0].content.indexOf('解锁') !== -1 &&
-      greetMsgs[0].content.indexOf('11:50') !== -1 &&
-      greetMsgs[0].content.indexOf('铲') !== -1 &&
-      greetMsgs[0].content.indexOf('久坐') !== -1
+      greetMsgs[0]?.content.includes('久坐') &&
+      greetMsgs.at(-1)?.content.match(/解锁|回来/) &&
+      !greetMsgs[0].content.includes('11:50')
     );
     out.careGreeting.llmContextHasCare = mockRequests.some(function (r) {
       const m = r.messages || [];
@@ -5225,11 +5355,10 @@ async function runBrainTests(port) {
     const careChatMsgs = await buildLLMMessages('chat', '（照顾测试聊天）', Date.now(), { windowSec: 45 });
     out.carePrompts = {
       sysHasCare:
-        careMsgs[0].content.indexOf('铲') !== -1 &&
-        careMsgs[0].content.indexOf('11:50') !== -1 &&
-        careMsgs[0].content.indexOf('2 小时') !== -1 &&
-        careMsgs[0].content.indexOf('解锁') !== -1 &&
-        careMsgs[0].content.indexOf('久坐') !== -1,
+        careMsgs[0].content.includes('久坐、喝水') &&
+        careMsgs[0].content.includes('由本地管理') &&
+        !/11:50|17:50/.test(careMsgs[0].content),
+      noModelCare: !awakeActionIds().some(id=>['feed','water','heal','bathe'].includes(id)),
       chatRulesCare:
         careChatMsgs[0].content.indexOf('关心主人') !== -1 && careChatMsgs[0].content.indexOf('喝水') !== -1,
       contextHasCareLine:
@@ -5328,8 +5457,8 @@ async function runSmoke() {
         await sleep(320);
         out.toolAfterWand = /tool-wand/.test(document.getElementById('toolVisual').className);
         out.radialClosedAfterPick = rm.classList.contains('hidden');
-        // wheel cycles back to hand
-        stageEl.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120, clientX: hitX, clientY: hitY }));
+        // With four toys a reverse detent goes from wand back to hand.
+        stageEl.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120, clientX: hitX, clientY: hitY }));
         await sleep(340);
         out.toolAfterWheel = /tool-hand/.test(document.getElementById('toolVisual').className);
         // left click with hand plays the 2D pat animation
@@ -5530,7 +5659,7 @@ async function runSmoke() {
         const original = await window.qpet.updatePet({breed:oldPet.pet.breed});
         out.life = {
           american:us.pet.personality, highFive:invite.action==='flex_paw' && highFive.touch?.style==='highfive',
-          comfort:comfort.action==='rub' && memory.reply.includes('第一次'),
+          comfort:comfort.action==='head_tilt' && memory.reply.includes('第一次'),
           privateRecords:!british.memory.items.some(e=>e.text.includes('抱抱我')) && recovered.memory.items.some(e=>e.text.includes('抱抱我')) && !recovered.companions,
           regions:shy.touch?.style==='shy' && decline.touch?.style==='dislike' && decline.state.stats.mood < shy.state.stats.mood,
           mealSaved:firstMeal.ok && recovered.lastMealAt===firstMeal.state.lastMealAt && recovered.life.firsts.highfive>0,
@@ -5742,10 +5871,10 @@ async function runSmoke() {
         .filter(Boolean);
       dataCheck.llmLogCount = lines.length;
       dataCheck.hasRequest = lines.some(function (x) {
-        return x.type === 'request' && Array.isArray(x.messages) && x.messages.length > 0;
+        return x.type === 'request' && x.messages>0 && !x.url && !x.content;
       });
       dataCheck.hasResponse = lines.some(function (x) {
-        return x.type === 'response' && (x.content || (x.tool_calls && x.tool_calls.length));
+        return x.type === 'response' && !x.content && !x.tool_calls && (x.hasText || x.tools>0);
       });
       dataCheck.llmLogInQpet = logPath.indexOf(path.join(smokeHome, '.qpet')) === 0;
     }

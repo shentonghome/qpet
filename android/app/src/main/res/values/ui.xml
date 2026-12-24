@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">QPet</string>
-    <string name="floating_channel">平板悬浮小窗</string>
+    <string name="floating_channel">宠物悬浮小窗</string>
     <string name="floating_title">QPet 正在小窗中陪你</string>
     <string name="floating_return">轻点回到应用并收起小窗</string>
     <string name="floating_close">关闭小窗</string>

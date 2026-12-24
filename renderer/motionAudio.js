@@ -1,8 +1,8 @@
 // Follow actual motion so slow, repeated or interrupted jumps and meals do
 // not make sounds at the wrong time. All angles and distances are from the rig.
-const leaps = new Set(['hop','pounce','play','tease','tailplay','invite','dance']);
-const swing = new Set([...leaps,'shake','run','wander','wave','come','roll','stalk','dig','scratch']);
-const calling = new Set(['meow','howl','bark','hiss','growl']);
+const leaps = new Set(['hop','pounce','play','tease','tailplay','invite','dance','pom','bat_ball']);
+const swing = new Set([...leaps,'shake','run','wander','wave','come','roll','stalk','dig','scratch','duck','glass_single','glass_pair','glass_high','reach_out','shake_hands']);
+const calling = new Set(['meow','howl','talk_back','bark','hiss','growl']);
 const faces = new Set(['calling','pleading','laugh']);
 export const motionClips = ['tinkle','jingle','chime','cat_yawn','dog_yawn',
   'paw_soft','paw_wood','paw_dog','paw_pad','lap','crunch','land'];
@@ -26,7 +26,7 @@ export class MotionCues {
     if (!this.vocal && p.jaw > 0.148 && voice && id !== 'yawn' && id !== 'groom' &&
         id !== 'feed' && id !== 'water' && id !== 'pant' && !(p.tongue > 0.05)) {
       this.vocal = true;
-      emit({ voice: true, actionId: calling.has(id) ? id : 'reply', chat: this.chat });
+      emit({ voice: true, actionId: id==='talk_back' ? 'howl' : calling.has(id) ? id : 'reply', chat: this.chat });
     }
     if (!this.yawn && id === 'yawn' && p.jaw > 0.5) {
       this.yawn = true;

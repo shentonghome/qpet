@@ -3,12 +3,13 @@ import { gate } from './moves/gestures.js';
 
 // The contact clip contributes only the parts it owns. The underlying spine,
 // planted feet and breathing continue to be sampled, not frozen in a snapshot.
-const still = new Set(['idle', 'sit', 'daze', 'stand', 'lie', 'chin_rest', 'curl', 'loaf', 'sunbathe']);
-const gentle = new Set(['pet', 'pat', 'gaze', 'wink', 'listen', 'slow_blink', 'head_tilt', 'heal', 'rub']);
-const moving = new Set(['come', 'run', 'hop', 'pounce', 'wander', 'roll', 'dance', 'play', 'tease', 'stalk']);
+const still = new Set(['company','idle', 'sit', 'daze', 'stand', 'lie', 'chin_rest', 'curl', 'loaf','loaf_paws', 'sunbathe']);
+const gentle = new Set(['pet', 'pat', 'gaze', 'wink', 'listen', 'slow_blink', 'head_tilt', 'heal', 'rub','look_up','look_back']);
+const moving = new Set(['come', 'run', 'hop', 'pounce', 'wander', 'roll', 'dance', 'play', 'tease', 'stalk','pom','duck','glass_high','glass_pair','glass_single','reach_out']);
 
 export function startLayer(actor, action, opts) {
   const prior = actor.layer?.base || actor.action;
+  if(action==='look_back' && !['loaf','loaf_paws','lie','sunbathe','company'].includes(prior))return null;
   const hand = action === 'pet' || action === 'pat';
   const wand = !actor.rig.S.dog && (action === 'tease' || action === 'play');
   actor.arrival = hand && moving.has(prior) ? 0.43 : 0;
