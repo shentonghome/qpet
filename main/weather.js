@@ -262,7 +262,7 @@ function brief(data, breed, now = Date.now()) {
     advice = '穿件厚外套';
   } else if (morning && f.wind >= 36) advice = '今天风大，注意防风';
   else if (t !== null && t <= 14) advice = '记得穿暖一点';
-  else if ((t !== null && t >= 29) || (morning && f.max >= 31)) advice = '多喝水，注意防晒';
+  else if ((t !== null && t >= 29) || (morning && f.max >= 31)) advice = '出门注意防晒';
   else if (morning && f.max - f.min >= 11) advice = '早晚温差大，带件外套';
   else if (data.isDay !== false && /晴/.test(actual) && hour < 17) advice = '一起晒晒太阳吧';
   else advice = hour < 17 ? '出门路上慢慢走' : '忙完记得休息';

@@ -1148,7 +1148,8 @@ function getEnv() {
     dragCountToday: counters.drags || 0,
     patsToday: counters.pats || 0,
     ownerTyping: !!typingInfo.active,
-    ownerActiveMin: ownerActiveMin
+    ownerActiveMin: ownerActiveMin,
+    experience: config.experience
   };
 }
 
@@ -2503,7 +2504,8 @@ async function runAutonomy(kind, opts) {
       maxTokens: 900,
       temperature: 0.85
     });
-    if (owner !== state || state.sleeping) return { superseded: true };
+    if (owner !== state || state.sleeping || config.dockSide ||
+        (opts.reminder && !config.experience.remindCare)) return { superseded: true };
     if (
       envLocked ||
       (opts.trigger && (typingInfo.active || chatOpen)) ||
@@ -2629,7 +2631,7 @@ function reminderActionFor(rem) {
   return 'look';
 }
 function deliverLocalReminder(rem, now) {
-  if (!state || state.sleeping) return;
+  if (!state || state.sleeping || config.dockSide || !config.experience.remindCare) return;
   now = now || Date.now();
   let actionId = rem.action || reminderActionFor(rem);
   const a = core.ACTIONS[actionId];
@@ -2758,6 +2760,7 @@ function runCareReminders(now) {
   return due.length;
 }
 function localGreeting(now) {
+  if (!config.experience.remindCare) return { say: '你回来啦～', actionId: 'look' };
   const hh = new Date(now).getHours();
   const P = core.personalityOf(state);
   if (hh >= 6 && hh < 11 && core.mind.habits(state, now).highfive?.familiar)
@@ -2773,7 +2776,7 @@ function localGreeting(now) {
   return { say: '这么晚还在呀…早点休息哦～', actionId: 'look' };
 }
 function deliverLocalGreeting(now) {
-  if (!state || state.sleeping) return;
+  if (!state || state.sleeping || config.dockSide) return;
   const g = localGreeting(now);
   let actionId = g.actionId;
   const a = core.ACTIONS[actionId];
@@ -2798,7 +2801,7 @@ function ownerGreetLLMTrigger(now) {
   return (
     '主人刚刚解锁电脑回来了（现在 ' +
     hh +
-    '）。你很高兴，请用 plan_actions 安排一个欢迎/亲近的动作（如过来、蹭蹭、伸懒腰、叫一声，保持简短自然），并用 say 说一句符合时间和性格的简短问候，也可以顺便提醒主人喝水或休息。'
+    '）。你很高兴，请用 plan_actions 安排一个欢迎/亲近的动作（如过来、蹭蹭、伸懒腰、叫一声，保持简短自然），并用 say 说一句符合时间和性格的简短问候。'
   );
 }
 function handleOwnerReturn(source) {

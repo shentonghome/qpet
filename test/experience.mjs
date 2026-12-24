@@ -4,6 +4,8 @@ import { chooseSound, soundNames } from '../renderer/sound.js';
 import platform from '../shared/platform.js';
 import core from '../shared/petCore.js';
 import reminders from '../shared/reminders.js';
+import context from '../main/context.js';
+import weather from '../main/weather.js';
 
 const { capabilities, preferences, night } = platform;
 const prefs = preferences();
@@ -28,6 +30,14 @@ for (const {id, species} of core.BREEDS) {
     assert.ok(soundNames.includes(call.clip));
   }
   assert.ok(calls.size >= 3);
+  state.stats.fullness = 80;
+  for (const hydration of [25, 12]) {
+    state.stats.hydration = hydration;
+    state.needSpeakAt = 0;
+    const need = core.needSpeech(state, Date.now());
+    assert.equal(need.type, 'thirsty');
+    assert.doesNotMatch(need.say, /主人也|你也|记得喝|别忘了喝/);
+  }
   state.sleeping = true;
   assert.ok(!chooseSound({actionId:'meow'},state));
   const chin = {actionId:'pet',touch:{part:'chin'}};
@@ -39,6 +49,16 @@ for (const id of soundNames)
   assert.ok(readFileSync(new URL('../assets/sounds/' + id + '.mp3',import.meta.url)).length > 512);
 
 const minute = 60000;
+const lunch = new Date(2026, 8, 2, 12).getTime();
+const cat = core.createState('siamese');
+cat.lastDrinkAt = lunch - 150 * minute;
+const env = { ownerActiveMin: 45, experience: preferences({ remindStand:false, remindWater:false, remindCare:false }) };
+const details = core.describeState(cat, lunch, env);
+assert.match(details, /口渴/);
+assert.doesNotMatch(details, /提醒主人喝水|连续使用电脑|惦记主人有没有喝水/);
+const prompt = context.makeMessages(cat, 'awake', '解锁', lunch, env, 45, 45, []);
+assert.match(prompt[0].content, /已关闭日常关心/);
+assert.doesNotMatch(weather.brief({ condition:'晴', tempC:32 }, 'orange', lunch).say, /喝水/);
 const breaks = new reminders.BreakClock();
 let now = Date.now();
 const advance = (minutes, opts = {}, active = true) => {

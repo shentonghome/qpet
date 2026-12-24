@@ -2941,13 +2941,15 @@
       else if (P.id === 'lazy') say = hot ? '唔…饿得不想动了…' : '唔…有点饿…';
       else say = hot ? '再不喂我就要饿扁啦！' : '肚子咕咕叫…有没有吃的呀～';
     } else {
-      const base = hot ? '快渴死了…' : '好渴…';
-      if (P.id === 'clingy') say = '主人～' + base + '想喝水…你也喝一口吧～';
+      // The owner's water break has its own clock and opt-out. A thirsty
+      // companion asks for its own bowl without sending a second reminder.
+      const base = hot ? '好渴呀…' : '有点渴…';
+      if (P.id === 'clingy') say = '主人～' + base + '帮我添点水吧～';
       else if (P.id === 'tsundere')
-        say = hot ? '…水…快给我水啦！你也是，快喝！' : '哼，才没有渴……顺便给我添点水吧，你也喝一口。';
-      else if (P.id === 'lively') say = hot ? '渴渴渴！我要喝水！主人也快喝！' : '想喝水～主人也喝一口嘛～';
-      else if (P.id === 'lazy') say = hot ? '…渴…动不了了…主人也喝点水…' : '唔…想喝水…主人也别忘了喝…';
-      else say = hot ? '不给水我就要捣蛋了！主人也快喝水！' : '好渴呀…想喝水～主人也喝一口吧～';
+        say = hot ? '…水…快给我水啦！' : '哼，才没有渴……顺便给我添点水吧。';
+      else if (P.id === 'lively') say = hot ? '渴渴渴！我要喝水！' : '玩了好久，我想喝水啦～';
+      else if (P.id === 'lazy') say = hot ? '…渴…水碗能近一点吗…' : '唔…想喝水…';
+      else say = hot ? '我的水碗空啦！' : '好渴呀…想喝水～';
     }
     return { type: type, urgent: hot, say: say };
   }
@@ -3060,14 +3062,14 @@
     else if (s.fullness < 20) f.push('肚子饿得咕咕叫');
     else if (s.fullness < 42) f.push('有点饿');
     else if (s.fullness > 90) f.push('吃得很饱');
-    if (cs.hoursSinceDrink >= CARE.THIRST_HOURS) f.push('两小时多没喝水了，口渴，也惦记主人有没有喝水');
+    if (cs.hoursSinceDrink >= CARE.THIRST_HOURS) f.push('两小时多没喝水了，口渴');
     else if (s.hydration < 20) f.push('很渴');
     else if (s.hydration < 42) f.push('有点渴');
     if (cs.poop.overdue) f.push('便便超过一天没铲，身上不舒服');
     else if (cs.poop.has) f.push('拉完便便还没铲，有点在意');
     if (cs.bathOverdue) f.push('一个多星期没洗澡了，身上脏脏的');
     else if (s.hygiene < 45) f.push('有点脏，想舔毛');
-    if (cs.awakeHours >= CARE.TIRED_AWAKE_HOURS) f.push('醒了好几个小时，有点犯困，想劝主人也休息');
+    if (cs.awakeHours >= CARE.TIRED_AWAKE_HOURS) f.push('醒了好几个小时，有点犯困');
     if (s.energy < 20) f.push('困得睁不开眼');
     else if (s.energy < 42) f.push('有点犯困、没力气');
     else if (s.energy > 88) f.push('精力充沛');
@@ -3187,13 +3189,13 @@
         '（白天约 6 小时一顿，11:50 午饭 / 17:50 晚饭会主动想吃，超过 3 天不吃会损害健康）' +
         '；距上次喝水 ' +
         fmtH(cs.hoursSinceDrink) +
-        '（约 2 小时会渴，也要提醒主人喝水）' +
+        '（约 2 小时会渴）' +
         '；距上次洗澡 ' +
         Math.round((cs.hoursSinceBathe / 24) * 10) / 10 +
         ' 天（约一周洗一次）' +
         '；已连续清醒 ' +
         fmtH(cs.awakeHours) +
-        '（3~4 小时会犯困并提醒主人休息）'
+        '（3~4 小时会犯困）'
     );
     const nl = needLevels(state, now);
     if (nl.hunger >= 2) lines.push('需求：非常饿，很想吃东西，会主动讨食');
@@ -3249,8 +3251,8 @@
             '主人：已经 ' + Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分钟没碰电脑了，好像离开了很久'
           );
       }
-      if (env.ownerActiveMin >= 15)
-        lines.push('主人：已经连续使用电脑约 ' + env.ownerActiveMin + ' 分钟（久坐中，提醒别太频繁）');
+      if (env.ownerActiveMin >= 15 && env.experience?.remindStand !== false)
+        lines.push('主人：已经连续使用电脑约 ' + env.ownerActiveMin + ' 分钟');
       if (env.locked) lines.push('时间提醒：主人已锁屏离开');
       else if (hh >= 23 || hh < 5)
         lines.push('时间提醒：已经过了 23 点，主人还在电脑前（深夜，可以偶尔温柔提醒早点休息，别唠叨）');
