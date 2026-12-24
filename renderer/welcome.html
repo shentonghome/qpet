@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="./welcome.css">
 </head>
 <body>
-<header><span class="wordmark">QPet</span><span>初次见面</span><button type="button" id="close" aria-label="退出">×</button></header>
+<header><span class="wordmark">QPet</span><span>初次见面</span><button type="button" id="bringHome" hidden>从备份恢复</button><button type="button" id="close" aria-label="退出">×</button></header>
 <main>
   <section id="stageBox" aria-label="伙伴预览">
     <img id="landscape" alt="">
@@ -37,6 +37,14 @@
     <small>以后可以在设置里换伙伴，每只都会记得你。</small>
   </section>
 </main>
+<dialog id="restoreRoom" aria-labelledby="restoreTitle" aria-describedby="restoreInfo">
+  <h2 id="restoreTitle">带回小伙伴</h2>
+  <p id="restoreInfo"></p>
+  <div>
+    <button type="button" id="cancelRestore" autofocus>取消</button>
+    <button type="button" id="confirmRestore">恢复小窝</button>
+  </div>
+</dialog>
 <script src="../shared/companionship.js"></script>
 <script src="../shared/petCore.js"></script>
 <script type="module" src="./welcome.js"></script>

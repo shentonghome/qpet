@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.MutableContextWrapper;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
@@ -31,6 +32,8 @@ final class PetSession {
     private boolean paused = true;
     private volatile String surface = "{}";
     private volatile String snapshot;
+    private volatile String incoming;
+    private boolean transferring;
 
     static PetSession get(Context context) {
         return ((CompanionApp) context.getApplicationContext()).session;
@@ -168,6 +171,7 @@ final class PetSession {
         if (web != null && !value) web.onResume();
         refresh();
         if (web != null && value) web.onPause();
+        if (!value) offerBackup();
     }
 
     void refresh() {
@@ -188,6 +192,36 @@ final class PetSession {
                 JSONObject.quote(text) + ")", null);
     }
 
+    void transferMessage(boolean ok) {
+        Toast.makeText(app, ok ? R.string.backup_done : R.string.backup_error, Toast.LENGTH_LONG).show();
+    }
+
+    void transfer(Uri uri, boolean exporting) {
+        if (transferring || exporting == "null".equals(snapshot)) return;
+        final String data = exporting ? snapshot : null;
+        transferring = true;
+        new Thread(() -> {
+            try {
+                String text = BackupFiles.transfer(app.getContentResolver(), uri, data);
+                ui.post(() -> {
+                    transferring = false;
+                    if (exporting) transferMessage(true);
+                    else if ("null".equals(snapshot)) {
+                        incoming = text;
+                        offerBackup();
+                    }
+                });
+            } catch (java.io.IOException | RuntimeException e) {
+                ui.post(() -> { transferring = false; transferMessage(false); });
+            }
+        }, "QPet local backup").start();
+    }
+
+    private void offerBackup() {
+        if (web != null && incoming != null && !paused && overlay == null)
+            web.evaluateJavascript("window.QPetSurface && window.QPetSurface.importReady()", null);
+    }
+
     boolean back() {
         if (web == null || overlay != null) return false;
         web.evaluateJavascript("window.QPetSurface && window.QPetSurface.back()", null);
@@ -197,6 +231,7 @@ final class PetSession {
     void pageReady(WebView view) {
         if (web != view) return;
         refresh();
+        offerBackup();
         // Report an outdated WebView or unavailable WebGL instead of showing a blank room.
         String page = view.getUrl();
         ui.postDelayed(() -> {
@@ -233,9 +268,29 @@ final class PetSession {
         @JavascriptInterface public String load() { return snapshot; }
         @JavascriptInterface public String environment() { return surface; }
 
+        @JavascriptInterface public void chooseBackup(boolean exporting) {
+            ui.post(() -> {
+                if (activity != null && overlay == null && !paused && !transferring && exporting == ready())
+                    activity.chooseBackup(exporting);
+            });
+        }
+
+        @JavascriptInterface public String takeBackup() {
+            String data = incoming;
+            incoming = null;
+            return data;
+        }
+
         @JavascriptInterface public void trackGravity(boolean enabled) {
             ui.post(() -> tilt.enable(enabled && ready() && !paused && activity != null
                     && activity.isVisible() && overlay == null));
+        }
+
+        @JavascriptInterface public boolean restore(String data) {
+            if (!"null".equals(snapshot) || !valid(data)) return false;
+            if (!prefs.edit().putString("session", data).commit()) return false;
+            snapshot = data;
+            return true;
         }
 
         @JavascriptInterface public void store(String data) {

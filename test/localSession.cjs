@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const core = require('../shared/petCore');
-const {LocalSession} = require('../shared/localSession');
+const {LocalSession,decodeBackup} = require('../shared/localSession');
 
 const realNow = Date.now;
 const realRandom = Math.random;
@@ -82,6 +82,14 @@ try {
   }
   room=make(JSON.parse(saved));
   const companions=room.companions();
+  const restored=make(decodeBackup(saved));
+  assert.deepEqual(restored.companions(),companions);
+  assert.deepEqual(restored.otherPets.orange.petState.memory.items,room.otherPets.orange.petState.memory.items);
+  const broken=JSON.parse(saved);
+  broken.companions.orange.petState.pet.breed='unknown';
+  for (const invalid of [JSON.stringify(broken),'not a save','{}',saved.replace('{"version"','{"__proto__":{},"version"'),
+      saved.replace('"stats":','"lost":'),saved.replace('"version":1','"version":17')])
+    assert.throws(()=>decodeBackup(invalid));
   for (const [breed,name] of names) assert.equal(companions[breed].name,name);
   room.updatePet({breed:'orange'});
   assert.equal(room.state.pet.name,'麦子');

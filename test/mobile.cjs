@@ -20,7 +20,7 @@ const url='https://appassets.androidplatform.net/';
 fs.mkdirSync(dir,{recursive:true});
 app.setPath('userData',path.join(dir,'test-profile'));
 app.commandLine.appendSwitch('force-device-scale-factor','1');
-let save='', floatingRequested=0;
+let save='', backup='', imported='', picker, floatingRequested=0;
 const surface={platform:'android',tablet:false,floating:false,paused:false,docked:null,tilt:true};
 let sensing=false;
 const errors=[];
@@ -29,6 +29,15 @@ ipcMain.on('test:mobile',(e,method,value)=>{
   if (method==='environment') reply=JSON.stringify(surface);
   if (method==='store') save=value;
   if (method==='load') reply=save;
+  if (method==='chooseBackup') {
+    picker=value;
+    if (value) backup=save;
+  }
+  if (method==='takeBackup') { reply=imported; imported=''; }
+  if (method==='restore') {
+    reply=!save;
+    if (reply) save=value;
+  }
   if (method==='floatPet') floatingRequested++;
   if (method==='trackGravity') sensing=value;
   e.returnValue=reply;
@@ -136,7 +145,7 @@ app.whenReady().then(async()=>{
   await inside("$('#btnSaveSettings').click()");
   await until("!document.querySelector('#settingsSheet')");
   assert.equal(JSON.parse(save).config.experience.purr,false);
-  await wait(5400); // The blanket settles after the sleep entrance, not while standing.
+  await wait(7800); // The blanket settles after the sleep entrance, not while standing.
   await snap('bedtime');
   const reload=once(wc,'did-finish-load');
   wc.reload();
@@ -185,6 +194,10 @@ app.whenReady().then(async()=>{
   await inside("$('[data-tab=desktop]').click()");
   assert.ok(await inside("!$('#tabletMode').hidden"));
   await snap('tablet');
+  assert.ok(await inside("!$('#localBackup').hidden"));
+  await inside("$('#saveBackup').click()");
+  assert.equal(picker,true);
+  assert.equal(JSON.parse(backup).state.pet.name,'柚子');
   await inside("$('#soundLevel').value = '18'");
   await inside("$('[data-pref=remindWater]').click()");
   await inside("$('#startFloating').click()");
@@ -207,8 +220,36 @@ app.whenReady().then(async()=>{
   await snap('landscape');
   assert.equal((await api('getState()')).pet.name,'柚子');
   assert.equal(await js("document.querySelector('#err').textContent"),'');
+  await w.loadURL('about:blank');
+  save='';
+  await resize(390,825);
+  await w.loadURL(url+'renderer/welcome.html');
+  await until("window.intro && !document.querySelector('#bringHome').hidden");
+  await click('#bringHome');
+  assert.equal(picker,false);
+  imported='{"version":1}';
+  await js('window.QPetSurface.importReady()');
+  assert.ok(await js("document.querySelector('#restoreRoom').open && document.querySelector('#confirmRestore').hidden"));
+  await click('#cancelRestore');
+  await wait(50);
+  assert.equal(save,'');
+  imported=backup;
+  await js('window.QPetSurface.importReady()');
+  assert.match(await js("document.querySelector('#restoreInfo').textContent"),/柚子/);
+  await snap('restore');
+  await js('window.QPetSurface.back()');
+  assert.equal(save,'');
+  await wait(50);
+  imported=backup;
+  await js('window.QPetSurface.importReady()');
+  const restored=once(wc,'did-finish-load');
+  await click('#confirmRestore');
+  await restored;
+  await until("window.__qpetReady");
+  assert.equal((await api('getState()')).pet.name,'柚子');
+  assert.equal(JSON.parse(save).state.life.met,JSON.parse(backup).state.life.met);
   assert.deepEqual(errors,[]);
   wc.debugger.detach();
-  console.log('Mobile renderer: adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet and dock handoff passed.');
+  console.log('Mobile renderer: adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet, dock handoff and backup/restore passed.');
   app.quit();
 }).catch(e=>{console.error(e);app.exit(1);});

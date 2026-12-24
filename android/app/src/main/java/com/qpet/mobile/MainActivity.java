@@ -23,6 +23,7 @@ public final class MainActivity extends Activity {
     private PetSession session;
     private boolean resumed;
     private boolean awaitingPermission;
+    private int fileRequest;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -44,10 +45,12 @@ public final class MainActivity extends Activity {
         }
         session = PetSession.get(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
+        fileRequest = saved == null ? 0 : saved.getInt("fileRequest");
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
         out.putBoolean("awaitingPermission", awaitingPermission);
+        out.putInt("fileRequest", fileRequest);
         super.onSaveInstanceState(out);
     }
 
@@ -98,6 +101,25 @@ public final class MainActivity extends Activity {
 
     boolean isVisible() {
         return resumed && !isFinishing() && !isDestroyed();
+    }
+
+    void chooseBackup(boolean exporting) {
+        if (!isVisible() || fileRequest != 0) return;
+        fileRequest = exporting ? BackupFiles.SAVE : BackupFiles.OPEN;
+        try {
+            startActivityForResult(BackupFiles.picker(exporting), fileRequest);
+        } catch (RuntimeException unavailable) {
+            fileRequest = 0;
+            session.transferMessage(false);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != fileRequest || (request != BackupFiles.OPEN && request != BackupFiles.SAVE)) return;
+        fileRequest = 0;
+        if (result == RESULT_OK && data != null && data.getData() != null)
+            session.transfer(data.getData(), request == BackupFiles.SAVE);
     }
 
     void requestFloating() {

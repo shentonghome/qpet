@@ -21,7 +21,7 @@
   const platform = window.QPetPlatform;
   const caps = () => ({...platform.capabilities(surface.platform,surface.tablet),
     tilt:!!surface.tilt && typeof native.trackGravity==='function'});
-  let playing=false;
+  let playing=false, incoming=null;
   let sheet = null, chatOpen = false, pending = null, lastSave = '';
   const listeners = new Map();
   const listen = key => cb => {
@@ -103,7 +103,18 @@
     set:showSurface,
     tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
     error(message) { send('ui',{type:'notice',text:message}); },
+    importReady() {
+      if (session.state || !window.intro?.chooseBackup) return;
+      const text=native.takeBackup();
+      if (!text) return;
+      incoming=null;
+      try { incoming=window.QPetLocal.decodeBackup(text); } catch {}
+      const detail=incoming ? {name:incoming.state.pet.name,count:1+Object.keys(incoming.companions).length} : null;
+      window.dispatchEvent(new CustomEvent('qpet-restore',{detail}));
+    },
     back() {
+      const dialog=$('dialog[open]');
+      if (dialog) return dialog.close();
       if (playing) return send('ui','stop-toy');
       if (sheet) {
         const dialog=sheet.contentDocument?.querySelector('dialog[open]');
@@ -115,6 +126,14 @@
   };
   if (document.body.classList.contains('welcome')) {
     window.intro = {
+      chooseBackup: !session.state && native.chooseBackup ? ()=>native.chooseBackup(false) : null,
+      cancelRestore: ()=>{ incoming=null; },
+      restore() {
+        if (session.state || !incoming || !native.restore(JSON.stringify(incoming))) return false;
+        incoming=null;
+        location.replace('./index.html');
+        return true;
+      },
       adopt: async info => {
         if (!session.adopt(info)) return false;
         location.replace('./index.html');
@@ -158,6 +177,10 @@
       else session.endToy(hits);
       return playing;
     },
+    backup: native.chooseBackup && (()=>{
+      session.persist();
+      native.chooseBackup(true);
+    }),
     openSettings, closeSettings,
     requestFloat() {
       if (!caps().overlay) return;

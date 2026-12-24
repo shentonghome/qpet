@@ -412,10 +412,14 @@ async function boot() {
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
+    if (qpet.backup) {
+      $('#localBackup').hidden = false;
+      $('#saveBackup').onclick = () => qpet.backup();
+    }
     $('#tabletMode').hidden = !config.capabilities.overlay;
     $('#startFloating').onclick = () => save({ floatAfterSave: true });
     $('#climateHint').textContent = '自动模式随季节模拟约 22～25℃ 的室温。冷热会影响睡姿和运动后喘气。';
-    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。试试说「贴贴」「跳舞」或「来只蝴蝶」。';
+    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球，用手指拨动，或轻轻倾斜支持重力感应的设备。';
   }
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
   $('#hearVoice').onclick = () => listen(false);

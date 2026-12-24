@@ -9,6 +9,8 @@
     <string name="floating_failed">这台设备暂时无法显示小窗，已回到应用内。</string>
     <string name="render_failed">无法打开宠物小窝。请更新 Android 系统 WebView，检查设备是否支持 WebGL 后重试。</string>
     <string name="retry">重新打开</string>
+    <string name="backup_done">已保存并核对小窝备份，请妥善保管。</string>
+    <string name="backup_error">无法读写或核对文件，请选择本机的小窝备份文件或其他保存位置。</string>
     <style name="QPetTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#226552</item>

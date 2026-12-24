@@ -13,6 +13,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Map;
 import org.json.JSONObject;
@@ -93,6 +96,44 @@ public final class PetSessionTest {
             assertEquals(LocalPages.ROOT+"index.html",shadowOf(view).getLastLoadedUrl());
             PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
             assertEquals(SAVE,host.load());
+        }
+    }
+
+    @Test public void backupsUseLocalDocumentsAndNeverReplaceAnExistingPet() throws Exception {
+        try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = c.get();
+            WebView view = web(a.findViewById(android.R.id.content));
+            PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
+            host.chooseBackup(true);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(shadowOf(a).getNextStartedActivity());
+            host.chooseBackup(false);
+            shadowOf(Looper.getMainLooper()).idle();
+            Intent open=shadowOf(a).getNextStartedActivity();
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT,open.getAction());
+            assertTrue(open.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY,false));
+            a.onActivityResult(BackupFiles.OPEN, MainActivity.RESULT_CANCELED, null);
+            assertFalse(host.restore("bad"));
+            assertTrue(host.restore(SAVE));
+            assertFalse(host.restore(SAVE.replace("柚子","小月")));
+            assertEquals(SAVE, host.load());
+            host.chooseBackup(false);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(shadowOf(a).getNextStartedActivity());
+            host.chooseBackup(true);
+            shadowOf(Looper.getMainLooper()).idle();
+            Intent create=shadowOf(a).getNextStartedActivity();
+            assertEquals(Intent.ACTION_CREATE_DOCUMENT,create.getAction());
+            assertEquals("application/json",create.getType());
+            assertTrue(create.getStringExtra(Intent.EXTRA_TITLE).endsWith(".json"));
+            byte[] bytes=SAVE.getBytes(StandardCharsets.UTF_8);
+            assertArrayEquals(bytes, BackupFiles.read(new ByteArrayInputStream(bytes)));
+            for (int n : new int[]{0, 4*1024*1024+1}) {
+                try {
+                    BackupFiles.read(new ByteArrayInputStream(new byte[n]));
+                    fail("Invalid document length accepted");
+                } catch (IOException expected) { /* size limit */ }
+            }
         }
     }
 

@@ -119,9 +119,30 @@ options.forEach((b, i) => {
 $('prev').onclick = () => select(index - 1);
 $('next').onclick = () => select(index + 1);
 $('close').onclick = () => window.intro.close ? window.intro.close() : window.close();
+if (window.intro.chooseBackup) {
+  const dialog = $('restoreRoom');
+  $('bringHome').hidden = false;
+  $('bringHome').onclick = () => window.intro.chooseBackup();
+  $('cancelRestore').onclick = () => dialog.close();
+  dialog.onclose = () => window.intro.cancelRestore();
+  $('confirmRestore').onclick = () => {
+    if (window.intro.restore()) return;
+    $('restoreInfo').textContent = '保存失败了，请查看本机剩余空间，再试一次。';
+  };
+  window.addEventListener('qpet-restore', ({ detail }) => {
+    $('confirmRestore').hidden = !detail;
+    $('cancelRestore').textContent = detail ? '取消' : '知道了';
+    $('restoreTitle').textContent = detail ? '带回小伙伴' : '没有读懂这份备份';
+    $('restoreInfo').textContent = detail
+      ? '要接「' + detail.name + '」回家吗？这份备份里有 ' + detail.count + ' 只伙伴，也会恢复成长记录、对话和偏好。请只用自己保存的备份。'
+      : '请选取从 QPet 小窝导出的完整 JSON 文件。这里还没有写入任何内容。';
+    dialog.showModal();
+  });
+  window.QPetSurface.importReady();
+}
 canvas.onclick = greet;
 window.addEventListener('keydown', (e) => {
-  if (e.isComposing || e.repeat || e.target === $('name')) return;
+  if ($('restoreRoom').open || e.isComposing || e.repeat || e.target === $('name')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     select(index + (e.key === 'ArrowLeft' ? -1 : 1));

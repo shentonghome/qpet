@@ -311,5 +311,41 @@
       this.broadcast();
     }
   }
-  return { LocalSession };
+  // Validate the entire document, including inactive pets, before allowing
+  // the native host to write anything. A damaged file must never look new.
+  function decodeBackup(text) {
+    const reject=()=>{throw new Error('小窝备份格式不正确');};
+    const record=x=>x && typeof x==='object' && !Array.isArray(x);
+    if (typeof text!=='string' || text.length>4*1024*1024) reject();
+    const data=JSON.parse(text,(key,v)=>{
+      if (['__proto__','constructor','prototype'].includes(key) ||
+          (typeof v==='number' && !Number.isFinite(v))) reject();
+      return v;
+    });
+    if (data?.version!==1 || !record(data.config) || !record(data.companions)) reject();
+    const stats=Object.keys(core.createState().stats);
+    function pet(s,id) {
+      if (!known(id) || s?.pet?.breed!==id || typeof s.pet.name!=='string' ||
+          !s.pet.name.trim() || !record(s.life) || !Number.isFinite(s.life.met) ||
+          !record(s.stats) || !stats.every(k=>Number.isFinite(s.stats[k])) ||
+          !Number.isFinite(s.lastTick) || typeof s.sleeping!=='boolean') reject();
+      const result=core.sanitizeState(s);
+      result.pet.name=cleanName(result.pet.name,core.NAMES[id]);
+      result.memory=memory.sanitizeMemory(result.memory);
+      result.recentActions=result.recentActions.filter(x=>typeof x==='string');
+      result.recentEvents=result.recentEvents.filter(x=>typeof x?.text==='string');
+      result.chatHistory=result.chatHistory.filter(record);
+      return result;
+    }
+    const state=pet(data.state,data.state?.pet?.breed), companions={};
+    for (const [id,slot] of Object.entries(data.companions)) {
+      if (id===state.pet.breed || !Number.isFinite(slot?.pausedAt)) reject();
+      companions[id]={pausedAt:slot.pausedAt,petState:pet(slot.petState,id)};
+    }
+    const result={version:1,config:configFor(data.config),state,companions};
+    // Exercise activation and decay without a writer before offering import.
+    new LocalSession({data:copy(result)}).companions();
+    return result;
+  }
+  return { LocalSession, decodeBackup };
 });
