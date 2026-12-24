@@ -3,7 +3,9 @@
 // Test the actual visible vertices, including the GPU-deformed curves.
 import { Box3, Vector3 } from './three.js';
 
-export function lowestVertex(rig) {
+// Optional surface sampling lets the studio check every lens against the
+// same deformed positions as the floor test, including bent ears and paws.
+export function lowestVertex(rig, report, sample, stride = 1) {
   const box = new Box3(),
     a = new Vector3(),
     b = new Vector3();
@@ -17,11 +19,12 @@ export function lowestVertex(rig) {
     const u = mesh.material.uniforms;
     const bent = u?.frame;
     // Animated lids and tongue have moving vertices, so their rest boxes are invalid.
-    if (mesh.frustumCulled && box.copy(mesh.boundingBox || geo.boundingBox).applyMatrix4(matrix).min.y >= lowest)
+    if (!sample && mesh.frustumCulled && box.copy(mesh.boundingBox || geo.boundingBox).applyMatrix4(matrix).min.y >= lowest)
       return;
     const attr = geo.attributes.position;
     const m = matrix.elements;
-    for (let j = 0; j < attr.count; j++) {
+    const inc=sample&&attr.count>640?stride:1;
+    for (let j = 0; j < attr.count; j+=inc) {
       a.fromBufferAttribute(attr, j);
       const sections = u?.sections?.value;
       if (sections) {
@@ -41,8 +44,16 @@ export function lowestVertex(rig) {
         a.applyMatrix4(bent.value[i]).lerp(b, f - i);
       }
       let y = a.x * m[1] + a.y * m[5] + a.z * m[9] + m[13];
-      if (sections && y < 0.085) y = 0.085 * Math.exp((y - 0.085) / 0.085);
-      lowest = Math.min(lowest, y);
+      if ((sections || mesh.material.defines?.HAIR) && y < 0.085) y = 0.085 * Math.exp((y - 0.085) / 0.085);
+      if(sample)sample(a.x*m[0]+a.y*m[4]+a.z*m[8]+m[12],y,a.x*m[2]+a.y*m[6]+a.z*m[10]+m[14],mesh);
+      if (y<lowest) {
+        lowest=y;
+        if(report) {
+          report.mesh=mesh;
+          report.index=j;
+          report.position=a.clone().applyMatrix4(matrix);
+        }
+      }
     }
   });
   return lowest;

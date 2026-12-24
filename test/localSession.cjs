@@ -94,7 +94,7 @@ try {
   room.updatePet({breed:'orange'});
   assert.equal(room.state.pet.name,'麦子');
   assert.ok(room.state.sleeping && room.state.blanket);
-  assert.equal(room.state.sleepSince-orangeAsleep.sleepSince,5*60000);
+  assert.equal(room.state.sleepSince-orangeAsleep.sleepSince,(names.size-1)*60000);
   assert.deepEqual(room.state.stats,orangeAsleep.stats);
   assert.ok(room.state.memory.items.some(m=>m.text==='摸摸下巴'));
   assert.equal(room.chat('叫醒').action,'wake');
@@ -148,7 +148,7 @@ try {
     const info=room.companions()[id];
     assert.ok(info.ritual && info.familiarity>0 && info.journal.length>0);
   }
-  console.log('Offline session: six separate saves, memory, commands, touch layers, blanket, growth, autonomy and docked breaks passed.');
+  console.log('Offline session: independent companion saves, memory, commands, touch layers, blanket, growth, autonomy and docked breaks passed.');
 } finally {
   Date.now=realNow;
   Math.random=realRandom;

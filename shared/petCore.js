@@ -1,17 +1,10 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'));
-  else root.QPetCore = factory(root.QPetLife);
-})(typeof self !== 'undefined' ? self : this, function (mind) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'),require('./catalog.js'));
+  else root.QPetCore = factory(root.QPetLife,root.QPetCatalog);
+})(typeof self !== 'undefined' ? self : this, function (mind,catalog) {
   'use strict';
 
-  const BREEDS = [
-    { id: 'siamese', name: '暹罗猫', species: 'cat', desc: '粘人可爱 · 重点色 · 蓝眼 · 爱撒娇' },
-    { id: 'british', name: '英国短毛猫', species: 'cat', desc: '高傲优雅 · 圆脸厚毛 · 琥珀眼' },
-    { id: 'orange', name: '橘猫', species: 'cat', desc: '贪吃慵懒 · 虎斑 · 胖乎乎' },
-    { id: 'american', name: '美国短毛猫', species: 'cat', desc: '机灵调皮 · 银色经典虎斑 · 黄绿眼' },
-    { id: 'husky', name: '哈士奇', species: 'dog', desc: '帅气又憨憨 · 面罩 · 立耳 · 蓬尾' },
-    { id: 'golden', name: '金毛寻回犬', species: 'dog', desc: '聪明热情 · 垂耳 · 长毛 · 温柔' }
-  ];
+  const BREEDS = catalog.breeds;
 
   const PERSONALITIES = {
     clingy: {
@@ -118,14 +111,7 @@
       }
     }
   };
-  const DEFAULT_PERSONALITY = {
-    siamese: 'clingy',
-    british: 'tsundere',
-    orange: 'glutton',
-    american: 'mischievous',
-    husky: 'goofy',
-    golden: 'lively'
-  };
+  const DEFAULT_PERSONALITY = catalog.map(b=>b.temper);
   // Durations are in seconds except for the quiet time after an owner
   // interaction (minutes). A change of planner never changes temperament.
   const RHYTHMS = {
@@ -201,8 +187,13 @@
     }
   };
   const resting = (id) => ['chin_rest', 'lie', 'loaf', 'loaf_paws', 'curl', 'sunbathe'].includes(id);
+  const individual=catalog.map(b=>{
+    if(!b.habits)return null;
+    const [rest,gap,pace,active,,favorites,reply]=b.habits;
+    return {...RHYTHMS[b.temper],rest,gap,pace,active,favorites,reply,line:b.desc.replaceAll(' · ','，')+'。'};
+  });
   function rhythmOf(state) {
-    return RHYTHMS[personalityOf(state).id];
+    return individual[state?.pet?.breed] || RHYTHMS[personalityOf(state).id];
   }
   function restSeconds(state, rng = Math.random) {
     const [lo, hi] = rhythmOf(state).rest;
@@ -232,10 +223,7 @@
   }
   const affection = new Set(['gaze', 'nose_touch', 'nuzzle', 'peekaboo']);
   const tricks = ['dance', 'stalk', 'welcome_wag'];
-  const BLANKETS = {
-    siamese: '雾蓝小月亮', british: '薰衣草格纹', orange: '奶油小橘子',
-    american: '薄荷星星', husky: '北极雪花', golden: '蜂蜜小雏菊'
-  };
+  const BLANKETS = catalog.map(b=>b.blanket);
   // The blanket belongs to the sleeping companion, never the selected tool.
   // Chat can request an explicit state. Repeating “盖好” must not uncover it.
   function tuckIn(state, now = Date.now(), cover = !state.blanket) {
@@ -269,7 +257,10 @@
     }
     return result;
   }
+  const userOnly=new Set(['shake_hands','fortune','carried','keyboard']);
   function planAllowed(state, id, now = Date.now()) {
+    if(userOnly.has(id) || !Object.hasOwn(ACTIONS,id))return false;
+    if(mind.meeting(state,now)&&!['lie','sit','loaf','loaf_paws','chin_rest','slow_blink','daze','sleep'].includes(id))return false;
     if (
       affection.has(id) &&
       (state.sleeping ||
@@ -312,7 +303,7 @@
       return false;
     const dog = getBreed(state.pet.breed).species === 'dog';
     if (
-      id === 'invite' &&
+      (id === 'invite'||id==='bring_gift') &&
       (state.waitingPlay > now ||
         state.sick ||
         state.stats.energy < 29 ||
@@ -518,14 +509,48 @@
     paw: '爪子',
     tail: '尾巴'
   };
-  const NAMES = {
-    siamese: '图图',
-    british: '团子',
-    orange: '橘饼',
-    american: '银豆',
-    husky: '雪球',
-    golden: '布丁'
-  };
+  const NAMES = catalog.map(b=>b.nick);
+  const birthdayPattern=/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
+  function monthDay(t) {
+    const d=new Date(t);
+    return String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  function validDay(key) {
+    if(typeof key!=='string'||!birthdayPattern.test(key))return false;
+    const [m,d]=key.split('-').map(Number);
+    return monthDay(new Date(2000,m-1,d))===key;
+  }
+  function specialDay(s,now=Date.now()) {
+    const d=new Date(now), year=d.getFullYear(), today=monthDay(d);
+    const match=key=>key===today || (key==='02-29'&&today==='02-28'&&new Date(year,1,29).getMonth()===2);
+    const pet=!!s.life && match(s.life.birthday) && year>s.life.birthYear;
+    const owner=match(s.ownerDay?.date);
+    return {year,pet,owner,festive:pet||owner};
+  }
+  function celebrate(s,now=Date.now()) {
+    if(!s.life || s.sleeping || s.waking || s.doze || s.preferences?.quiet || s.sick)return null;
+    const day=specialDay(s,now);
+    const owner=day.owner && s.ownerDay.greeted!==day.year;
+    const pet=day.pet && s.life.greeted!==day.year;
+    if(!owner && !pet)return null;
+    if(owner)s.ownerDay.greeted=day.year;
+    if(pet)s.life.greeted=day.year;
+    const say=pet && owner?'今天我们一起过生日！':owner?'生日快乐！今年也陪你一起许愿。':'今天是我来你家的纪念日，抱抱我吧！';
+    remember(s,'cake-'+day.year+'-'+monthDay(now),say,now);
+    s.stats.mood=Math.max(s.stats.mood,88);
+    return {actionId:owner?'nuzzle':'gaze',dur:5200,say,emote:'🎂',source:'birthday'};
+  }
+  function personalize(s,info) {
+    if(info.coaching)mind.coach(s,info.coaching);
+    if(Object.hasOwn(info,'ownerBirthday')&&(info.ownerBirthday==='' || validDay(info.ownerBirthday))) {
+      if(s.ownerDay?.date!==info.ownerBirthday) s.ownerDay={date:info.ownerBirthday,greeted:0};
+    }
+    if(validDay(info.birthday) && s.life) {
+      s.life.birthday=info.birthday;
+      s.life.estimated=false;
+    }
+    if(info.outfit) s.outfit=catalog.outfit(s.pet.breed,info.outfit);
+  }
   function calendarDay(time) {
     const d = new Date(time);
     return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
@@ -533,6 +558,10 @@
   function newLife(now) {
     return {
       met: now,
+      birthday: monthDay(now),
+      birthYear:new Date(now).getFullYear(),
+      birthZone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'local',
+      greeted:0,estimated:false,
       daysTogether: 1,
       lastVisit: calendarDay(now),
       exchanges: [],
@@ -553,7 +582,12 @@
     ].filter((t) => Number.isFinite(t) && t > 0);
     const start = Number(old && old.met) || Math.min(now, ...known);
     const life = newLife(Math.min(now, start > 0 ? start : now));
+    life.estimated=!validDay(old?.birthday)||old.estimated===true;
     if (old && typeof old === 'object') {
+      if(validDay(old.birthday))life.birthday=old.birthday;
+      if(Number.isInteger(old.birthYear))life.birthYear=old.birthYear;
+      if(typeof old.birthZone==='string')life.birthZone=old.birthZone.slice(0,60);
+      if(Number.isInteger(old.greeted))life.greeted=old.greeted;
       life.daysTogether = Math.max(1, Math.floor(Number(old.daysTogether) || 1));
       life.lastVisit = Number(old.lastVisit) || calendarDay(life.met);
       if (Number.isFinite(old.bond)) life.bond = Math.max(0, Math.floor(old.bond));
@@ -616,6 +650,8 @@
       level: 1 + Math.floor(bond / 10),
       lastCare: { ...l.lastCare },
       visits: l.daysTogether,
+      birthday:l.birthday,estimated:l.estimated,birthZone:l.birthZone,festive:specialDay(state,now).festive,
+      outfit: catalog.outfit(state.pet.breed,state.outfit),
       // Familiarity takes shared days as well as trust. It never gates an explicit request.
       familiarity: clamp(Math.min(l.daysTogether / 14, bond / 35), 0, 1),
       ritual: l.daysTogether >= 7 && bond >= 12
@@ -624,6 +660,7 @@
       favorite,
       part: PARTS[favorite] || '',
       habits: mind.habits(state, now),
+      coaching:mind.lessons(state,now),
       journal: l.memories.slice()
     };
   }
@@ -829,6 +866,7 @@
     return {
       version: 2,
       life: newLife(now),
+      outfit:catalog.outfit(bid),
       sleepSince: 0,
       blanket: false,
       restMs: {},
@@ -890,10 +928,7 @@
 
   // Abilities are keyed by permanent breed IDs. A saved name, relationship,
   // medical history or habit therefore survives a change of coat.
-  const signature = {
-    siamese:'glass_high', british:'soft_knead', american:'bat_ball',
-    orange:'sniff_food', husky:'talk_back', golden:'shake_hands'
-  };
+  const signature=catalog.map(b=>b.signature);
   const daily = {
     company:['陪你忙',14000], look_up:['仰头望你',12000], look_back:['回头望你',12000],
     belly_sun:['晒肚皮',15000,'cat'], nod_off:['撑不住了',16000,'cat'],
@@ -903,7 +938,13 @@
     pom:['扑小毛球',8320,'cat'], duck:['顶不倒鸭',8320,'dog'], hide_box:['纸箱躲猫猫',9700],
     soft_knead:['踩踩软垫',12000,'british'], bat_ball:['来回拨球',12000,'american'],
     sniff_food:['闻到饭香',12000,'orange'], talk_back:['我有话说',12000,'husky'],
-    shake_hands:['等你握手',12000,'golden'], sulk:['生闷气',8400], shy:['有点胆怯',5800]
+    bring_gift:['叼来飞盘',7200,'golden'], twice_rub:['再蹭一下',6400,'calico'],
+    pretend:['假装没看见',6200,'tuxedo'], pillow_chin:['靠着你',8200,'ragdoll'],
+    ear_scout:['耳朵探路',5500,'devon'],dance_steps:['棉花小碎步',5800,'bichon'],
+    herd_watch:['专注守候',7600,'collie'],sunny_smile:['暖暖的笑',7200,'samoyed'],
+    secret_look:['偷偷回望',6300,'shiba'],parade:['展示新造型',6800,'yorkie'],
+    shake_hands:['握握手',7400], fortune:['拜年作揖',5800],
+    keyboard:['假装打字',5400],carried:['被抱起来',4600], sulk:['生闷气',8400], shy:['有点胆怯',5800]
   };
   const sleepStyles = ['paws_sleep','nod_off'];
   const toyActions = ['pom','duck','bat_ball','hide_box'];
@@ -1324,14 +1365,14 @@
 
   for (const [id,[name,dur]] of Object.entries(daily)) {
     const toy=toyActions.includes(id);
-    ACTIONS[id]={name,dur,importance:1,autonomy:!sleepStyles.includes(id),daily:true,
+    ACTIONS[id]={name,dur,importance:1,autonomy:!sleepStyles.includes(id) && !userOnly.has(id),daily:true,
       effects:toy ? {boredom:-11,mood:3,energy:-2} : {},
       cond:toy ? s=>!s.sick && s.stats.energy>=16 : undefined,
       failSay:toy ? '让我歇一会儿，待会儿再玩。' : undefined};
   }
   // User-triggerable interactive actions (daze/giggle are autonomous only, never user-triggered)
   const INTERACTIVE_LIST = [
-    ...Object.keys(daily),
+    ...Object.keys(daily).filter(id=>id!=='carried'),
     ...affection,
     ...tricks,
     'chin_rest',
@@ -1787,20 +1828,27 @@
     'sleep',
     'refuse'
   ];
+  for(const b of BREEDS){
+    if(BREED_BEHAVIOR[b.id])continue;
+    const base=BREED_BEHAVIOR[b.family];
+    BREED_BEHAVIOR[b.id]={...base,activeness:clamp(base.activeness*individual[b.id].active,.42,.88),
+      extra:[...base.extra,b.signature]};
+  }
   function getBreedBehavior(breedId) {
-    return BREED_BEHAVIOR[breedId] || BREED_BEHAVIOR.siamese;
+    return BREED_BEHAVIOR[breedId] || BREED_BEHAVIOR[catalog.byId[breedId]?.family] || BREED_BEHAVIOR.siamese;
   }
   function getBreedPlanActions(breedId) {
     const B = getBreedBehavior(breedId);
     const list = [];
     const add = function (id) {
-      if (ACTIONS[id] && list.indexOf(id) === -1) list.push(id);
+      if (ACTIONS[id] && !userOnly.has(id) && list.indexOf(id) === -1) list.push(id);
     };
     COMMON_ACTIONS.forEach(add);
     for(const id of Object.keys(daily))
       if (supports(breedId,id) && !sleepStyles.includes(id)) add(id);
     affection.forEach(add);
     add('invite');
+    add('sunbathe');
     add(B.species === 'cat' ? 'loaf' : 'blep');
     if (B.species === 'cat') {
       add('loaf_paws');
@@ -1810,7 +1858,7 @@
       add('chin_rest');
       add('welcome_wag');
     }
-    (B.extra || []).forEach(add);
+    (B.extra || []).filter(id=>supports(breedId,id)).forEach(add);
     return list;
   }
   function speciesReactionAction(breedId) {
@@ -1824,10 +1872,11 @@
   }
   function getBreedToolActions(breedId) {
     const list = getBreedPlanToolActions(breedId);
+    list.push('shake_hands','fortune','keyboard');
     if(getBreed(breedId).species==='cat') list.push(...sleepStyles);
     // A cue can still elicit a trick outside the pet's usual solo repertoire.
     if (breedId === 'orange') list.push('pounce');
-    if (breedId === 'american') list.push('knead');
+    if (catalog.byId[breedId]?.family === 'american') list.push('knead');
     ['feed', 'water', 'play', 'bathe', 'heal', 'pet', 'pat', 'come', 'tease', 'wake'].forEach(function (id) {
       if (ACTIONS[id] && list.indexOf(id) === -1) list.push(id);
     });
@@ -1876,6 +1925,15 @@
     return clamp(a, 0, 1);
   }
 
+  // Discount the last few actual appearances, rather than candidate plans.
+  function variety(state,id) {
+    let weight=1;
+    const recent=state.recentActions||[];
+    for(let i=recent.length-1;i>=Math.max(0,recent.length-6);i--){
+      if(recent[i]===id)weight*=.18+.125*(recent.length-1-i);
+    }
+    return Math.max(.045,weight);
+  }
   function pickQuietAction(state, rng, wantMode) {
     rng = rng || Math.random;
     const B = getBreedBehavior(state.pet && state.pet.breed);
@@ -1887,14 +1945,15 @@
       if (wantMode && !a.modes.includes('hold')) continue;
       pool.push([it[0], it[1]]);
     }
-    return weightedPick(pool, rng) || 'daze';
+    if(!state.sick&&!B.quiet.some(([id])=>id==='sunbathe'))pool.push(['sunbathe',.91]);
+    return weightedPick(pool.map(([id,w])=>[id,w*variety(state,id)]), rng) || 'daze';
   }
 
   function addGestures(state, add) {
     if (state.sick || state.stats.energy < 27) return;
     const breed = getBreedBehavior(state.pet.breed);
     add('listen', 1.45);
-    add('wink', 0.65);
+    add('wink', 1.05);
     add('wave', 0.9);
     add('scratch', state.stats.hygiene < 45 ? 2.3 : 1);
     add('shake', breed.species === 'dog' ? 1.5 : 0.54);
@@ -1916,7 +1975,8 @@
     }
     const sense = mind.senses(state, now);
     if (sense.inertia > 0 || sense.doze > 0 || sense.quiet || sense.intent?.initiative === 'quiet') {
-      const action = sense.inertia > 0.38 ? 'daze' : state.pet.breed === 'british' ? 'sit' : 'lie';
+      const action = mind.meeting(state,now) ? mind.meetingPose(state) :
+        sense.inertia > 0.38 ? 'daze' : state.pet.breed === 'british' ? 'sit' : 'lie';
       return {
         steps: [{ action, seconds: windowSec, mode: 'hold' }],
         nextThinkSeconds: windowSec,
@@ -1993,7 +2053,8 @@
       if (!act || allowed.indexOf(id) < 0 || !planAllowed(state, id, now)) return;
       if (act.cond && !act.cond(state)) return;
       if (act.kind === 'hold' && act.modes && act.modes.length === 1 && act.modes[0] === 'hold') return;
-      activePool.push([id, w * ((personalityOf(state).beatBias || {})[id] || 1)]);
+      activePool.push([id, w * ((personalityOf(state).beatBias || {})[id] || 1) *
+        variety(state,id)*mind.preference(state,id,now)]);
     };
     [
       'groom',
@@ -2132,10 +2193,12 @@
         return lastActs.indexOf(p[0]) === -1;
       });
       if (!filtered.length) filtered = activePool;
+      filtered=filtered.filter(([id])=>ACTIONS[id].range[0]<=remain-1);
+      if(!filtered.length)break;
       const id = weightedPick(filtered, rng);
       const act = ACTIONS[id];
       const r = act.range || [1, 2, 5];
-      let sec = r[0] + rng() * (Math.min(r[2], 8) - r[0]);
+      let sec = r[0] + rng() * Math.max(0,Math.min(r[2], act.daily?act.dur/1000:8)-r[0]);
       sec = Math.max(r[0], Math.min(pacedSeconds(state, id, sec), remain - 1));
       sec = Math.round(sec * 10) / 10;
       if (sec < 0.8) break;
@@ -2155,6 +2218,13 @@
     return { steps: steps, nextThinkSeconds: windowSec, kind: 'cluster', arousal: a };
   }
 
+  // Estimate effort separately from wall time. Settling into a restful
+  // gesture costs one transition, even if the pet lingers there.
+  const effort = Object.freeze({
+    company:.21,look_back:.31,look_up:.29,pillow_chin:.24,belly_sun:.36,tidy:.44,
+    soft_knead:.46,slow_blink:.36,gaze:.41,secret_look:.422,sunny_smile:.38,ear_scout:.45,
+    shy:.42,sulk:.42,sniff_food:.474,herd_watch:.52
+  });
   function normalizePlanSteps(rawSteps, opts) {
     opts = opts || {};
     const breed = opts.breed || 'siamese';
@@ -2212,11 +2282,15 @@
         dropped++;
         continue;
       }
-      if (
-        opts.state &&
-        (!planAllowed(opts.state, id, opts.now) ||
-          (opts.autonomous && !getBreedPlanToolActions(breed).includes(id)))
-      ) {
+      if (opts.autonomous&&!getBreedPlanToolActions(breed).includes(id) ||
+          opts.state && !planAllowed(opts.state,id,opts.now)){
+        errors.push('当前状态或权限不允许:'+id);
+        dropped++;
+        continue;
+      }
+      if(opts.autonomous && opts.state && !QUIET_HOLD_ACTIONS.includes(id) &&
+          !['sleep','slow_blink'].includes(id) && variety(opts.state,id)<.19){
+        errors.push('刚刚已做:'+id);
         dropped++;
         continue;
       }
@@ -2307,8 +2381,12 @@
         continue;
       }
       let s2 = sec;
-      const leftActive = Math.round((activeSecCap - activeSec) * 10) / 10;
-      if (leftActive < Math.max(0.8, r[0] * 0.7)) {
+      const cost=effort[id]||1;
+      const leftActive = Math.floor((activeSecCap - activeSec) * 10 / cost + 1e-6) / 10;
+      // Preserve a full slow gesture instead of squeezing the final
+      // release into a few frames to consume the remaining time.
+      if (leftActive < Math.max(0.8, r[0] * (a.daily?.877:.70))) {
+        errors.push('剩余活动额度不足:'+id);
         dropped++;
         continue;
       }
@@ -2329,7 +2407,7 @@
       steps.push({ action: id, seconds: s2, mode: mode, say: say });
       counts[id] = (counts[id] || 0) + 1;
       activeCount++;
-      activeSec = Math.round((activeSec + s2) * 10) / 10;
+      activeSec = Math.round((activeSec + s2*cost) * 10) / 10;
       total = Math.round((total + s2) * 10) / 10;
     }
     return {
@@ -2364,7 +2442,9 @@
     [/踩踩软垫|^soft_knead$/,'soft_knead'],
     [/闻到饭香|^sniff_food$/,'sniff_food'],
     [/我有话说吧|说两句|^talk_back$/,'talk_back'],
-    [/等你握手|递个爪|^shake_hands$/,'shake_hands'],
+    [/握握?手|递个爪|^shake_hands$/,'shake_hands'],
+    [/拜拜|拜年|恭喜发财|作揖|^fortune$/,'fortune'],
+    [/假装打字|学我打字|敲键盘|^keyboard$/,'keyboard'],
     [/^生闷气$|^sulk$/,'sulk'], [/^有点胆怯$|^shy$/,'shy'],
     [/^(?:请|来|给我|我们|一起|跳个|跟我|陪我)*(?:跳支舞|跳个舞|跳舞|小舞步|踩点小舞步|跳一支舞|dance\b|tiao\b)/i, 'dance'],
     [/下巴枕爪|枕着爪|趴爪|枕爪|^chin_rest\b/i, 'chin_rest'],
@@ -2426,6 +2506,20 @@
 
   function speciesCommand(breed, action) {
     const dog = getBreed(breed).species === 'dog';
+    // Text, the direct interaction API, the planner and the animation lab
+    // must agree, including when an old save replays a cross-species cue.
+    if (dog) {
+      if (action === 'meow') return getBreedBehavior(breed).voice;
+      if (action === 'tease') return 'play';
+      if (action === 'hiss') return 'growl';
+      if (action === 'knead') return 'play_bow';
+    } else {
+      if (action === 'bark' || action === 'howl') return 'meow';
+      if (action === 'growl') return 'hiss';
+      if (action === 'pant') return 'yawn';
+      if (action === 'dig') return 'sharpen_claws';
+      if (action === 'play_bow') return 'stalk';
+    }
     if (Object.hasOwn(daily,action) && !supports(breed,action)) {
       if (sleepStyles.includes(action)) return 'sleep';
       if (toyActions.includes(action)) return dog ? 'duck' : 'pom';
@@ -2503,6 +2597,7 @@
     );
     s.mood += (target - s.mood) * Math.min(1, dt * 1.2);
     s.mood = clamp(s.mood);
+    if(!bad && !state.sick && specialDay(state,now).festive) s.mood=Math.max(s.mood,84);
     let becameSick = false,
       recovered = false;
     if (!state.sick && (s.health < 32 || (bad && s.health < 55))) {
@@ -2802,7 +2897,7 @@
     }
     if (tricks.includes(id)) state.lastTrick = now;
     if (affection.has(id)) state.lastAffection = now;
-    if (id === 'invite') {
+    if (id === 'invite'||id==='bring_gift') {
       state.lastInvite = now;
       if (state.intent?.type !== 'invite_play' || state.intent.until <= now)
         mind.intent(state, now, 'invite_play', { duration: 35 });
@@ -3428,6 +3523,9 @@
     )
       out.pet.breed = 'siamese';
     out.pet.personality = DEFAULT_PERSONALITY[out.pet.breed] || 'clingy';
+    out.outfit=catalog.outfit(out.pet.breed,state.outfit);
+    if(!validDay(state.ownerDay?.date))delete out.ownerDay;
+    else out.ownerDay={date:state.ownerDay.date,greeted:Number(state.ownerDay.greeted)||0};
     out.petStreak = { count: 0, lastAt: 0 };
     if (!out.behavior || typeof out.behavior !== 'object') out.behavior = null;
     out.stats = Object.assign({}, base.stats, state.stats || {});
@@ -3445,7 +3543,19 @@
       {mood:state.feeling.mood,at:Number(state.feeling.at),until:Number(state.feeling.until)}:null;
     out.missedBox=clamp(Number(state.missedBox)||0,0,2);
     out.pendingOffer = out.answeredOffer = null;
-    out.lastTrick = clamp(Number(state.lastTrick) || 0, 0, Date.now());
+    out.lastTrick = clamp(Number(state.lastTrick?.time ?? state.lastTrick) || 0, 0, nowS);
+    out.lastReplyTrick=null;
+    const remembered=state.lastReplyTrick || state.lastTrick;
+    if(remembered?.id&&Object.hasOwn(ACTIONS,remembered.id)&&Number.isFinite(remembered.time))
+      out.lastReplyTrick={id:remembered.id,time:clamp(remembered.time,0,nowS)};
+    out.friends={};
+    for(const [id,v] of Object.entries(state.friends||{})){
+      if(!Object.hasOwn(catalog.byId,id)||!v||id===out.pet.breed)continue;
+      out.friends[id]={
+        count:clamp(Math.floor(Number(v.count))||0,0,99999),
+        at:clamp(Number(v.at)||0,0,nowS),game:['ball','greet','nap','mimic'].includes(v.game)?v.game:'greet'
+      };
+    }
     if (typeof out.sick !== 'boolean') out.sick = false;
     out.sleepPats = { count: 0, firstAt: 0, lastAt: 0 };
     out.interruptedNight = !!state.interruptedNight;
@@ -3502,6 +3612,7 @@
     pacedSeconds,
     resumeCare,
     GREETING_MS: 6400,
+    catalog,monthDay,validDay,specialDay,celebrate,personalize,
     PARTS,
     NAMES,
     lifeSummary,

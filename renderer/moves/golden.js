@@ -10,7 +10,6 @@ import {
   lickPaw,
   salute,
   tumble,
-  knead,
   swat,
   shake
 } from './gestures.js';
@@ -145,7 +144,6 @@ const actions = {
     close: 0.873 * gate(u),
     earL: 0.144
   }),
-  knead: ({ elapsed: t }) => ({ ...knead(t * 6.13, 0.21), headZ: 0.077, tilt: -0.065 }),
   slow_blink: ({ u }) => ({
     close: gate(u, 0.119, 0.926, 0.327),
     nod: -0.086 + 0.128 * gate(u),
@@ -179,7 +177,6 @@ const actions = {
     headY: -0.126 * gate(u)
   }),
   refuse: ({ u }) => ({ look: 0.361 * wave(u, 2), headY: -0.102, tilt: -0.181, earBack: -0.208 }),
-  hiss: ({ u }) => ({ jaw: 0.396 * gate(u), earBack: -0.222, headZ: 0.142, nod: 0.081 }),
   growl: ({ u }) => ({
     stand: 1,
     nod: 0.174 + 0.029 * wave(u, 7),
@@ -187,7 +184,6 @@ const actions = {
     jaw: 0.343 * gate(u),
     earBack: -0.33
   }),
-  meow: ({ u }) => ({ tilt: 0.231 * gate(u), jaw: 0.531 * gate(u), nod: -0.168 }),
   bark: ({ u }) => ({
     jaw: 0.862 * gate(u, 0.104, 0.486) + 0.677 * gate(u, 0.573, 0.928, 0.162),
     headZ: 0.178 * pulse(TAU * (2 * u - 0.572)),
@@ -240,12 +236,6 @@ const actions = {
     nod: -0.216 * gate(u),
     jaw: 0.825 * gate(u, 0.263, 0.624),
     tongue: 0.748 * gate(u, 0.648, 0.995)
-  }),
-  tease: ({ u }) => ({
-    ...swat(u, 0.177, 0.608),
-    look: -0.457 * wave(u),
-    tilt: 0.169 * wave(u),
-    tongue: 0.712
   }),
   bathe: ({ u }) => ({ stand: 1, ...shake(u, 5, 1.183), earBack: -0.219, tailFan: 0.177 * wave(u, 4) }),
   heal: ({ u }) => ({
@@ -323,7 +313,7 @@ const gait = {
   hindPhase: 0.159,
   lead: 0.089
 };
-const cycles = { groom: 2832, knead: 1610, tailplay: 2280, wander: 2380, pant: 1480, dig: 1820 };
+const cycles = { groom: 2832, tailplay: 2280, wander: 2380, pant: 1480, dig: 1820 };
 const habits = {
   min: 5.6,
   max: 10.2,

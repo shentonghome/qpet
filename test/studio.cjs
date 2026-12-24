@@ -6,7 +6,7 @@ const dir = path.resolve(__dirname, '../dist/motion');
 const { app, BrowserWindow } = require('electron');
 if (!app) {
   const output = spawnSync(require('electron'), [__filename, ...process.argv.slice(2)], {
-    stdio: 'inherit', windowsHide: true, timeout: 300000
+    stdio: 'inherit', windowsHide: true, timeout: 900000
   });
   if (output.error) throw output.error;
   process.exit(output.status ?? 1);
@@ -14,7 +14,7 @@ if (!app) {
 fs.mkdirSync(dir, { recursive: true });
 app.setPath('userData', path.join(dir, 'studio'));
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true } });
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, backgroundThrottling:false } });
   const page = win.webContents;
   page.on('console-message', (_e, level, text) => { if (level >= 2) console.log(text); });
   await win.loadFile(path.join(__dirname, 'studio.html'));
@@ -29,10 +29,11 @@ app.whenReady().then(async () => {
       scenery: process.argv.includes('--scene'),
       orbit: process.argv.includes('--orbit'),
       size: Number(process.env.STUDIO_SIZE) || 181, columns: Number(process.env.STUDIO_COLUMNS) || 6,
-      offset: Number(process.env.STUDIO_OFFSET) || 0, bed: process.argv.includes('--bed') ? 'always' : 'off', cover: process.argv.includes('--cover')
+      offset: Number(process.env.STUDIO_OFFSET) || 0, bed: process.argv.includes('--bed') ? 'always' : process.argv.includes('--auto')?'auto':'off',
+      portrait:process.argv.includes('--portrait'), cover: process.argv.includes('--cover')
     };
     const url = await page.executeJavaScript("import('./studio.js').then(m=>m.sheet(" + JSON.stringify(options) + '))');
-    const file = path.join(dir, breed + (side ? '-side' : '') + '.png');
+    const file = path.join(dir, breed + (side ? '-side' : options.portrait ? '-desk':'') + '.png');
     fs.writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
     console.log(file);
   }

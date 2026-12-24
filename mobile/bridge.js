@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState'])
+    for (const name of ['onConfig','onState','onUpdate'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -21,10 +21,11 @@
   const platform = window.QPetPlatform;
   const caps = () => ({...platform.capabilities(surface.platform,surface.tablet),
     tilt:!!surface.tilt && typeof native.trackGravity==='function'});
-  let playing=false, incoming=null;
+  let playing=false, incoming=null, sealed=null;
   const versionTap=platform.unlockClicks();
   let lab=false;
-  let sheet = null, chatOpen = false, pending = null, lastSave = '';
+  let guestVisit=null, visitSequence=0;
+  let companionMode='', sheet = null, chatOpen = false, pending = null, lastSave = '';
   const listeners = new Map();
   const listen = key => cb => {
     if (!listeners.has(key)) listeners.set(key, new Set());
@@ -39,7 +40,7 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.4.0',paused:!!(surface.paused || (sheet&&!lab)),
+    floating:!!surface.floating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.5.0',paused:!!surface.paused,settingsOpen:!!sheet,
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,unlocked:session.config.debugUnlocked},llm:{enabled:false},weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding
   });
@@ -47,17 +48,18 @@
   const climate = window.QPetClimate;
   let requestId=0, weatherStatus=null, version=0, fetching, lastWeather=0;
   const callbacks = new Map();
-  function askHost(key) {
+  function askHost(key,op) {
     if (!native[key] || surface.paused || surface.floating || !session.state) return Promise.resolve(null);
     const id=++requestId;
     return new Promise(resolve=>{
-      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},30000);
+      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},op==='download'?600000:45000);
       callbacks.set(id,raw=>{
         clearTimeout(timer);
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      native[key](id);
+      if(key==='update')native[key](id,op);
+      else native[key](id);
     });
   }
   async function fetchWeather() {
@@ -78,7 +80,7 @@
       }
     } catch(e){error=e.message;}
     if(ticket!==version)return null;
-    weatherStatus={source,error,hasData:!!data,line:data?climate.conditionSentence(data):'',fetchedAt:Date.now()};
+    weatherStatus={source,error,data,hasData:!!data,line:data?climate.conditionSentence(data):'',fetchedAt:Date.now()};
     session.updateWeather(data);
     send('config');
     return weatherStatus;
@@ -125,6 +127,7 @@
     if (!sheet) return;
     if(lab)send('preview',{op:'close'});
     lab=false;
+    if(native.update)native.update(++requestId,'cancel');
     sheet.contentWindow?.detachPetSheet?.();
     sheet.remove();
     sheet=null;
@@ -150,22 +153,30 @@
         (!lastWeather || Date.now()-lastWeather>=w.refreshMinutes*60000)) refreshWeather();
     session.tick({
       visible:!surface.paused && !document.hidden, docked:!!surface.docked,
-      busy:!!(sheet || chatOpen || playing || $('.radial:not(.hidden)') || $('#firstSteps:not([hidden])') ||
+      busy:!!(companionMode || sheet || chatOpen || playing || $('.radial:not(.hidden)') || $('#firstSteps:not([hidden])') ||
         $('#stage.orbiting') || $('#holdRing:not(.hidden)')),
       ownerActive:!surface.paused && !document.hidden
     });
   }
   window.QPetSurface = {
     set:showSurface,
-    weather(id,data){callbacks.get(id)?.(data);},
+    progress(value){send('update',value);},
+    result(id,data){callbacks.get(id)?.(data);},
     tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
     error(message) { send('ui',{type:'notice',text:message}); },
     importReady() {
       if (session.state || !window.intro?.chooseBackup) return;
       const text=native.takeBackup();
       if (!text) return;
-      incoming=null;
-      try { incoming=window.QPetLocal.decodeBackup(text); } catch {}
+      incoming=sealed=null;
+      try {
+        if(window.QPetArchive.locked(text)) {
+          sealed=text;
+          window.dispatchEvent(new CustomEvent('qpet-restore',{detail:{locked:true}}));
+          return;
+        }
+        incoming=window.QPetLocal.decodeBackup(text);
+      } catch {}
       const detail=incoming ? {name:incoming.state.pet.name,count:1+Object.keys(incoming.companions).length} : null;
       window.dispatchEvent(new CustomEvent('qpet-restore',{detail}));
     },
@@ -184,7 +195,16 @@
   if (document.body.classList.contains('welcome')) {
     window.intro = {
       chooseBackup: !session.state && native.chooseBackup ? ()=>native.chooseBackup(false) : null,
-      cancelRestore: ()=>{ incoming=null; },
+      cancelRestore: ()=>{ incoming=sealed=null; },
+      async unlockBackup(secret) {
+        try {
+          const text=sealed;
+          const data=await window.QPetArchive.unpack(text,secret);
+          if(text!==sealed)return null;
+          incoming=data;
+          return {name:data.state.pet.name,count:1+Object.keys(data.companions).length};
+        } catch { return null; }
+      },
       restore() {
         if (session.state || !incoming || !native.restore(JSON.stringify(incoming))) return false;
         incoming=null;
@@ -210,6 +230,12 @@
       tools:core.toolsForBreed(session.state.pet.breed),safeStorage:false,interactive:core.INTERACTIVE_LIST
     }),
     getState:async()=>clone(session.state),
+    update:op=>{
+      if(!sheet)return Promise.resolve(null);
+      if(op==='open')session.persist();
+      return askHost('update',op);
+    },
+    onUpdate:listen('update'),
     weatherCredit:target=>{if(sheet)native.weatherCredit(target==='license');},
     locateWeather:()=>sheet?askHost('locateWeather'):null,
     weatherRefresh:async()=>({status:await refreshWeather(),config:config()}),
@@ -251,6 +277,23 @@
     },
     interact: async (id,part)=>session.interact(id,part),
     chat: async text=>session.chat(text),
+    invite:async id=>{
+      if(guestVisit||surface.paused||surface.docked||surface.floating&&!surface.tablet)return null;
+      const v=window.QPetVisits.invite(session.state,session.otherPets,id);
+      if(!v)return null;
+      guestVisit=v;
+      companionMode='visit';
+      v.token=++visitSequence;
+      return clone({view:v.view,plan:v.plan,token:v.token});
+    },
+    visit:(token,op,game)=>{
+      const v=guestVisit;
+      if(!v||v.token!==token)return;
+      if(op==='memory'&&session.state===v.host&&window.QPetVisits.finish(v,game))session.broadcast();
+      if(op==='end'){guestVisit=null;companionMode='';}
+    },
+    companionMode:mode=>{if(!guestVisit)companionMode=mode;},
+    auditioning:on=>send('ui',{type:'audition',on:!!on}),
     setChatOpen: value=>{ chatOpen=value; },
     onTilt:listen('gravity'),
     playYarn(enabled,hits=0,mode='yarn') {
@@ -263,9 +306,12 @@
       else session.endToy(hits,mode);
       return playing;
     },
-    backup: native.chooseBackup && (()=>{
+    backup: native.chooseBackup && (async(password='')=>{
       session.persist();
-      native.chooseBackup(true);
+      if(native.exportBackup) {
+        const text=await window.QPetArchive.pack({state:session.state,config:session.config,companions:session.otherPets},password);
+        native.exportBackup(text);
+      } else native.chooseBackup(true);
     }),
     openSettings, closeSettings,
     requestFloat() {

@@ -16,7 +16,25 @@ export const places = {
   husky: { title:'极光雪谷', alt:'雪谷里点灯的小木屋和天空中的极光', music:'lantern',
     leaf:0x549ccc, rim:0x98f2ff, petals:[0x95d9fe,0xf3fcff], tint:'#d4e8fa' },
   golden: { title:'高地湖畔', alt:'苏格兰高地的湖水、城堡和石墙边的石楠花', music:'lake',
-    leaf:0x93813e, rim:0xffb44b, petals:[0xc35122,0xffce68], tint:'#ffe9bf' }
+    leaf:0x93813e, rim:0xffb44b, petals:[0xc35122,0xffce68], tint:'#ffe9bf' },
+  calico: { title:'海边风铃', alt:'山茶花下的玻璃风铃，远处是一座红白灯塔', music:'ripple',
+    leaf:0x629465, rim:0xffbf64, petals:[0xcc3d43,0xff9294], tint:'#ffdedb' },
+  tuxedo: { title:'月光书店', alt:'弯月下的深蓝色书店，小小的望远镜指向天空', music:'mist',
+    leaf:0x7d7bbb, rim:0xffd375, petals:[0x5671bc,0xffeabd], tint:'#dadbf6' },
+  ragdoll: { title:'云上花房', alt:'清晨的玻璃花房，云雾和紫色绣球', music:'moonmilk',
+    leaf:0x789d94, rim:0xffdfff, petals:[0x9687e2,0xffdcfe], tint:'#efe4fa' },
+  devon: { title:'风车海岬', alt:'德文郡海岸旁的茅草小屋和纸风车', music:'kite',
+    leaf:0x799841, rim:0xffcf92, petals:[0xe38550,0xffd355], tint:'#f9e3c7' },
+  bichon: { title:'奶油甜点铺', alt:'粉白色遮阳篷下的马卡龙和可颂', music:'socks',
+    leaf:0x689352, rim:0xffbd8f, petals:[0xf7958e,0xfff8e5], tint:'#ffe4df' },
+  collie: { title:'牧羊山谷', alt:'石屋、木栅栏和苏格兰山坡上一望无际的草场', music:'clover',
+    leaf:0x6e983d, rim:0xf6cd79, petals:[0x956bb5,0xf7dcf7], tint:'#e4ebcd' },
+  samoyed: { title:'初雪营地', alt:'雪松间的小帐篷和冰湖，木雪橇里一张红毯', music:'snowglass',
+    leaf:0x4772ac, rim:0xffe2a4, petals:[0x94bde5,0xfffafa], tint:'#e2eafa' },
+  shiba: { title:'枫叶茶庭', alt:'茶屋、石灯笼与小桥，枫树梢掠过秋风', music:'tea',
+    leaf:0xb9642a, rim:0xffb165, petals:[0xc64d1d,0xffbd54], tint:'#ffe0bf' },
+  yorkie: { title:'丝带小镇', alt:'约克郡的玫瑰小街，大蝴蝶结装点的丝带店', music:'candle',
+    leaf:0x6c8c48, rim:0xffdda1, petals:[0xbd335a,0xffb0bf], tint:'#f8d6e2' }
 };
 
 let art;
@@ -97,7 +115,7 @@ function maple(p, tones) {
   stem(p,0x945329,[[0,0.31,0.056],[0,-0.2],[0.18,-0.63]],0.039);
 }
 function blossom(p,breed,colors) {
-  const rose=breed==='british', farm=breed==='american';
+  const rose=['british','yorkie','calico'].includes(breed), farm=breed==='american';
   const count=rose?8:farm?12:breed==='orange'?4:5;
   for(let i=0; i<count; i++) {
     const a = i*TAU/count;
@@ -118,8 +136,29 @@ function token(parent,breed,x,y,r,side) {
   const flower = group(parent,x,y,0.116);
   flower.scale.setScalar(r);
   const colors=places[breed];
-  if (breed==='husky') flake(flower);
-  else if (breed==='golden') maple(flower,colors.petals);
+  if (breed==='husky'||breed==='samoyed') flake(flower);
+  else if (breed==='golden'||breed==='shiba') maple(flower,colors.petals);
+  else if (breed==='tuxedo') {
+    star(flower,0,0,1.03,colors.rim);
+    stem(flower,0xfcd281,[[-.83,.27],[-.73,-.28],[0,-.8],[.79,-.44],[.84,.36]],.031);
+  } else if (breed==='devon') {
+    for(let i=0;i<4;i++){
+      const blade=group(flower);
+      blade.rotation.z=i*TAU/4;
+      bead(blade,[i%2?0x408dbc:0xff8869,0xffeaac],.15,.51,0,.283,.565,.184,
+        v=>{v.x+=v.y*.45;v.z+=v.x*v.y;});
+    }
+    bead(flower,0xffbc3a,0,0,.221,.2,.2,.2);
+  } else if (breed==='bichon') {
+    for(let i=-1;i<=1;i++)bead(flower,i===0?0xfff2db:side===1?colors.petals:[0xa07cca,0xffd5fb],
+      0,.249*i,0,.951,i===0?.106:.3,.946);
+  } else if (breed==='ragdoll') {
+    for(let i=0;i<5;i++){
+      const piece=group(flower,.47*sin(i*TAU/5),.47*cos(i*TAU/5),i*.038);
+      piece.scale.setScalar(.539);
+      blossom(piece,breed,colors.petals);
+    }
+  }
   else {
     for(let k=0;k<2;k++) {
       const leaf = bead(flower,[colors.leaf,0xb8d771],side*(0.6-k*1.1),-0.487,-0.286,
@@ -153,7 +192,7 @@ export function scenery(layer, breed, {welcome=false,stage=false}={}) {
   const {rim,petals}=places[breed];
   if (!welcome) backdrop(layer,breed,stage);
   const accents=[], drifts=[], chains=[], glints=[];
-  const frosty=breed==='husky';
+  const frosty=breed==='husky'||breed==='samoyed';
   for (const side of [-1,1]) {
     const y=side>0 ? -0.544 : -0.638;
     accents.push(token(layer,breed,0.735*side,y,side>0 ? 0.112 : 0.137,side));
@@ -175,7 +214,7 @@ export function scenery(layer, breed, {welcome=false,stage=false}={}) {
   }
   return t=>{
     accents.forEach((o,i)=>{
-      o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),frosty?t*0.19:0.319*sin(i+1.182*t));
+      o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),breed==='devon'?t*1.721:frosty?t*0.19:0.319*sin(i+1.182*t));
     });
     chains.forEach((o,i)=>{o.rotation.z=0.134*sin(t*1.581+i);});
     glints.forEach(({jewel,light,y},i)=>{

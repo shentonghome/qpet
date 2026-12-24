@@ -14,7 +14,7 @@ assert.equal(platform.preferences({sound:false}).music,false);
 assert.equal(platform.preferences({music:true,sound:false}).music,true);
 assert.deepEqual(platform.preferences(prefs,{score:'../x', musicVolume:590}),{...prefs,musicVolume:100});
 assert.deepEqual(Object.keys(tracks),platform.scores.slice(1));
-assert.equal(soundNames.length,34);
+assert.equal(soundNames.length,43);
 for(const [name,files] of [['sounds',soundNames],['music',Object.keys(tracks)]]) {
   const path = new URL('../assets/'+name+'/', import.meta.url);
   const actual = fs.readdirSync(path).filter(n=>n.endsWith('.mp3'));
@@ -23,7 +23,7 @@ for(const [name,files] of [['sounds',soundNames],['music',Object.keys(tracks)]])
 
 const jumps={siamese:3,british:1,american:2,orange:2,husky:2,golden:2};
 const bells = ['chime','tinkle','jingle'];
-for(const {id:breed,species} of core.BREEDS) {
+for(const {id:breed,species,family} of core.BREEDS) {
   const pet=buildPet(breed), state=core.createState(breed), dog=species==='dog';
   assert.ok(tracks[places[breed].music]);
   assert.ok(fs.statSync(new URL('../renderer/places/'+breed+'.webp', import.meta.url)).size>100000);
@@ -39,15 +39,17 @@ for(const {id:breed,species} of core.BREEDS) {
     }
     return cues;
   };
+  assert.ok(collect('keyboard').filter(s=>s==='keytap').length>=4,breed+' keys');
   if(!dog){
+    assert.ok(collect('sharpen_claws').filter(s=>s==='sisal').length>=2,breed+' sisal');
     const play=collect('pom');
     assert.equal(play.filter(x=>x.startsWith('paw_')).length,1,breed+' pom');
-    assert.equal(play.some(x=>bells.includes(x)),breed==='siamese');
+    assert.equal(play.some(x=>bells.includes(x)),pet.rig.S.charm==='bell');
   }
   if(breed==='husky')assert.deepEqual(collect('talk_back'),['howl']);
   const hop=collect('hop');
-  assert.equal(hop.filter(x=>x.startsWith('paw_')||x==='land').length,jumps[breed],breed);
-  assert.equal(hop.some(x=>bells.includes(x)),breed==='siamese');
+  assert.equal(hop.filter(x=>x.startsWith('paw_')||x==='land').length,jumps[family||breed],breed);
+  assert.equal(hop.some(x=>bells.includes(x)),pet.rig.S.charm==='bell');
   if(breed==='siamese')assert.ok(collect('hop','',{chimes:false}).every(x=>!bells.includes(x)));
   assert.deepEqual(collect('yawn'),[dog?'dog_yawn':'cat_yawn']);
   assert.deepEqual(collect('feed'),['crunch','crunch']);
@@ -112,6 +114,5 @@ for(const {id} of core.BREEDS) {
   director.update(core.createState(id),{action:'dance'},{welcome:true,previewTrack});
   assert.equal(pending.at(-1),previewTrack);
 }
-assert.deepEqual(new Set(Object.values(places).map(p=>p.music)),
-  new Set(['veranda','windpath','lantern','court','pudding','lake']));
-console.log('Audio: 34 effects, 8 scores, 6 scenes, real paw, jaw, meal and collar timing, user preferences and quiet time passed.');
+assert.equal(new Set(Object.values(places).map(p=>p.music)).size,15);
+console.log('Audio: 43 effects, 20 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');

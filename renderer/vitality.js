@@ -251,4 +251,12 @@ export function dogMouth(a, p, age, u) {
   const grin = id === 'gaze' && a.breed === 'husky' ? smooth(0.21, 0.38, u) * smooth(0.97, 0.8, u) : 0;
   p.jaw = Math.max(grin * (0.5 + 0.036 * breath), 0.016 + w * (0.54 + 0.081 * breath));
   p.tongue = w * (0.716 + 0.074 * breath);
+  // Eating, speech and prop contact take priority over a Samoyed's happy
+  // pant. Give the smile a closed-mouth pause between breaths.
+  if(a.breed==='samoyed' && ['sit','stand','idle','wave','sunny_smile','gaze','giggle','head_tilt'].includes(id)
+    && !a.mods?.sick && !a.mods?.sleeping && a.mods?.mood>=35) {
+    const smile=smooth(-.873,-.138,cos(a.ambientTime*.793))*(id==='gaze'?.7:1);
+    p.jaw=Math.max(p.jaw,smile*(.482+.032*breath));
+    p.tongue=Math.max(p.tongue,smile*(.685+.053*breath));
+  }
 }

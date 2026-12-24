@@ -1,8 +1,9 @@
 import {clamp, lerp, smooth} from './math.js';
+import {isDog,catalog} from './catalog.js';
 import {rest,gate} from './moves/gestures.js';
 import {signature as dinner} from './models/orange.js';
 import {signature as reply} from './models/husky.js';
-import {signature as offer} from './models/golden.js';
+import {gestures,littleThings} from './moves/littleThings.js';
 import {groom} from './groom.js';
 import {action as swipes,glassPose} from './glass.js';
 import {toyFor,positionToy} from './toys.js';
@@ -12,17 +13,18 @@ import {reset,floorHead,reclining,tailPose} from './recline.js';
 const {sin,cos,PI,max,exp}=Math;
 const pulse=(t,a,b,c,d)=>smooth(a,b,t)*smooth(d,c,t);
 const kick=(t,c,w)=>exp(-(((t-c)/w)**2));
-const signatures={orange:'sniff_food',husky:'talk_back',golden:'shake_hands',british:'soft_knead',american:'bat_ball'};
-const movement={sniff_food:dinner,talk_back:reply,shake_hands:offer};
+const signatures=catalog.map(b=>b.signature);
+const movement={sniff_food:dinner,talk_back:reply};
 const paws={glass_single:'single',glass_pair:'pair',glass_high:'high',reach_out:'single'};
 const seated=()=>({});
 const laying=()=>rest();
 export const dailyLocks=['company','look_up','look_back','belly_sun','paws_sleep','nod_off','tidy','sulk','shy',
-  'hide_box','pom','duck',...Object.keys(paws),...Object.values(signatures)];
+  'hide_box','pom','duck','shake_hands','fortune','keyboard','carried',...Object.keys(paws),...Object.values(signatures)];
 
 export function dailyMoves(breed){
-  const dog=breed==='husky'||breed==='golden';
+  const dog=isDog(breed);
   const moves={
+    shake_hands:seated,fortune:seated,keyboard:seated,carried:seated,
     company:laying,look_up:seated,look_back:seated,hide_box:seated,sulk:seated,shy:seated
   };
   if(dog)moves.duck=seated;
@@ -39,8 +41,9 @@ export function dailyMoves(breed){
 // A round owns its direction and timing. Timeline refreshes do not randomise
 // it, so paws, props and the camera still agree when a frame is skipped.
 export function startDaily(a,id,opts){
-  const side=opts.side===-1||opts.side===1?opts.side:(a.round?.side===1?-1:1);
-  a.round={side,found:Infinity,tipped:-10,push:1,pace:opts.pace||1,
+  const side=[-1,1].includes(opts.side)?opts.side:(a.round?.side===1?-1:1);
+  a.round={side:opts.touch?.style==='handshake'?(a.round?.side||-1):side,
+    strength:clamp(Number.isFinite(opts.strength)?opts.strength:.54,.15,.93),found:Infinity,tipped:-10,push:1,pace:opts.pace||1,
     gentle:!!opts.gentle,sleepy:!!opts.sleepy};
   if(paws[id])a.round.swipe=swipes(paws[id],side,null,id!=='reach_out');
   if(opts.sleepStyle)a.sleepStyle=opts.sleepStyle;
@@ -112,9 +115,9 @@ function resting(p,id,t,clock,w,stroking) {
     tilt:(wait?.104+.145*dip+1.218*flop:asleep?1.385+.092*nest:1.116+.351*roll)+offset};
   for(const k in target)p[k]=lerp(p[k]||0,target[k],w);
   const ease=smooth(.12,5.3,t);
-  return supine?[-.51,.878,.266,-.341-.489*ease,.863+.454*ease,5.88+.874*ease,6.326]:
-    wait?[-.11,1.35-.585*ease,.66,-.147+.275*clamp(t/16),.368,4.85,6.877]:
-      [-.143,1.055,.718,.036-.287*ease,.419-.092*ease,4.54,6.58];
+  return supine?[-.396,.927,.266,-.614-.088*ease,.783+.167*ease,4.92+.171*ease,4.64]:
+    wait?[-.11,1.32-.449*ease,.66,-.27+.14*clamp(t/16),.396,4.46,4.97]:
+      [-.143,1.055,.518,-.284-.118*ease,.476-.092*ease,4.27,4.81];
 }
 
 function sleepShot(a,p,ctx){
@@ -173,10 +176,12 @@ export function sampleDaily(a,p,ctx){
     p.yaw=PI*rear;
     a.sceneShot=[0,hit.high?2.218:1.978,0,0,.064,hit.high?5.38:4.84,4.115];
     return glassPose(rig,clock,hit,time,{x:0,y:0,rear},p);
+  }else if(gestures.includes(id)){
+    a.sceneShot=littleThings(a,p,ctx);
   }else if(movement[id]){
     movement[id](p,12*u,clock);
     if(id==='sniff_food')p.lick=p.tongue;
-    a.sceneShot=[0,1.88,.143,id==='shake_hands'?-.247:.108,.204,5.21,4.73];
+    a.sceneShot=[0,1.88,.143,.108,.204,5.21,4.73];
   }else{
     const toys=toyFor(rig,id,p);
     if(!toys)return;

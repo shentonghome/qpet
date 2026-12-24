@@ -157,7 +157,16 @@ function brief(data, breed, now = Date.now()) {
     orange: ['daze', '，我在窝里等你。'],
     american: ['head_tilt', '！回来陪我玩呀。'],
     husky: ['listen', '！嗷呜～'],
-    golden: ['come', '！我等你回来。']
+    golden: ['come', '！我等你回来。'],
+    calico:['rub','呀，我帮你把座位捂热。'],
+    tuxedo:['look','。窗边就交给我了。'],
+    ragdoll:['slow_blink','。要不要一起看一会儿窗外？'],
+    devon:['listen','！听，窗外有动静。'],
+    bichon:['wave','呀，回来再一起跳两步！'],
+    collie:['listen','。我帮你守着家。'],
+    samoyed:['rub','。我这里一直暖暖的。'],
+    shiba:['head_tilt','。我顺便看看窗外。'],
+    yorkie:['wave','。路上小心哦。']
   }[breed] || ['look', '。'];
   return {
     type: 'weather',

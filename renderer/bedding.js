@@ -9,7 +9,16 @@ const fabrics = {
   orange: [2.085, 1.76, 0.39, 0.74, 0xffce79, 0xcf8546, 0xfff1d3],
   american: [1.89, 1.64, 0.105, 0.42, 0x92b299, 0xe1ebca, 0xfff9e4],
   husky: [2.09, 1.8, 0.177, 0.72, 0x96cfe5, 0xf6fcff, 0xe5f6ff],
-  golden: [1.91, 1.67, 0.137, 0.46, 0xeeb966, 0xffe5ad, 0xfff4d1]
+  golden: [1.91, 1.67, 0.137, 0.46, 0xeeb966, 0xffe5ad, 0xfff4d1],
+  calico: [2.04,1.73,.265,.93,0xe68a76,0xffdfba,0xffefda],
+  tuxedo: [1.96,1.76,.216,.61,0x705e92,0xe1b981,0xffead8],
+  ragdoll: [2.13,1.82,.312,.99,0xbba0d9,0xe9e2fa,0xfff1ec],
+  devon: [1.94,1.65,.149,.72,0x809ddd,0xffcc8e,0xfff3cd],
+  bichon: [1.97,1.66,.309,.93,0xee94ac,0xffdecf,0xfff4e7],
+  collie: [2.13,1.88,.158,.47,0x657caa,0xe7c18e,0xf6ecdf],
+  samoyed: [2.22,1.89,.245,.82,0x7d9fcc,0xcce4ff,0xfff6e4],
+  shiba: [1.965,1.69,.232,.77,0xd87a4f,0xffbd79,0xffe7b8],
+  yorkie: [1.88,1.654,.292,.98,0xbc6288,0xffc8c3,0xffe0ef]
 };
 const vertex = `
 uniform vec3 weight;
@@ -127,9 +136,11 @@ function build(breed) {
     g.add(tassels);
   }
   // The top is at the animal's ground plane. The raised edge cups its paws.
-  return { g, mat, h, rx };
+  const outline=Array.from({length:20},(_,i)=>point(i*TAU/20,0));
+  return { g, mat, h, rx, outline };
 }
-const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf','loaf_paws', 'chin_rest', 'sleep', 'sunbathe']);
+const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf','loaf_paws', 'chin_rest', 'sleep', 'sunbathe',
+  'company','belly_sun','paws_sleep','nod_off','pillow_chin','soft_knead']);
 export class Bed {
   constructor(root) {
     this.root = root;
@@ -155,6 +166,7 @@ export class Bed {
     this.level = clamp(prev + dt * (want ? 0.85 : -1.52));
     const k = smooth(0, 1, this.level);
     a.bedWeight = k;
+    a.bedBounds = null;
     if (!this.level) {
       if (this.seat) this.seat.g.visible = false;
       return;
@@ -166,16 +178,30 @@ export class Bed {
     const { g, mat, h } = this.seat;
     g.visible = true;
     const size = a.rig.root.scale.x;
-    g.scale.set(size * (0.55 + 0.45 * k), k * size, size * (0.55 + 0.45 * k));
-    g.position.set(0, -h * 0.76 * k * size, -0.045);
-    const uniforms = mat.uniforms;
-    const cheek = a.rig.head.getWorldPosition(V()).multiplyScalar(1 / size);
+    const stretched=clamp(Math.max(pose.sideRest||0,pose.bellyUp||0));
+    // Fit the cushion to the reclining cat. The head can rest further left
+    // than the pelvis, so stretching it symmetrically misses the near cheek.
+    const side=clamp(pose.sideRest||0);
+    const supine=side*(pose.sun||0);
+    const swell=size*(.55+.45*k);
+    g.scale.set(swell*(1+.357*stretched+.178*supine), k*size, swell*(1+.115*stretched+.078*supine));
+    g.position.set(-size*(.267*side+.311*supine),-h*.76*k*size,size*(-.045+.297*side-.153*supine));
+    g.updateMatrix();
+    a.bedBounds=this.seat;
+    const { uniforms } = mat;
+    // The shader samples unscaled fabric coordinates. Convert contact
+    // shadows into the same space even while the cushion is unfolding.
+    const fabricAt=node=>{
+      const q=node.getWorldPosition(V());
+      return q.set((q.x-g.position.x)/g.scale.x,q.y/size,(q.z-g.position.z)/g.scale.z);
+    };
+    const cheek=fabricAt(a.rig.head);
     uniforms.cheek.value.set(cheek.x, cheek.y < 1.53 ? cheek.z : 8);
     const force = clamp(1 - pose.stand + pose.lie + 0.25 * pose.bow);
-    const center = a.rig.torso.getWorldPosition(V()).multiplyScalar(1 / size);
+    const center=fabricAt(a.rig.torso);
     uniforms.weight.value.lerp(V(center.x, center.z, force), 1 - Math.exp(-dt * 5.8));
     const feet = a.rig.legs.filter((l) => l.front);
-    const xy = feet.map((l) => l.foot.getWorldPosition(V()).multiplyScalar(1 / size));
+    const xy = feet.map(l=>fabricAt(l.foot));
     uniforms.paws.value.set(xy[0].x, xy[0].z, xy[1].x, xy[1].z);
   }
 }

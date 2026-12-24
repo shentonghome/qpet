@@ -66,4 +66,18 @@ function typingDetectStep(prev, sample) {
   };
 }
 
-module.exports = { typingDetectStep };
+// Only the detected rhythm is used. Never inspect a key code or text.
+function createImitation(random=Math.random){
+  let considered,until=0;
+  return (signal,now,busy,personality)=>{
+    if(!signal?.active || now-signal.activatedAt<1740 || signal.activatedAt===considered)return false;
+    if(now-signal.lastKeyboardAt>1460 || now<until)return false;
+    considered=signal.activatedAt;
+    if(busy)return false;
+    const chance=({mischievous:.43,clingy:.32,lively:.34,lazy:.14})[personality]||.22;
+    if(random()>=chance)return false;
+    until=now+167000+random()*132000;
+    return true;
+  };
+}
+module.exports = { typingDetectStep, createImitation };

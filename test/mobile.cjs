@@ -24,14 +24,25 @@ let save='', backup='', imported='', picker, floatingRequested=0;
 const surface={platform:'android',tablet:false,floating:false,paused:false,docked:null,tilt:true};
 let sensing=false,weatherCalls=0,locateCalls=0;
 const errors=[];
-ipcMain.on('test:mobile',(e,method,value)=>{
+let requestPermission=true;
+ipcMain.on('test:mobile',(e,method,value,operation)=>{
   let reply=null;
+  if(method==='update'){
+    const sender=e.sender;
+    const payload=operation==='check'?{version:'0.5.1',latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
+      operation==='download'?{file:'qpet.apk',downloaded:true}:
+      operation==='open'&&requestPermission?{permission:true}:{opened:true};
+    if(operation==='open')requestPermission=false;
+    if(operation==='download')setTimeout(()=>sender.executeJavaScript('QPetSurface.progress(63)'),10);
+    setTimeout(()=>sender.executeJavaScript('QPetSurface.result('+value+','+
+      JSON.stringify(JSON.stringify(payload))+')'),operation==='download'?320:50);
+  }
   if(method==='queryWeather'||method==='locateWeather'){
     const payload = method==='locateWeather'? (++locateCalls===1 ? null : {lat:31.2,lon:121.5}) :
       {current:{temperature_2m:9,weather_code:61}};
     if(method==='queryWeather')weatherCalls++;
     const sender=e.sender;
-    setTimeout(()=>sender.executeJavaScript('window.QPetSurface.weather('+value+','+
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface.result('+value+','+
       JSON.stringify(JSON.stringify(payload))+')'),45);
   }
   if (method==='environment') reply=JSON.stringify(surface);
@@ -90,8 +101,24 @@ app.whenReady().then(async()=>{
   };
   await w.loadURL(url+'renderer/welcome.html');
   w.show();
-  await until("document.querySelectorAll('#choices button').length===6");
+  await until("document.querySelectorAll('#choices button').length===15");
+  await until("document.querySelector('#preview').dataset.breed==='siamese'");
   await snap('welcome');
+  const mounts={};
+  for(const id of ['siamese','british','orange','ragdoll','devon','samoyed','yorkie']){
+    if(id!=='siamese')await click('#choices [data-breed='+id+']');
+    await until("document.querySelector('#preview').dataset.breed==='"+id+"'");
+    mounts[id]=await js("Number(document.querySelector('#preview').dataset.wait)");
+    assert.equal(await js("document.querySelector('#preview').dataset.worker"),'true');
+    await wait(460);
+  }
+  console.log('Phone WebView layout, selection to mount (ms)',JSON.stringify(mounts));
+  await resize(1130,800);
+  await click('#choices [data-breed=samoyed]');
+  await until("document.querySelector('#preview').dataset.breed==='samoyed'");
+  await snap('welcome-tablet');
+  assert.ok(await js("document.body.scrollWidth<=innerWidth && document.querySelector('#adopt').getBoundingClientRect().bottom<=innerHeight"));
+  await resize(390,825);
   await click('[data-breed=orange]');
   await js("document.getElementById('name').value='柚子'");
   const loaded=once(wc,'did-finish-load');
@@ -102,6 +129,23 @@ app.whenReady().then(async()=>{
   await snap('guide');
   await click('[data-skip]');
   await snap('room');
+  const choose=id=>click('[data-choose="'+id+'"]');
+  await click('#roomMenu');
+  await click('[data-func=nook]');
+  await choose('friends');
+  await until("document.querySelectorAll('.guest-list button').length===14");
+  await snap('visitor-list');
+  await choose('invite-ragdoll');
+  await until("document.body.dataset.guest==='ragdoll'");
+  await wait(2390);
+  await snap('friends');
+  await click('#roomMenu');
+  await click('[data-func=nook]');
+  await choose('friends');
+  await until("!document.body.dataset.guest");
+  assert.ok(!(await api('bootstrap()')).companions.ragdoll.stage,'inviting does not adopt');
+  assert.equal((await api('getState()')).pet.breed,'orange');
+  await wait(620);
   assert.ok(!(await api('bootstrap()')).config.capabilities.tracking);
   assert.equal(await js("getComputedStyle(document.querySelector('.float-controls')).display"),'none');
   wc.debugger.attach('1.3');
@@ -115,8 +159,13 @@ app.whenReady().then(async()=>{
   await touch('End');
   await wait(420);
   assert.equal((await api('getState()')).activity,'pat','single tap');
-  await touch('Start',[182,361]);
-  await touch('Move',[215,357]);
+  // A guest can leave the host resting on its mat. Stroke across the cheek
+  // (the upper forehead is above the ears when the loaf pose settles).
+  await touch('Start',[172,436]);
+  await touch('Move',[207,431]);
+  await until("window.__qpetReady && !document.body.dataset.guest");
+  // Chromium may coalesce a touchmove into the next composited frame.
+  for(let i=0;i<9&&(await api('getState()')).activity!=='pet';i++)await wait(40);
   await touch('End');
   assert.equal((await api('getState()')).activity,'pet','finger stroke');
   const count=(await api('getState()')).petStreak.count;
@@ -144,6 +193,21 @@ app.whenReady().then(async()=>{
   const frame="document.getElementById('settingsSheet').contentDocument";
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
+  await inside("($('#btnAbout').click(), $('#releaseAction').click())");
+  const nextUpdate=expr=>until(frame+".querySelector('#releaseAction').dataset.op==='"+expr+"'");
+  await nextUpdate('download');
+  assert.ok(await inside("$('#about').scrollWidth<=$('#about').clientWidth+1 && !$('#releaseNotes b') && $('#releaseNotes div').textContent==='<b>Hello</b>'"));
+  await inside("$('#releaseAction').click()");
+  await until(frame+".querySelector('#downloadProgress').value===63");
+  await inside("$('#releaseAction').click()");
+  assert.ok(await inside("$('#downloadProgress').hidden && $('#updateText').textContent.includes('取消')"));
+  await inside("$('#releaseAction').click()");
+  await nextUpdate('open');
+  await inside("$('#releaseAction').click()");
+  await until(frame+".querySelector('#updateText').textContent.includes('允许此来源')");
+  await inside("$('#releaseAction').click()");
+  await until(frame+".querySelector('#updateText').textContent.includes('已打开')");
+  await inside("$('#closeAbout').click()");
   assert.ok(await inside("!$('#tabletMode').hidden && $('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
   await snap('family');
   assert.equal(weatherCalls+locateCalls,0);

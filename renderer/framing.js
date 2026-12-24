@@ -1,4 +1,5 @@
 import { V, clamp, lerp, smooth } from './math.js';
+import { retrieves, discFlight, discRadius } from './disc.js';
 
 // The welcome carousel and room share the same GPU budget on large tablets.
 export function stagePixelRatio(width, height, dpr, touch) {
@@ -21,9 +22,9 @@ function shotDistance(animator) {
     case 'water':
       return S.dog ? 14.7 : 13.85;
     case 'run':
-      return S.dog ? 19.75 : 19.2;
+      return S.dog ? 15.9 : 15.35;
     case 'wander':
-      return S.dog ? 16.3 : 15.64;
+      return S.dog ? 14.82 : 14.14;
     case 'tailplay':
       return S.dog ? 15.54 : 13.1;
     case 'roll':
@@ -33,7 +34,7 @@ function shotDistance(animator) {
       return 15.61;
     case 'play':
     case 'tease':
-      return S.dog ? 17.16 : 13.65;
+      return S.dog ? 15.13 : 13.65;
     case 'sleep':
       return S.drop ? 14.21 : 13.21;
     case 'loaf_paws':
@@ -59,7 +60,7 @@ export function framePet(camera, animator, dt, view) {
     0.034 * p.stand +
     0.443 * p.dine +
     0.382 * rest +
-    0.16 * p.loaf +
+    0.16 * p.loaf - 0.28 * (p.cuffs || 0) +
     0.379 * p.scratch + 0.24 * (animator.quiltWeight || 0) * (1 - p.nest);
   const watch = animator.curiousW * (1 - animator.dragW);
   theta *= 1 - watch;
@@ -76,7 +77,7 @@ export function framePet(camera, animator, dt, view) {
   const elevation = clamp((view.orbitPitch || 0) + (shot?shot[4]:
     0.126 +
     0.085 * p.lie +
-    0.084 * rest +
+    0.084 * rest - .147 * (p.cuffs || 0) +
     0.056 * p.scratch +
     0.173 * p.dine +
     0.26 * p.nest +
@@ -98,12 +99,17 @@ export function framePet(camera, animator, dt, view) {
   const dir = Math.sign(p.yaw);
   const x =
     animator.petX * (animator.touch?.style === 'dodge' ? 0.21 : 0.71) +
-    (animator.action === 'play' && S.dog ? (S.drop ? -0.24 : 0.37) : 0) +
+    (animator.action === 'play' && S.dog ? (retrieves(rig) ? -0.24 : 0.37) : 0) +
     (S.drop ? 0.165 : 0.245) * (1 - p.stand) +
     dir * (0.164 * p.walk - 0.324 * p.run);
   const flight=animator.flight;
   const room=flight?smooth(.11,1.38,flight.t)*smooth(7.82,6.11,flight.t):0;
-  const wide = shot ? Math.max(shot[5]/(2*tan),shot[6]/(2*ratio)) : Math.max(shotDistance(animator), S.drop ? 13.48 : 0);
+  const inspecting = smooth(.028,.84,Math.hypot(Math.sin(.5*yaw)*2,view.orbitPitch||0));
+  const tight = inspecting * smooth(.54,1.04,camera.aspect);
+  const natural=shot?Math.max(shot[5]/(2*tan),shot[6]/(2*ratio)):Math.max(shotDistance(animator),S.drop?13.48:0);
+  // Once the viewer orbits, follow the actual silhouette. A fixed long
+  // tracking lens from the side makes a foreshortened animal look tiny.
+  const wide=lerp(natural,Math.min(natural,9.76),tight);
   if (view.action !== animator.action || !view.ready) {
     view.action = animator.action;
     view.from = view.ready ? view.dist : wide;
@@ -116,62 +122,108 @@ export function framePet(camera, animator, dt, view) {
   const target = V(x, 1.98 - 0.206 * p.lie + 0.145 * (guide - 12.85) - 0.369 * p.dine, 0.116 * p.stand);
   // Keep the paws on the same desktop baseline as the animal grows.
   if(shot) target.set(shot[0],shot[1],shot[2]);
-  target.y=lerp(target.y,2.459,room);
+  target.y=lerp(target.y,2.459,room)+.441*(animator.skylight||0);
   target.y -= (1 - rig.root.scale.x) * 0.51;
-  const point = V();
-  let left = -Infinity,
-    rightmost = -Infinity,
-    vertical = 0;
-  kit.updateWorldMatrix(true, false);
-  // Keep the projected silhouette inside the portrait window. Pan into free
-  // space on the opposite side before zooming out for an exceptionally wide pose.
-  function fit(pos, radius, height = radius) {
-    radius *= rig.root.scale.x;
-    height *= rig.root.scale.x;
-    point.copy(pos).applyMatrix4(kit.matrixWorld).sub(target);
-    const z = point.dot(back),
-      u = point.dot(right),
-      v = point.dot(up);
-    const half = radius + z * ratio;
-    left = Math.max(left, half - u);
-    rightmost = Math.max(rightmost, half + u);
-    vertical = Math.max(vertical, z + (v + height) / (tan * 0.88), z + (-v + radius * 0.58) / (tan * 0.881));
+  const bed = animator.bedWeight||0;
+  target.y-=.226*bed*(1-.69*Math.sin(elevation));
+  const point = V(), anchor=V();
+  let left=-Infinity,rightmost=-Infinity,top=-Infinity,bottom=-Infinity;
+  kit.updateWorldMatrix(true,false);
+  // Project a few physical landmarks onto all four frustum planes. The
+  // visible trim, nose and whisker ends lie outside the skull ellipsoid.
+  function fit(pos, radius, height=radius, matrix=kit.matrixWorld) {
+    point.copy(pos).applyMatrix4(matrix).sub(target);
+    const z=point.dot(back), u=point.dot(right), v=point.dot(up);
+    const scale=matrix===kit.matrixWorld?rig.root.scale.x:1;
+    const half=radius*scale+z*ratio;
+    const rise=height*scale+z*tan;
+    left=Math.max(left,half-u);
+    rightmost=Math.max(rightmost,half+u);
+    top=Math.max(top,rise+v);
+    bottom=Math.max(bottom,rise-v);
   }
-  fit(head.position, 1.293 * S.head[0], 1.125);
+  const cheek=S.mane==='snow'?1.556:S.mane==='silk'?1.569:1.31;
+  const across=cheek*S.head[0];
+  // Looking down, the wider cheeks rotate into the vertical screen axis.
+  const crown=(S.mane?1.187:1.099)*S.head[1];
+  fit(head.position,across,lerp(crown,Math.max(crown,across),smooth(.44,1.03,elevation)));
   head.updateMatrix();
+  for(const {whisker,end} of rig.face.whiskerTips){
+    whisker.updateMatrix();
+    fit(anchor.fromArray(end).applyMatrix4(whisker.matrix).applyMatrix4(head.matrix),.016);
+  }
+  fit(anchor.copy(rig.face.noseTip).applyMatrix4(head.matrix),S.dog?.17:.087);
+  if(animator.action==='play' && S.dog && !animator.encounter){
+    const u=animator.motionU ?? clamp((animator.now-animator.start)/animator.dur);
+    const {fly}=discFlight(animator,u);
+    const pad=discRadius+.132;
+    fit(fly.applyMatrix4(head.matrix),pad,pad);
+  }
   for (const ear of rig.face.ears) {
     ear.updateMatrix();
     const side = Math.sign(ear.position.x);
-    const earPoint = (x, y, z) =>
-      V(side * x, y, z)
-        .applyMatrix4(ear.matrix)
-        .applyMatrix4(head.matrix);
+    const earPoint = (x,y,z) => anchor.set(side*x,y,z).applyMatrix4(ear.matrix).applyMatrix4(head.matrix);
     if (S.drop) {
-      // The widest part of the lobe swings forward of the head on tight turns.
-      fit(earPoint(0.35, -0.666, 0.17), 0.554);
-      fit(earPoint(0.3, -1.085, 0.134), 0.451);
+      fit(earPoint(.35,-.666,.17),.554);
+      fit(earPoint(.3,-1.085,.134),.451);
     } else {
-      fit(earPoint(S.ear[3], 1.107, 0), 0.177);
+      fit(earPoint(S.ear[3],1.107,0),.177);
+      // A Devon Rex has a broad, low ear base. The widest point of its
+      // shell can move further out than the tip as the ear turns.
+      if(S.breed==='devon'){
+        fit(earPoint(.572,.231,0),.119);
+        fit(earPoint(.554,.665,0),.12);
+      }
+    }
+    if(S.breed==='yorkie'){
+      fit(anchor.set(side*1.34,.04,.205).applyMatrix4(head.matrix),.291,.55);
+      fit(anchor.set(side*1.359,-.444,.44).applyMatrix4(head.matrix),.153);
+      if(S.outfit.head!=='none')fit(anchor.set(side*.231,1.272,.326).applyMatrix4(head.matrix),.232);
     }
   }
-  for (const node of tail) fit(node, 0.275 * S.build[4]);
-  for (const leg of legs) fit(leg.foot.position, 0.376);
-  const bed = animator.bedWeight || 0;
-  if (bed > 0) {
-    const margin = rig.root.scale.x * bed * 2.25;
-    left = Math.max(left, margin + x);
-    rightmost = Math.max(rightmost, margin - x);
-    target.y -= 0.286 * bed;
-    vertical = Math.max(
-      vertical,
-      (target.y + bed * (0.76 + Math.sin(elevation) * 1.52)) / (tan * 0.95) + bed
-    );
+  if(S.mane==='silk'){
+    // When the Ragdoll leans, the lower tips of the ruff can extend
+    // past the head, particularly when viewed over the shoulder.
+    const chest=rig.chest;
+    chest.updateWorldMatrix(false,false);
+    for(const side of [-1,1]){
+      fit(anchor.set(1.312*side,-.18,0),.365*rig.root.scale.x,.39*rig.root.scale.x,chest.matrixWorld);
+      // The longer veil rotates with the head during a sideways roll.
+      fit(anchor.set(1.239*side,-.952,.39).applyMatrix4(head.matrix),.298);
+    }
   }
-  const half = (rightmost + left) * 0.5;
-  const bias = (rightmost - left) * 0.5;
-  const overflow = Math.max(0, Math.max(left, rightmost) - guide * ratio * 0.926);
-  const correction = clamp(bias, -overflow, overflow);
-  target.addScaledVector(right, correction);
+  const torso=rig.torso;
+  torso.updateWorldMatrix(false,false);
+  // Leave room beyond the two end sections when the animal rolls.
+  for(const side of [-1,1])fit(anchor.set(0,side*.627,0),.71*rig.root.scale.x,.675*rig.root.scale.x,torso.matrixWorld);
+  // In a leap the haunches swing out past a narrow portrait frame.
+  // Project the live cross-sections used by the spine shader. A constant
+  // radius misses the shoulders and also wastes room on a turned waist.
+  const sections=torso.material.uniforms.sections.value;
+  const axisX=V().setFromMatrixColumn(torso.matrixWorld,0);
+  const axisZ=V().setFromMatrixColumn(torso.matrixWorld,2);
+  const ux=right.dot(axisX),uz=right.dot(axisZ),vx=up.dot(axisX),vz=up.dot(axisZ);
+  // Curls can stand out past the underlying spine in both directions.
+  const nap=(S.breed==='bichon'?.211:S.mane?.131:.098)*S.fur[1]*rig.root.scale.x;
+  for(const i of [2,5,9,15,21,25,29]){
+    const s=sections[i], y=i/16-1, span=Math.sqrt(1-y*y);
+    const w=.849*span*(1-.176*y)*s.x, d=.792*span*(1-.116*y)*s.y;
+    fit(anchor.set(s.z,y,s.w),Math.hypot(w*ux,d*uz)+nap,Math.hypot(w*vx,d*vz)+nap,torso.matrixWorld);
+  }
+  for (const node of tail) fit(node,(S.mane?.337:.306)*S.build[4]);
+  for (const leg of legs) if(!leg.tucked)fit(leg.foot.position,.402,.245);
+  if(animator.bedBounds){
+    const {g,outline,h}=animator.bedBounds;
+    for (const edge of outline)fit(edge,.071,h*.82*g.scale.y+.044,g.matrix);
+  }
+  const half=(rightmost+left)*.5;
+  const bias=(rightmost-left)*.5;
+  const halfY=(top+bottom)*.5, biasY=(top-bottom)*.5;
+  const overflow=Math.max(0,Math.max(left,rightmost)-guide*ratio*.917);
+  const spill=Math.max(0,Math.max(top,bottom)-guide*tan*.862);
+  const correction=lerp(clamp(bias,-overflow,overflow),bias,.657*tight);
+  const shiftY=lerp(clamp(biasY,-spill,spill),biasY,.889*tight);
+  target.addScaledVector(right,correction).addScaledVector(up,shiftY);
   if (!view.ready) Object.assign(view, { tx: target.x, ty: target.y, tz: target.z, theta, phi: Math.PI / 2 - elevation, dist: guide });
   view.tx = lerp(view.tx, target.x, k);
   view.ty = lerp(view.ty, target.y, k);
@@ -180,9 +232,10 @@ export function framePet(camera, animator, dt, view) {
   view.phi = lerp(view.phi, Math.PI / 2 - elevation, k);
   animator.viewAzimuth = Math.atan2(Math.sin(view.theta), Math.cos(view.theta));
   animator.viewElevation = Math.PI / 2 - view.phi;
-  const projected = half + Math.abs(bias - correction -
-    ((view.tx - target.x) * right.x + (view.tz - target.z) * right.z));
-  const dist = Math.max(guide*(1+.182*room), projected / (ratio * 0.93), vertical);
+  const delta=point.set(view.tx,view.ty,view.tz).sub(target);
+  const projected=half+Math.abs(bias-correction-delta.dot(right));
+  const vertical=(halfY+Math.abs(biasY-shiftY-delta.dot(up)))/(tan*.899);
+  const dist = Math.max(guide*(1+.182*room+.215*(animator.skylight||0)), projected / (ratio * 0.93), vertical);
   const zoom = view.ready ? 1 - Math.exp(-clamp(dt, 0, 0.12) * (dist > view.dist ? 12 : 3.4)) : 1;
   view.dist = Math.max(guide, projected / (ratio * 0.973), vertical * 0.921, lerp(view.dist, dist, zoom));
   view.ready = true;

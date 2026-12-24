@@ -59,8 +59,9 @@ export function makeMouth(head, studio, faceZ) {
   function update(p) {
     const amount = clamp(p.tongue);
     const jaw = (mouth.value = clamp(max(p.jaw, amount * 0.54)));
-    const curve = p.corners * 0.042;
-    const w = (dog ? 0.267 : 0.202) * (0.39 + 0.61 * sqrt(jaw));
+    const sammy=S.breed==='samoyed';
+    const curve=p.corners*(sammy?.077:.042)+(sammy?.029:0);
+    const w = (sammy?.346:dog ? 0.267 : 0.202) * (0.39 + 0.61 * sqrt(jaw));
     const h = (dog ? 0.169 : 0.174) * jaw + 0.008;
     const y0 = -0.425 - h * 0.687;
     const exposed = jaw > 0.035;
@@ -132,7 +133,7 @@ export function makeMouth(head, studio, faceZ) {
     const hang = (dog ? 0.22 - 0.048 * smile : 0.178) * amount;
     const endY = lerp(yBase - hang, -0.658 - 0.033 * sip, reach);
     const endZ = lip.z + 0.012 + amount * (dog ? 0.117 - 0.062 * smile : 0.088) + 0.061 * reach;
-    const radius = (dog ? 0.119 : 0.094) * sqrt(amount);
+    const radius = (sammy?.145:dog ? 0.119 : 0.094) * sqrt(amount);
     const a = tongue.geometry.attributes.position;
     for (let j = 0; j <= 16; j++) {
       const t = j / 16;

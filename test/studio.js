@@ -16,15 +16,17 @@ const scene = new T.Scene();
 lightProps(scene);
 const camera = new T.PerspectiveCamera(26, 1, 0.1, 80);
 
-export async function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false, orbit = false }) {
+export async function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false, orbit = false, portrait=false }) {
   if (scenery) await preparePlace(breed);
   const pet = buildPet(breed);
   scene.add(pet.group);
   const props = new Accessories(scene, pet.rig.S.dog);
   const list = moves || Object.keys(new PetAnimator(pet.rig, pet).moves.actions).sort();
   const cells = list.length * samples.length;
-  const w = size, h = size + 17, scale = size > 360 ? 1 : 1.5;
-  gl.setSize(Math.round(w * scale), Math.round(size * scale), false);
+  const w = size, height=portrait?Math.round(size*350/240):size, h = height + 17, scale = size > 360 ? 1 : 1.5;
+  camera.aspect=w/height;
+  camera.updateProjectionMatrix();
+  gl.setSize(Math.round(w * scale), Math.round(height * scale), false);
   const canvas = document.createElement('canvas');
   canvas.width = w * columns;
   canvas.height = h * Math.ceil(cells / columns);
@@ -55,6 +57,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
     a.wanderDir = 1;
     a.covered = cover;
     if (cover && id === 'sleep') { a.vitals.safety = 0.9; a.sleepStart = -offset; }
+    props.bed.level=props.bed.quiet=0;
     const view = {};
     for (const u of samples) {
       const end = u * ms / 1000;
@@ -83,9 +86,9 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       const x = (i % columns) * w, y = Math.floor(i / columns) * h;
       ctx.fillStyle = (i + Math.floor(i / columns)) % 2 ? '#eef0ed' : '#e5e9ea';
       ctx.fillRect(x, y, w, h);
-      ctx.drawImage(gl.domElement, x, y, w, size);
+      ctx.drawImage(gl.domElement, x, y, w, height);
       ctx.fillStyle = '#385061';
-      ctx.fillText(key + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + size + 8);
+      ctx.fillText(key + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
       i++;
     }
     effects.clear();

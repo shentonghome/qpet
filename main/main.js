@@ -43,6 +43,7 @@ const DEFAULT_WINDOW_SEC = 45;
 
 let win = null;
 let settingsWin = null;
+let updater;
 let debugWin = null;
 let tray = null;
 let state = null;
@@ -72,6 +73,9 @@ const caretProbe = createCaretProbe(app, screen,scroll.add);
 let typingTimer = null;
 let typingState = null;
 let chatOpen = false;
+let companionMode='';
+const visits=require('../shared/visits');
+let guestVisit=null, visitSequence=0, lastJointPlan=0;
 let typingInfo = { active: false, tx: 0, ty: 0, at: 0 };
 let typingAim = null;
 let presenceState = { hasCursor: false, lastX: 0, lastY: 0, lastAt: 0, lastNoticeAt: 0 };
@@ -208,21 +212,10 @@ function migrateLegacyData() {
     }
   } catch (e) {}
 }
-function readJson(name, fallback) {
-  try {
-    const p = filePath(name);
-    if (!fs.existsSync(p)) return fallback;
-    return JSON.parse(fs.readFileSync(p, 'utf8'));
-  } catch (e) {
-    return fallback;
-  }
-}
-function writeJson(name, obj) {
-  try {
-    fs.mkdirSync(dataDir(), { recursive: true });
-    fs.writeFileSync(filePath(name), JSON.stringify(obj, null, 2), 'utf8');
-  } catch (e) {}
-}
+let disk;
+const sessionKeys = new Map();
+const readJson = (name, fallback) => disk.read(name, fallback);
+const writeJson = (name, value) => disk.write(name, value);
 
 function deepWeather(dst, src) {
   const out = Object.assign({}, DEFAULT_CONFIG.weather, src || {});
@@ -236,6 +229,8 @@ function deepWeather(dst, src) {
 function loadStore() {
   usageLedger=new UsageLedger(filePath('usage.jsonl'));
   migrateLegacyData();
+  disk = require('./disk').openStore(dataDir(),safeStorage,id=>core.BREEDS.some(b=>b.id===id),
+    message=>{ if(!SMOKE) dialog.showMessageBox({type:'warning', title:'QPet · 存档', message}); });
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
   config.experience = preferences(rawCfg.experience);
@@ -288,6 +283,9 @@ function loadStore() {
     secret = { llm: { mode: secret.mode, data: secret.data } };
   }
   if (!secret || typeof secret !== 'object') secret = {};
+  for (const name of ['llm','weather']) {
+    if (secret[name]?.mode==='plain' && disk.secure) writeSecretField(name, readSecretField(name));
+  }
   return !SMOKE && !rawState;
 }
 
@@ -297,7 +295,7 @@ function saveConfig() {
 function saveStateNow() {
   if (!state) return;
   memory.pruneItems(ensureMemory(), Date.now());
-  writeJson('state.json', { ...state, companions: otherPets });
+  return writeJson('state.json', { ...state, companions: otherPets });
 }
 // Keep inactive saves out of renderer IPC and model prompts. Pause their care
 // clocks while away; age and calendar milestones still follow the real date.
@@ -306,10 +304,13 @@ function selectCompanion(id) {
   const now = Date.now();
   clearTimeline();
   memory.pruneItems(ensureMemory(), now);
+  const ownerDay=state.ownerDay;
+  delete state.ownerDay;
   otherPets[state.pet.breed] = { pausedAt: now, petState: state };
   const slot = otherPets[id];
   delete otherPets[id];
   state = slot ? core.sanitizeState(slot.petState) : core.createState(id);
+  state.ownerDay=ownerDay;
   if (slot) core.resumeCare(state, slot.pausedAt, now);
   state.activity = state.sleeping ? 'sleep' : 'idle';
   state.behavior = null;
@@ -325,6 +326,7 @@ function selectCompanion(id) {
   core.visit(state, now);
 }
 function publishCompanion(changed, reset) {
+  if(changed||reset){companionMode='';guestVisit=null;}
   if (changed || reset) desk.reset();
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) {
     config.tool = 'hand';
@@ -365,13 +367,14 @@ function scheduleSave() {
 }
 
 function readSecretField(name) {
+  if (sessionKeys.has(name)) return sessionKeys.get(name);
   const o = secret && secret[name];
   if (!o || !o.data) return '';
   try {
-    if (o.mode === 'safe' && safeStorage.isEncryptionAvailable()) {
-      return safeStorage.decryptString(Buffer.from(o.data, 'base64'));
+    if (o.mode === 'safe') {
+      return disk.secure ? safeStorage.decryptString(Buffer.from(o.data, 'base64')) : '';
     }
-    return Buffer.from(o.data, 'base64').toString('utf8');
+    return o.mode==='plain' ? Buffer.from(o.data, 'base64').toString('utf8') : '';
   } catch (e) {
     return '';
   }
@@ -379,12 +382,14 @@ function readSecretField(name) {
 function writeSecretField(name, value) {
   value = String(value || '').trim();
   if (!secret || typeof secret !== 'object') secret = {};
+  sessionKeys.delete(name);
   if (!value) {
     delete secret[name];
-  } else if (safeStorage.isEncryptionAvailable()) {
+  } else if (disk.secure) {
     secret[name] = { mode: 'safe', data: safeStorage.encryptString(value).toString('base64') };
   } else {
-    secret[name] = { mode: 'plain', data: Buffer.from(value, 'utf8').toString('base64') };
+    sessionKeys.set(name,value);
+    delete secret[name];
   }
   writeJson('secret.json', secret);
 }
@@ -652,6 +657,9 @@ function createWindow() {
   win.webContents.on('did-start-loading', () => {
     restoreWheel();
     chatOpen = false;
+    if(requestJob?.phase==='visit')interruptBackground();
+    guestVisit=null;
+    companionMode='';
   });
   win.loadURL('app://qpet/renderer/index.html');
   win.once('ready-to-show', function () {
@@ -735,6 +743,8 @@ function openSettingsWindow(tab) {
     sendToRenderer('pet:config', publicConfig());
   });
   settingsWin.on('closed', function () {
+    updater?.cancel();
+    sendToRenderer('pet:ui',{type:'audition',on:false});
     settingsWin = null;
     if(config.debug.unlocked)sendToRenderer('pet:preview',{op:'close'});
     sendToRenderer('pet:config', publicConfig());
@@ -866,8 +876,19 @@ function buildTrayMenu() {
   });
   return Menu.buildFromTemplate(items);
 }
+let trayBreed = '';
+function currentTrayImage() {
+  const id=state?.pet?.breed;
+  trayBreed=core.BREEDS.some(b=>b.id===id)?id:'siamese';
+  let icon=nativeImage.createFromPath(path.join(APP_ROOT,'assets','tray',trayBreed+'.png'));
+  if(icon.isEmpty())icon=nativeImage.createFromPath(path.join(APP_ROOT,'assets','tray.png'));
+  return process.platform==='darwin'?icon.resize({width:18,height:18}):icon;
+}
 function refreshTrayMenu() {
-  if (tray) tray.setContextMenu(buildTrayMenu());
+  if (!tray) return;
+  if (state?.pet?.breed!==trayBreed) tray.setImage(currentTrayImage());
+  tray.setToolTip('QPet · '+(state?.pet?.name||core.NAMES[trayBreed]));
+  tray.setContextMenu(buildTrayMenu());
 }
 function setCurrentTool(id) {
   if (typeof id !== 'string' || !core.toolAllowedForBreed(id, state.pet.breed)) return publicConfig();
@@ -880,10 +901,8 @@ function setCurrentTool(id) {
 }
 function createTray() {
   try {
-    const icon = nativeImage.createFromPath(path.join(APP_ROOT, 'assets', 'tray.png'));
-    tray = new Tray(process.platform === 'darwin' ? icon.resize({ width: 18, height: 18 }) : icon);
-    tray.setToolTip('QPet 桌面宠物');
-    tray.setContextMenu(buildTrayMenu());
+    tray = new Tray(currentTrayImage());
+    refreshTrayMenu();
     // The macOS menu bar opens its context menu on a primary click.
     if (process.platform !== 'darwin') tray.on('click', toggleWindow);
     // macOS reports hover directly; Windows is polled against tray.getBounds() below
@@ -1169,7 +1188,8 @@ function getEnv() {
 }
 
 // ---------- typing activity and caret coordinates ----------
-const { typingDetectStep } = require('./typing.js');
+const { typingDetectStep,createImitation } = require('./typing.js');
+const imitateInput=createImitation();
 function pointerGlance(cursor, bounds) {
   if (!cursor || !bounds) return { tx: 0, ty: 0 };
   const cx = bounds.x + bounds.width / 2,
@@ -1219,6 +1239,15 @@ function typingWatcherTick(force) {
     sendToRenderer('pet:typing', typingInfo);
   }
   typingAim = aim;
+  const active=timeline?.active;
+  const busy=!state||!available||!config.experience.systemEvents||carePaused||envLocked||
+    state.sleeping||state.sick||state.preferences?.quiet||state.stats.energy<33||
+    night(config.experience,now)||settingsWin?.isVisible()||!attentionFree(now,true)||
+    dragPos||wheelBase||llmBusy||pendingPlan||active?.say||active?.directed||active?.touch||
+    timeline?.source==='llm'||(active&&!['sit','stand','idle','daze'].includes(active.action));
+  if(imitateInput(next,now,busy,state?.pet.personality)){
+    playImmediate({actionId:'keyboard',source:'system',dur:5400});
+  }
   if(state)respondToScroll(now,available,cursor);
   return typingInfo;
 }
@@ -1351,6 +1380,7 @@ async function refreshWeather(force) {
 async function loadWeather(force) {
   const res = await weather.fetchWeather(weatherFetchCfg(), force);
   if (res?.status?.hasData) updateRoom();
+  if(res)sendToRenderer('pet:config',publicConfig());
   if (res && res.changed && res.status && res.status.hasData && config.weather.enabled) {
     memAdd('event', '外面天气变成了' + (res.status.data.condition || ''), 2);
     broadcastState();
@@ -1449,6 +1479,28 @@ function currentLlmStatus() {
     lastError: llmStatus.lastError || '',
     plan: currentPlanSnapshot()
   };
+}
+async function sharedPlan(v) {
+  const now=Date.now();
+  if(!v || v!==guestVisit || !llmReady() || llmBusy || !llmBudgetOk() ||
+      night(config.experience,now)||now-lastJointPlan<480000||v.plan.game==='nap'&&
+      [v.host,v.guest].some(p=>visits.willing(p)!=='ready'))return;
+  lastJointPlan=now;
+  const job=beginLlm('visit');
+  try{
+    const reply=await llmChatRaw(visits.messages(v.host,v.guest),{
+      // Some providers count internal reasoning towards the output limit.
+      // Give them room to complete the small, validated JSON response.
+      kind:'visit',maxTokens:Math.min(640,Math.max(384,Math.floor((config.llm.contextSize||8192)/8))),
+      temperature:.61,timeoutMs:9200
+    });
+    if(job.canceled||v!==guestVisit||state!==v.host)return;
+    const suggested=visits.suggestion(reply.content);
+    if(!suggested)return;
+    const plan=visits.plan(v.host,v.guest,suggested);
+    if(plan)sendToRenderer('pet:ui',{type:'together',plan,token:v.token});
+  }catch{/* Both actors are already following a local plan. */}
+  finally{endLlm(job);}
 }
 function notifyLlm() {
   const status=currentLlmStatus();
@@ -1623,7 +1675,7 @@ function chatActionIds() {
       (id) =>
         ![
           'daze',
-          'giggle',
+          'giggle','shake_hands','keyboard','fortune',
           ...core.sleepStyles,
           'sleep',
           'wake',
@@ -2092,6 +2144,7 @@ function startCurrentStep(now) {
     const active = {
       action: step.action,
       label: actionName(step.action),
+      touch:step.touch, directed:tl.planKind==='chat'||tl.planKind==='reaction',
       seconds: step.seconds,
       mode: step.mode || 'once',
       say: step.say || '',
@@ -2545,6 +2598,7 @@ function handleAutonomyResponse(kind, r, now, opts) {
 }
 
 async function runAutonomy(kind, opts) {
+  if(companionMode)return null;
   kind = kind || 'awake';
   opts = opts || {};
   if (!state) return null;
@@ -2787,8 +2841,8 @@ function deliverCareReminder(rem, now) {
   }
   deliverLocalReminder(rem, now);
 }
-function attentionFree(now) {
-  if (config.dockSide) return false;
+function attentionFree(now, matchingTyping=false) {
+  if (config.dockSide || companionMode) return false;
   const r = state.reminders;
   const muted = night(config.experience,now) ||
     state.sleeping ||
@@ -2796,7 +2850,7 @@ function attentionFree(now) {
     state.waking?.end > now ||
     state.preferences?.quiet ||
     core.mind.senses(state, now).quiet ||
-    typingInfo.active ||
+    (typingInfo.active&&!matchingTyping) ||
     chatOpen ||
     envLocked;
   return (
@@ -3360,6 +3414,12 @@ function fastTickInner(now) {
   }
   if (timeline?.active?.action === 'sleep') clearTimeline();
   if (lifeTick(now)) return;
+  if(companionMode){
+    // Keep hunger, sleep, reminders and manual care running during a visit.
+    // Only unsolicited planning gives way to the shared activity.
+    if(timeline?.active&&timeline.active.endsAt<=now)clearTimeline();
+    return;
+  }
   if (respondToDesk(now)) return;
   tickTimeline(now);
   // Let a direct interaction finish before replacing it with another request.
@@ -3370,6 +3430,15 @@ function fastTickInner(now) {
     return;
   if (now - state.lastOwnerAt < 5500 || envLocked || carePaused) return;
   if (!attentionFree(now)) return;
+  if (!night(config.experience,now) && !state.pendingOffer && !state.intent && !llmBusy) {
+    const birthday=core.celebrate(state,now);
+    if (birthday) {
+      playImmediate(birthday);
+      saveStateNow();
+      broadcastState();
+      return;
+    }
+  }
   if (dailyBrief(now)) return;
   // Ordinary requests can wait for a nap-like rest to finish. Severe
   // hunger or thirst can still interrupt; don't consume other reminders.
@@ -3383,6 +3452,22 @@ function fastTickInner(now) {
 
 // ---------- IPC ----------
 function setupIpc() {
+  updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,
+    panel:()=>settingsWin,locked:()=>envLocked||quitting,
+    backup:()=>saveStateNow()&&disk.write('state.json.pre-update',{...state,companions:otherPets})});
+  ipcMain.handle('qpet:backup',async(e,password)=>{
+    if(e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
+    const choice=await dialog.showSaveDialog(settingsWin,{
+      title:'导出小窝备份', defaultPath:'QPet-'+todayStr()+'.json',
+      filters:[{name:'QPet',extensions:['json']}]
+    });
+    if(choice.canceled || !choice.filePath) return false;
+    if(path.dirname(path.resolve(choice.filePath)).toLowerCase()===path.resolve(dataDir()).toLowerCase())
+      throw Error('请选择存档目录以外的位置');
+    const text=await require('../shared/archive').pack({state,companions:otherPets,config},password);
+    require('./disk').atomic(choice.filePath,text);
+    return true;
+  });
   ipcMain.handle('qpet:expandWheel', (e, point) =>
     e.sender === win?.webContents ? expandWheel(point) : null
   );
@@ -3401,7 +3486,7 @@ function setupIpc() {
       personalities: Object.keys(core.PERSONALITIES).map(function (id) {
         return { id: id, name: core.PERSONALITIES[id].name, desc: core.PERSONALITIES[id].desc };
       }),
-      safeStorage: safeStorage.isEncryptionAvailable(),
+      safeStorage: disk.secure,
       llmStatus: currentLlmStatus(),
       plan: currentPlanSnapshot(),
       typing: typingInfo,
@@ -3571,6 +3656,7 @@ function setupIpc() {
     const oldName = state.pet.name;
     const changed = info.breed !== state.pet.breed && core.BREEDS.some((b) => b.id === info.breed);
     if (changed) selectCompanion(info.breed);
+    core.personalize(state,info);
     if (typeof info.name === 'string' && info.name.trim()) state.pet.name = info.name.trim().slice(0, 16);
     if (changed) memAdd('event', state.pet.name + '来到了桌面，和' + oldName + '打了个招呼', 3);
     else if (oldName !== state.pet.name) memAdd('event', '主人给我取名「' + state.pet.name + '」', 3);
@@ -3588,7 +3674,7 @@ function setupIpc() {
         .trim()
         .slice(0, 16) || state.pet.name;
     interruptBackground(true);
-    state = core.createState(breed, name);
+    state = Object.assign(core.createState(breed, name),{ownerDay:state.ownerDay});
     state.memory = memory.createMemory();
     state.counters = { date: todayStr(), drags: 0, pats: 0 };
     clearTimeline();
@@ -3600,6 +3686,44 @@ function setupIpc() {
 
   ipcMain.handle('qpet:interact', function (e, id, part) {
     return handleInteract(id, part);
+  });
+  ipcMain.handle('qpet:invite',(e,id)=>{
+    if(e.sender!==win?.webContents||config.dockSide||!state||guestVisit)return null;
+    const visit=visits.invite(state,otherPets,id);
+    if(!visit)return null;
+    interruptBackground();
+    clearTimeline();
+    companionMode='visit';
+    guestVisit=visit;
+    visit.token=++visitSequence;
+    return {view:visit.view,plan:visit.plan,token:visit.token};
+  });
+  ipcMain.on('qpet:visit',(e,token,op,game)=>{
+    const v=guestVisit;
+    if(e.sender!==win?.webContents||!v||token!==v.token||state!==v.host)return;
+    if(op==='ready'&&!v.ready){
+      v.ready=Date.now();
+      sharedPlan(v);
+    }
+    if(op==='memory'&&v.ready&&Date.now()-v.ready>3500&&visits.finish(v,game)){
+      broadcastState();scheduleSave();
+    }
+    if(op==='end'){
+      if(requestJob?.phase==='visit')interruptBackground();
+      guestVisit=null;companionMode='';
+    }
+  });
+  ipcMain.on('qpet:audition',(e,on)=>{
+    if(e.sender===settingsWin?.webContents)sendToRenderer('pet:ui',{type:'audition',on:!!on});
+  });
+  ipcMain.on('qpet:companionMode',(e,mode)=>{
+    if(e.sender!==win?.webContents)return;
+    if(guestVisit)return;
+    companionMode=mode==='purr'?mode:'';
+    if(companionMode){
+      interruptBackground(true);
+      if(!state.sleeping)clearTimeline();
+    }
   });
   ipcMain.on('qpet:chatOpen', function (e, open) {
     if (e.sender !== win?.webContents) return;
@@ -3779,11 +3903,61 @@ function chooseFirstCompanion() {
     }
   });
   welcomeWin = panel;
+  let backupText,imported;
+  const archive=require('../shared/archive');
+  const info=()=>({name:imported.state.pet.name,count:1+Object.keys(imported.companions).length});
+  ipcMain.handle('qpet:import',async(e,action,password)=>{
+    if (welcomeWin!==panel || e.sender!==panel.webContents) return false;
+    if(action==='cancel') { imported=backupText=null; return; }
+    if(action==='choose') {
+      imported=backupText=null;
+      const result=await dialog.showOpenDialog(panel,{title:'选择小窝备份',properties:['openFile'],
+        filters:[{name:'QPet',extensions:['json']}]});
+      if(result.canceled || welcomeWin!==panel) return false;
+      try {
+        const file=result.filePaths[0];
+        if(fs.statSync(file).size>4*1024*1024)return null;
+        backupText=fs.readFileSync(file,'utf8');
+        if(archive.locked(backupText))return {locked:true};
+        imported=await archive.unpack(backupText);
+        return info();
+      } catch { return null; }
+    }
+    if(action==='unlock' && backupText) {
+      try {
+        const text=backupText;
+        const verified=await archive.unpack(text,password);
+        if(text!==backupText) return false;
+        imported=verified;
+        return info();
+      } catch { return false; }
+    }
+    if(action==='restore' && imported && !fs.existsSync(filePath('state.json'))) {
+      const previous=state;
+      state=imported.state;
+      Object.assign(otherPets,imported.companions);
+      ensureMemory();
+      if(!saveStateNow()) {
+        state=previous;
+        for(const id of Object.keys(otherPets)) delete otherPets[id];
+        return false;
+      }
+      Object.assign(config,imported.config,{experience:preferences(imported.config.experience)});
+      config.weather=deepWeather(DEFAULT_CONFIG.weather,{enabled:false});
+      saveConfig();
+      welcomeWin=null;
+      startCompanion();
+      panel.close();
+      return true;
+    }
+    return false;
+  });
   panel.once('ready-to-show', () => {
     if (welcomeWin === panel) panel.show();
   });
   panel.once('closed', () => {
     ipcMain.removeHandler('qpet:adopt');
+    ipcMain.removeHandler('qpet:import');
     if (welcomeWin === panel) {
       welcomeWin = null;
       app.quit();
@@ -3825,7 +3999,16 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', showExistingPet);
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', event => {
+    // A normal audible exit leaves time for the Web Audio ramp.
+    if(!quitting && win && !win.isDestroyed() && !win.webContents.isDestroyed() &&
+       !win.webContents.isCrashed() && win.webContents.isCurrentlyAudible() && !envLocked && !SMOKE){
+      event.preventDefault();
+      sendToRenderer('pet:ui','fade-out');
+      setTimeout(()=>app.quit(),845);
+    }
+    quitting=true;
+  });
   app.whenReady().then(function () {
     if (process.platform === 'win32') app.setAppUserModelId('com.qpet.desktop');
     // Both windows import Three.js before they can bind any controls.
@@ -3838,7 +4021,15 @@ if (!gotLock) {
       app.quit();
       return;
     }
-    const first = loadStore();
+    let first;
+    try { first = loadStore(); }
+    catch (err) {
+      const reason = ['LOCKED','NEWER'].includes(err.code) ? err.message :
+        '存档或配置读取失败，请检查文件和备份。为避免丢失进度，已停止启动。';
+      dialog.showErrorBox('QPet · 已保留原存档',reason+'\n'+dataDir());
+      app.quit();
+      return;
+    }
     registerAppProtocol();
     if (first) chooseFirstCompanion();
     else startCompanion();

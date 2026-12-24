@@ -1,4 +1,5 @@
 'use strict';
+const {byId}=require('../shared/catalog.js');
 
 // One ephemeral signal per desk. Deliberately accept no native event payload,
 // key, text, window name, display identifier, battery value or coordinates.
@@ -53,7 +54,7 @@ class DeskMoments {
     this.pending=null;
     this.next=t+4*60000;
     this.recent={id:e.id,until:t+75000};
-    const dog=['husky','golden'].includes(s.pet.breed);
+    const dog=byId[s.pet.breed]?.species==='dog';
     const [_,intro,catEnd,dogEnd]=cues[e.id];
     const second=s.stats.energy<30 ? 'slow_blink' : (dog ? dogEnd : catEnd);
     const steps=[{action:intro,seconds:intro==='stretch'?3.6:1.94,mode:'once'}];

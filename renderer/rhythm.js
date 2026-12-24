@@ -1,5 +1,6 @@
 import { PI, TAU, smooth, lerp, clamp } from './math.js';
 import { gate, pulse } from './moves/gestures.js';
+import {family} from './catalog.js';
 
 // Local solar cycle with a long dawn and dusk. Excitement dilates the
 // pupil even in bright light; dogs retain a circular aperture.
@@ -38,7 +39,7 @@ export function sleepingPose(p, seconds, breed, dog, env = {}) {
     gate(age, 24 + seed * 73, span * 0.72, 6) *
     smooth(0.55, 0.64, secure) *
     (roll(block + 1) < (breed === 'husky' || breed === 'orange' ? 0.83 : 0.58) ? 1 : 0);
-  const dream = gate(age, span * 0.43, span * 0.43 + 11, 2.5) * pulse(seconds * 5.6);
+  // Dream phrases run after the sleeping posture is resolved.
   p.nest = curl;
   p.bellyUp = back;
   p.curl = lerp(p.curl * 0.24, 1, curl + 0.53 * side);
@@ -53,10 +54,8 @@ export function sleepingPose(p, seconds, breed, dog, env = {}) {
   p.nod += 0.093 * chill * curl;
   p.flip = -1.25 * side - (PI - 1.25) * back;
   p.tailFan += 0.54 * curl;
-  p.pawL += 0.105 * side + 0.174 * back + 0.087 * dream;
-  p.pawR += 0.056 * side + 0.127 * back + 0.041 * dream;
-  p.earR += dream * 0.104;
-  p.wag += dream * 0.12;
+  p.pawL += 0.105 * side + 0.174 * back;
+  p.pawR += 0.056 * side + 0.127 * back;
   p.jaw = p.tongue = p.eyes = 0;
 }
 
@@ -182,6 +181,7 @@ export function respondToTouch(p, touch, u) {
 // Independent bite and lap tempos; actual contact is solved against the
 // bowl plane after the pose blend, with a pause to swallow at the end.
 export function dine(p, action, breed, u) {
+  breed=family(breed);
   const drinking = action === 'water';
   const beats =
     { siamese: 5, british: 4, orange: 6, american: 5, husky: 6, golden: 5 }[breed] + (drinking ? 2 : 0);

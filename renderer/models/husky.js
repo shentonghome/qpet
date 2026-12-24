@@ -56,8 +56,8 @@ function pattern({cream,ivory,sand,cocoa,seal,mix,mul,rgb,S}){
   };
 }
 
-export function build(density){
-  return createCompanion({
+export function build(density,outfit,geometry){
+  return createCompanion({geometry,outfit,
     breed:'husky',dog:true,density,pattern,
     head:[1.013,.994,1.014,2.433],
     shape:[2.208,.029,.047,1.019,.214],
@@ -67,7 +67,6 @@ export function build(density){
     fur:[2.13,1.456,.854,.257,.092],
     iris:[0x204272,0x5bb5e2,0xc5ffff],
     nose:[0x231d2b,0x605968],
-    band:[0x9e3931,0xff765a],charm:'star',
     build:[1.058,1.117,1.183,1.074,1.254]
   });
 }

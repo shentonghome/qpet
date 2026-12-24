@@ -1,3 +1,4 @@
+import {family} from './catalog.js';
 import {V,TAU,clamp,smooth,lerp} from './math.js';
 const {sin,cos,exp,abs,max,min,atan2}=Math;
 const gate=(t,a,b,c,d)=>smooth(a,b,t)*smooth(d,c,t);
@@ -183,7 +184,7 @@ function bat(p,t,props){
 }
 
 export function toyMotion(a,p,id,t,clock,toys,round) {
-  const index=['orange','husky','golden','siamese','british','american'].indexOf(a.breed);
+  const index=['orange','husky','golden','siamese','british','american'].indexOf(family(a.breed));
   const side=round.side;
   if(id==='pom') {
     if(round.gentle) {

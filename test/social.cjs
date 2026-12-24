@@ -114,4 +114,4 @@ assert.ok(seen.some(m=>m.content.includes('页面滚动')));
 assert.ok(!desk.context(t+191000).includes('页面滚动'));
 desk.reset();
 assert.equal(desk.context(t+136000),'');
-console.log('Social: 6 breeds, real answers, quiet exits, invitation backoff, context hints and 9 desktop signals passed.');
+console.log(`Social: ${core.BREEDS.length} breeds, real answers, quiet exits, invitation backoff, context hints and 9 desktop signals passed.`);

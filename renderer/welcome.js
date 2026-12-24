@@ -1,5 +1,5 @@
 import * as THREE from './three.js';
-import { buildPet, disposePet } from './petModel.js';
+import { PetGallery } from './gallery.js';
 import { PetAnimator } from './animator.js';
 import { framePet, stagePixelRatio } from './framing.js';
 import { lightProps } from './accessories.js';
@@ -20,31 +20,45 @@ const bio = {
   orange: ['给我留个晒太阳的地方吧。要是开饭了，记得叫醒我哦。', 'stretch', 'rub', 'gaze'],
   american: ['来玩躲猫猫！猜猜看，下一秒我会从哪只爪子后面探头？', 'peekaboo', 'wink', 'wave'],
   husky: ['我听见你叫我了！等一下，刚刚是让我坐好，还是让我笑一个？', 'head_tilt', 'gaze', 'giggle'],
-  golden: ['手给我！看到我伸出爪子，你就点一下。我们先来击个掌吧。', 'flex_paw', 'wave', 'gaze']
+  golden: ['手给我！看到我伸出爪子，你就点一下。我们先来击个掌吧。', 'flex_paw', 'wave', 'gaze'],
+  calico:['我可以来蹭蹭你吗？一下就好……唔，还有另一边呢。','twice_rub','nuzzle','wink'],
+  tuxedo:['小球滚过去了？我才没在看呢。嘘，等它再靠近一点。','pretend','peekaboo','gaze'],
+  ragdoll:['让我把下巴搁在你旁边。你忙你的，我陪你慢慢来。','slow_blink','pillow_chin','rub'],
+  devon:['听！是风车在转，还是你刚刚偷偷拆了一包零食？','ear_scout','wink','wave'],
+  bichon:['见到你就忍不住想跳两步。你拍一下手，我再来一次。','dance_steps','wave','giggle'],
+  collie:['你看向哪里，我就跟着看哪里。走散了也能找到你。','herd_watch','head_tilt','gaze'],
+  samoyed:['今天也辛苦啦。来，我给你留了一块最暖和的位置。','sunny_smile','giggle','wave'],
+  shiba:['我想坐得远一点。嗯，就隔你一只爪子那么远。','secret_look','gaze','wink'],
+  yorkie:['风吹乱我的蝴蝶结了吗？帮我看看，左边还是右边好看？','parade','head_tilt','wave']
 };
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 const scene = new THREE.Scene();
 const atmosphere = new Atmosphere(scene);
+const passerby = new Atmosphere(scene);
+const visited=new Set();
 const soundtrack = new PetSound();
-let listen = false, demo;
+let listen = true, demo;
+try{ listen=localStorage.getItem('qpet.intro.music')!=='mute'; }catch{}
 const musicButton = $('audition');
 function updateMusic() {
   const id = places[demo.pet.breed].music;
-  soundtrack.configure({ sound:false, music:listen, musicVolume:18 });
+  soundtrack.configure({ sound:false, music:listen&&!document.hidden, musicVolume:25 });
   musicButton.setAttribute('aria-pressed',String(listen));
   musicButton.title = (listen ? '停止试听' : '试听') + '《' + tracks[id] + '》';
   musicButton.setAttribute('aria-label',musicButton.title);
-  if (listen) soundtrack.unlock();
+  if (listen&&!document.hidden) soundtrack.unlock();
 }
-musicButton.onclick = () => { listen = !listen; updateMusic(); };
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    listen = false;
-    updateMusic();
-  }
-});
+musicButton.onclick=()=>{
+  listen=!listen;
+  try{localStorage.setItem('qpet.intro.music',listen?'play':'mute');}catch{}
+  updateMusic();
+};
+document.addEventListener('visibilitychange',updateMusic);
+for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{
+  if(listen)soundtrack.unlock();
+},{passive:true});
 lightProps(scene);
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
 function resize() {
@@ -67,6 +81,8 @@ let index = -1,
   next,
   locked = false;
 function greet() {
+  if(!pet||!isReady)return;
+  passerby.clear();
   const sequence = bio[pet.breed];
   const id = sequence[1 + (gesture++ % (sequence.length - 1))];
   const dur = core.ACTIONS[id].dur;
@@ -74,35 +90,159 @@ function greet() {
   canvas.dataset.action = id;
   next = performance.now() + dur + 1150;
 }
-function select(i) {
-  if (locked) return;
-  if (index !== -1) drafts.set(options[index].id, $('name').value);
-  index = (i + options.length) % options.length;
-  const b = options[index];
-  $('count').textContent = `0${index + 1}  /  06`;
-  $('place').textContent = places[b.id].title;
-  const picture = $('landscape');
-  picture.src = './places/' + b.id + '.webp';
-  picture.alt = places[b.id].alt;
-  $('name').placeholder = core.NAMES[b.id];
-  $('name').value = drafts.get(b.id) ?? core.NAMES[b.id];
-  $('breed').textContent = b.name;
-  $('story').textContent = bio[b.id][0];
-  $('trait').textContent = b.desc.split(' · ')[0];
-  for (const btn of $('choices').children)
-    btn.setAttribute('aria-pressed', String(btn.dataset.breed === b.id));
-  if (pet) disposePet(pet);
-  $('stageBox').style.setProperty('--tint', welcomeTint(b.id));
-  atmosphere.welcome(b.id);
-  pet = buildPet(b.id, document.body.classList.contains('touch') ? .18 : .325);
+let direction=1;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const gallery=new PetGallery(touch?.157:.259,touch?2:3);
+const at=i=>options[(i%options.length+options.length)%options.length];
+const warmArt=new Map();
+let selectedAt=0, curtain, arrival, isReady=false;
+let selection=0;
+function prepareBackground(choices) {
+  for(const [id] of warmArt)if(!choices.some(b=>b.id===id))warmArt.delete(id);
+  for(const {id} of choices) {
+    if(warmArt.has(id))continue;
+    const image=new Image();
+    image.src='./places/'+id+'.webp';
+    warmArt.set(id,image);
+    image.decode().catch(()=>{});
+  }
+}
+// Crossfade a single outgoing surface. Never keep WebGL contexts per pet.
+function depart(node,still=false) {
+  const from=getComputedStyle(node).opacity;
+  if(node===canvas){
+    if(!pet||reduced)return;
+    renderer.render(scene,camera);
+    const old=document.createElement('canvas');
+    old.width=canvas.width;old.height=canvas.height;
+    old.getContext('2d').drawImage(canvas,0,0);
+    canvas.after(old);
+    node=old;
+  }
+  if(reduced){node.remove();return;}
+  curtain?.remove();
+  curtain=node;
+  node.classList.add('outgoing');
+  for(const a of node.getAnimations())a.cancel();
+  const done=()=>{node.remove();if(curtain===node)curtain=null;};
+  node.animate([{opacity:from,transform:'translateX(0)'},{opacity:0,transform:'translateX('+ (still?0:-direction*9)+'%)'}],
+    {duration:still?119:147,easing:'ease-out',fill:'forwards'}).finished.then(done,done);
+}
+function arrive(node,first) {
+  for(const a of node.getAnimations())a.cancel();
+  if(reduced)return;
+  // Separate the two faces at eye level, while the landscape dissolves
+  // for slightly longer and the new actor settles into the frame.
+  node.animate([{opacity:0,transform:'translateX('+(first?0:direction*7)+'%)'},
+    {opacity:1,transform:'translateX(0)'}],
+    {delay:first?0:87,duration:first?182:233,fill:'backwards',easing:'cubic-bezier(.23,.64,.28,1)'});
+}
+function place(id) {
+  const picture=$('landscape');
+  const incoming=warmArt.get(id);
+  if(incoming && incoming!==picture){
+    const previous=picture;
+    previous.removeAttribute('id');previous.alt='';previous.className='pastPlace';
+    incoming.id='landscape';incoming.alt=places[id].alt;
+    previous.before(incoming);
+    if(reduced||!pet)previous.remove();
+    else {
+      // Never remove a background that became current again on a quick reversal.
+      for(const animation of incoming.getAnimations())animation.cancel();
+      const hide=()=>{if(!previous.id)previous.remove();};
+      previous.animate([{opacity:1},{opacity:0}],{duration:487,easing:'ease-out'}).finished.then(hide,hide);
+    }
+  }
+  $('stageBox').style.setProperty('--tint',welcomeTint(id));
+  $('place').textContent=places[id].title;
+}
+// When the target is not cached, decode just its opening frame. Swipe
+// reversals invalidate both the old decode and the worker's queued choices.
+async function introduce(id,request) {
+  const image=new Image();
+  image.src='./portraits/'+id+'.arrival.webp';
+  image.alt='';
+  image.className='arrival';
+  image.dataset.forPet=id;
+  try { await image.decode(); } catch {return;}
+  if(request!==selection||isReady||gallery.closed)return;
+  place(id);
+  depart(arrival||canvas);
+  for(const a of canvas.getAnimations())a.cancel();
+  canvas.style.opacity='0';
+  canvas.after(image);
+  arrival=image;
+  canvas.dataset.first=String(Math.round(performance.now()-selectedAt));
+  arrive(image,!pet);
+}
+function reveal(nextPet) {
+  const id=nextPet.breed;
+  if(options[index].id!==id)return;
+  const first=!pet;
+  const staged=arrival?.dataset.forPet===id;
+  if(!staged){
+    if(arrival){depart(arrival);arrival=null;}
+    else if(pet!==nextPet)depart(canvas);
+    place(id);
+  }
+  if(pet)scene.remove(pet.group);
+  atmosphere.welcome(id);
+  passerby.clear();
+  pet=nextPet;
   scene.add(pet.group);
-  actor = new PetAnimator(pet.rig, pet);
-  demo = core.createState(b.id);
-  updateMusic();
-  actor.setModifiers(demo, core.lifeSummary(demo), core.mind.senses(demo));
-  view = { tx: 0, ty: 0, tz: 0, theta: 0, phi: 0, dist: 0 };
-  gesture = 0;
+  actor=new PetAnimator(pet.rig,pet);
+  actor.setModifiers(demo,core.lifeSummary(demo),core.mind.senses(demo));
+  view={tx:0,ty:0,tz:0,theta:0,phi:0,dist:0};
+  if(staged) {
+    actor.play('sit',6000,'',{mode:'hold'});
+    actor.update(1/60);
+    framePet(camera,actor,1/60,view);
+    renderer.render(scene,camera);
+    depart(arrival,true);
+    arrival=null;
+  }
+  canvas.style.opacity='';
+  isReady=true;
+  canvas.dataset.breed=id;
+  canvas.dataset.wait=String(Math.round(performance.now()-selectedAt));
+  canvas.dataset.first ||= canvas.dataset.wait;
+  canvas.dataset.worker=String(Boolean(gallery.worker));
+  $('stageBox').setAttribute('aria-busy','false');
+  gesture=0;
   greet();
+  if(!staged)arrive(canvas,first);
+}
+function select(i) {
+  if(locked)return;
+  const b=at(i);
+  if(index!==-1&&b.id===options[index].id){ if(isReady)greet();return; }
+  if(index!==-1)drafts.set(options[index].id,$('name').value);
+  direction=i<index?-1:1;
+  index=options.indexOf(b);
+  selection++;
+  selectedAt=performance.now();
+  canvas.dataset.first='';
+  canvas.dataset.breed='';
+  isReady=false;
+  $('count').textContent=String(index+1).padStart(2,'0')+'  /  '+String(options.length).padStart(2,'0');
+  $('name').placeholder=core.NAMES[b.id];
+  $('name').value=drafts.get(b.id)??core.NAMES[b.id];
+  $('breed').textContent=b.name;
+  $('story').textContent=bio[b.id][0];
+  $('trait').textContent=b.desc.split(' · ')[0];
+  for(const btn of $('choices').children) {
+    const selected=btn.dataset.breed===b.id;
+    btn.setAttribute('aria-pressed',String(selected));
+    if(selected)btn.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduced?'instant':'smooth'});
+  }
+  const choices=[b,at(index+direction),at(index-direction)];
+  prepareBackground(choices);
+  $('stageBox').setAttribute('aria-busy','true');
+  demo=core.createState(b.id);
+  updateMusic();
+  if(!gallery.cache.has(b.id))introduce(b.id,selection);
+  if(pet?.breed===b.id)reveal(pet);
+  gallery.select(choices,reveal);
 }
 options.forEach((b, i) => {
   const btn = document.createElement('button');
@@ -118,27 +258,61 @@ options.forEach((b, i) => {
 });
 $('prev').onclick = () => select(index - 1);
 $('next').onclick = () => select(index + 1);
-$('close').onclick = () => window.intro.close ? window.intro.close() : window.close();
+async function fadeOut() {
+  if(!soundtrack.music.playing||soundtrack.ctx?.state!=='running')return;
+  soundtrack.music.stop(.64);
+  await new Promise(resolve=>setTimeout(resolve,660));
+}
+$('close').onclick = async () => {
+  if(locked)return;
+  locked=true;
+  await fadeOut();
+  if(window.intro.close)window.intro.close();
+  else window.close();
+  locked=false;
+};
 if (window.intro.chooseBackup) {
   const dialog = $('restoreRoom');
   $('bringHome').hidden = false;
-  $('bringHome').onclick = () => window.intro.chooseBackup();
-  $('cancelRestore').onclick = () => dialog.close();
-  dialog.onclose = () => window.intro.cancelRestore();
-  $('confirmRestore').onclick = () => {
-    if (window.intro.restore()) return;
-    $('restoreInfo').textContent = '保存失败了，请查看本机剩余空间，再试一次。';
-  };
-  window.addEventListener('qpet-restore', ({ detail }) => {
-    $('confirmRestore').hidden = !detail;
-    $('cancelRestore').textContent = detail ? '取消' : '知道了';
+  const secret=$('restorePassword'), confirm=$('confirmRestore');
+  function offer(detail) {
     $('restoreTitle').textContent = detail ? '带回小伙伴' : '没有读懂这份备份';
-    $('restoreInfo').textContent = detail
-      ? '要接「' + detail.name + '」回家吗？这份备份里有 ' + detail.count + ' 只伙伴，也会恢复成长记录、对话和偏好。请只用自己保存的备份。'
-      : '请选取从 QPet 小窝导出的完整 JSON 文件。这里还没有写入任何内容。';
-    dialog.showModal();
-  });
-  window.QPetSurface.importReady();
+    secret.hidden=!detail?.locked;
+    confirm.textContent=detail?.locked?'解锁':'恢复小窝';
+    $('restoreInfo').textContent = detail?.locked?'这份小窝备份受密码保护。':detail ?
+      '要接「' + detail.name + '」回家吗？这份备份里有 ' + detail.count + ' 只伙伴。请只恢复自己的备份。' :
+      '请选取从 QPet 小窝导出的完整 JSON 文件。这里还没有写入任何内容。';
+    $('cancelRestore').textContent = detail ? '取消' : '知道了';
+    confirm.hidden = !detail;
+    if(!dialog.open)dialog.showModal();
+    if(detail?.locked)secret.focus();
+  }
+  $('bringHome').onclick = async() => {
+    const detail=await window.intro.chooseBackup();
+    if(detail!==false && detail!==undefined)offer(detail);
+  };
+  confirm.onclick = async() => {
+    confirm.disabled=true;
+    try {
+      if(!secret.hidden) {
+        const detail=await window.intro.unlockBackup(secret.value);
+        if(!dialog.open)return;
+        if(detail)offer(detail);
+        else $('restoreInfo').textContent='密码不正确或备份已损坏。';
+        secret.value='';
+      } else {
+        locked=true;
+        try{
+          await fadeOut();
+          if (!await window.intro.restore()) $('restoreInfo').textContent = '保存失败，请检查剩余空间。';
+        }finally{locked=false;}
+      }
+    } finally {confirm.disabled=false;}
+  };
+  $('cancelRestore').onclick = () => dialog.close();
+  dialog.onclose = () => { secret.value='';window.intro.cancelRestore(); };
+  window.addEventListener('qpet-restore', ({ detail }) => offer(detail));
+  window.QPetSurface?.importReady();
 }
 canvas.onclick = greet;
 window.addEventListener('keydown', (e) => {
@@ -158,6 +332,7 @@ document.querySelector('form').onsubmit = async (e) => {
   if (locked) return;
   locked = $('adopt').disabled = true;
   try {
+    await fadeOut();
     if (await window.intro.adopt({ breed: options[index].id, name: $('name').value })) return;
   } catch {}
   locked = $('adopt').disabled = false;
@@ -170,18 +345,34 @@ function tick(timestamp = 0) {
   if (document.hidden || (touch && timestamp && timestamp - lastDraw < 30)) return;
   lastDraw = timestamp;
   const dt = Math.min(0.08, clock.getDelta());
-  if (performance.now() > next) greet();
+  if (listen&&!locked) soundtrack.music.update(demo,actor,{welcome:true,previewTrack:places[demo.pet.breed].music});
+  if(!actor||arrival)return;
+  if (isReady && !locked && performance.now() > next){
+    const id=pet.breed;
+    if(!reduced&&!visited.has(id)&&performance.now()-selectedAt>12900){
+      visited.add(id);
+      passerby.invite(pet.species==='cat'?'butterfly':'plane',true);
+      const duration=passerby.feature.duration*1000;
+      actor.play('sit',duration+1200,'看一看',{mode:'hold'});
+      next=performance.now()+duration+1020;
+    } else greet();
+  }
   actor.update(dt);
-  if (listen) soundtrack.music.update(demo,actor,{welcome:true,previewTrack:places[demo.pet.breed].music});
   framePet(camera, actor, dt, view);
   atmosphere.update(camera, actor);
+  if(passerby.feature)passerby.update(camera,actor,{previewing:true});
   renderer.render(scene, camera);
 }
 tick();
 window.addEventListener(
   'pagehide',
   () => {
-    disposePet(pet);
+    gallery.close();
+    warmArt.clear();
+    arrival?.remove();
+    soundtrack.music.stop();
+    curtain?.remove();
+    passerby.clear();
     atmosphere.clear();
     renderer.dispose();
   },

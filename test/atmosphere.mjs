@@ -128,4 +128,4 @@ effects.update(cam,actor,{...env,busy:true});
 assert.equal(effects.flight(actor),null);
 assert.equal(flightAt(30),null);
 assert.equal(scene.children.length,0);
-console.log('Scenery: six adoption sets, bounded bursts, quiet poses, visitor rotation and gaze, cleanup and light target passed.');
+console.log(`Scenery: ${core.BREEDS.length} adoption sets, bounded bursts, quiet poses, visitor rotation and gaze, cleanup and light target passed.`);

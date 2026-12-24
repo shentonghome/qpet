@@ -1,3 +1,4 @@
+import { react } from './keepsakes.js';
 import { easeArrival, glance, sampleLayer, startLayer, watchVisitor } from './posture.js';
 import americanMoves from './moves/american.js';
 import siameseMoves from './moves/siamese.js';
@@ -5,14 +6,18 @@ import britishMoves from './moves/british.js';
 import orangeMoves from './moves/orange.js';
 import huskyMoves from './moves/husky.js';
 import goldenMoves from './moves/golden.js';
+import { catalog } from './catalog.js';
+import { dailyMoves } from './daily.js';
 
 import { pupilWidth, sleepingPose, respondToTouch, dine, replyBeats, speak } from './rhythm.js';
 import { poseRig } from './kinematics.js';
-import { gate as gateTouch } from './moves/gestures.js';
+import { gate as gateTouch, gaze as meetEyes } from './moves/gestures.js';
 import { progress, character, dogMouth } from './vitality.js';
 import {dailyLocks,startDaily,sampleDaily,prepareRig,finishDaily} from './daily.js';
 import {startledPose} from './flight.js';
 import {brushShake,settleStroke} from './strokes.js';
+import { facePhrase, dreamPose } from './expressions/fragments.js';
+import { liftPose } from './moves/littleThings.js';
 import { attentionPose } from './attention.js';
 import { Habits } from './habits.js';
 import { smooth, clamp, lerp } from './math.js';
@@ -25,6 +30,32 @@ const MOVES = {
   husky: huskyMoves,
   golden: goldenMoves
 };
+for(const b of catalog.breeds) {
+  if(MOVES[b.id])continue;
+  const base=MOVES[b.family];
+  const [tempo,gaze,ears,smile]={
+    calico:[1.035,.143,.079,.073],tuxedo:[.981,.111,-.045,.021],
+    ragdoll:[.851,.057,.039,.057],devon:[1.181,.166,-.073,.098],
+    bichon:[1.106,.152,.131,.095],collie:[1.022,.068,-.055,.011],
+    samoyed:[.924,.071,.056,.264],shiba:[.947,-.05,-.021,.072],yorkie:[1.14,.059,.043,.109]
+  }[b.id];
+  const actions={...base.actions,...dailyMoves(b.id)};
+  const familySignature=catalog.byId[b.family].signature;
+  if(familySignature!=='glass_high')delete actions[familySignature];
+  actions.gaze=ctx=>meetEyes(ctx,b.id);
+  MOVES[b.id]={...base,actions,
+    ambient:{...base.ambient,breathRate:base.ambient.breathRate*tempo,tailRate:base.ambient.tailRate*tempo},
+    gait:{...base.gait,walkHz:base.gait.walkHz*tempo,runHz:base.gait.runHz*tempo},
+    expression(ctx) {
+      const face=base.expression(ctx);
+      if(!['sleep','sad','angry','annoyed','sleepy'].includes(face.name)){
+        face.pupil+=gaze;face.ears+=ears;face.smile+=smile;
+        if(b.id==='samoyed')face.corners+=.42;
+      }
+      return face;
+    }
+  };
+}
 
 const quiet = new Set(['chin_rest', 'sleep', 'curl', 'lie', 'loaf','loaf_paws','company','belly_sun','paws_sleep','nod_off','sunbathe', 'roll', 'wake']);
 const faceLocks = new Set([
@@ -68,7 +99,7 @@ const faceLocks = new Set([
   'play'
 ]);
 const bodyLocks = new Set([...faceLocks, 'hop', 'come', 'tailplay', 'play_bow', 'wave']);
-const channels = `cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
+const channels = `tapKeys joinPaws prayerDip handshake offerSide offerHeight lifted suspendedSwing cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
  headX headY headZ look nod tilt pawL pawR digReach digLift swatL swatR give wash lick scratch itch wave waveShift waveReach wrist ripple
  eyes smile jaw tongue brow corners pupil wink ears earBack earL earR ask gazeX gazeY wag tailLift tailFan breath`;
 const neutral = Object.fromEntries(channels.split(/\s+/).map((k) => [k, 0]));
@@ -240,7 +271,7 @@ export class PetAnimator {
   setModifiers(state, life, senses) {
     if (!state) return;
     if (life) {
-      this.rig.root.scale.setScalar(life.size);
+      this.rig.root.scale.setScalar(life.size??1);
       this.stage = life.stage;
       this.familiarity = life.familiarity || 0;
       this.learned = life.habits;
@@ -305,6 +336,7 @@ export class PetAnimator {
   triggerNotice(tx, ty, visitor = false) {
     this.notice.until = this.clock() + 0.9;
     this.notice.visitor = visitor;
+    if(!visitor&&!this.mods.sleeping)this.greeting={at:this.ambientTime,side:Math.sign(tx)||1};
     this.notice.tx = clamp(Number(tx) || 0, -1, 1);
     this.notice.ty = clamp(Number(ty) || 0, -1, 1);
   }
@@ -342,6 +374,7 @@ export class PetAnimator {
       elapsed,
       dur: this.dur,
       action: anim,
+      forcedFace:this.facePreview?.face,
       loop: this.loop,
       mods: this.mods,
       attention,
@@ -385,7 +418,7 @@ export class PetAnimator {
       if (this.personality === 'glutton' && (this.mods.thirst || this.mods.hunger)) p.ask += 0.75;
       if (this.personality === 'tsundere') p.earR += 0.093 * interest;
     }
-    if (awake && this.fatigue < 0.62 && !this.mods.sick && this.vitals.awake > 0.79 && !this.vitals.quiet)
+    if (awake && !this.encounter && this.fatigue < 0.62 && !this.mods.sick && this.vitals.awake > 0.79 && !this.vitals.quiet)
       add(p, this.habits.sample(anim, this.ambientTime, attention));
     else this.habits.sample('sleep', this.ambientTime, 0);
     if (this.mods.sleeping && (anim === 'pat' || anim === 'pet')) {
@@ -481,6 +514,11 @@ export class PetAnimator {
       if (progress >= 1) this.chirp = null;
     }
     const post=sampleDaily(this,p,ctx);
+    if(anim==='flex_paw'){
+      p.offerSide=p.give*(this.tone?.paw===1?1:-1);
+      p.offerHeight=p.give*.219*(clamp(this.tone?.strength??.76)-.76);
+      p.shift-=.039*p.offerSide;
+    }
     glance(this, p, ctx, age);
     p.eyes *= 1 - clamp(p.close || 0);
     p.eyes = clamp(p.eyes);
@@ -567,6 +605,7 @@ export class PetAnimator {
         p.wag+=0.31*tap;
       }
     }
+    liftPose(this,p,dt);
     // Expression, speech, habits and the previous pose have all blended.
     // A cat only extends its tongue during actual lapping / washing strokes.
     if (!this.rig.S.dog) p.tongue = clamp(p.lick);
@@ -576,6 +615,9 @@ export class PetAnimator {
       p.tongue *= 1 - retract;
       if (b?.tongue > 0.035 && age < 0.21) p.jaw *= 1 - gateTouch(age, 0, 0.21, 0.098);
     }
+    react(this,p);
+    facePhrase(this,p,ctx,speaking);
+    dreamPose(this,p,ctx);
     if (t >= this.nextLight) {
       const date = new Date();
       this.hour = date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
@@ -584,6 +626,19 @@ export class PetAnimator {
     const aperture = pupilWidth(this.hour, this.mods.mood, p.pupil, this.rig.S.dog);
     this.aperture = lerp(this.aperture ?? aperture, aperture, 1 - Math.exp(-dt * 3.4));
     p.aperture = clamp(this.aperture*(p.aperture||1),.12,1.4);
+    // One shared clock owns both eyelids. Purge residual wink weights
+    // immediately on interruption, including during a slow gaze blink.
+    if(anim!=='wink'||!awake||this.mods.sleeping)p.wink=0;
+    if(!Number.isFinite(p.wink))p.wink=0;
+    // Limit the head relative to the chest after adding reactions. Keep
+    // full roll freedom for reclining poses supported by the floor.
+    const loose=clamp(Math.max(p.sideRest,p.sleep,p.bellyUp,p.nest,Math.abs(p.flip)));
+    const bound=lerp(.286-.064*p.lie,1.83,loose);
+    p.tilt=clamp(p.tilt,-bound,bound);
+    if(this.lastPose&&loose<.05&&Math.abs(this.lastPose.tilt)<=.30){
+      const rate=dt*(anim==='shake'||this.stroke?.shaking?6.32:2.48);
+      p.tilt=clamp(p.tilt,this.lastPose.tilt-rate,this.lastPose.tilt+rate);
+    }
     this.lastPose = { ...p };
     // Blinks, ear flicks and breathing stay live through crossfades.
     const purr = this.purr || 0;
@@ -616,8 +671,9 @@ export class PetAnimator {
     this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
     prepareRig(this);
     poseRig(this.rig, p, this.ambientTime, this.phase, { ...gait, tailRate: amb.tailRate });
-    finishDaily(this,p,post);
+    finishDaily(this,p,this.carried>.016?null:post);
     settleStroke(this,dt);
+    this.rig.ornament?.settle();
   }
 
   updateFacing(dt, t, lockFace, canBody) {

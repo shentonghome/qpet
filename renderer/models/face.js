@@ -31,6 +31,8 @@ export function makeFace(head, studio) {
   const [eyeX, eyeY, eyeW, eyeH, tilt, almond] = S.eye;
   const [power, pear, cheek, depth, muzzle] = S.shape;
   const [fw, fh, fd] = S.head;
+  const [earBase=.48, tipPower=S.breed==='british'?3:7, earSpan=1]=S.earShape||[];
+  const [noseWidth=.164,noseHeight=.097,noseDepth=.099]=S.dogFace||[];
   head.scale.set(fw, fh, fd);
   function radius(y) {
     const q = clamp(y / 1.04, -1, 1),
@@ -46,7 +48,8 @@ export function makeFace(head, studio) {
       // outside the orbit: the lower lid must not ride over the muzzle.
       const orbit = sq((ax - eyeX) / eyeW) + sq((y - eyeY) / eyeH);
       const snout =
-        muzzle * gauss(x / (S.drop ? 0.476 : 0.444), (y + 0.462) / 0.372) +
+        muzzle * gauss(x / (S.dogFace ? .498 : S.drop ? 0.476 : 0.444), (y + (S.dogFace?.409:.462)) / 0.372) +
+        (S.dogFace ? .074*gauss(x/.243,(y+.131)/.275)+.061*gauss((ax-.252)/.211,(y+.45)/.18) : 0) +
         0.048 * gauss((ax - 0.182) / 0.175, (y + 0.424) / 0.167) +
         0.058 * gauss(x / 0.369, (y + 0.651) / 0.208) +
         0.028 * gauss(x / 0.232, (y + 0.185) / 0.216);
@@ -103,6 +106,29 @@ export function makeFace(head, studio) {
       const eyes=gauss((x-eyeX)/eyeW,(p.y-eyeY)/eyeH);
       const muzzle=gauss(x/.477,(p.y+.401)/.239);
       const softness=1-f*clamp(max(1.88*eyes,1.279*muzzle),0,.969);
+      if(S.mane) {
+        const side=smooth(.586,1.103,x)*smooth(.763,.269,p.y);
+        const cape=smooth(-.145,-.827,p.y)*smooth(1.032,.642,p.z);
+        const silk=S.mane==='silk';
+        const fall=silk?1.49:.846;
+        d.set(p.x*(.56+side*.414),-.98*fall+.326*wave+.2*side, -.242-.351*p.z);
+        const fringe=smooth(.281,.937,p.y);
+        d.y+=fringe*1.762;
+        if(silk){
+          // The veil over the neck falls below the cheekbone. Keep long
+          // fibres behind the whisker pads and away from the eyelids.
+          const veil=smooth(.12,-.58,p.y)*smooth(.46,.97,x)*smooth(-.92,-.39,p.z);
+          d.x+=.28*veil*p.x;
+          d.y-=.37*veil;
+          d.z+=.393*veil;
+          return softness*(.713+fall*(.684*side+.582*cape)+1.828*veil+.125*fringe);
+        }
+        return softness*(.794+fall*(.862*side+.708*cape)+.138*fringe);
+      }
+      if(S.breed==='yorkie'){
+        d.set(.529*p.x,-1,.062);
+        return softness*(.729+.556*cheek);
+      }
       return softness*(.95-f*.392+.294*cheek);
     },
     0.0086,
@@ -110,6 +136,7 @@ export function makeFace(head, studio) {
   );
   skull.material = facialCoat.material = surfaceMat('HAIR');
   skull.material.defines.MUZZLE = 1;
+  if(S.dogFace)skull.material.defines.DOG_LIP=1;
   skull.material.extensions.derivatives = true;
   // A small lock of curved strands. The roots fill a volume, not a flat card.
   function lock(parent,curve,r0,base,light,count,spread=.45) {
@@ -156,7 +183,7 @@ export function makeFace(head, studio) {
     whiskerTips = [];
   const [earW, earH, earX, lean, earZ, earTilt] = S.ear;
   for (const sign of [-1, 1]) {
-    const ear = group(head, sign * earX, 0.48, -0.133);
+    const ear = group(head, sign * earX, earBase, -0.133);
     ears.push(ear);
     ear.rotation.y = 0.233 * sign;
     ear.scale.set(earW, earH, earZ);
@@ -194,17 +221,28 @@ export function makeFace(head, studio) {
     }
     const shell = grid(ear, 68, 53, (u, v) => {
       const a = (u - 0.5) * TAU,
-        tip = sqrt(max(0, 1 - pow(v, S.breed === 'british' ? 3 : 7)));
-      const w = (0.581 - 0.447 * pow(v, 1.21)) * tip * smooth(0.01, 0.33, v);
+        tip = sqrt(max(0, 1 - pow(v,tipPower)));
+      const w = (0.581 - (S.mane?.337:.447) * pow(v, 1.21)) * earSpan * tip * smooth(0.01, 0.33, v);
       const dx = sin(a),
         front = cos(a),
         x = sign * (lean * v - 0.083 * (1 - v) + 0.025 * sin(PI * v)) + dx * w;
       let y = -0.376 + 1.492 * v - 0.142 * dx * sign * (1 - v);
       const hollow = smooth(0.52, 0.86, front) * smooth(0.27, 0.51, v) * smooth(0.937, 0.76, v);
       let z = (0.427 - 0.262 * v) * front * tip * smooth(0.01, 0.34, v) - 0.145 * hollow + 0.082 * (1 - v);
+      if(S.breed==='collie'){
+        const fold=smooth(.571,.966,v)*(sign<0?.787:.384);
+        y-=.412*fold;z+=.31*fold;
+      }
       let color = mix(cocoa, seal, smooth(0.0, 0.69, v) * 0.79 + 0.184);
+      if(S.breed==='calico' && sign<0)color=mix(sand,rgb(0xc9642f),.41*v);
+      if(S.breed==='samoyed')color=mix(ivory,sand,.45*v);
+      if(S.breed==='devon')color=sign<0?mix(cream,ivory,.542):mix(cocoa,seal,.732*v);
+      if(S.breed==='yorkie')color=mix(sand,cocoa,.289*v);
+      if(S.breed==='shiba')color=mix(sand,cocoa,.636*v);
       color = mul(color, 1 - 0.108 * smooth(0.31, 0.7, v));
       let lining = mix(mul(cocoa, 0.766), pink, 0.818 * smooth(0.34, 0.858, front) * smooth(0.347, 0.679, v));
+      if(S.mane==='snow')lining=mix(lining,ivory,.607);
+      if(S.breed==='devon' && sign<0)lining=mix(lining,pink,.58);
       lining = mix(lining, ivory, 0.298 * gauss((dx + sign * 0.32) / 0.4, (v - 0.59) / 0.196));
       color = mix(
         color,
@@ -224,6 +262,7 @@ export function makeFace(head, studio) {
       0.046,
       (p, n, d) => {
         d.set(0.42 * sign, 1, -0.03);
+        if(S.mane)return n.z>.74?1.05:1.721;
         return n.z > 0.74 ? 0.49 : 1.06;
       },
       0.008
@@ -233,6 +272,12 @@ export function makeFace(head, studio) {
     lock(ear,fan([[-.012,.094,.142],[.061,.299,.267],[.177,.444,.276],[.303,.468,.214]]),.069,mix(cocoa,sand,.49),cream,77);
     lock(ear,fan([[-.041,.056,.208],[.004,.276,.282],[.054,.431,.264],[.152,.507,.221]]),.057,mix(cocoa,sand,.4),cream,61);
     lock(ear,fan([[.033,.059,.157],[.08,.229,.226],[.268,.348,.244],[.33,.373,.217]]),.052,mix(cocoa,sand,.38),cream,46);
+  }
+  for(const ear of ears){
+    const material=surfaceMat('HAIR');
+    material.defines.EAR_BEND=1;
+    ear.userData.bend=material.uniforms.bendEar={value:new T.Vector3()};
+    ear.traverse(node=>{if(node.material===velvet)node.material=material;});
   }
   // Curved eye discs follow the face while the lid contours move. Iris fibers and
   // reflections are procedural, so the iris stays crisp even at close range.
@@ -347,15 +392,15 @@ void main(){
     0,
     -0.285,
     0,
-    S.dog ? 0.164 : 0.101,
-    S.dog ? 0.097 : 0.065,
-    S.dog ? 0.099 : 0.052,
+    S.dog ? noseWidth : 0.101,
+    S.dog ? noseHeight : 0.065,
+    S.dog ? noseDepth : 0.052,
     (q) => mix(rgb(S.nose[0]), rgb(S.nose[1]), smooth(-0.006, 0.076, q.y)),
     smoothMat,
     64,
     36,
     (q) => {
-      q.x *= 1 + q.y * (S.dog ? 3 : 6.4);
+      q.x *= 1 + q.y * (S.dogFace ? 1.847 : S.dog ? 3 : 6.4);
       q.z += faceZ(q.x, q.y - 0.285) + 0.001;
     }
   );
@@ -363,7 +408,7 @@ void main(){
     head,
     -0.024,
     -0.255,
-    faceZ(-0.024, -0.255) + (S.dog ? 0.101 : 0.052),
+    faceZ(-0.024, -0.255) + (S.dog ? noseDepth+.002 : 0.052),
     0.022,
     0.007,
     0.004,
@@ -374,12 +419,12 @@ void main(){
   ).rotation.x = 0.286;
   if (S.dog)
     for (const side of [-1, 1]) {
-      const x = 0.083 * side;
+      const x = noseWidth*.506 * side;
       const nostril = oval(
         head,
         x,
         -0.293,
-        faceZ(x, -0.293) + 0.084,
+        faceZ(x, -0.293) + noseDepth*.849,
         0.031,
         0.017,
         0.012,
@@ -507,7 +552,18 @@ void main(){
       // Curved guard hairs have five vertices. The tip is always last.
       const pos = coat.geometry.attributes.position.array;
       const stride = coat.geometry.index ? 15 : 9;
-      for (let i = stride - 3; i < pos.length; i += stride * 8) include(pos[i], pos[i + 1], pos[i + 2], m);
+      // Long silk folds under the cheek. Let the ground shader press it
+      // down, rather than balancing the sleeping cat on one guard hair.
+      if(!ear && S.mane==='silk'){
+        for(let j=0;j<pos.length;j+=stride*8){
+          const i=j+stride-3;
+          const x=pos[i]-pos[j],y=pos[i+1]-pos[j+1],z=pos[i+2]-pos[j+2];
+          const k=min(1,.133/sqrt(x*x+y*y+z*z));
+          include(pos[j]+k*x,pos[j+1]+k*y,pos[j+2]+k*z,m);
+        }
+      }else{
+        for (let i = stride - 3; i < pos.length; i += stride * 8) include(pos[i], pos[i + 1], pos[i + 2], m);
+      }
     }
     for (const { end, whisker } of whiskerTips) {
       whisker.updateMatrix();
@@ -522,6 +578,7 @@ void main(){
     earTilt,
     express,
     supportHeight,
+    whiskerTips,
     skull,
     nose,
     oral,
@@ -530,7 +587,7 @@ void main(){
     browL: brows[0],
     browR: brows[1],
     aperture,
-    noseTip: V(0, -0.285, faceZ(0, -0.285) + (S.dog ? 0.099 : 0.052)),
+    noseTip: V(0, -0.285, faceZ(0, -0.285) + (S.dog ? noseDepth : 0.052)),
     lip: oral.lip,
     contact: oral.contact
   };

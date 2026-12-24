@@ -147,7 +147,9 @@ export function sharpen({ u }, breed) {
     reach: 0.141 * stretch,
     claw: stretch,
     digReach: grip * cos(phase) * strength,
-    digLift: grip * sin(phase) * 0.48 * strength,
+    // cos retreats during the positive half of sin. Keep that paw
+    // loaded against the sisal and lift only on the way out.
+    digLift: -grip * sin(phase) * 0.51 * strength,
     headY: -0.09 * gate(u, 0.01, 0.42, 0.102),
     headZ: 0.096 * stretch + 0.041 * recoil,
     nod: 0.19 * stretch + 0.052 * recoil,
@@ -198,6 +200,28 @@ export function gaze({ u, elapsed: t }, breed) {
     tailLift: 0.12 * meet
   };
   switch (breed) {
+    case 'calico':
+      return {...pose,headZ:.203*meet,tilt:.097*drift,nod:-.141+.045*sin(4.7*t),close:.97*blink};
+    case 'tuxedo':
+      return {...pose,tilt:-.105*wave(u),headZ:.146*meet,earL:.12*wave(u,3),
+        close:.974*gate(u,.51,.77,.121)};
+    case 'ragdoll':
+      return {...pose,headY:-.082*meet,headZ:.182*meet,tilt:.076*meet,
+        close:gate(u,.34,.73,.171),earR:-.065*meet};
+    case 'devon':
+      return {...pose,tilt:-.183*meet*drift,earR:.152*wave(u,3),headZ:.228*meet,close:.93*blink};
+    case 'bichon':
+      return {...pose,tilt:.127*meet,bounce:.018*pulse(6*t)*meet,close:.43*blink,wag:.45*meet*sin(8*t)};
+    case 'collie':
+      return {...pose,headZ:.173*meet,earR:.169*meet,close:.46*blink,tilt:-.141*drift*meet};
+    case 'samoyed':
+      return {...pose,tilt:.104*drift,smile:1.343*meet,close:.36*blink,wag:.421*meet*sin(5*t)};
+    case 'shiba': {
+      const away=gate(u,.16,.44,.123);
+      return {...pose,look:.23*away,gazeX:-.137*away,tilt:-.099*meet,close:.51*blink,earL:.117*away};
+    }
+    case 'yorkie':
+      return {...pose,tilt:.166*meet*drift,earL:.142*wave(u,2),headZ:.16*meet,close:.61*blink};
     case 'siamese':
       return {
         ...pose,
@@ -230,8 +254,7 @@ export function gaze({ u, elapsed: t }, breed) {
       return {
         ...pose,
         tilt: 0.177 * wave(u) * meet,
-        close: 0,
-        wink: gate(u, 0.49, 0.64, 0.066),
+        close: .968 * gate(u, 0.42, 0.67, 0.115),
         earR: 0.13 * wave(u, 4),
         tailFan: 0.22 * sin(3.8 * t)
       };

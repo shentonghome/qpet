@@ -12,6 +12,7 @@ export function stroke(a,hit,x,y,pat=false){
     s.travel=0;
     s.angle=s.turn=0;
     s.steer=0;
+    s.direction=V(0,0,-1);
   }else{
     const dx=x-s.x,dy=y-s.y;
     const length=Math.hypot(dx,dy);
@@ -19,6 +20,23 @@ export function stroke(a,hit,x,y,pat=false){
       // The fingers lead a stroke without turning the palm upside down.
       s.turn=clamp(-Math.atan2(dx,-dy+length*.54),-1.38,1.38);
       s.steer=smooth(1,9,length);
+    }
+    if(hit.parent===s.hit.parent && hit.local && s.hit.local && length>1.2) {
+      // Using the local tangent accounts for the current camera orbit as
+      // well as the head turning under the hand.
+      const tangent=hit.local.clone().sub(s.hit.local);
+      if(tangent.lengthSq()>.000009 && tangent.lengthSq()<.55){
+        tangent.normalize();
+        s.direction.lerp(tangent,.68);
+        if(hit.part==='ear') {
+          const i=a.rig.face.ears.indexOf(hit.parent);
+          const sign=i===0?-1:1;
+          const across=clamp(s.direction.x*1.33,-1,1);
+          const rear=clamp(-s.direction.z+.5*Math.abs(s.direction.y),-.46,1);
+          s.bends??=[];
+          s.bends[i]=[.16*sign+.84*across,.22+.79*rear];
+        }
+      }
     }
     // In spine coordinates -Y points to the tail. Ignore crossing from a
     // different limb, belly rubs, and jumps across occluded geometry.
@@ -87,18 +105,35 @@ export function settleStroke(a,dt){
     }
     const k=clamp(s.ear[i],-.236,.96);
     const e=rig.face.ears[i],side=i?1:-1;
-    e.rotation.x+=k*(rig.S.drop?.24:.61);
-    e.rotation.z-=side*k*(rig.S.drop?.12:.49);
-    if(!rig.S.drop)e.scale.y*=1-k*.126;
+    const [across,rear]=s.bends?.[i]||[side*.47,.83];
+    const drop=rig.S.drop;
+    const depth=clamp(.58+.57*Math.abs(s.hit.local?.y||0),.65,1);
+    const drive=k*depth;
+    e.rotation.x+=drive*rear*(drop?.24:-.648);
+    e.rotation.z+=drive*across*(drop?.17:-.54);
+    e.userData.bend?.value.set(across*drive*(drop?.087:.249),
+      drive*(drop?.069:-.23),-rear*drive*(drop?.102:.249));
+    if(!drop)e.scale.y*=1-drive*.082;
   }
   if(s.pressure>.001){
     const q=contactWorld(s.hit,rig,s.hit.part);
+    if(s.hit.part==='ear' && s.hit.parent.userData.bend){
+      const y=smooth(.06,1.15,Math.abs(s.hit.local.y));
+      q.copy(s.hit.parent.localToWorld(s.hit.local.clone().addScaledVector(s.hit.parent.userData.bend.value,y)));
+    }
     brush.press.value.set(q.x,q.y,q.z,s.pressure);
+    if(brush.strokeDir) {
+      const direction=s.direction.clone().transformDirection(s.hit.parent.matrixWorld);
+      brush.strokeDir.value.copy(direction).multiplyScalar(s.influence||0);
+    }
   }else brush.press.value.w=0;
   if(a.action==='shake' && a.motionU>.28)s.rough=0;
   if(s.rough>.01 && s.patch){
     brush.ruffle.value.set(s.patch.x,s.patch.y,s.patch.z,s.rough);
     if(at-s.tangled>22||a.mods.sleeping)s.rough*=Math.exp(-dt*1.65);
   }else brush.ruffle.value.w=0;
-  if(!s.shaking&&s.rough<=.01&&s.pressure<=.001&&at-s.at>1.43)a.stroke=null;
+  if(!s.shaking&&s.rough<=.01&&s.pressure<=.001&&at-s.at>1.43) {
+    for(const ear of rig.face.ears)ear.userData.bend?.value.set(0,0,0);
+    a.stroke=null;
+  }
 }

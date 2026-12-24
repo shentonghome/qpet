@@ -18,7 +18,7 @@ const host = { active: null, bumpCounter: none, memAdd: none, playImmediate: non
   beginSleepTimeline: none, broadcastState: none, interruptBackground: none };
 assert.equal(core.ACTIONS.loaf.name, '猫面包 · 全收');
 assert.equal(core.ACTIONS.loaf_paws.name,'猫面包 · 揣手手');
-assert.equal(new Set(Object.values(core.BLANKETS)).size, 6);
+assert.equal(new Set(Object.values(core.BLANKETS)).size, core.BREEDS.length);
 for (const { id, species } of core.BREEDS) {
   const cat = species === 'cat';
   const s = core.createState(id);
@@ -144,4 +144,4 @@ for (const { id, species } of core.BREEDS) {
   disposePet({group: root});
   disposePet(pet);
 }
-console.log('Layers: 6 companions, postures, tool interruption, growth rituals, orbit, warm blankets and sleep passed.');
+console.log('Layers: all companions, postures, tool interruption, growth rituals, orbit, warm blankets and sleep passed.');

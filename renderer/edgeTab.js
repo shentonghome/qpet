@@ -20,7 +20,16 @@ const ear = (fur, inner, mask) => `
 const marks = {
   siamese: paw('#654537','#f6ada2'),
   american: paw('#d7d9d9','#ec9e98','<path d="M11 34L16 32M37 33L32 31M22 20L24 25L26 20" fill="none" stroke="#545058"/>'),
-  british: ear('#858da2','#ffb9b8','<path fill="#fff7e2" stroke="none" d="M15 36Q24 27 33 36Q24 44 15 36Z"/>'),
+  calico:ear('#ffc585','#fca5a1','<path d="M26 15Q35 5 40 7L41 26Q28 31 26 15Z" fill="#4e4050" stroke="none"/><circle cx="36" cy="35" r="1.5"/>'),
+  tuxedo:ear('#413c51','#f5b9b5','<path fill="#fffef4" stroke="none" d="M7 33Q19 27 24 16Q29 27 42 33Q26 49 7 33"/>'),
+  ragdoll:paw('#79738b','#efa2af'),
+  devon:ear('#fff5ee','#efb6bc','<path fill="#999db3" stroke="none" d="M22 16Q36 14 43 21L41 32Q24 31 22 16Z"/>'),
+  shiba:ear('#eb934b','#fcaba0','<path fill="#fff3d9" stroke="none" d="M7 33Q10 28 13 34Q24 24 36 34L41 32Q25 49 7 33"/>'),
+  samoyed:paw('#fff7f3','#544750'),
+  bichon:paw('#fffaf1','#e587a1'),
+  collie:paw('#484458','#ffd4c7','<path d="M19 22L24 18L29 22L25 27Z" fill="#fff4e9" stroke="none"/>'),
+  yorkie:ear('#ffe7ce','#efa69b','<path fill="#bd386c" d="M16 11L32 20L32 11L16 20Z"/>'),
+  british: ear('#eea85f','#ffb9b8','<path fill="#fff7e2" stroke="none" d="M15 36Q24 27 33 36Q24 44 15 36Z"/>'),
   husky: ear('#554f53','#d79082','<path fill="#fffaf0" stroke="none" d="M6 33Q9 19 20 28L24 17L28 28Q39 19 42 33Q35 42 24 41Q13 41 6 33Z"/>'),
   orange: `<path fill="#f59c49" d="M11 43C-1 25 15 20 27 18Q33 16 29 13C22 7 34 0 40 9Q50 23 32 30Q20 33 25 40C26 46 15 48 11 43Z"/>
     <path d="M10 30Q17 31 19 37L8 35ZM19 21L25 29L17 25ZM32 17L41 20L34 23Z" fill="#b96032" stroke="none"/>

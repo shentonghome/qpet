@@ -32,9 +32,13 @@ final class PetSession {
     private boolean paused = true;
     private volatile String surface = "{}";
     private volatile String snapshot;
+    private volatile String outgoing;
+    private final RoomVault vault;
+    private boolean locked, recovered;
     private volatile String incoming;
     private boolean transferring;
-    private boolean querying;
+    private boolean querying, updating;
+    private final ReleaseClient updates;
 
     static PetSession get(Context context) {
         return ((CompanionApp) context.getApplicationContext()).session;
@@ -45,7 +49,13 @@ final class PetSession {
     }
 
     PetSession(CompanionApp context) {
+        this(context,new RoomVault(null));
+    }
+
+    PetSession(CompanionApp context, RoomVault vault) {
+        this.vault=vault;
         app = context;
+        updates=new ReleaseClient(app);
         this.context = new MutableContextWrapper(app);
         tilt = new TiltSensor(app, new TiltSensor.Output() {
             @Override public int rotation() {
@@ -59,7 +69,46 @@ final class PetSession {
         });
         prefs = app.getSharedPreferences("companions", Context.MODE_PRIVATE);
         String data = prefs.getString("session", null);
-        snapshot = valid(data) ? data : "null";
+        snapshot = "null";
+        if(data!=null) {
+            try {
+                String text=vault.open(data);
+                if(valid(text)) snapshot=text;
+                else if (new JSONObject(text).optInt("version")>1) locked=true;
+            } catch (Exception unreadable) { /* attempt the previous authenticated snapshot */ }
+            if(!locked && "null".equals(snapshot)) {
+                try {
+                    String text=vault.open(prefs.getString("previous",null));
+                    if(valid(text)) { snapshot=text; recovered=true; }
+                } catch(Exception unreadable) { /* leave existing files untouched */ }
+                locked=!recovered;
+            }
+        }
+    }
+
+    private synchronized boolean save(String text,boolean commit) {
+        if(locked || !valid(text))return false;
+        try {
+            String sealed=vault.seal(text);
+            SharedPreferences.Editor edit=prefs.edit();
+            String old=prefs.getString("session",null);
+            if (recovered) edit.putString("damaged",old);
+            else if(old!=null) {
+                if (!old.startsWith("room1.")) {
+                    old=vault.seal(old);
+                    edit.putString("before05",old);
+                }
+                edit.putString("previous",old);
+            }
+            edit.putString("session",sealed);
+            if(commit) { if(!edit.commit())return false; } else edit.apply();
+            recovered=false;
+            snapshot=text;
+            return true;
+        } catch(Exception unavailable) {
+            ui.post(()->Toast.makeText(app,"小窝没有保存成功，请检查设备解锁状态和可用空间。",Toast.LENGTH_LONG).show());
+            return false;
+        }
     }
 
     private static boolean valid(String data) {
@@ -113,6 +162,13 @@ final class PetSession {
     }
 
     void enter(MainActivity owner, ViewGroup room) {
+        if(locked) {
+            new android.app.AlertDialog.Builder(owner).setTitle("已保留原存档")
+                .setMessage("小窝暂时无法读取。请先解锁设备或更新应用，原有数据不会被覆盖。")
+                .setCancelable(false).setPositiveButton("关闭",(d,w)->owner.finish()).show();
+            return;
+        }
+        if(recovered) Toast.makeText(owner,"已从上一次保存的进度恢复小窝。",Toast.LENGTH_LONG).show();
         activity = owner;
         PetOverlayService old = overlay;
         overlay = null;
@@ -208,11 +264,13 @@ final class PetSession {
 
     void transfer(Uri uri, boolean exporting) {
         if (transferring || exporting == "null".equals(snapshot)) return;
-        final String data = exporting ? snapshot : null;
+        final String data = exporting ? outgoing : null;
+        outgoing=null;
+        if(exporting && data==null) { transferMessage(false); return; }
         transferring = true;
         new Thread(() -> {
             try {
-                String text = BackupFiles.transfer(app.getContentResolver(), uri, exporting ? forBackup(data) : null);
+                String text = BackupFiles.transfer(app.getContentResolver(), uri, data);
                 ui.post(() -> {
                     transferring = false;
                     if (exporting) transferMessage(true);
@@ -221,16 +279,16 @@ final class PetSession {
                         offerBackup();
                     }
                 });
-            } catch (java.io.IOException | JSONException | RuntimeException e) {
+            } catch (java.io.IOException | RuntimeException e) {
                 ui.post(() -> { transferring = false; transferMessage(false); });
             }
         }, "QPet local backup").start();
     }
 
-    void weatherResult(int id, JSONObject value) {
+    void hostResult(int id, JSONObject value) {
         if (web == null) return;
         String payload = value == null ? "null" : JSONObject.quote(value.toString());
-        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.weather(" +
+        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.result(" +
                 id + "," + payload + ")",null);
     }
 
@@ -238,17 +296,79 @@ final class PetSession {
         return ready() && !paused && overlay==null && activity!=null && activity.isVisible();
     }
 
+    private void requestUpdate(int id,String op) {
+        if ("cancel".equals(op)) {
+            updates.cancel();
+            hostResult(id,null);
+            return;
+        }
+        if (!inRoom() || op==null) { hostResult(id,null); return; }
+        String path=null;
+        switch(op) {
+            case "home":path="";break;
+            case "contributors":path="/graphs/contributors";break;
+            case "license":path="/blob/main/LICENSE";break;
+            case "releases":path="/releases/latest";break;
+            case "check":case "download":case "open":break;
+            default:hostResult(id,null);return;
+        }
+        try {
+            if (path!=null) {
+                activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    Uri.parse(ReleaseClient.REPO+path)));
+                hostResult(id,new JSONObject());
+                return;
+            }
+            if (updating) { hostResult(id,null); return; }
+            if ("open".equals(op)) {
+                if (!updates.canInstall()) { hostResult(id,null); return; }
+                if (!app.getPackageManager().canRequestPackageInstalls()) {
+                    activity.startActivity(new android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+app.getPackageName())));
+                    hostResult(id,new JSONObject().put("permission",true));
+                    return;
+                }
+            }
+        } catch(RuntimeException | JSONException failure) { hostResult(id,null); return; }
+        updating=true;
+        updates.begin();
+        WebView owner=web;
+        new Thread(() -> {
+            JSONObject answer=null;
+            try {
+                if ("check".equals(op)) answer=updates.checkRelease();
+                else if ("download".equals(op)) answer=updates.download(value -> ui.post(() -> {
+                    if (web==owner && web!=null)
+                        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.progress("+value+")",null);
+                }));
+                else {
+                    String current=snapshot;
+                    if (valid(current) && prefs.edit().putString("beforeUpdate",vault.seal(current)).commit()) {
+                        updates.install();
+                        answer=new JSONObject().put("opened",true);
+                    }
+                }
+            } catch(Exception failure) { /* No unverified URL, exception or private path crosses the bridge. */ }
+            final JSONObject result=answer;
+            ui.post(() -> {
+                updating=false;
+                if (web==owner) hostResult(id,result);
+            });
+        },"QPet release").start();
+    }
+
     private void requestWeather(int id) {
-        if (!inRoom() || querying) { weatherResult(id,null); return; }
+        if (!inRoom() || querying) { hostResult(id,null); return; }
         final String requested;
         try {
             JSONObject config=new JSONObject(snapshot).getJSONObject("config").getJSONObject("weather");
             if (!config.optBoolean("enabled") || !"open-meteo".equals(config.optString("mode"))) {
-                weatherResult(id,null);
+                hostResult(id,null);
                 return;
             }
             requested=config.getJSONObject("openMeteo").toString();
-        } catch (JSONException unavailable) { weatherResult(id,null); return; }
+        } catch (JSONException unavailable) { hostResult(id,null); return; }
         querying=true;
         WebView owner=web;
         new Thread(() -> {
@@ -258,7 +378,7 @@ final class PetSession {
             final JSONObject result=fetched;
             ui.post(() -> {
                 querying=false;
-                if (web==owner) weatherResult(id,result);
+                if (web==owner) hostResult(id,result);
             });
         }, "QPet local forecast").start();
     }
@@ -299,6 +419,7 @@ final class PetSession {
     }
 
     private void release() {
+        updates.cancel();
         tilt.enable(false);
         if (web != null) {
             detach();
@@ -312,6 +433,14 @@ final class PetSession {
     // only. Post all platform/UI operations to the main looper without waiting.
     final class Host {
         @JavascriptInterface public String load() { return snapshot; }
+        @JavascriptInterface public void exportBackup(String data) {
+            if(data==null || data.length()>4*1024*1024 || !ready())return;
+            try {
+                if(!valid(data) && !"qpet.private.1".equals(new JSONObject(data).optString("format")))return;
+                outgoing=forBackup(data);
+                chooseBackup(true);
+            } catch(JSONException invalid) { ui.post(()->transferMessage(false)); }
+        }
         @JavascriptInterface public String environment() { return surface; }
 
         @JavascriptInterface public void chooseBackup(boolean exporting) {
@@ -340,10 +469,11 @@ final class PetSession {
         @JavascriptInterface public void locateWeather(int id) {
             ui.post(() -> {
                 if (inRoom()) activity.locateWeather(id);
-                else weatherResult(id,null);
+                else hostResult(id,null);
             });
         }
 
+        @JavascriptInterface public void update(int id,String op) { ui.post(() -> requestUpdate(id,op)); }
         @JavascriptInterface public void queryWeather(int id) { ui.post(() -> requestWeather(id)); }
 
         @JavascriptInterface public void trackGravity(boolean enabled) {
@@ -353,15 +483,12 @@ final class PetSession {
 
         @JavascriptInterface public boolean restore(String data) {
             if (!"null".equals(snapshot) || !valid(data)) return false;
-            if (!prefs.edit().putString("session", data).commit()) return false;
-            snapshot = data;
-            return true;
+            return save(data,true);
         }
 
         @JavascriptInterface public void store(String data) {
             if (valid(data) && !data.equals(snapshot)) {
-                prefs.edit().putString("session", data).apply();
-                snapshot = data;
+                save(data,false);
             }
         }
 

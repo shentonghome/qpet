@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.QPetLife = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./catalog.js'));
+  else root.QPetLife = factory(root.QPetCatalog);
+})(typeof self !== 'undefined' ? self : this, function (catalog) {
   'use strict';
   const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, Number(v) || 0));
   const day = (t) => {
@@ -9,8 +9,9 @@
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
   };
   const hours = (t) => new Date(t).getHours();
-  const DOGS = ['husky', 'golden'];
+  const DOGS=catalog.breeds.filter(b=>b.species==='dog').map(b=>b.id);
   const timing = { siamese: 1, british: 1.12, orange: 1.23, american: 0.77, husky: 1.13, golden: 0.72 };
+  for(const {id,habits} of catalog.breeds)if(habits)timing[id]=habits[4];
   const habitNames = {
     play: '期待陪玩',
     highfive: '主动击掌',
@@ -56,7 +57,81 @@
     }
     return out;
   }
+  const answers=['offer_paw','seek_touch','invite_play'];
+  const actions={flex_paw:'offer_paw',rub:'seek_touch',invite:'invite_play',bring_gift:'invite_play'};
+  const sessions=['morning','day','evening','offwork'];
+  const sessionLabels={morning:'早上',day:'白天',evening:'傍晚',offwork:'忙完后'};
+  const responses={offer_paw:'击掌',seek_touch:'摸摸',invite_play:'玩耍'};
+  const meeting=(s,t)=>!!s.corrections?.meet&&s.corrections.until>t;
+  function meetingPose(s) {
+    const pose=s.corrections?.meet;
+    if(pose==='loaf'&&!DOGS.includes(s.pet.breed))return pose;
+    return pose==='sit'?'sit':'lie';
+  }
+  function context(s,t) {
+    return s.corrections?.freeUntil>t?'offwork':hours(t)<11?'morning':hours(t)<17?'day':'evening';
+  }
+  function strength(row,t){
+    return clamp(row?.value,0,5)*Math.pow(.5,Math.max(0,t-(row?.at||0))/(21*86400000));
+  }
+  function noticeReply(s,kind,t){
+    if(!answers.includes(kind))return;
+    const c=s.corrections||={};
+    const key=context(s,t)+'/'+kind;
+    const weights=c.weights||={};
+    // Repeated clicks in a single game are just one observation.
+    if(weights[key]&&t-weights[key].at<120000)return;
+    weights[key]={value:Math.min(5,strength(weights[key],t)+1),at:t};
+  }
+  function preference(s,id,t){
+    const kind=actions[id]||id;
+    if(!answers.includes(kind))return 1;
+    const key=context(s,t)+'/'+kind;
+    const c=s.corrections;
+    if(c?.less===kind)return .34;
+    return 1+.17*clamp(strength(c?.weights?.[key],t)-1,0,4);
+  }
+  function coach(s,opts){
+    if(!opts||typeof opts!=='object')return;
+    const c=s.corrections||={};
+    if(['','lie','sit','loaf'].includes(opts.meet)){
+      c.meet=opts.meet;
+      if(!c.meet)c.until=0;
+    }
+    if(opts.less===''||answers.includes(opts.less))c.less=opts.less;
+    if(opts.reset===true){
+      c.weights={};
+      s.habits={};
+      if(s.life)s.life.exchanges=[];
+      s.pendingOffer=s.answeredOffer=null;
+    }
+  }
+  function lessons(s,t){
+    const c=s.corrections||{};
+    const notes=[];
+    const poses={lie:'趴下',loaf:'收起爪子',sit:'坐好'};
+    if(c.meet)notes.push('开会时安静'+poses[meetingPose(s)]);
+    if(c.less)notes.push('少邀请'+responses[c.less]);
+    const guesses=[];
+    for(const session of sessions)for(const kind of answers){
+      const power=strength(c.weights?.[session+'/'+kind],t);
+      if(power>=1.6&&kind!==c.less)guesses.push({power,text:sessionLabels[session]+'容易回应'+responses[kind]});
+    }
+    notes.push(...guesses.sort((a,b)=>b.power-a.power).slice(0,3).map(g=>g.text));
+    return {notes,meet:c.meet||'',less:c.less||''};
+  }
   function clean(s, t) {
+    const c=s.corrections;
+    if(c&&typeof c==='object'){
+      s.corrections={weights:{}};
+      coach(s,{meet:c.meet,less:c.less});
+      for(const key of ['until','freeUntil'])if(c[key]>t&&c[key]<=t+3600000)s.corrections[key]=c[key];
+      for(const session of sessions)for(const kind of answers){
+        const key=session+'/'+kind,row=c.weights?.[key];
+        if(row&&Number.isFinite(row.at)&&row.at<=t&&strength(row,t)>.12)
+          s.corrections.weights[key]={value:clamp(row.value,0,5),at:row.at};
+      }
+    }else delete s.corrections;
     const saved = s.habits;
     s.habits = {};
     for (const key of Object.keys(habitNames)) {
@@ -156,15 +231,17 @@
     const inertia = w && !s.sleeping ? clamp((w.end - t) / Math.max(1, w.end - w.start)) : 0;
     const doze = s.doze ? clamp((t - s.doze.start) / (s.doze.end - s.doze.start)) : 0;
     const awake = s.sleeping ? 0 : clamp(1 - inertia * 0.9 - doze * 0.64);
-    const hot = clamp((temp - (breed === 'husky' ? 24 : 26)) / 5);
+    const snowDog=breed==='husky'||breed==='samoyed';
+    const hot = clamp((temp - (snowDog ? 24 : 26)) / 5);
     const insulation = s.sleeping && s.blanket ? 0.22 : 1;
-    const cold = clamp(((breed === 'husky' ? 16 : 21) - temp) / 5) * insulation;
+    const cold = clamp(((snowDog ? 16 : 21) - temp) / 5) * insulation;
     const exercise = heat(s, t);
     const interest = clamp((s.stats.boredom + 25) / 100);
     const energy = s.stats.energy;
     const safety = clamp(0.36 + (s.life?.bond || 0) * 0.005 + s.stats.mood * 0.002);
     const intent = s.intent?.until > t ? s.intent : null;
     const quiet =
+      meeting(s,t) ||
       intent?.initiative === 'quiet' ||
       intent?.type === 'comfort_owner' ||
       intent?.type === 'quiet' ||
@@ -344,6 +421,7 @@
     s.life.exchanges=history([...(s.life.exchanges||[]),result],t);
     if (answered) {
       s.answeredOffer=result;
+      noticeReply(s,offer.kind,t);
       s.stats.attachment=clamp(s.stats.attachment+1,0,100);
     }
     if (s.intent?.type===offer.kind) s.intent=null;
@@ -380,10 +458,11 @@
       invite_play:(playful?4:0)+Number(!!habit.play?.familiar)*3+Number(pet.breed==='husky')
     };
     for(const e of prior) if (e.answered) scores[e.kind]+=0.37;
+    for(const kind of answers)scores[kind]*=preference(s,kind,t);
     if(last) scores[last.kind]-=last.answered?1.55:6;
     if (stats.energy<47 || t-(s.lastInvite||0)<360000) scores.invite_play=-1;
     if (stats.energy<38 || s.petStreak?.count>2 && t-s.lastOwnerAt<45000) scores.seek_touch=-1;
-    return Object.keys(bids).sort((a,b)=>scores[b]-scores[a])[0];
+    return Object.keys(bids).filter(k=>scores[k]>0).sort((a,b)=>scores[b]-scores[a])[0]||'';
   }
 
   function opportunity(s,t,info,env) {
@@ -423,8 +502,8 @@
       s.waking?.end > t
     )
       return id;
-    const repeat = s.lastTrick?.id === id && t - s.lastTrick.time < 25000;
-    s.lastTrick = { id, time: t };
+    const repeat = s.lastReplyTrick?.id === id && t - s.lastReplyTrick.time < 25000;
+    s.lastReplyTrick = { id, time: t };
     if (repeat || rng() >= 0.12 - 0.07 * clamp((s.life?.bond || 0) / 70)) return id;
     return { sit: 'lie', come: 'head_tilt', run: 'roll', flex_paw: 'wave', hop: 'play_bow' }[id];
   }
@@ -442,6 +521,7 @@
     intent,
     intentTypes,
     history, startOffer, resolveOffer, answerMotion, wish, opportunity, offerSteps,
+    meeting, meetingPose, preference, coach, lessons,
     mischief
   };
 });

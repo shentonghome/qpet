@@ -182,10 +182,6 @@
     id = core.speciesCommand(state.pet.breed, id);
     const sleepStyle=core.sleepStyles.includes(id)?id:null;
     if (sleepStyle) id='sleep';
-    if (id === 'meow') {
-      const B0 = core.getBreedBehavior(state.pet.breed);
-      if (B0.species === 'dog') id = B0.voice;
-    }
     if (id === 'blanket' || id === 'uncover') {
       const r = core.tuckIn(state, now, id !== 'uncover' && (part === 'cover' || !state.blanket));
       if (r.ok) {
@@ -237,17 +233,18 @@
       (id === 'pet' || id === 'pat') &&
       part === 'offered' &&
       !state.sleeping &&
-      ['flex_paw','shake_hands'].includes(active?.action) &&
+      ['flex_paw','shake_hands'].includes(active?.action) && active.touch?.style!=='handshake' &&
       active.endsAt > now
     ) {
       bumpCounter('pats');
-      const reply = state.pet.personality === 'tsundere' ? '配合得还不错嘛。' : '啪！我们真有默契！';
-      const res = core.applyAction(state, 'wave', now);
+      const held=active.action==='shake_hands';
+      const reply = held?'握住啦。':state.pet.personality === 'tsundere' ? '配合得还不错嘛。' : '啪！我们真有默契！';
+      const res = core.applyAction(state, held?'shake_hands':'wave', now);
       core.recordCare(state, 'highfive', now);
       state.stats.mood = Math.min(100, state.stats.mood + 5);
-      memAdd('event', '我主动递出爪子，和主人击掌成功！', 3);
-      const touch = { part: 'paw', style: 'highfive' };
-      playImmediate({ actionId: 'wave', dur: 2160, touch, say: reply, emote: '✨', source: 'ui' });
+      memAdd('event', held?'主人握住了我的爪子。':'我主动递出爪子，和主人击掌成功！', 3);
+      const touch = { part: 'paw', style: held?'handshake':'highfive' };
+      playImmediate({ actionId: held?'shake_hands':'wave', dur: 2160, touch, say: reply, emote: '✨', source: 'ui' });
       broadcastState();
       return { ...res, state, reply, touch };
     }
@@ -504,12 +501,6 @@
       memAdd('chat_pet', reply, 3);
       return { reply, action: r.action, state };
     }
-    if (cmd === 'tease' && core.getBreed(state.pet.breed).species === 'dog') cmd = 'play';
-    if (cmd === 'bark' && core.getBreed(state.pet.breed).species === 'cat') cmd = 'meow';
-    if (cmd === 'meow') {
-      const B0 = core.getBreedBehavior(state.pet.breed);
-      if (B0.species === 'dog') cmd = B0.voice;
-    }
     if (['scoop', 'blanket', 'uncover'].includes(cmd)) {
       const sr = handleInteract(cmd, cmd === 'blanket' ? 'cover' : null);
       memAdd('chat_pet', sr.reply, 3);
@@ -518,7 +509,7 @@
     }
     if (cmd) {
       const requested = cmd;
-      if (!understood.agreed) cmd = core.mind.mischief(state, cmd, now);
+      if (!understood.agreed) cmd = core.speciesCommand(state.pet.breed, core.mind.mischief(state, cmd, now));
       const res = core.applyAction(state, cmd, now, {sleepStyle});
       const invite = res.ok && cmd === 'flex_paw' && (/击个?掌/.test(text) || understood.cmd === 'flex_paw');
       if (res.ok && cmd === 'sleep') state.waitToWake = !!understood.wait;

@@ -100,7 +100,9 @@ function placeLeg(
   greeting,
   floor,
   riseOnHinds=0,
-  cuffs=0
+  cuffs=0,
+  gather=0,
+  held=0
 ) {
   const { s, front, foot, pads, bend, thigh, shade, hipShade } = leg;
   const upright = 1 - stand;
@@ -112,7 +114,7 @@ function placeLeg(
     vertical.y * 0.174,
     vertical.z * 0.372 * foot.scale.z
   );
-  target.y = max(target.y, clearance - 0.002);
+  target.y = max(target.y, clearance - 0.002 - held*.178);
   const wrist = target.clone();
   if (front) {
     wrist.add(V(0, 0.088, -0.131).applyQuaternion(orientation));
@@ -129,6 +131,8 @@ function placeLeg(
   if (!front) {
     const relaxed = joint.clone().lerp(V(s * (.713+.024*riseOnHinds), .51+.316*riseOnHinds, .117+.154*riseOnHinds), upright);
     joint.copy(relaxed).lerp(V(s * 0.516, 0.375, base.z + 0.435), fold);
+    if(gather)joint.lerp(V(s*.495,.628,.221),gather);
+    if(held)joint.lerp(V(s*.443,base.y-.354,base.z+.357),held);
     // The stifle draws out and up as the hind paw reaches the ear.
     joint.lerp(V(s * 1.038, 0.794 + 0.178 * (target.y - 1), 0.443 + 0.182 * target.z), scratch);
     wrist.lerp(target.clone().add(V(-0.061, -0.289, -0.343)), scratch);
@@ -147,8 +151,9 @@ function placeLeg(
     hipShade.material.uniforms.alpha.value = 0.487 * max(upright, fold) * (1 - scratch);
   }
   if (front && tuckPaw) {
-    joint.lerp(V(s*lerp(.409,.566,cuffs), lerp(.432,.296,cuffs), lerp(.285,.478,cuffs)), tuckPaw);
-    wrist.lerp(V(s*lerp(.32,.443,cuffs), lerp(.372,.244,cuffs), lerp(.462,1.016,cuffs)), tuckPaw);
+    const reach = target.z - .901;
+    joint.lerp(V(s*lerp(.409,.566,cuffs), lerp(.432,.296,cuffs), lerp(.285,.478+.61*reach,cuffs)), tuckPaw);
+    wrist.lerp(V(s*lerp(.32,.46,cuffs), lerp(.372,.244,cuffs), lerp(.462,target.z+.115,cuffs)), tuckPaw);
   }
   if (greeting?.wave && s < 0) {
     wavePaw(base, joint, wrist, target, orientation, greeting);
@@ -231,7 +236,7 @@ export function poseRig(rig, p, t, phase, motion) {
   const { breath, sleep, wash, lick, wave, waveShift, waveReach, scratch } = p;
   const rise = (legLength - 1) * 0.677 * (st - fold);
   // Unweight a reaching paw. Keep the hindquarters comparatively still.
-  const transfer = clamp(p.give + p.knock + p.swatL - p.swatR + 0.48 * wash, -1, 1);
+  const transfer = clamp((p.offerSide ? -p.offerSide : p.give) + p.knock + p.swatL - p.swatR + 0.48 * wash, -1, 1);
   const pressure = 0.74 * wash + 0.792 * scratch + transfer;
   const front = V(
     roll + 0.051 * pressure,
@@ -301,10 +306,15 @@ export function poseRig(rig, p, t, phase, motion) {
     0.927 + 0.117 * st - 0.14 * fold + 0.172 * p.loaf,
     1
   );
-  chest.rotation.set(0.09 * wash, 0.268 * scratch - 0.147 * wash + turn, 0.187 * scratch + 0.109 * wash + lean);
+  // Tilt about the base of the neck. In a roll the body itself already
+  // supplies the pivot, so do not add a second arc on top of it.
+  const neck = p.tilt * (1-clamp(max(p.sideRest,p.sleep,p.bellyUp,p.dine,p.nest,abs(p.flip))));
+  const follow = -sin(neck) * (.39 - .18*fold);
+  chest.position.x+=follow*.26;
+  chest.rotation.set(0.09 * wash, 0.268 * scratch - 0.147 * wash + turn, 0.187 * scratch + 0.109 * wash + lean + .23*neck);
   head.position.set(
-    roll * 0.807 + 0.026 * pressure - 0.158 * wash - 0.166 * scratch + p.headX,
-    S.head[3] +
+    roll * 0.807 + 0.026 * pressure - 0.158 * wash - 0.166 * scratch + p.headX + follow*cos(p.look),
+    S.head[3] - .388*(1-cos(neck)) +
       0.082 * st +
       breath +
       liftFront * 0.913 +
@@ -322,7 +332,7 @@ export function poseRig(rig, p, t, phase, motion) {
       0.077 * fast * sin(beat - 0.58) +
       0.23 * wash +
       0.154 * p.bow +
-      p.headZ -
+      p.headZ - follow*sin(p.look) -
       0.268 * p.loaf
   );
   head.position.y = max((S.breed === 'orange' ? 1.147 : 1.083) + 0.11 * p.nest, head.position.y);
@@ -361,11 +371,13 @@ export function poseRig(rig, p, t, phase, motion) {
   kit.rotation.z = angle;
   kit.position.set(0.911 * sin(angle), 1.03 * weight, 0);
   root.position.set(p.x, 0, p.z);
+  kit.position.y+=.51*(p.lifted||0);
   root.rotation.y = p.yaw;
   ribbon.position
     .copy(front)
     .add(V(0, 0.212 - 0.091 * st - 0.074 * fold + 0.151 * p.loaf, -0.321 + 0.555 * st - 0.169 * fold));
   ribbon.scale.setScalar((1.015 - 0.092 * st - 0.082 * fold) * (1 + 0.56 * (width - 1)));
+  ribbon.position.x+=follow*.536;
   ribbon.position.z+=.16-.063*st-.093*fold;
   // As the chin meets the forepaws the ring folds in against the bib.
   // Keep the pendant on the chest instead of dangling under the floor.
@@ -375,7 +387,7 @@ export function poseRig(rig, p, t, phase, motion) {
   ribbon.rotation.set(
     0.127 * st + 0.025 * fast * sin(beat) + 0.205 * p.bow + 0.283 * fold,
     0.062 * walkRoll + 0.256 * scratch - 0.138 * wash + turn,
-    0.024 * walkRoll + 0.242 * scratch + 0.109 * wash + lean
+    0.024 * walkRoll + 0.242 * scratch + 0.109 * wash + lean + .316*neck
   );
 
   const earMove = p.ears + 0.192 * fast + 0.112 * air - 0.047 * walking * sin(2 * beat);
@@ -491,7 +503,7 @@ export function poseRig(rig, p, t, phase, motion) {
       if (S.breed === 'british') foot.x -= s * 0.065 * (1 - st);
       const paw = s < 0 ? p.pawL : p.pawR;
       const swat = s < 0 ? p.swatL : p.swatR;
-      const give = s < 0 ? p.give : 0;
+      const give = (p.offerSide>0?s>0:s<0) ? p.give : 0;
       groom = s === -1 ? wash : 0;
       const knock = s < 0 ? p.knock : 0;
       raise = clamp(give + groom + swat + knock);
@@ -501,7 +513,8 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.x += s * 0.124 * scratch + 0.058 * wash;
       foot.z += s * 0.109 * scratch;
       if (p.dine > 0) foot.x += s * 0.085 * p.dine;
-      const grip = p.claw * (1 - smooth(-0.08, 0.19, s * p.digLift));
+      const grip = p.claw * smooth(.003, .108, -s * p.digLift);
+      if (p.claw>.001) anchor.z+=.092*s*p.digReach-.037*grip;
       if (leg.tips) {
         leg.tips.visible = grip > 0.025;
         leg.tips.position.z = -0.245 * (1 - grip);
@@ -512,8 +525,24 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.y += 0.136 * p.claw;
       foot.z += s * p.digReach * 0.26;
       foot.y += 0.31 * max(0, s * p.digLift);
-      foot.lerp(V(-0.604, 0.805 + 0.095 * p.wrist, 1.461), give);
-      orient.slerp(angles(-0.794 + 0.14 * p.ripple, 0.1, 0.135), give);
+      const hand=!!p.offerSide&&p.handshake>.01;
+      foot.lerp(V(s*(hand?.529:.604), (hand&&!S.dog?.697:.805)+.095*p.wrist,hand?1.354:1.461),give);
+      if(give)foot.y+=p.offerHeight||0;
+      orient.slerp(angles((hand?-.31:-.794)+.14*p.ripple,-s*.1,-s*.135),give);
+      if(p.tapKeys){
+        foot.x+=s*p.tapKeys*(S.dog?.109:.032);
+        foot.z+=.202*p.tapKeys;
+        orient.slerp(angles(.091+.573*paw,s*.012,-s*.06),p.tapKeys);
+      }
+      if(p.joinPaws){
+        const join=p.joinPaws;
+        const dip=p.prayerDip;
+        // Toe backs face out, pads nearly touch along the midline.
+        const span=.18+.018*S.build[3];
+        foot.lerp(V(s*span,1.514-.251*dip,1.129+.09*dip),join);
+        orient.slerp(angles(-.71+.27*dip,s*.094,-s*1.465),join);
+        raise=max(raise,join);
+      }
       if (p.ballAim && swat) {
         foot.lerp(V(s*p.ballAim,0.364+0.162*(1-swat),1.356),swat);
         orient.slerp(angles(-0.45,s*0.128,s*0.082),swat);
@@ -529,6 +558,11 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.z += 0.284 * fold;
       foot.x += s * 0.152 * fold;
       foot.x *= 1 - 0.31 * smooth(0, 0.11, weight);
+      if(p.joinPaws){
+        foot.x=lerp(foot.x,s*.387*width,p.joinPaws);
+        foot.z=lerp(foot.z,.163,p.joinPaws);
+        anchor.x=lerp(anchor.x,s*.423*width,p.joinPaws);
+      }
       if (s < 0) {
         itch = scratch;
         const cheek = V(-1.336 - 0.026 * p.itch, -0.392 + 0.144 * p.itch, 0.171 + 0.076 * p.itch)
@@ -548,12 +582,12 @@ export function poseRig(rig, p, t, phase, motion) {
     );
     if (tuckPaw > 0) {
       const cuff=isFront?p.cuffs||0:0;
-      foot.lerp(V(s * (isFront ? lerp(.217,.246,cuff) : .29),
-        lerp(.426,.193,cuff), isFront ? lerp(.196,.901,cuff) : -.526), tuckPaw);
+      foot.lerp(V(s * (isFront ? lerp(.217,.281,cuff) : .29),
+        lerp(.426,.193,cuff), isFront ? lerp(.196,rig.cuffReach,cuff) : -.526), tuckPaw);
       foot.y += 0.136 * sin(PI * tuckPaw);
       orient.slerp(angles(isFront ? lerp(.642,.047,cuff) : -.21, -s*lerp(.453,2.32,cuff), s*lerp(.11,.035,cuff)), tuckPaw);
       anchor.x = lerp(anchor.x, s * lerp(.325,.514,cuff), tuckPaw);
-      anchor.z = lerp(anchor.z, isFront ? lerp(.493,.681,cuff) : -.593, tuckPaw);
+      anchor.z = lerp(anchor.z, isFront ? lerp(.493,.681+.34*(rig.cuffReach-.901),cuff) : -.593, tuckPaw);
     }
     if (settle > 0) {
       foot.addScaledVector(lower, 0.64);
@@ -574,6 +608,18 @@ export function poseRig(rig, p, t, phase, motion) {
         foot.z += dz * push;
       }
     }
+    if(p.lifted) {
+      // The body is supported at two points, never by the neck.
+      const dangle=S.dog?.229:.372;
+      const sway=.063*p.suspendedSwing;
+      const flex=S.dog?.77:.913;
+      const tucked=S.dog?-.521:-.068;
+      foot.lerp(V(s*(isFront?.345:.452)*width-sway,
+        isFront?dangle+s*.049*p.suspendedSwing:(S.dog?.242:.35),
+        isFront?(S.dog?.818:.85)+sway:tucked-sway),p.lifted);
+      orient.slerp(angles(isFront?flex:.327,s*.087,-.096*p.suspendedSwing),p.lifted);
+      if(isFront)raise=max(raise,.473*p.lifted);
+    }
     placeLeg(
       leg,
       anchor,
@@ -590,7 +636,7 @@ export function poseRig(rig, p, t, phase, motion) {
       tuckPaw,
       isFront && (waveShift > 0 || wave > 0) ? p : null,
       floor,
-      riseOnHinds, p.cuffs || 0
+      riseOnHinds, p.cuffs||0, p.joinPaws||0, p.lifted||0
     );
     const contact = 1 - smooth(0, 0.189, weight);
     leg.shade.material.uniforms.alpha.value *= contact * (1 - tuckPaw);
@@ -608,6 +654,15 @@ export function poseRig(rig, p, t, phase, motion) {
     V(1.563 + swish * 0.601, 1.033 - 0.047 * cos(tailSpeed), 0.095),
     V(1.331 + swish * 0.767, 1.173 - 0.153 * sleep, -0.023 + 0.163 * sin(1.532 * t) + swish * 0.44)
   ];
+  // An attentive Shiba curls loosely above the hip. A Samoyed carries
+  // a broad plume along the flank. Retract to the normal floor path to rest.
+  const curly=S.breed==='shiba', plume=S.breed==='samoyed';
+  if(curly||plume){
+    const tips=curly
+      ? [[1.315,.423,-.655],[1.673,.834,-.639],[1.54,1.242,-.682],[1.153,1.228,-.663],[1.121,.839,-.504]]
+      : [[1.233,.487,-.651],[1.631,.674,-.466],[1.769,1.056,-.361],[1.569,1.393,-.464],[1.239,1.405,-.678]];
+    tips.forEach(([x,y,z],j)=>cradle[j+3].set(x+swish*.187,y+.08*swish*j,z+.052*swish));
+  }
   const socket = rig.back.tailSocket(V());
   const wrapped = [
     [0, 0.64, -1.04],
@@ -644,6 +699,25 @@ export function poseRig(rig, p, t, phase, motion) {
       point.z -= 0.552 * u * (1 - fast);
     }
     if (S.breed === 'husky') point.z += u * u * 0.81 * (1 - fast);
+    if (S.breed === 'collie') {
+      // A low brush while tracking, with just the white tip turning up.
+      // Lay it to one side so it can't peek between the ears from the front.
+      const curl = smooth(.62, 1, u);
+      point.lerp(V(
+        rear.x + u * (.38 + .72*u + .61*wag + .53*p.wag),
+        rear.y + .055 - 1.028*sin(1.911*u) + .221*curl,
+        rear.z - .308 - 1.992*u + .287*u*u
+      ), (1 - fast) * (1 - .67*air));
+    }
+    if(curly||plume){
+      const turn=u*(curly?4.84:3.87), arc=curly?.479:.661;
+      point.lerp(V(
+        rear.x+u*(.223+wag*.421+.213*p.wag),
+        rear.y+.819*u+arc*(1-cos(turn)),
+        rear.z-.432-arc*sin(turn)+.1*u
+      ),(1-.941*fast)*(1-.551*air));
+    }
+    if(S.breed==='yorkie')point.lerp(rear,u*.196);
     const resting = V(
       0.041 + 1.313 * sin(u * 2.127) + 0.147 * swish * u,
       0.271 + 0.38 * (1 - u) ** 2 + 0.037 * sin(PI * u),
@@ -663,6 +737,15 @@ export function poseRig(rig, p, t, phase, motion) {
     }
     tail[i].y = max((S.dog?.277:.244) * S.build[4], tail[i].y + p.tailLift * u * u);
     tail[i].z += p.tailFan * u * u;
+    if(p.lifted){
+      // Weight pulls down at the base. Only the free end curves back up,
+      // trailing the drag with the tip still moving after the body stops.
+      const hook=smooth(.478,1,u);
+      const sweep=(S.dog?.493:.764)*hook+.149*wag-p.suspendedSwing*.254;
+      const sag=(S.dog?1.473:1.216)*smooth(0,.857,u);
+      tail[i].lerp(V(rear.x+sweep*u,rear.y+.073-sag+.345*hook*hook,
+        rear.z-.296-1.477*u+.761*hook),p.lifted);
+    }
     tail[i].x +=
       pow(u, 6) *
       (0.069 + 0.052 * p.sleep) *
@@ -681,6 +764,9 @@ export function poseRig(rig, p, t, phase, motion) {
   }
   // The first section stays buried even in mid-gallop, twists and rolls.
   // Pull the next two control points along to avoid a sharp bend at the root.
+  // In a pair each pet tucks its tail along the free flank. The change
+  // of sides happens while standing with the tail behind the hips.
+  if(p.tailSide===-1)for(const point of tail)point.x=-point.x;
   const delta = socket.clone().sub(tail[0]);
   tail[0].copy(socket);
   tail[1].addScaledVector(delta, 0.53);
@@ -701,9 +787,14 @@ export function poseRig(rig, p, t, phase, motion) {
   tailShade.material.uniforms.alpha.value = 0.42 * (1 - st) + 0.403 * settle + 0.231 * fold * (1 - settle);
   const hx = kit.position.x + head.position.x * cos(angle) - head.position.y * sin(angle);
   tailShade.position.set(
-    lerp(lerp(1.148, tail[4].x, fold), hx, settle),
+    lerp(lerp(p.tailSide===-1?-1.148:1.148, tail[4].x, fold), hx, settle),
     -0.013,
     lerp(lerp(-0.551, tail[4].z, fold), head.position.z, settle)
   );
+  if(p.lifted){
+    for(const shade of [bodyShade,softShade,tailShade,...legs.flatMap(l=>[l.shade,l.hipShade])]){
+      if(shade?.material?.uniforms?.alpha && shade!==softShade)shade.material.uniforms.alpha.value*=1-.85*p.lifted;
+    }
+  }
   rig.dark.value = sleep * 0.43;
 }

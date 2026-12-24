@@ -4,6 +4,8 @@ import { build as buildBritish } from './models/british.js';
 import { build as buildOrange } from './models/orange.js';
 import { build as buildHusky } from './models/husky.js';
 import { build as buildGolden } from './models/golden.js';
+import { catalog } from './catalog.js';
+import { buildFriend } from './models/friends.js';
 
 export const PET_MODELS = {
   siamese: { breed: 'siamese', species: 'cat', builder: buildSiamese },
@@ -14,9 +16,12 @@ export const PET_MODELS = {
   golden: { breed: 'golden', species: 'dog', builder: buildGolden }
 };
 
-export function buildPet(breedId, density = .245) {
+for(const {id,species} of catalog.breeds) if(!PET_MODELS[id]) {
+  PET_MODELS[id]={breed:id,species,builder:(density,outfit,geometry)=>buildFriend(id,density,outfit,geometry)};
+}
+export function buildPet(breedId, density = .245, outfit, geometry) {
   const cfg = PET_MODELS[breedId] || PET_MODELS.siamese;
-  return cfg.builder(density);
+  return cfg.builder(density,outfit,geometry);
 }
 
 export function disposePet(pet) {

@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('qpet', {
     return ipcRenderer.invoke('qpet:markHintSeen');
   },
   showGuide: () => ipcRenderer.invoke('qpet:guide'),
+  backup: password=>ipcRenderer.invoke('qpet:backup',password),
   setApiKey: function (key) {
     return ipcRenderer.invoke('qpet:setApiKey', key);
   },
@@ -33,6 +34,8 @@ contextBridge.exposeInMainWorld('qpet', {
     return ipcRenderer.invoke('qpet:setWeatherApiKey', key);
   },
   weatherCredit: target=>ipcRenderer.invoke('qpet:weatherCredit',target),
+  update:op=>ipcRenderer.invoke('qpet:update',op),
+  onUpdate:callback=>ipcRenderer.on('qpet:update-progress',(_,value)=>callback(value)),
   locateWeather: () => ipcRenderer.invoke('qpet:locate'),
   weatherRefresh: function () {
     return ipcRenderer.invoke('qpet:weatherRefresh');
@@ -46,6 +49,10 @@ contextBridge.exposeInMainWorld('qpet', {
   interact: function (id, part) {
     return ipcRenderer.invoke('qpet:interact', id, part);
   },
+  invite:id=>ipcRenderer.invoke('qpet:invite',id),
+  visit:(token,op,game)=>ipcRenderer.send('qpet:visit',token,op,game),
+  companionMode:mode=>ipcRenderer.send('qpet:companionMode',mode),
+  auditioning:on=>ipcRenderer.send('qpet:audition',!!on),
   setChatOpen: function (open) {
     ipcRenderer.send('qpet:chatOpen', !!open);
   },

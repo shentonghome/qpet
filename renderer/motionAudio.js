@@ -5,7 +5,7 @@ const swing = new Set([...leaps,'shake','run','wander','wave','come','roll','sta
 const calling = new Set(['meow','howl','talk_back','bark','hiss','growl']);
 const faces = new Set(['calling','pleading','laugh']);
 export const motionClips = ['tinkle','jingle','chime','cat_yawn','dog_yawn',
-  'paw_soft','paw_wood','paw_dog','paw_pad','lap','crunch','land'];
+  'paw_soft','paw_wood','paw_dog','paw_pad','lap','crunch','land','sisal','keytap'];
 export class MotionCues {
   constructor(event, dog, direct) {
     this.id = event.actionId;
@@ -31,6 +31,19 @@ export class MotionCues {
     if (!this.yawn && id === 'yawn' && p.jaw > 0.5) {
       this.yawn = true;
       emit({ clip:this.dog ? 'dog_yawn' : 'cat_yawn', level:this.dog ? 0.29 : 0.38, rate:this.dog ? 0.83 : 0.94 });
+    }
+    if (id==='keyboard'&&p.tapKeys>.36) {
+      for(const side of ['pawL','pawR']){
+        if(p[side]>.104)this[side]=true;
+        if(this[side]&&p[side]<.042){
+          this[side]=false;
+          emit({clip:'keytap',level:.17,rate:1.13+Math.sin(49*time)*.067});
+        }
+      }
+    }
+    if(id==='sharpen_claws' && p.claw>.7 && p.digLift<-.105 && time-(this.rakeAt??-1)>.48){
+      this.rakeAt=time;
+      emit({clip:'sisal',level:.207,rate:1.17+.14*Math.sin(7*time)});
     }
     if (leaps.has(id)) {
       this.peak = Math.max(this.peak, p.jump || 0);

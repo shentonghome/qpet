@@ -175,17 +175,11 @@ const actions = {
     tailLift: 0.152,
     nod: 0.108
   }),
-  growl: ({ u }) => ({ nod: 0.12 + 0.013 * wave(u, 10), jaw: 0.258, look: -0.223 }),
   meow: ({ u }) => ({
     nod: -0.16 * gate(u),
     jaw: 0.672 * gate(u, 0.13, 0.709) + 0.358 * gate(u, 0.699, 0.98, 0.088),
     tilt: 0.11
   }),
-  bark: ({ u }) => ({ jaw: 0.462 * gate(u), headY: 0.084 * gate(u), earL: 0.146 }),
-  howl: ({ u }) => ({ jaw: 0.826 * gate(u), nod: -0.475 * gate(u), close: 0.747 * gate(u) }),
-  dig: ({ elapsed: t }) => ({ stand: 1, bow: 0.613, dig: 0.674, digPhase: t * 8.35, nod: 0.329 }),
-  pant: () => ({ nod: -0.072, ears: 0.09 }),
-  play_bow: ({ u }) => ({ stand: 1, bow: 0.782 * gate(u), tailLift: 0.233, look: 0.174 * wave(u) }),
   feed: ({ u }) => ({
     stand: 1,
     bow: 0.987,
@@ -285,7 +279,7 @@ const gait = {
   hindPhase: 0.17,
   lead: 0.084
 };
-const cycles = { groom: 3224, knead: 1500, tailplay: 2400, wander: 2600, pant: 1600, dig: 1700 };
+const cycles = { groom: 3224, knead: 1500, tailplay: 2400, wander: 2600 };
 const habits = {
   min: 6.2,
   max: 11.3,

@@ -1,0 +1,68 @@
+'use strict';
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const assert=require('node:assert/strict');
+const {openStore,atomic,supported}=require('../main/disk');
+const core=require('../shared/petCore');
+const archive=require('../shared/archive');
+const store=fs.mkdtempSync(path.join(os.tmpdir(),'qpet-archive-'));
+const known=id=>core.BREEDS.some(b=>b.id===id);
+const map=new Map();
+// Stub only the OS-bound vault. Portable encryption is tested end-to-end.
+const vault={isEncryptionAvailable:()=>true,encryptString:s=>{
+  const k=Buffer.from('key'+map.size);map.set(k.toString(),s);return k;
+},decryptString:b=>{
+  const s=map.get(b.toString());
+  assert.ok(s);return s;
+}};
+const old=core.createState('british','小柚');
+const guest=core.createState('golden','球球');
+const prefs={weather:{city:'不导出城市'},llm:{secret:'不导出密钥'},tool:'hand'};
+old.memory={items:[],summary:'私人记忆'};
+old.promises=[{cue:'小秘密',action:'sit'}];
+old.appointment={event:'秘密会议'};
+guest.ownerDay={date:'01-09'};
+old.chatHistory=[{role:'user',content:'这是秘密'}];
+guest.chatHistory=[{role:'assistant',content:'另一只的秘密'}];
+const slots={golden:{pausedAt:Date.now(),petState:guest}};
+const disk=()=>openStore(store,vault,known);
+const file=path.join(store,'state.json');
+const legacy=JSON.stringify({...old,companions:slots});
+(async()=>{
+  atomic(file,legacy);
+  const a=disk();
+  const s=a.read('state.json',null);
+  assert.equal(s.pet.name,'小柚');
+  s.pet.name='端端';
+  assert.equal(a.write('state.json',s),true);
+  for(const filename of [file,file+'.bak',file+'.pre-0.5'])
+    assert.doesNotMatch(fs.readFileSync(filename,'utf8'),/秘密|私人记忆/);
+  const after=disk().read('state.json',null);
+  assert.equal(after.chatHistory[0].content,'这是秘密');
+  assert.equal(after.companions.golden.petState.chatHistory[0].content,'另一只的秘密');
+  assert.throws(()=>openStore(store,null,known).read('state.json'),{code:'LOCKED'});
+  assert.ok(!supported({...vault,getSelectedStorageBackend:()=>'basic_text'}));
+  assert.equal(after.pet.name,'端端');
+  assert.equal(after.promises[0].cue,'小秘密');
+  assert.equal(after.appointment.event,'秘密会议');
+  atomic(file,'{');
+  assert.equal(disk().read('state.json').pet.name,'小柚');
+  assert.ok(fs.readdirSync(store).some(n=>n.includes('damaged')));
+  atomic(file,JSON.stringify({...old,version:20}));
+  assert.throws(()=>disk().read('state.json'),{code:'NEWER'});
+  assert.equal(JSON.parse(fs.readFileSync(file)).version,20);
+  const room={state:old,companions:slots,config:prefs};
+  const plain=await archive.pack(room);
+  assert.doesNotMatch(plain,/秘密|私人记忆|不导出/);
+  assert.equal((await archive.unpack(plain)).state.life.met,old.life.met);
+  assert.equal(old.chatHistory.length,1);
+  const full=await archive.pack(room,'Long-private-🐕');
+  assert.ok(archive.locked(full));
+  assert.doesNotMatch(full,/秘密|私人记忆|不导出|小柚|Long-private/);
+  await assert.rejects(archive.unpack(full,'bad'));
+  const unlocked=await archive.unpack(full,'Long-private-🐕');
+  assert.equal(unlocked.state.chatHistory[0].content,'这是秘密');
+  assert.equal(unlocked.companions.golden.petState.chatHistory[0].content,'另一只的秘密');
+  assert.doesNotMatch(JSON.stringify(unlocked),/不导出/);
+  await assert.rejects(archive.unpack(JSON.stringify({...JSON.parse(plain),version:12})));
+  console.log('Storage: legacy migration, encrypted journals, interrupted writes, device lock, public/private room transfer and wrong password passed.');
+})().finally(()=>fs.rmSync(store,{recursive:true,force:true})).catch(e=>{console.error(e);process.exitCode=1;});

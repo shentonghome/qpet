@@ -39,8 +39,8 @@ function pattern({ cream, ivory, sand, cocoa, pink, mix }) {
   };
 }
 
-export function build(density) {
-  return createCompanion({
+export function build(density,outfit,geometry) {
+  return createCompanion({geometry,outfit,
     density, breed: 'golden', pattern, dog: true, drop: true,
     head: [1.024, .988, 1.021, 2.418],
     shape: [2.32, .051, .053, 1.015, .186],
@@ -50,8 +50,6 @@ export function build(density) {
     fur: [1.98, 1.55, .92, .235, .089],
     iris: [0x371e1b, 0x894622, 0xe79b4b],
     nose: [0x231b20, 0x544041],
-    band: [0x236764, 0x6bc6af],
-    charm: 'bone',
     build: [1.046, 1.14, 1.138, 1.12, 1.24]
   });
 }

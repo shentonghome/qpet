@@ -33,6 +33,27 @@ import org.robolectric.shadows.ShadowSettings;
 @Config(sdk={26, 35}, qualifiers="sw390dp-w390dp-h825dp")
 public final class PetSessionTest {
     private static final String SAVE = "{\"version\":1,\"state\":{\"pet\":{\"name\":\"柚子\",\"breed\":\"orange\"}}}";
+    private RoomVault vault;
+    @org.junit.Before public void installVault() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        vault=new RoomVault(javax.crypto.KeyGenerator.getInstance("AES").generateKey());
+        app.session=new PetSession(app,vault);
+    }
+    @Test public void encryptedRestartAndRecovery() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=app.getSharedPreferences("companions",0);
+        prefs.edit().putString("session",SAVE).commit();
+        PetSession session=new PetSession(app,vault);
+        assertEquals(SAVE,session.new Host().load());
+        String newer=SAVE.replace("柚子","杨桃");
+        session.new Host().store(newer);
+        String disk=prefs.getString("session","");
+        assertTrue(disk.startsWith("room1."));
+        assertFalse(disk.contains("杨桃"));
+        assertEquals(newer,new PetSession(app,vault).new Host().load());
+        prefs.edit().putString("session","room1.incomplete").commit();
+        assertEquals(SAVE,new PetSession(app,vault).new Host().load());
+    }
 
     private static WebView web(View v) {
         if (v instanceof WebView) return (WebView) v;
@@ -82,6 +103,38 @@ public final class PetSessionTest {
             shadowOf(Looper.getMainLooper()).idle();
             assertEquals(saved,host.load());
         }
+    }
+
+    @Test public void releasesArePinnedAndRequireASignedUpdate() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        ReleaseClient client=new ReleaseClient(app);
+        assertEquals(501,ReleaseClient.number("0.5.1"));
+        assertThrows(IOException.class,()->ReleaseClient.number("0.5.1-beta"));
+        assertThrows(IOException.class,()->ReleaseClient.number("00.5.1"));
+        assertTrue(ReleaseClient.host(new java.net.URL("https://github.com/releases")));
+        assertFalse(ReleaseClient.host(new java.net.URL("https://github.com.example.org")));
+        assertFalse(ReleaseClient.host(new java.net.URL("http://github.com")));
+        assertFalse(ReleaseClient.host(new java.net.URL("https://me@github.com")));
+        JSONObject listing=new JSONObject().put("tag_name","v0.5.1").put("draft",false).put("prerelease",false);
+        assertTrue(client.parse(listing,"0.6.0").getBoolean("latest"));
+        org.json.JSONArray files=new org.json.JSONArray();
+        listing.put("assets",files);
+        for(String name:new String[]{"QPet-0.5.1-android.apk","SHA256SUMS.txt","SHA256SUMS.txt.sig"}){
+            files.put(new JSONObject().put("name",name).put("size",829).put("state","uploaded")
+                .put("digest","sha256:"+ReleaseClient.hex(new byte[32]))
+                .put("browser_download_url",ReleaseClient.REPO+"/releases/download/v0.5.1/"+name));
+        }
+        assertEquals("QPet-0.5.1-android.apk",client.parse(listing,"0.5.0").getString("file"));
+        assertFalse(client.canInstall());
+        assertThrows(IOException.class,client::install);
+        files.getJSONObject(0).put("browser_download_url","https://example.org/other.apk");
+        assertThrows(IOException.class,()->client.parse(listing,"0.5.0"));
+        String pem;
+        try (java.io.InputStream in=app.getAssets().open("assets/release-public.pem")){
+            pem=new java.util.Scanner(in,"UTF-8").useDelimiter("\\A").next();
+        }
+        assertFalse(ReleaseClient.pinned(pem,"0.5.1",new byte[64],new byte[384]));
+        assertThrows(IOException.class,()->client.parse(listing.put("draft",true),"0.6.0"));
     }
 
     @Test public void coarseWeatherUsesOnlyKnownEndpoints() throws Exception {

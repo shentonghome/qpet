@@ -31,7 +31,7 @@ function launch() {
     for (const phase of ['save', 'restore']) {
       const child = spawnSync(require('electron'), [__filename], {
         env: { ...process.env, QPET_TEST_ROOT: root, QPET_TEST_PHASE: phase },
-        timeout: 60000,
+        timeout: 100000,
         encoding: 'utf8',
         windowsHide: true
       });
@@ -109,10 +109,10 @@ async function check(win, phase) {
       await s.ctx.close();
       return {started, clip, soothing, off, silent, recordings, files:clips.map(x=>x?.duration)};
     })()`, true);
-    assert.equal(out.files.length, 34);
-    assert.equal(Object.keys(out.recordings).length, 8);
-    assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 90), JSON.stringify(out.recordings));
-    assert.ok(out.files.every(x => x > 0.1 && x < 18), JSON.stringify(out));
+    assert.equal(out.files.length, 43);
+    assert.equal(Object.keys(out.recordings).length, 20);
+    assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 102), JSON.stringify(out.recordings));
+    assert.ok(out.files.every(x => x > 0.1 && x < 40), JSON.stringify(out));
     assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));
   }
   async function checkEdge() {
@@ -182,7 +182,7 @@ async function check(win, phase) {
       return {items:data,name:panel.querySelector('strong').textContent,w:r.width,h:r.height,open:!panel.classList.contains('hidden')};
     })()`);
     assert.ok(!info.error, JSON.stringify(info));
-    const size=['wake','blanket'].includes(expected)?11:13;
+    const size=['wake','blanket'].includes(expected)?12:14;
     assert.equal(info.items.length, size);
     assert.equal(new Set(info.items.map((b) => b.id)).size, size);
     assert.ok(info.items.some(b=>b.id===(['wake','blanket'].includes(expected)?'blanket':'box')));
@@ -219,6 +219,15 @@ async function check(win, phase) {
       ready();
     })`);
     const closed = once(settings, 'closed');
+    const about=await wc.executeJavaScript(`(()=>{
+      const d=document.getElementById('about');
+      document.getElementById('btnAbout').click();
+      const checks=[d.open, d.querySelector('#aboutVersion').textContent===document.getElementById('version').textContent,
+         d.scrollWidth<=d.clientWidth+1, !d.querySelector('#releaseAction').disabled];
+      document.getElementById('closeAbout').click();
+      return [...checks,!d.open];
+    })()`);
+    assert.deepEqual(about,[true,true,true,true,true]);
     assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),true);
     assert.equal(await wc.executeJavaScript("!document.querySelector('#score, [data-pref=remindCare]') && !document.querySelector('#advancedModel').open"),true);
     const delay = require('node:timers/promises').setTimeout;
@@ -363,6 +372,27 @@ async function check(win, phase) {
       win.webContents.sendInputEvent({ type, x: 96, y: 140, button: 'middle', clickCount: 1 });
     await wait(120);
     assert.ok(!(await menuOpen()));
+    await api("chat('坐好')");
+    await wait(820);
+    await hold();
+    const nook=await buttonAt('nook');
+    mouse('mouseMove',...nook);
+    await wait(100);
+    mouse('mouseUp',...nook);
+    await wait(190);
+    assert.equal(await run("document.querySelector('#nook').hidden"),false);
+    await run("document.querySelector('[data-choose=friends]').click()");
+    for(let i=0;i<40&&!await run("document.querySelectorAll('.guest-list button').length===14");i++)await wait(60);
+    await run("document.querySelector('[data-choose=invite-devon]').click()");
+    for(let i=0;i<95&&!await run("!!document.body.dataset.guest");i++)await wait(80);
+    assert.equal(await run("document.body.dataset.guest"),'devon');
+    await wait(8830);
+    assert.equal((await api('getState()')).friends?.devon?.count,1);
+    assert.equal((await api('bootstrap()')).companions.devon.stage,undefined);
+    await api("chat('坐好')");
+    await wait(360);
+    assert.ok(!await run("!!document.body.dataset.guest"));
+    assert.equal((await api('getState()')).pet.breed,'siamese');
   }
   async function checkTyping(eager) {
     win.webContents.send('pet:typing', { active: true, tx: -0.31, ty: -0.42 });
@@ -415,7 +445,7 @@ async function check(win, phase) {
       assert.equal(await run("document.getElementById('stage').dataset.preview"),id);
     }
     await inside("document.querySelector('#clipGroups [data-group=guest]').click()");
-    assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),6);
+    assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),21);
     await inside("document.querySelector('[data-clip=ufo]').click()");
     await wait(190);
     assert.equal(await run("document.getElementById('stage').dataset.preview"),'ufo');
@@ -508,7 +538,7 @@ async function check(win, phase) {
     assert.ok(Math.abs(samples[0].right - samples[1].right) < 6, 'matching shadow at 1x and 2x');
   }
   const seed = await api('bootstrap()');
-  assert.equal(seed.breeds.length, 6);
+  assert.equal(seed.breeds.length, 15);
   assert.ok(!seed.state.companions);
   assert.equal(seed.companions.siamese.stage, '少年');
   if (phase === 'save') {

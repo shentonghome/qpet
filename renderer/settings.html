@@ -10,7 +10,7 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="brand"><span>Q</span> QPet</div>
+    <div class="brand"><img src="./portraits/siamese.webp" alt="">QPet</div>
     <h1>陪伴手册</h1>
     <button id="version" type="button" aria-label="应用版本"></button>
     <button id="debugLink" type="button" hidden>调试</button>
@@ -33,6 +33,28 @@
       <div id="selectedInfo"></div>
     </div>
     <div class="hint">每只伙伴都有独立的名字、记忆和成长记录。切换后，上一只会去休息，回来时仍保留离开时的状态。</div>
+    <details id="closet">
+      <summary>换件小饰品</summary>
+      <div class="studio-box">
+        <canvas id="fitting" aria-label="拖动查看不同角度的试穿效果"></canvas>
+        <div>
+          <label>项圈与吊坠<select id="wearNeck"></select></label>
+          <label>头饰<select id="wearHead"></select></label>
+          <label class="dye">颜色<input id="wearColor" type="color" value="#567fa9"></label>
+          <button type="button" id="wearUndo" class="mini-btn">撤销</button>
+          <button type="button" id="wearReset" class="mini-btn">原搭配</button>
+        </div>
+      </div>
+      <p class="hint">拖动预览可以转身。只保存当前选中的伙伴，摘掉小铃铛后走动就不会再响。</p>
+    </details>
+    <details id="anniversary">
+      <summary>我们的小纪念日</summary>
+      <div class="dates">
+        <label>我的生日（选填）<input id="ownerBirthday" inputmode="numeric" type="text" maxlength="5" placeholder="月-日"></label>
+        <label>伙伴生日<input id="petBirthday" inputmode="numeric" type="text" maxlength="5" placeholder="首次领养当天"></label>
+      </div>
+      <p class="hint" id="dayNote"></p>
+    </details>
     <div class="guide"><b>相处小贴士</b><span>左键拍拍，右键顺毛。长按右键滑动选道具，睡着时可以盖毯。滚轮换道具，双击聊天。按住 Shift 拖动或滚动可环视，按住 Shift 单击回正。试试说「跳舞」「猫面包」「贴贴」。</span></div>
     <button type="button" class="mini-btn" id="showGuide">重看新手指引</button>
   </section>
@@ -44,6 +66,18 @@
     <div id="diaryBody">
       <div class="bond"><b id="trust"></b><span id="bondScore"></span><progress id="progress" aria-label="本级默契" max="10"></progress></div>
       <div id="details"></div>
+      <details id="lessons">
+        <summary>它记住的相处偏好</summary>
+        <p class="hint" id="inferred"></p>
+        <label>当我说正在开会时
+          <select id="meeting"><option value="">自然回应</option><option value="lie">安静趴好</option><option value="sit">安静坐好</option><option value="loaf">收起爪子做猫面包</option></select>
+        </label>
+        <label>减少主动邀请
+          <select id="less"><option value="">保持原样</option><option value="offer_paw">击掌</option><option value="seek_touch">摸摸</option><option value="invite_play">玩游戏</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="forgetHabits">保存时清除这只伙伴推测的习惯</label>
+        <p class="hint">主人直接说过的约定优先。日常回应会逐渐影响它的选择，未回应不会降低感情。清除习惯会保留约定、日记和成长。</p>
+      </details>
       <h3>上次照顾</h3>
       <dl id="careTimes"></dl>
       <h3>一起经历的小事</h3>
@@ -76,6 +110,18 @@
       <label class="check"><input type="checkbox" data-pref="voice">动物叫声和呼噜声</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
     </div>
+    <details class="weather-box">
+      <summary>小窝与环境声</summary>
+      <p class="hint">长按打开互动菜单，选「小窝」。听窗外的雨声、围着炉火看雪，或让猫趴在身旁陪你呼噜。</p>
+      <label class="check"><input type="checkbox" data-pref="ambiance">雨声和炉火声</label>
+      <div class="sound-row"><label for="ambianceVolume">环境声</label>
+        <input type="range" id="ambianceVolume" data-pref="ambianceVolume" min="0" max="100">
+        <output data-show="ambianceVolume" for="ambianceVolume"></output></div>
+      <div class="sound-row"><label for="purrVolume">长呼噜</label>
+        <input type="range" id="purrVolume" data-pref="purrVolume" min="0" max="100">
+        <output data-show="purrVolume" for="purrVolume"></output></div>
+      <p class="hint">以上音量跟随音效总开关和免打扰。音乐可以单独关闭。</p>
+    </details>
     <h3>免打扰</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="quietNight">定时免打扰</label>
@@ -133,6 +179,11 @@
       <select id="clipRate" aria-label="播放速度"><option value="1">正常</option><option value=".5">半速</option><option value=".25">四分之一速</option></select>
       <button class="mini-btn" id="clipPause">暂停</button><button class="mini-btn" id="clipStep">单帧</button>
     </div>
+    <div class="lab-bar faces" aria-label="表情组合">
+      <select id="clipFace" aria-label="表情"><option value="">表情跟随动作</option></select>
+      <select id="clipFragment" aria-label="表情片段"><option value="">无叠加片段</option></select>
+      <select id="clipStrength" aria-label="表现力度"><option value="1">自然</option><option value="0.73">柔和</option><option value="0.38">轻微</option></select>
+    </div>
     <div id="clipGroups" aria-label="动作分类">
       <button type="button" data-group="all" aria-pressed="true">全部</button>
       <button type="button" data-group="daily" aria-pressed="false">新动作</button>
@@ -165,7 +216,12 @@
     <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
     <h3>给小窝搬家</h3>
     <div class="weather-box">
-      <p>包含所有伙伴、成长记录和私人对话。备份文件是明文，请妥善保存在本机。新装后可在首次领养前恢复。</p>
+      <p>保存全部伙伴和成长进度，电脑与安卓可在首次领养前互相导入。普通备份可直接阅读，已排除私人对话、定位和密钥。</p>
+      <label class="check"><input type="checkbox" id="privateCopy">加密备份并带上聊天和私人记忆</label>
+      <div id="backupSecret" hidden>
+        <label>密码至少 8 位，遗忘后无法找回<input id="backupPassword" type="password" autocomplete="new-password" maxlength="128"></label>
+        <label>再输入一次<input id="backupConfirm" type="password" autocomplete="new-password" maxlength="128"></label>
+      </div>
       <button type="button" class="mini-btn" id="saveBackup">导出小窝备份</button>
     </div>
   </div>
@@ -185,7 +241,7 @@
       <label><input type="radio" name="petSize" value="medium" checked>中 <span>80%</span></label>
       <label><input type="radio" name="petSize" value="large">大 <span>100%</span></label>
     </div>
-    <div class="hint" id="petSizeHint">六只伙伴共用。默认中档，保存后按当前屏幕的可用空间自动适配。</div>
+    <div class="hint" id="petSizeHint">所有伙伴共用。默认中档，保存后按当前屏幕的可用空间自动适配。</div>
   </fieldset>
   <label class="check"><input type="checkbox" id="inTop"> 窗口始终置顶</label>
   <label class="check" id="ctRow"><input type="checkbox" id="inClickThrough"> 鼠标穿透（鼠标悬停宠物或弹出菜单时可点击，移开则点击穿透到桌面）</label>
@@ -277,8 +333,33 @@
 
   </section>
   </main>
-  <footer><span id="selection"></span><button class="primary" id="btnSaveSettings">保存并关闭</button></footer>
+  <footer><button type="button" id="btnAbout" aria-haspopup="dialog">关于 QPet</button><span id="selection"></span><button class="primary" id="btnSaveSettings">保存并关闭</button></footer>
 </div>
+<dialog id="about" aria-labelledby="aboutName">
+  <div class="aboutTop">
+    <img src="./portraits/siamese.webp" alt="图图">
+    <div><strong id="aboutName">QPet</strong> <span id="aboutVersion"></span><div>图图和它的朋友们</div></div>
+    <button type="button" id="closeAbout" autofocus aria-label="关闭关于页面">×</button>
+  </div>
+  <div class="releaseBox">
+    <div role="status" id="updateText"></div>
+    <progress max="100" hidden id="downloadProgress" aria-label="下载进度"></progress>
+    <div class="releaseActions">
+      <button type="button" class="primary" id="releaseAction">检查更新</button>
+      <button type="button" data-link="releases">查看发布页 ↗</button>
+    </div>
+    <details hidden id="releaseNotes"><summary>更新内容</summary><div></div></details>
+  </div>
+  <p class="aboutCredit">© 2026 shentonghome 和 QPet 贡献者</p>
+  <div class="aboutLinks">
+    <button data-link="home">GitHub 源码</button><button data-link="contributors">贡献者</button><button data-link="license">MIT 许可</button>
+  </div>
+  <details class="aboutThanks"><summary>鸣谢与资源</summary>
+    <p>谢谢图图和猫朋友们的家人提供照片。角色、动作与毛发由 QPet 实时绘制。新增场景插画、配乐和音效使用 OpenAI 图像工具与 Sound 辅助制作。</p>
+    <p>Three.js 提供 3D 渲染，桌面版使用 Electron，移动版使用 Android WebView。第三方许可随应用分发。</p>
+    <p>可选天气数据来自 <button id="aboutWeather">Open-Meteo</button>，地点搜索基于 GeoNames。预报经简化显示，遵循 <button id="aboutWeatherLicense">CC BY 4.0</button> 许可。</p>
+  </details>
+</dialog>
 <dialog id="confirmReset">
   <h3>重新开始？</h3>
   <p id="resetText"></p>

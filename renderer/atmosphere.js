@@ -2,7 +2,8 @@ import * as T from './three.js';
 import { TAU, smooth, clamp } from './math.js';
 import { group, bead, star, heart, glow, mount, fade, discard } from './miniatures.js';
 import { lightPoint } from './moves/companions.js';
-import { makeVisitor, visitors } from './visitors.js';
+import { personal, rollVisitor } from './keepsakes.js';
+import { makeVisitor, visitors, sharedVisitors } from './visitors.js';
 
 import { flightAt } from './flight.js';
 import { places, scenery } from './scenery.js';
@@ -123,12 +124,12 @@ export class Atmosphere {
     }
     if (this.feature?.kind === 'moon' && id === 'wake') this.clear();
     const now=this.now();
-    const kind=moments[id];
+    const kind=event.source==='birthday'?'love':moments[id];
     if (!prefs.scenery || !kind || (id === 'sleep' && !event.enterSleep && !preview)) return false;
     const direct=event.directed || ['ui','command'].includes(event.source);
     const background = kind==='stage' || kind==='grove';
-    if (!preview && (now < this.nextDetail || (background && now < this.nextScene))) return false;
-    if (!preview && !direct && id !== 'sleep' && this.random() > (background ? 0.29 : 0.44)) return false;
+    if (!preview && event.source!=='birthday' && (now < this.nextDetail || (background && now < this.nextScene))) return false;
+    if (!preview && event.source!=='birthday' && !direct && id !== 'sleep' && this.random() > (background ? 0.29 : 0.44)) return false;
     if (id==='pet' && !event.touch?.favorite && !preview) return false;
     this.clear();
     this.layer = group(this.scene);
@@ -153,17 +154,37 @@ export class Atmosphere {
     this.layer = group(this.scene);
     const direction = this.random()<0.5 ? 1 : -1;
     const obj=makeVisitor(this.layer,kind,direction);
-    this.feature={kind,visitor:true,preview,start:this.now(),duration:obj.duration,tick:obj.update,depth:3};
+    this.feature={kind,visitor:true,preview,start:this.now(),duration:obj.duration,obj,tick:obj.update.bind(obj),depth:3};
     this.nextVisit=this.now()+310+this.random()*410;
     return true;
+  }
+  at(clientX,clientY,canvas,tap=false) {
+    const f=this.feature;
+    if(!f?.obj?.targets?.length)return false;
+    const {width,height,left,top}=canvas.getBoundingClientRect();
+    const unit=Math.min(width,height)*.5;
+    const x=(clientX-left-width*.5)/unit,y=(height*.5+top-clientY)/unit;
+    if(tap)return f.obj.tap(this.now()-f.start,x,y);
+    return f.obj.targets.some(a=>Math.hypot(x-a.x,y-a.y)<a.r);
   }
   update(camera, actor, conditions={}) {
     const now = this.now();
     const canVisit = conditions.visitors && this.canFly(actor) && !conditions.busy;
+    if(actor)actor.moment=null;
+    const breed=actor?.breed;
+    if(breed!==this.breed){this.remaining=[];this.breed=breed;}
     if (now >= this.nextVisit && canVisit && !this.feature && now > this.nextDetail) {
-      if (!this.remaining.length) this.remaining = visitors.slice();
-      const pick = Math.floor(this.random() * this.remaining.length);
-      this.invite(this.remaining.splice(pick,1)[0]);
+      const favorite=personal[breed];
+      if (!this.remaining.length)this.remaining=favorite?[...sharedVisitors,favorite]:visitors.slice();
+      const desire=rollVisitor(breed,conditions,this.random);
+      let pool=this.remaining.filter(id=>id!==this.last&&!(id==='ufo'&&conditions.energy<38));
+      if(!pool.length)pool=this.remaining.filter(id=>id!=='ufo'||!(conditions.energy<38));
+      if(pool.length){
+        const pick=pool.includes(desire)?desire:pool[Math.floor(this.random()*pool.length)];
+        this.last=pick;
+        this.remaining.splice(this.remaining.indexOf(pick),1);
+        this.invite(pick);
+      }else this.nextVisit=now+150;
     }
     this.updateLight(actor);
     const f=this.feature;
@@ -177,10 +198,12 @@ export class Atmosphere {
       return;
     }
     mount(this.layer,camera,f.depth);
-    const target=f.visitor?f.tick(t,camera.aspect):f.tick(t);
+    if(f.obj?.tap)camera.updateMatrixWorld();
+    const target=f.visitor?f.tick(t,camera.aspect,actor,camera):f.tick(t);
+    if(actor&&target?.moment)actor.moment=target.moment;
     if(f.kind==='ufo') f.flight=target.flight;
     if (f.visitor && (!conditions.busy || conditions.previewing) && (f.kind!=='ufo' || t<2.52) && t < f.duration-0.74 && t>0.19)
-      actor?.triggerNotice(target.x,target.y,true);
+      actor?.triggerNotice(target.moment?.held?0:target.x,target.moment?.held?0:target.y,true);
     const w = selection ? 1 : smooth(0,0.47,t)*smooth(0,0.64,f.duration-t);
     fade(this.layer,w);
   }

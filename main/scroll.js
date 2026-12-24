@@ -1,4 +1,5 @@
 'use strict';
+const {byId}=require('../shared/catalog.js');
 // One decision per uninterrupted scroll. Time is in seconds and travel in CSS px.
 function createInterest(random = Math.random) {
   const unit = n => Math.min(1, Math.max(0, n));
@@ -69,7 +70,7 @@ function scrollInterest(random=Math.random){
     let mode=interest.decide({now:now/1000,travel:sum,total:sum,curiosity,
       duration:(last-start+170)/1000,drowsy:Math.min(1,Math.max(0,(70-energy)/58))});
     if(mode==='ignore')return;
-    if(breed==='husky'||breed==='golden')mode=mode==='ear'?'ear':'look';
+    if(byId[breed]?.species==='dog')mode=mode==='ear'?'ear':'look';
     quietUntil=now+13500+random()*17000;
     return {mode,direction};
   }

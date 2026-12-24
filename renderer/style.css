@@ -102,6 +102,18 @@ body.docked #edgeTab, body.docked #edgeNotice:not(:empty) {
 #edgeTab:hover svg, #edgeTab:active svg { transform: rotate(-9deg) scale(1.09); }
 [data-edge="left"] #edgeTab { left: -2px; border-radius: 0 20px 20px 0; }
 [data-edge="right"] #edgeTab { right: -2px; border-radius: 20px 0 0 20px; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-edge="left"] #edgeTab {--inwards:3px}
+  [data-edge="right"] #edgeTab {--inwards:-3px}
+  body.docked #edgeTab:not(:hover):not(:focus-visible) svg {
+    animation:peek-out 171s 33s ease-in-out infinite;
+  }
+  @keyframes peek-out {
+    0%,1.8%,100% {transform:translateX(0)}
+    .53% {transform:translateX(var(--inwards)) rotate(8deg)}
+    .91% {transform:translateX(var(--inwards)) rotate(-6deg)}
+  }
+}
 :is([data-edge="top"], [data-edge="bottom"]) #edgeTab {
   margin: 0 0 0 -25px;
   left: 50%;
@@ -952,4 +964,54 @@ body.edge-ready:not(.docked)::after {
   left:50%; top:5px; transform:translateX(-50%); z-index:55;
   white-space:nowrap; border-radius:16px; padding:5px 10px;
   background:#244d45ee; color:#fffef4; font-size:12px;
+}
+
+.radial.dense .radial-item{width:46px;height:46px;margin:3px;font-size:11px;gap:0}
+.radial.dense .radial-item svg{height:19px}
+.radial-item.requested{box-shadow:0 0 0 2px #ee974d,0 0 10px #ed913999;background:#fff2cd}
+.hud .brain {margin-left:auto;display:block;background:#ece7e0;color:#655e54;border-radius:10px;padding:4px 6px;font:600 10px/1.1 "Microsoft YaHei",sans-serif;flex:none;white-space:nowrap}
+.hud .brain::before{content:"";display:inline-block;width:6px;height:6px;margin:0 4px 1px 0;border-radius:50%;background:#a19a91}
+.hud .brain[data-state="online"]{color:#864254;background:#ffe3e6}
+.hud .brain[data-state="online"]::before{background:#ec576d;box-shadow:0 0 4px #e57183}
+.hud .brain[data-state="error"]::before{background:#c78027}
+#invitation:not([hidden]),#touchSpark:not([hidden]){position:fixed;z-index:10;display:grid;place-items:center;transform:translate(-50%,-50%);border-radius:50%}
+#invitation{cursor:pointer;touch-action:manipulation;width:44px;height:44px;padding:8px;color:#e87880;background:#fff9ef;border:2px solid white;box-shadow:0 3px 8px #4c29352f}
+#invitation>svg{width:100%;height:100%;pointer-events:none}
+#invitation[data-kind=water]{color:#4393cf}
+#invitation[data-kind=feed]{color:#ce6b39}
+#touchSpark{pointer-events:none;width:28px;height:28px;opacity:0;border:2px solid #fff3cf;box-shadow:0 0 7px #fcae62}
+@media (prefers-reduced-motion:no-preference){
+ #invitation:not([hidden])>svg{animation:beckon .66s ease 2}
+ #touchSpark:not([hidden]){animation:paw-target 1.32s ease-out 1}
+}
+@keyframes beckon{25%{transform:rotate(-15deg)}75%{transform:rotate(15deg)}}
+@keyframes paw-target{10%{opacity:.95;transform:translate(-50%,-50%) scale(.58)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.75)}}
+
+#nook {
+  position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;
+  width:min(94vw,232px);max-height:96vh;overflow:auto;padding:10px 11px 12px;
+  border:1px solid #fff5e1;background:linear-gradient(145deg,#fffdf7fb,#fff1ddfa);
+  color:#583629;border-radius:19px;box-shadow:0 5px 18px #5d38343b;font-size:13px;
+  scrollbar-width:thin;touch-action:pan-y;
+}
+#nook :is(header,div,button) {display:flex;align-items:center;gap:5px}
+#nook div {margin-top:6px}
+#nook div span {font-size:12px;white-space:nowrap;margin-right:4px}
+#nook button {
+  cursor:pointer;justify-content:center;flex:1;font:inherit;white-space:nowrap;
+  color:inherit;background:#fffdf9;padding:0 5px;height:32px;border:1px solid #efd4b9;border-radius:12px;
+}
+#nook header button {flex:none;border:0;background:none;margin-left:auto;font-size:12px;color:#906242}
+#nook svg {width:19px;height:19px}
+#nook button:is(:focus-visible,:hover,[aria-pressed=true]) {border-color:#d3966d;background:#ffdeb4}
+#nook img {width:27px;height:27px;border-radius:50%}
+#nook .guest-list button {justify-content:start;width:100%;padding:0 9px;overflow:hidden;text-overflow:ellipsis}
+#nook .guest-list {display:grid;grid-template-columns:minmax(0,1fr)}
+#nook .guest-list span {overflow:hidden;text-overflow:ellipsis}
+#nook .guest-list small {font-size:10px;margin-left:auto;color:#8c6043}
+#nook:has(.guest-list) header {position:sticky;top:-10px;background:#fffaf3;padding:3px 0}
+@media (max-height:212px) {
+  #nook {font-size:11px;padding:6px 9px}
+  #nook button {height:26px}
+  #nook div {margin-top:4px}
 }

@@ -1,4 +1,6 @@
+import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
+import {catalog} from './catalog.js';
 import { PetSound } from './sound.js';
 import { chooseTrack, tracks } from './music.js';
 const audition = new PetSound();
@@ -71,8 +73,9 @@ function updatePage() {
   $('#selection').textContent = b.name + ' · ' + name;
   $('#diaryTitle').textContent = name;
   $('#diaryPicture').src = './portraits/' + b.id + '.webp';
+  $('#diary .cover').classList.toggle('anniversary',!!info.festive);
   $('#diaryAge').textContent = info.days
-    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天`
+    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天${info.birthday?' · 生日 '+info.birthday:''}`
     : '保存选择后，就从今天开始记吧。';
   $('#diaryBody').hidden = !info.days;
   $('#btnResetPet').hidden = !info.days;
@@ -100,6 +103,71 @@ function updatePage() {
   }
   if (!info.journal.length) list.textContent = '第一次一起吃饭、玩耍、聊天，都值得记下来。';
 }
+const coachingDrafts=new Map();
+function currentLesson(){
+  return {meet:$('#meeting').value,less:$('#less').value,reset:$('#forgetHabits').checked};
+}
+for(const el of ['#meeting','#less','#forgetHabits'])$(el).onchange=()=>coachingDrafts.set(selectedBreed,currentLesson());
+const wardrobeDrafts=new Map();
+let fitting=null,renderLookTimer;
+function currentLook() {
+  return catalog.outfit(selectedBreed,{neck:$('#wearNeck').value,head:$('#wearHead').value,color:$('#wearColor').value});
+}
+function rememberLook() {
+  wardrobeDrafts.set(selectedBreed,{outfit:currentLook(),birthday:$('#petBirthday').value});
+}
+function fillLook() {
+  const info=companions[selectedBreed];
+  const draft=wardrobeDrafts.get(selectedBreed);
+  const lesson=coachingDrafts.get(selectedBreed) || info.coaching;
+  $('#meeting option[value=loaf]').hidden=catalog.byId[selectedBreed].species==='dog';
+  $('#meeting').value=lesson?.meet||'';
+  $('#less').value=lesson?.less||'';
+  $('#forgetHabits').checked=!!lesson?.reset;
+  $('#inferred').textContent=info.coaching?.notes?.join(' · ')||'还在慢慢熟悉你。试着告诉它「开会时别叫，趴着陪我就好」。';
+  const outfit=catalog.outfit(selectedBreed,draft?.outfit||info.outfit);
+  for(const [field,slot] of [['#wearNeck','neck'],['#wearHead','head']]) {
+    const select=$(field);
+    select.replaceChildren();
+    for(const item of catalog.items) if(item.slot===slot && catalog.fits(item,catalog.byId[selectedBreed])) {
+      select.add(new Option(item.title,item.id));
+    }
+    select.value=outfit[slot];
+  }
+  $('#wearColor').value=outfit.color;
+  $('#petBirthday').value=draft?.birthday??info.birthday??'';
+  $('#dayNote').textContent=(info.estimated?'已按旧档相识时间推算，可以校正。':'')+
+     '填写月日，例如 02-14。按设备当地日期庆祝。' + (info.birthZone?' 初遇时区 '+info.birthZone:'');
+  previewLook();
+}
+function previewLook() {
+  clearTimeout(renderLookTimer);
+  if(!$('#closet').open || $('#family').hidden)return;
+  renderLookTimer=setTimeout(async()=>{
+    const module=await import('./fitting.js');
+    if(!$('#closet').open || $('#family').hidden)return;
+    fitting ||= module.createFitting($('#fitting'));
+    fitting.tryOn(selectedBreed,currentLook());
+  },85);
+}
+$('#closet').ontoggle=()=>{
+  if($('#closet').open) previewLook();
+  else fitting?.clear();
+};
+for(const el of document.querySelectorAll('#closet input,#closet select'))el.oninput=previewLook;
+for(const id of ['#ownerBirthday','#petBirthday'])$(id).oninput=e=>{
+  const n=e.target.value.replace(/\D/g,'').slice(0,4);
+  e.target.value=n.length>2?n.slice(0,2)+'-'+n.slice(2):n;
+};
+$('#wearUndo').onclick=()=>{
+  wardrobeDrafts.set(selectedBreed,{birthday:$('#petBirthday').value});
+  fillLook();
+};
+$('#wearReset').onclick=()=>{
+  wardrobeDrafts.set(selectedBreed,{birthday:$('#petBirthday').value,outfit:catalog.outfit(selectedBreed)});
+  fillLook();
+};
+window.addEventListener('pagehide',()=>fitting?.dispose());
 function buildBreedGrid() {
   const grid = $('#breedGrid');
   grid.replaceChildren();
@@ -114,7 +182,9 @@ function buildBreedGrid() {
     btn.innerHTML = `<img src="./portraits/${b.id}.webp" alt=""><b>${b.name}</b><small>${b.desc.split(' · ')[0]}</small>`;
     btn.onclick = () => {
       drafts[selectedBreed] = $('#inName').value;
+      rememberLook();
       selectedBreed = b.id;
+      fillLook();
       $('#inName').value = drafts[b.id] ?? companions[b.id].name;
       for (const c of grid.children) {
         c.classList.toggle('active', c === btn);
@@ -135,6 +205,7 @@ let previewEnd;
 function endMusic() {
   clearTimeout(previewEnd);
   audition.music.stop();
+  qpet.auditioning(false);
   $('#hearMusic').textContent = '试听';
   $('#hearMusic').setAttribute('aria-pressed','false');
 }
@@ -147,9 +218,10 @@ async function listenMusic() {
   if (!audition.ctx) return toast('当前设备没有可用的声音输出');
   $('#hearMusic').textContent = '停止';
   $('#hearMusic').setAttribute('aria-pressed','true');
+  qpet.auditioning(true);
   await audition.ctx.resume();
   audition.music.volume(Math.pow(prefs.musicVolume/100,1.12));
-  if (await audition.music.start(id,0.25)) {
+  if (await audition.music.start(id,1.7)) {
     toast('正在试听《' + tracks[id] + '》');
     previewEnd = setTimeout(endMusic,17000);
   } else if ($('#hearMusic').getAttribute('aria-pressed') === 'true') {
@@ -165,6 +237,12 @@ function updateSoundControls() {
   for(const [toggle,input] of [['remindStand','standMinutes'],['remindWater','waterMinutes']])
     document.querySelector('[data-pref='+input+']').disabled=!prefs[toggle];
   audition.configure(prefs);
+  for(const key of ['purrVolume','ambianceVolume']){
+    const input=document.querySelector('[data-pref='+key+']');
+    const output=document.querySelector('[data-show='+key+']');
+    output.textContent=prefs[key]+'%';
+    input.disabled=!prefs.sound||(key==='purrVolume'?!prefs.voice:!prefs.ambiance);
+  }
   $('#scoreLevelText').textContent = prefs.musicVolume + '%';
   $('#hearMusic').disabled = !prefs.music || !prefs.musicVolume;
   if ($('#hearMusic').disabled) endMusic();
@@ -172,7 +250,7 @@ function updateSoundControls() {
 }
 async function listen(purr) {
   endMusic();
-  const dog = ['husky','golden'].includes(selectedBreed);
+  const dog = breeds.find(b=>b.id===selectedBreed)?.species==='dog';
   const breed = purr && dog ? 'siamese' : selectedBreed;
   audition.stop();
   audition.unlock();
@@ -191,6 +269,8 @@ function fill() {
   }
   updateSoundControls();
   selectedBreed = state.pet.breed;
+  $('#ownerBirthday').value=state.ownerDay?.date||'';
+  fillLook();
   $('#inName').value = state.pet.name || '';
   buildBreedGrid();
   $('#inLlmEnabled').checked = !!(config.llm && config.llm.enabled);
@@ -202,7 +282,7 @@ function fill() {
   $('#inApiKey').value = '';
   $('#inApiKey').placeholder = config.hasKey ? '已保存（留空保持不变）' : '可选（本地/内网模型可留空）';
   $('#keyHint').textContent = !secureStorage
-    ? '当前系统无法加密保存密钥，建议使用无需密钥的本地服务。'
+    ? '安全存储不可用。新填写的密钥仅在本次启动有效，本机进度与对话未加密。'
     : config.hasKey
       ? '已用系统安全存储加密保存密钥。'
       : '本地服务无需验证时可留空。';
@@ -303,6 +383,16 @@ function renderWeatherStatus(st) {
 }
 
 async function save({ floatAfterSave = false } = {}) {
+  for(const input of [$('#ownerBirthday'),$('#petBirthday')]) {
+    const key=input.value.trim();
+    if(!key)continue;
+    const [m,d]=key.split('-').map(Number);
+    if(!/^\d\d-\d\d$/.test(key)||m<1||m>12||d<1||new Date(2000,m-1,d).getDate()!==d) {
+      $('[data-tab=family]').click();
+      $('#anniversary').open=true;
+      input.focus(); toast('请填写有效月日，例如 02-14'); return;
+    }
+  }
   for(const el of preferenceFields) if(!el.disabled && !el.checkValidity()){
     $('[data-tab=comfort]').click();
     el.reportValidity();
@@ -363,8 +453,14 @@ async function save({ floatAfterSave = false } = {}) {
       $('#inWeatherKey').value = '';
     }
     const name = $('#inName').value.trim();
-    if ((name && name !== state.pet.name) || selectedBreed !== state.pet.breed) {
-      await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed });
+    const ownerBirthday=$('#ownerBirthday').value.trim();
+    const birthday=$('#petBirthday').value.trim(),outfit=currentLook();
+    const coaching=coachingDrafts.get(selectedBreed);
+    if (coaching || (name && name !== state.pet.name) || selectedBreed !== state.pet.breed ||
+        (birthday && birthday!==state.life.birthday) || ownerBirthday!==(state.ownerDay?.date||'') ||
+        JSON.stringify(outfit)!==JSON.stringify(catalog.outfit(state.pet.breed,state.outfit))) {
+      await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed,ownerBirthday,
+        birthday:birthday!==companions[selectedBreed].birthday?birthday:undefined,outfit,coaching });
     }
     if (floatAfterSave && config.capabilities.overlay) qpet.requestFloat();
     else qpet.closeSettings();
@@ -404,7 +500,12 @@ function setupLab(){
     }
   };
   const list=$('#clipList');
-  const options=()=>({rate:Number($('#clipRate').value),bones:$('#clipBones').checked,
+  for(const [input,labels] of [['clipFace',window.QPetPlatform.faces],['clipFragment',window.QPetPlatform.fragments]]){
+    const select=document.getElementById(input);
+    for(const [id,label] of Object.entries(labels))select.add(new Option(label,id));
+  }
+  const options=()=>({face:$('#clipFace').value,fragment:$('#clipFragment').value,
+    strength:Number($('#clipStrength').value),rate:Number($('#clipRate').value),bones:$('#clipBones').checked,
     loop:$('#clipLoop').checked,side:Number($('#clipSide').value),offline:$('#clipOffline').checked});
   const send=(op,id)=>qpet.preview({op,id,...options()});
   let paused=false;
@@ -453,6 +554,12 @@ function setupLab(){
   $('#clipFilter').oninput=()=>filter(current);
   for(const el of document.querySelectorAll('#debug .lab-options input,#clipSide,#clipRate'))
     el.onchange=()=>send('adjust');
+  for(const input of document.querySelectorAll('#debug .faces select')){
+    input.onchange=()=>{
+      const selected=list.querySelector('.active')||list.querySelector('[data-clip="sit"]');
+      selected?.click();
+    };
+  }
   $('#clipPause').onclick=()=>{pause(!paused);send(paused?'pause':'resume');};
   $('#clipStep').onclick=()=>{pause(true);send('step');};
   $('#clipHome').onclick=()=>send('home');
@@ -470,15 +577,30 @@ async function boot() {
   breeds = b.breeds;
   companions = b.companions;
   fill();
+  setupAbout(qpet,config.version);
+  if(qpet.backup) {
+    $('#localBackup').hidden=false;
+    const secret=$('#backupPassword'),confirm=$('#backupConfirm'),button=$('#saveBackup');
+    $('#privateCopy').onchange=e=>{
+      $('#backupSecret').hidden=!e.target.checked;
+      secret.value=confirm.value='';
+    };
+    button.onclick=async()=>{
+      const protect=$('#privateCopy').checked;
+      if(protect && (secret.value.length<8 || !secret.value.trim()))return toast('备份密码至少 8 位');
+      if(protect && secret.value!==confirm.value)return toast('两次密码不同');
+      button.disabled=true;
+      try {
+        if(await qpet.backup(protect?secret.value:''))toast('已导出小窝备份');
+      } catch { toast('导出失败，请检查保存位置和文件大小'); }
+      finally { button.disabled=false; secret.value=confirm.value=''; }
+    };
+  }
   if (config.capabilities.touch) {
     $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
-    if (qpet.backup) {
-      $('#localBackup').hidden = false;
-      $('#saveBackup').onclick = () => qpet.backup();
-    }
     $('#tabletMode').hidden = !config.capabilities.overlay;
     $('#startFloating').onclick = () => save({ floatAfterSave: true });
     $('#inWeatherMode option[value=custom]').remove();
@@ -528,7 +650,7 @@ async function boot() {
   $('#btnResetPet').onclick = resetPet;
   $('#btnClose').onclick = () => qpet.closeSettings();
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('#confirmReset').open) qpet.closeSettings();
+    if (e.key === 'Escape' && !$('dialog[open]')) qpet.closeSettings();
   });
   $('#inApiKey').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') save();

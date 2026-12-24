@@ -7,12 +7,14 @@ const focus = ['owner', 'toy', 'ambient'];
 const invitations = { seek_touch: 'pet', offer_paw: 'highfive', invite_play: 'play' };
 const expressionSchema = {
   emotion: { type: 'string', enum: emotions },
-  attention: { type: 'string', enum: focus }
+  attention: { type: 'string', enum: focus },
+  strength:{type:'number',minimum:.2,maximum:1,description:'动作和表情的力度'},
+  paw:{type:'integer',enum:[-1,1],description:'伸爪一侧，按镜头的左右'}
 };
 const schema = {
   goal: { type: 'string', description: '可见的小目标，12字内。仅写想做的事。' },
   watch: { type: 'string', enum: signals, description: '希望观察的回应，可留空' },
-  score: { type: 'string', enum: scores, description: '自动、典雅、温柔、灵动、可爱、安眠、午后、追风、夜曲' }
+  score: { type: 'string', enum: scores, description: '可选氛围。默认 auto，tea 晨光，clover 乡间，ripple 湖上，kite 和 socks 玩耍，rainbloom 和 mist 听雨，ember 炉边，snowglass 初雪，drift 和 moonmilk 睡前，candle 庆祝' }
 };
 const choose = (list, val) => list.includes(val) ? val : null;
 // The body has already validated species, duration, cooldowns and action
@@ -32,7 +34,13 @@ function arrange(plan, calls) {
     lead ||= parent;
     const emotion = choose(emotions, original.emotion) || choose(emotions, parent.emotion);
     const attention = choose(focus, original.attention) || choose(focus, parent.attention);
-    if (emotion || attention) step.tone = { emotion, attention };
+    const strength=original.strength??parent.strength;
+    const paw=original.paw??parent.paw;
+    if (emotion || attention || Number.isFinite(strength)||[-1,1].includes(paw)){
+      step.tone = { emotion, attention };
+      if(Number.isFinite(strength))step.tone.strength=Math.min(1,Math.max(.2,strength));
+      if([-1,1].includes(paw))step.tone.paw=paw;
+    }
   }
   if (!lead) return;
   const goal = typeof lead.goal === 'string' ?
@@ -81,7 +89,7 @@ function observe(s, signal, t) {
 }
 function interacted(s, id, part, res, t) {
   if (!res?.ok) return;
-  observe(s, res.touch?.style === 'highfive' ? 'highfive' :
+  observe(s, ['highfive','handshake'].includes(res.touch?.style) ? 'highfive' :
     id === 'hide_box' && part === 'found' ? 'found' :
     ['pet','pat'].includes(id) ? 'pet' :
     ['play','tease',...core.toyActions].includes(id) ? 'play' : 'other', t);

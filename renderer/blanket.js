@@ -10,7 +10,16 @@ const fabric = {
   orange: ['#ffdb99', '#ef9461', '#fff2dc', '#e67631'],
   american: ['#80cbbb', '#d2ebe1', '#fef2c3', '#fff4bf'],
   husky: ['#5287b2', '#bbdfef', '#effcff', '#d5f5ff'],
-  golden: ['#eba653', '#ffe4ae', '#9d5525', '#fffbe6']
+  golden: ['#eba653', '#ffe4ae', '#9d5525', '#fffbe6'],
+  calico: ['#f6a39b','#ffdfd2','#fff5e9','#d44755'],
+  tuxedo: ['#52536e','#cebdad','#ffe6b0','#eeecde'],
+  ragdoll: ['#ad9cd9','#ebe6fc','#fff9d9','#fff8ee'],
+  devon: ['#9f94c6','#f6dcef','#fff7ff','#f4ebff'],
+  bichon: ['#efa8be','#ffe3d7','#fff3f1','#fff4d5'],
+  collie: ['#6d8ac6','#d4e7fa','#fff4e0','#ffefd4'],
+  samoyed: ['#799fc8','#bacff7','#ffefd8','#f3f5ff'],
+  shiba: ['#f6b57b','#b75041','#fff6e4','#bb4731'],
+  yorkie: ['#c26993','#ffcdd7','#ffefc2','#fff0eb']
 };
 const { cos, sin, abs, PI } = Math;
 function pattern(breed) {
@@ -61,6 +70,33 @@ function pattern(breed) {
         pen.lineTo(7, 20);
         pen.stroke();
       }
+    } else if (breed==='calico') {
+      pen.lineWidth=4;pen.strokeStyle='#905149';
+      pen.beginPath();pen.moveTo(-12,12);pen.lineTo(5,-17);pen.lineTo(13,8);pen.stroke();
+      oval(-12,11,11,11,accent);oval(12,10,10,10,accent);oval(12,-14,12,5,thread,.42);
+    } else if(breed==='tuxedo') {
+      pen.fillStyle=accent;pen.fillRect(-20,-20,20,20);pen.fillRect(0,0,20,20);
+    } else if(breed==='ragdoll') {
+      oval(-12,4,13,10,accent);oval(13,2,15,12,accent);oval(0,-4,17,18,accent);
+      oval(13,19,4,4,trim);oval(-8,21,3,3,thread);
+    } else if(breed==='devon') {
+      pen.lineWidth=5;pen.strokeStyle=accent;pen.beginPath();
+      for(let i=0;i<80;i++)pen.lineTo(.302*i*cos(i*.18),.32*i*sin(i*.18));pen.stroke();
+    } else if(breed==='bichon') {
+      oval(0,0,21,21,accent);oval(-8,-6,6,5,'#ffffff');
+    } else if(breed==='collie') {
+      for(let i=0;i<6;i++)oval(12*sin(i*TAU/6),9*cos(i*TAU/6),12,12,accent);
+      oval(15,1,10,10,'#544357');oval(16,-2,2,2,thread);
+    } else if(breed==='samoyed') {
+      for(let i=0;i<8;i++){pen.rotate(TAU/8);oval(0,15,4,12,accent);}
+    } else if(breed==='shiba') {
+      for(let i=-2;i<=2;i++){pen.save();pen.rotate(i*.684);oval(0,-9,6,17,accent);pen.restore();}
+      pen.fillStyle=accent;pen.fillRect(-2,-1,4,22);
+    } else if(breed==='yorkie') {
+      for(const side of [-1,1]){
+        oval(side*13,0,13,14,accent,side*.26);oval(side*6,12,5,11,accent,-side*.52);
+      }
+      oval(0,0,8,8,trim);
     } else if (breed === 'golden') {
       for (let k = 0; k < 6; k++) {
         pen.rotate(TAU / 6);

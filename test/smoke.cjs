@@ -33,16 +33,21 @@ try {
       assert.ok(fs.existsSync(helper) && fs.statSync(helper).size > 0, 'missing native helper ' + helper);
       fs.accessSync(helper, fs.constants.X_OK);
     }
-    for (const dir of ['assets/music', 'renderer/places']) {
-      for (const file of fs.readdirSync(path.join(root, dir)).filter(f => /\.(mp3|webp)$/.test(f))) {
-        const name = path.join(dir, file);
-        assert.ok(asar.extractFile(archive, name).equals(fs.readFileSync(path.join(root, name))), name);
+    // Compare every shipping script and asset. A stale mesh worker,
+    // portrait or update key can otherwise go unnoticed at boot.
+    for (const dir of ['assets','renderer','main','preload','shared']) {
+      for (const file of fs.readdirSync(path.join(root,dir),{recursive:true})) {
+        const name=path.join(dir,file);
+        const local=path.join(root,name);
+        if(fs.statSync(local).isFile())
+          assert.ok(asar.extractFile(archive,name).equals(fs.readFileSync(local)),name);
       }
     }
+    assert.ok(asar.extractFile(archive,'LICENSE').equals(fs.readFileSync(path.join(root,'LICENSE'))));
   }
   const child = spawnSync(exe, [...(packed ? [] : [root]), '--smoke'], {
     cwd: root,
-    timeout: 150000,
+    timeout: 265000,
     env: { ...process.env, TMP: sandbox, TEMP: sandbox, TMPDIR: sandbox },
     stdio: 'inherit'
   });
@@ -64,7 +69,7 @@ try {
       res.radialClosedAfterPick &&
       res.poopUi.cleared
   );
-  assert.equal(Object.keys(res.animTest).length, 6);
+  assert.equal(Object.keys(res.animTest).length, 15);
   assert.ok(Object.values(res.animTest).every((x) => x === 'ok'));
   assert.ok(
     res.debugShown && res.debugSeparate,
@@ -74,7 +79,7 @@ try {
     assert.equal(res.sizes?.[size]?.ok, true, JSON.stringify(res.sizes));
   assert.deepEqual([res.winSize.w, res.winSize.h], res.sizes.medium.dims);
   assert.deepEqual(settings.sizeChoices, ['small', 'medium', 'large']);
-  assert.ok(settings.hasNewControls && settings.breedBtns === 6 && !settings.err, JSON.stringify(settings));
+  assert.ok(settings.hasNewControls && settings.breedBtns === 15 && !settings.err, JSON.stringify(settings));
   assert.ok(data.cfgIsInQpet && data.hasRequest && data.hasResponse);
   assert.ok(brain.weather.ok && brain.chatTool.hasTool && brain.sleepTick.dream && brain.compaction.usedLLM);
   assert.ok(brain.pat.third && !brain.pat.first && !brain.pat.second);
@@ -105,7 +110,7 @@ try {
   );
   assert.equal(child.status, 0);
   console.log(
-    `Electron ${packed ? 'packaged' : 'source'}: six rigs, three sizes, separate debug, UI, settings, care, loopback weather and LLM, ${Object.keys(brain.companionship).length} companionship checks passed.`
+    `Electron ${packed ? 'packaged' : 'source'}: 15 rigs, three sizes, separate debug, UI, settings, care, loopback weather and LLM, ${Object.keys(brain.companionship).length} companionship checks passed.`
   );
 } finally {
   fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5 });

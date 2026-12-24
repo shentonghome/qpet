@@ -71,6 +71,7 @@
     }
     updatePet(info, reset=false) {
       const now=this.now();
+      const ownerDay=this.state.ownerDay;
       const breed=known(info?.breed)?info.breed:this.state.pet.breed;
       const changed=breed!==this.state.pet.breed;
       if (changed) {
@@ -85,6 +86,9 @@
       }
       if (reset) this.activate(core.createState(breed, cleanName(info?.name,core.NAMES[breed])));
       this.state.pet.name=cleanName(info?.name,this.state.pet.name);
+      this.state.ownerDay=ownerDay;
+      core.personalize(this.state,info || {});
+      for(const slot of Object.values(this.otherPets)) delete slot.petState.ownerDay;
       const tools=core.toolsForBreed(breed);
       this.publish('config');
       this.publish('reset',copy({state:this.state, tools,changed,reset}));
@@ -319,6 +323,10 @@
         core.applySustainEffects(s,this.active.action,seconds);
       }
       this.active=null;
+      if (ownerActive && !platform.night(this.config.experience,now)) {
+        const birthday=core.celebrate(s,now);
+        if(birthday) { this.playImmediate(birthday); this.broadcast(); return; }
+      }
       if (ownerActive && !this.queue.length && this.brief(now)) return;
       if (now-this.lastNudge>360000 && now-s.lastOwnerAt>12000 &&
           !core.mind.senses(s,now).quiet && !platform.night(this.config.experience,now)) {
@@ -359,11 +367,12 @@
     if (data?.version!==1 || !record(data.config) || !record(data.companions)) reject();
     const stats=Object.keys(core.createState().stats);
     function pet(s,id) {
-      if (!known(id) || s?.pet?.breed!==id || typeof s.pet.name!=='string' ||
+      if (!known(id) || s?.version>2 || s?.journal!=null || s?.pet?.breed!==id || typeof s.pet.name!=='string' ||
           !s.pet.name.trim() || !record(s.life) || !Number.isFinite(s.life.met) ||
           !record(s.stats) || !stats.every(k=>Number.isFinite(s.stats[k])) ||
           !Number.isFinite(s.lastTick) || typeof s.sleeping!=='boolean') reject();
       const result=core.sanitizeState(s);
+      delete result.companions;
       result.pet.name=cleanName(result.pet.name,core.NAMES[id]);
       result.memory=memory.sanitizeMemory(result.memory);
       result.recentActions=result.recentActions.filter(x=>typeof x==='string');

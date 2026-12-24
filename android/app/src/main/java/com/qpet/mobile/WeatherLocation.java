@@ -34,7 +34,7 @@ final class WeatherLocation implements LocationListener {
 
     void request(int id) {
         if (token!=0 || !activity.isVisible()) {
-            PetSession.get(activity).weatherResult(id,null);
+            PetSession.get(activity).hostResult(id,null);
             return;
         }
         token=id;
@@ -111,6 +111,6 @@ final class WeatherLocation implements LocationListener {
         }
         asking=false;
         cancellation=null;
-        PetSession.get(activity).weatherResult(id,result);
+        PetSession.get(activity).hostResult(id,result);
     }
 }

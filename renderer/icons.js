@@ -1,5 +1,9 @@
 // Small two-tone line drawings sized for the transparent 240px window.
 const paths = {
+  nook:'<path d="m2 11 10-9 10 9-2 1v8H4v-8z" fill="#ffc778"/><path d="M8 20v-5a4 4 0 0 1 8 0v5" fill="#fff5e5"/>',
+  friends:'<path d="m2 7 4 2h4l4-2v8a6 6 0 0 1-12 0z" fill="#ffc48e"/><path d="M14 16c9 1 8-12 3-12h-7L7 1 5 8" fill="#e1d6ff"/><path d="M6 14h.1M10 14h.1"/>',
+  shake_hands:'<path d="m3 12 6-5h4l8 6-6 6a4 4 0 0 1-5-.2L3 12ZM14 8l-4 4q-1 1-3-1l4-5q1-1 4 0l5 4M10 16l3 3m0-6 4 4" fill="#ffd9be"/>',
+  fortune:'<path d="m12 2 10 10-10 10L2 12Z" fill="#fa967a"/><path d="M8 11h8v3H8zm2-2h4m-2 2v5"/>',
   stroll: '<path d="M2 18l6-11 4 6 3-5 7 10z" fill="#c6e5c3"/><circle cx="14" cy="4" r="2" fill="#ffcb73"/><path d="M6 21c11-2-1-3 8-6" stroke-width="1.8"/>',
   yarn: '<circle cx="11" cy="11" r="8" fill="#ffaaa1"/><path d="M5 6q8 0 13 8M3 9q9 0 13 8M4 12q6 0 9 6M9 6l4-2M13 8l4-2M16 11l3-1M7 14l-1 2M15 18q3 4 7 1"/>',
   blanket: '<path d="M3 6q8-6 18 0v12Q11 14 3 20ZM3 9q8-5 18 0"/><path d="M14 10a3 3 0 1 1-4 4 4 4 0 0 0 4-4Z"/>',

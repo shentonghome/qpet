@@ -1,6 +1,6 @@
 import { companionMoves } from './companions.js';
 import { TAU, smooth } from '../math.js';
-import { gate, pulse, wave, rest, leap, scratch, lickPaw, salute, tumble, knead, shake } from './gestures.js';
+import { gate, pulse, wave, rest, leap, scratch, lickPaw, salute, tumble, shake } from './gestures.js';
 import { offer, gaze, noseTouch, peekaboo } from './gestures.js';
 import expression from '../expressions/husky.js';
 
@@ -142,7 +142,6 @@ const actions = {
     close: 0.807 * gate(u),
     tongue: 0.497 * gate(u)
   }),
-  knead: ({ elapsed: t }) => ({ ...knead(8.233 * t, 0.248), tilt: 0.124, nod: 0.094 }),
   slow_blink: ({ u }) => ({ close: gate(u, 0.212, 0.796, 0.246), earL: 0.187, tilt: 0.141 }),
   head_tilt: ({ u }) => ({
     tilt: 0.408 - 0.86 * smooth(0.32, 0.626, u),
@@ -166,7 +165,6 @@ const actions = {
     close: gate(u, 0.316, 0.837)
   }),
   refuse: ({ u }) => ({ look: 0.531 * wave(u, 2), tilt: -0.226, earL: 0.319, earR: -0.076, headZ: -0.118 }),
-  hiss: ({ u }) => ({ earBack: -0.333, headZ: 0.137, jaw: 0.561 * gate(u), nod: 0.166 }),
   growl: ({ u }) => ({
     stand: 1,
     bow: 0.406,
@@ -175,7 +173,6 @@ const actions = {
     headZ: 0.233,
     jaw: 0.438 + 0.079 * wave(u, 8)
   }),
-  meow: ({ u }) => ({ jaw: 0.616 * gate(u), tilt: 0.344 * gate(u), earR: 0.123 }),
   bark: ({ u }) => ({
     jaw: 0.91 * pulse(TAU * (2 * u - 0.471), 1.4),
     headZ: 0.25 * pulse(TAU * (2 * u - 0.47)),
@@ -239,13 +236,6 @@ const actions = {
     jaw: 0.783 * gate(u),
     nod: -0.229 * wave(u, 2),
     reach: 0.139
-  }),
-  tease: ({ u }) => ({
-    ...leap(u, [[0.391, 0.763, 0.818]]),
-    yaw: -0.593,
-    look: 0.554 * wave(u),
-    swatR: gate(u, 0.093, 0.343, 0.106),
-    tongue: 0.573
   }),
   bathe: ({ u }) => ({
     stand: 1,
@@ -334,7 +324,7 @@ const gait = {
   hindPhase: 0.152,
   lead: 0.073
 };
-const cycles = { groom: 2436, knead: 1310, tailplay: 1940, wander: 2100, pant: 1270, dig: 1530 };
+const cycles = { groom: 2436, tailplay: 1940, wander: 2100, pant: 1270, dig: 1530 };
 const habits = { min: 5.1, max: 8.8, choices: ['listen', 'peek', 'scratch', 'wink', 'shake', 'blep'] };
 function turn(k, dir, phase) {
   const step = 0.5 - 0.5 * cos(phase);

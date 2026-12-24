@@ -3,6 +3,7 @@ import { PI, TAU, V, lerp, smooth, clamp } from './math.js';
 import { gate } from './moves/gestures.js';
 import { contactAt, contactWorld } from './contact.js';
 import { Bed } from './bedding.js';
+import { discFlight, discRadius } from './disc.js';
 import { disposePet } from './petModel.js';
 const { sin, cos } = Math;
 const vanilla = 0xfff6dc,
@@ -172,7 +173,8 @@ function wand(parent) {
       // Keep the rod and cord on the viewer's side of the head. The lure
       // can meet a raised paw, but cannot travel behind the muzzle.
       const center = rig.head.getWorldPosition(V());
-      const pad = (rig.S.dog ? 1.49 : 1.329) * rig.root.scale.x;
+      const pad = Math.max(rig.S.dog?1.49:1.329,rig.face.noseTip.z+.204,
+        1.327*rig.S.head[0]) * rig.root.scale.x;
       const outward = (v) => {
         v.z = Math.max(v.z, center.z + pad);
         return v;
@@ -232,7 +234,7 @@ function wand(parent) {
 // on the outer side of the nose plane, even on the second leap.
 function disc(parent) {
   const g = group(parent);
-  const radius = 0.538;
+  const radius = discRadius;
   bead(g, coral, 0, 0, 0, 0.519, 0.071, 0.519);
   const rim = ring(g, butter, 0.483, 0.055, 0);
   ring(g, vanilla, 0.281, 0.015, 0.062);
@@ -241,32 +243,8 @@ function disc(parent) {
     radius,
     rim,
     update(u, p, rig, camera, a) {
-      const { head, face, root } = rig;
-      const grab = gate(u, rig.S.drop ? 0.324 : 0.214, 0.957, 0.164);
-      const side = rig.S.drop ? 1 : -1;
-      const arc = 1 - grab;
-      const lip = face.lip;
-      const inertia = a.vitals?.inertia || 0;
-      const fly = V(
-        side * arc * (1.93 - 3.87 * u) * (1 - 0.46 * inertia),
-        lip.y - 0.078 + arc * (0.495 + 0.537 * sin(PI * u)) * (1 - 0.52 * inertia),
-        lip.z + radius / head.scale.z + 0.019 + arc * 0.479
-      );
-      // Keep a free saucer in frame. Trim travel in muzzle space so the
-      // approach never cuts across the face, even if the head turns.
-      const project = (pos) => head.localToWorld(pos.clone()).project(camera).x;
-      if (arc > 0 && Math.abs(project(fly)) > 0.73) {
-        const x = fly.x;
-        let lo = 0,
-          hi = 1;
-        for (let i = 0; i < 7; i++) {
-          const k = (lo + hi) / 2;
-          fly.x = x * k;
-          if (Math.abs(project(fly)) > 0.73) hi = k;
-          else lo = k;
-        }
-        fly.x = x * lo;
-      }
+      const { head, root } = rig;
+      const {fly,arc,grab}=discFlight(a,u);
       g.position.copy(head.localToWorld(fly));
       g.scale.multiplyScalar(root.scale.x);
       head.getWorldQuaternion(g.quaternion);
@@ -313,8 +291,8 @@ function hand(parent) {
   bead(palm, skin, -0.157, -0.674, 0.104, 0.164, 0.242, 0.138).rotation.z = 0.38;
   const cuff = group(palm);
   cuff.position.set(0.107, -1.015, 0.165);
-  bead(cuff, 0x327e78, 0, -0.071, 0, 0.322, 0.182, 0.202);
-  for (let i = -3; i <= 3; i++) bead(cuff, 0x8ed6bf, 0.08 * i, 0.036, 0, 0.087, 0.117, 0.188);
+  bead(cuff, 0xa45262, 0, -0.071, 0, 0.322, 0.182, 0.202);
+  for (let i = -3; i <= 3; i++) bead(cuff, 0xf9af9e, 0.08 * i, 0.036, 0, 0.087, 0.117, 0.188);
   bead(cuff, butter, 0, -0.078, 0.196, 0.054);
   return {
     g,
@@ -379,9 +357,22 @@ function scratchBoard(parent) {
   g.add(bands);
   for (const s of [-1, 1]) bead(g, jade, 0.879 * s, 0.062, 0, 0.094, 0.086, 0.612);
   shade(g, 0, 0, 1.32, 0.777);
+  const traces=[];
+  for(const s of [-1,1])for(const dx of [-1,0,1]) {
+    const mark=piece(g,new T.BoxGeometry(.015,.006,1),0xa96941);
+    mark.position.x=.423*s+.083*dx;
+    mark.position.y=.142;
+    traces.push({s,mark});
+  }
   return {
     g,
     update(u, p, rig) {
+      for(const {s,mark} of traces){
+        const end=clamp(.5-s*p.digReach*.51);
+        mark.visible=p.claw>.55&&s*p.digLift<-.048;
+        mark.scale.z=.075+.343*end;
+        mark.position.z=.296-mark.scale.z*.5;
+      }
       const phase = gate(u, 0, 1, 0.108);
       g.scale.setScalar(phase * rig.root.scale.x);
       g.position.copy(rig.root.localToWorld(V(0, 0, 1.41 + 0.29 * (1 - phase))));
@@ -434,7 +425,7 @@ export class Accessories {
     const key =
       id === 'sharpen_claws'
         ? 'scratchBoard'
-        : id === 'invite'
+        : id === 'invite' || id==='bring_gift'
           ? 'offer'
           : a.touch || id === 'pat' || id === 'pet'
             ? 'hand'
@@ -446,7 +437,7 @@ export class Accessories {
                   ? id
                   : null;
     if (this.current) this.current.g.visible = false;
-    if (!key || a.encounter) return;
+    if (!key || a.encounter || a.carried>.012) return;
     const create = {
       hand,
       scratchBoard,
@@ -466,6 +457,11 @@ export class Accessories {
       item.g.scale.multiplyScalar(Math.max(0.001, 1 - smooth(0.04, 0.94, low)));
     }
     if (a.touch?.style === 'dodge') item.g.scale.multiplyScalar(1 - smooth(0.24, 0.51, u));
+    if(a.touch?.style==='handshake'){
+      const leg=a.rig.legs.find(l=>l.front&&l.s===a.round.side);
+      this.contact={parent:leg.foot,part:'paw',local:V(0,-.126,.18)};
+      item.g.scale.multiplyScalar(1-smooth(.443,.743,u));
+    }
     if (a.touch?.style === 'highfive') item.g.scale.multiplyScalar(1 - smooth(0.17, 0.49, u));
     a.rig.root.updateWorldMatrix(true, true);
     camera.updateMatrixWorld();

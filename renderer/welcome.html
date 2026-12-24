@@ -13,7 +13,7 @@
   <section id="stageBox" aria-label="伙伴预览">
     <img id="landscape" alt="">
     <div id="location"><span id="count"></span><span id="place"></span></div>
-    <button type="button" id="audition" aria-pressed="false" aria-label="试听主题音乐">
+    <button type="button" id="audition" aria-pressed="true" aria-label="试听主题音乐">
       <svg viewBox="0 0 24 24"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18.5" rx="3" ry="2.5"/><ellipse cx="17" cy="15.5" rx="3" ry="2.5"/></svg>
     </button>
     <div id="shade"></div>
@@ -40,11 +40,13 @@
 <dialog id="restoreRoom" aria-labelledby="restoreTitle" aria-describedby="restoreInfo">
   <h2 id="restoreTitle">带回小伙伴</h2>
   <p id="restoreInfo"></p>
+  <input hidden id="restorePassword" type="password" placeholder="备份密码" aria-label="备份密码" maxlength="128" autocomplete="off">
   <div>
     <button type="button" id="cancelRestore" autofocus>取消</button>
     <button type="button" id="confirmRestore">恢复小窝</button>
   </div>
 </dialog>
+<script src="../shared/catalog.js"></script>
 <script src="../shared/companionship.js"></script>
 <script src="../shared/petCore.js"></script>
 <script type="module" src="./welcome.js"></script>

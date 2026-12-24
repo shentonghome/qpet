@@ -108,8 +108,8 @@ function pattern({S,ivory,cream,sand,mix,mul,rgb}){
   };
 }
 
-export function build(density){
-  const cat=createCompanion({density,
+export function build(density,outfit,geometry){
+  const cat=createCompanion({geometry,outfit,density,
     breed:'american',pattern,
     head:[.986,.993,.995,2.382],
     shape:[2.213,.041,.026,1.03,1.073],
@@ -119,7 +119,6 @@ export function build(density){
     fur:[2.206,1.212,.842,.227,.081],
     iris:[0x66562a,0xd1c670,0xffee9f],
     nose:[0xc76662,0xffaba0],
-    band:[0x385e76,0x71b4be],charm:'clover',
     build:[1.043,1.106,1.021,.985,.942]
   });
   // The rose-coloured nose has a fine charcoal outline in both photographs.

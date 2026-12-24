@@ -25,7 +25,7 @@ assert.equal(typingAimAt(bounds, null, { x: 438, y: 390 }, fallback), fallback);
 assert.ok(typingAimAt({ ...bounds, x: 900 }, null, mouse, fallback).tx < 0);
 assert.equal(typingAimAt(bounds, null, null, fallback), null);
 const now = new Date(2026, 6, 1, 23, 15).getTime();
-const dogIds = ['husky', 'golden'];
+const dogIds = core.BREEDS.filter(b=>b.species==='dog').map(b=>b.id);
 const timings = new Set();
 const choices = new Set();
 const thirsty = core.createState('golden');
@@ -82,7 +82,10 @@ for (const { id } of core.BREEDS) {
   assert.ok(core.applyAction(state, 'sleep', until + 5000).ok, 'explicit bedtime');
   assert.ok(core.applyAction(state, 'wake', until + 6000).ok);
   assert.ok(core.protectedAwake(state, until + 6100));
-  if (dogIds.includes(id)) {
+  if (dogIds.includes(id) && state.pet.personality==='tsundere') {
+    assert.equal(core.touchResponse(state,'chin',false,now).touch.style,'shy');
+    assert.equal(core.touchResponse(state,'tail',false,now+220).touch.style,'dislike');
+  } else if (dogIds.includes(id)) {
     let gain = 0;
     for (let n = 0; n < 25; n++) {
       const reply = core.touchResponse(state, Object.keys(core.PARTS)[n % 7], n % 2 === 0, now + n * 220);
@@ -96,8 +99,8 @@ for (const { id } of core.BREEDS) {
     assert.match(core.describeState(state, now + 6500), /越来越开心/);
   }
 }
-assert.equal(timings.size, 6);
-assert.equal(choices.size, 6);
+assert.equal(timings.size, core.BREEDS.length);
+assert.equal(choices.size, core.BREEDS.length);
 assert.ok(core.getBreedToolActions('orange').includes('pounce'));
 assert.ok(core.getBreedToolActions('american').includes('knead'));
 const friend = core.createState('siamese');
@@ -136,10 +139,46 @@ assert.equal(core.touchResponse(shy, 'head', false, now + 29700).touch.style, 'd
 const scene = new Scene();
 const camera = new PerspectiveCamera(26, 240 / 350, 0.1, 80);
 const v = new Vector3();
+// Use the sculpted vertices, not a portrait thumbnail or a breed label.
+function faceIdentity(id,{S,face,legs,chest}) {
+  const bounds=g=>{g.computeBoundingBox();return g.boundingBox;};
+  const width=bounds(face.nose.geometry).getSize(v).x;
+  assert.ok(S.dog?width>.3:width<.26,id+' nose width');
+  assert.equal(face.whiskerTips.length>0,!S.dog,id+' whiskers');
+  const [,,x,y,tilt]=S.eye;
+  assert.ok(Math.abs(tilt)<.05&&x/y<1.15,id+' eye slope and aspect');
+  function brightness(mesh,filter=()=>true){
+    const {tint,position}=mesh.geometry.attributes;
+    let sum=0,n=0;
+    for(let k=0;k<tint.count;k++){
+      if(!filter(position.getX(k),position.getY(k),position.getZ(k)))continue;
+      sum+=tint.getX(k)+tint.getY(k)+tint.getZ(k);
+      n++;
+    }
+    assert.ok(n>0);
+    return sum/(3*n);
+  }
+  const mask=brightness(face.skull,(x,y,z)=>Math.abs(x)<.65&&Math.abs(y)<.43&&z>.6);
+  if(id==='devon'){
+    const attr=face.skull.geometry.attributes.position;
+    let jaw=0;
+    for(let k=0;k<attr.count;k++)if(Math.abs(attr.getY(k)+.54)<.025)jaw=Math.max(jaw,attr.getX(k));
+    assert.ok(jaw>1&&S.ear[0]>1.1&&mask>.72,'Devon rounded cheeks, broad ears and light mask');
+  }else if(id==='ragdoll'){
+    assert.ok(mask<.59&&brightness(chest)-mask>.31,'blue point mask and ivory bib');
+    for(const {foot} of legs)assert.ok(brightness(foot.children.find(c=>c.isMesh))<.55,'no white mittens on the blue point');
+    assert.ok(bounds(face.skull.children.find(m=>m.userData.fur).geometry).min.y<-1.24,'long, falling cheek hair');
+  }else if(id==='yorkie'){
+    assert.ok(mask>.8&&S.outfit.head==='bow','pale Yorkie and tied fringe');
+  }else if(id==='samoyed'){
+    assert.ok(mask>.88&&width>.385&&S.build[4]>1.34,'snow coat, broad nose and plumed tail');
+  }
+}
 for (const { id } of core.BREEDS) {
   const pet = buildPet(id),
     { rig } = pet;
   scene.add(pet.group);
+  faceIdentity(id,rig);
   const dog = !!rig.S.dog;
   const props = new Accessories(scene, dog);
   let time = 0;
@@ -199,7 +238,9 @@ for (const { id } of core.BREEDS) {
     advance(120);
     assert.equal(a.lastPose.loaf, 1);
   } else {
-    assert.ok(face.noseTip.z < 1.31 && face.noseTip.z > 1.16, id + ' muzzle length');
+    // The new spitz and shepherd sculpts have longer, projecting snouts.
+    const muzzle=({samoyed:[1.5,1.61],collie:[1.43,1.55],shiba:[1.41,1.57],yorkie:[1.34,1.49]})[id]||[1.16,1.31];
+    assert.ok(face.noseTip.z < muzzle[1] && face.noseTip.z > muzzle[0], id + ' muzzle length');
     const [x, y, w, h] = rig.S.eye;
     // A protruding bridge used to pull the lower inner lid into a hook.
     for (let i = 0; i <= 24; i++) {

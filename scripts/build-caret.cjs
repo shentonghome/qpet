@@ -6,7 +6,8 @@ const path = require('node:path');
 function build(ctx) {
   const target = ctx?.electronPlatformName || process.platform;
   const home = path.resolve(__dirname, '..');
-  const dir = path.join(home, 'build', 'native');
+  // The dev app can keep its helper open while a release is being built.
+  const dir = path.join(home, 'build', 'native', ctx && target === 'win32' ? 'release' : '');
   if (target === 'darwin') {
     const file = path.join(dir, 'QPetCaret');
     const source = path.join(home, 'native', 'QPetCaret.c');
@@ -38,6 +39,7 @@ function build(ctx) {
     return;
   }
   if (target !== 'win32' || process.platform !== 'win32') return;
+  if (ctx) require('./pack-windows.cjs')();
   const file = path.join(dir, 'QPetCaret.exe');
   const source = path.join(home, 'native', 'QPetCaret.cs');
   const framework = ['Framework64', 'Framework']

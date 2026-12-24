@@ -247,7 +247,7 @@ assert.deepEqual(usage, {
   outputMeasured: 2
 });
 console.log(
-  `Companionship: six temperaments, sleep and wake, habits, promises, weather, 3000 turns (${partial} partial / ${full} full compactions) passed.`
+  `Companionship: individual temperaments, sleep and wake, habits, promises, weather, 3000 turns (${partial} partial / ${full} full compactions) passed.`
 );
 for (const { id, species } of core.BREEDS) {
   const pet = buildPet(id),
@@ -360,5 +360,5 @@ for (const { id, species } of core.BREEDS) {
   disposePet(pet);
 }
 console.log(
-  'Vitality: six live rigs, bed pressure, contact through rolls, sleepy toys, invitations, scratch boards and dog speech passed.'
+  'Vitality: all live rigs, bed pressure, contact through rolls, sleepy toys, invitations, scratch boards and dog speech passed.'
 );

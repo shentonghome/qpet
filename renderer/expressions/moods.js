@@ -58,7 +58,8 @@ const feelings = {
   heal: 'sad',
   curl: 'sleepy'
 };
-export function feeling({ action, mods, attention, touch }) {
+export function feeling({ action, mods, attention, touch, forcedFace }) {
+  if (forcedFace && !mods.sleeping && action!=='sleep') return forcedFace;
   if (mods.sleeping && (action === 'pat' || action === 'pet')) return 'sleep';
   if (touch?.style === 'dodge') return 'startled';
   if (touch?.style === 'shy') return 'content';
@@ -74,6 +75,6 @@ export function feeling({ action, mods, attention, touch }) {
   return 'neutral';
 }
 export function readFace(name, table) {
-  const [eyes, smile, pupil, jaw, tongue, ears, brow, corners] = table[name];
+  const [eyes, smile, pupil, jaw, tongue, ears, brow, corners] = table[name] || table.neutral;
   return { name, eyes, smile, pupil, jaw, tongue, ears, brow, corners };
 }

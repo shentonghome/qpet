@@ -24,7 +24,7 @@ function run() {
       const p = spawnSync(require('electron'), [__filename], {
         windowsHide: true,
         encoding: 'utf8',
-        timeout: 50000,
+        timeout: 105000,
         env: { ...process.env, QPET_PHASE: phase, QPET_ROOT: dir }
       });
       if (p.error) throw p.error;
@@ -40,7 +40,7 @@ function run() {
       }
     }
     console.log(
-      'Welcome: cancel, six animated previews, name drafts, adoption and restart, tray, shortcuts, animation preview, diary and silent handoff passed.'
+      'Welcome: cancel, all animated previews, name drafts, adoption and restart, tray, shortcuts, animation preview, diary and silent handoff passed.'
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -60,18 +60,35 @@ async function check(w, app, phase, getMenu, press) {
     assert.equal(await js('typeof qpet'), 'undefined');
     if (phase === 'cancel') return;
     const choices = await js('document.querySelectorAll("#choices button").length');
-    assert.equal(choices, 6);
+    assert.equal(choices,core.BREEDS.length);
+    assert.equal(await js("document.getElementById('audition').getAttribute('aria-pressed')"),'true');
+    const settled=async id=>{
+      for(let i=0;i<160;i++) {
+        if(await js("document.getElementById('preview').dataset.breed")===id)return;
+        await wait(65);
+      }
+      throw Error('Timed out waiting for '+id);
+    };
     const portraits = await js(`Promise.all([...document.querySelectorAll('#choices img')].map(async img => {
       await img.decode();
       return img.naturalWidth;
     }))`);
     assert.equal(portraits.filter(width => width > 0).length, choices, 'missing pet portraits');
     const greeting = [];
+    const timings=[];
     for (const b of core.BREEDS) {
-      await wait(shots ? 1040 : 270);
+      await settled(b.id);
+      await wait(shots ? 1040 : 430);
+      assert.equal(await js("document.getElementById('preview').dataset.worker"),'true',b.id+' mesh worker fallback');
+      timings.push({
+        breed:b.id,
+        firstMs:await js("Number(document.getElementById('preview').dataset.first)"),
+        mountMs:await js("Number(document.getElementById('preview').dataset.wait)"),
+        rendererKiB:app.getAppMetrics().find(p=>p.pid===wc.getOSProcessId())?.memory.workingSetSize
+      });
       const info = await js(`(()=>{
        const canvas=document.querySelector('#preview');
-       return [document.querySelector('[aria-pressed=true]').dataset.breed,canvas.dataset.action,document.querySelector('#breed').textContent,canvas.width,document.body.scrollWidth-innerWidth,document.querySelector('#adopt').getBoundingClientRect().bottom-innerHeight];
+       return [document.querySelector('#choices [aria-pressed=true]').dataset.breed,canvas.dataset.action,document.querySelector('#breed').textContent,canvas.width,document.body.scrollWidth-innerWidth,document.querySelector('#adopt').getBoundingClientRect().bottom-innerHeight];
      })()`);
       assert.equal(info[0], b.id);
       assert.ok(core.ACTIONS[info[1]] && info[3] > 0, JSON.stringify(info));
@@ -102,11 +119,26 @@ async function check(w, app, phase, getMenu, press) {
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Left' });
     wc.sendInputEvent({ type: 'keyUp', keyCode: 'Left' });
     await wait(190);
-    assert.equal(await js("document.querySelector('[aria-pressed=true]').dataset.breed"), 'golden');
+    assert.equal(await js("document.querySelector('#choices [aria-pressed=true]').dataset.breed"), core.BREEDS.at(-1).id);
     await js(
-      `document.getElementById('prev').click();document.querySelector('#name').value='雪糕';document.getElementById('next').click();document.querySelector('[data-breed=husky]').click()`
+      `document.querySelector('[data-breed=husky]').click();document.querySelector('#name').value='雪糕';document.getElementById('next').click();document.querySelector('[data-breed=husky]').click()`
     );
     assert.equal(await js("document.querySelector('#name').value"), '雪糕');
+    await wait(242);
+    if(shots)await snap(w,'husky-arrival');
+    await settled('husky');
+    const jumpFirst=await js("Number(document.querySelector('#preview').dataset.first)");
+    assert.ok(jumpFirst<=await js("Number(document.querySelector('#preview').dataset.wait)"));
+    // Rapid reversals may finish an earlier background fade after the
+    // new one. Only the last choice should own the live pet and backdrop.
+    await wait(595);
+    assert.ok(await js("document.querySelector('#landscape').src.endsWith('/husky.webp')"));
+    assert.equal(await js("document.querySelectorAll('#stageBox img').length"),1);
+    assert.equal(await js("document.querySelectorAll('#stageBox canvas').length"),1);
+    if(shots){
+      const jumpMs=await js("Number(document.querySelector('#preview').dataset.wait)");
+      fs.writeFileSync(path.join(shots,scale+'-metrics.json'),JSON.stringify({timings,jumpMs,jumpFirst},null,2));
+    }
     const before = await js("document.querySelector('#preview').dataset.action");
     await js("document.querySelector('#preview').click()");
     await wait(300);

@@ -15,14 +15,15 @@ export class Lab {
     this.step=0;
     this.command(command||{});
   }
-  command({rate=1,bones,offline,side,loop,op}){
-    Object.assign(this,{rate,bones,offline,side,loop});
+  command({rate=1,bones,offline,side,loop,op,face,fragment,strength=1}){
+    Object.assign(this,{rate,bones,offline,side,loop,face,fragment,strength});
     if(op==='pause'||op==='step')this.paused=true;
     if(op==='resume')this.paused=false;
     if(op==='step')this.step+=1/30;
   }
   advance(a,dt){
     if(!this.active)return dt;
+    a.facePreview={face:this.face,fragment:this.fragment,strength:this.strength};
     const progress=(this.paused?0:Math.min(.12,dt)*this.rate)+this.step;
     this.step=0;
     this.now+=progress;
@@ -36,6 +37,7 @@ export class Lab {
   }
   end(actor){
     if(actor&&this.underlying){
+      actor.facePreview=null;
       actor.clock=this.underlying;
       actor.nextBlink=actor.clock()+1.17;
       actor.nextLight=0;

@@ -26,7 +26,7 @@ export function attentionPose(a,p,dt,ctx) {
   const orbit=Math.abs(angle(a.viewerYaw||0))+.93*Math.abs(a.viewerPitch||0);
   const cue = a.tone;
   const feel = cue && !a.vitals.quiet && !a.mods.sick && !a.mods.sleeping && !a.shot && !a.touch ?
-    smooth(0,.48,elapsed) * (1-smooth(.86,1,u)) * (1-clamp(attention*2)) : 0;
+    smooth(0,.48,elapsed) * (1-smooth(.86,1,u)) * (1-clamp(attention*2)) * clamp(cue.strength??1,.2,1) : 0;
   if (feel) {
     if (cue.emotion === 'happy' || cue.emotion === 'gentle') {
       p.smile += (.21 + .19 * Number(cue.emotion === 'happy')) * feel;
@@ -94,7 +94,7 @@ export function attentionPose(a,p,dt,ctx) {
   a.irisResponse=chase(a.irisResponse||0,goalPupil,dt,interest>.55?6.6:2.15);
   p.pupil+=a.irisResponse;
   if(!dog && gaze) {
-    const at={siamese:.397,british:.412,american:.34,orange:.388}[a.breed];
+    const at={siamese:.397,british:.412,american:.34,orange:.388}[a.breed]??.375;
     const slow=smooth(at,at+.104,u)*smooth(at+.303,at+.148,u);
     p.eyes*=1-.975*slow;
     p.smile=Math.max(p.smile,slow*.77);

@@ -3,13 +3,21 @@ import { V, PI, TAU, sq, gauss, smooth, spow } from '../math.js';
 import { makeStudio } from './surface.js';
 import { makeFace } from './face.js';
 import { makeBack } from './back.js';
+import { catalog } from '../catalog.js';
+import { trimHair } from './trimmings.js';
 
 const { sqrt, cos, sin, min, max, abs } = Math;
 
 // Head scales and elevation, facial section, ear and eye shapes come from each sculpt.
 // Build dimensions: barrel width, spine length, leg length, paw width, tail thickness.
-export function createCompanion(S) {
-  const studio = makeStudio(S);
+export function createCompanion({geometry, ...S}) {
+  S.outfit=catalog.outfit(S.breed,S.outfit);
+  S.charm=S.outfit.neck;
+  S.hasBell=S.charm==='bell';
+  const dye=parseInt(S.outfit.color.slice(1),16);
+  const tint=channel=>Math.round(255*.38+.62*(channel&255));
+  S.band=[dye,(tint(dye>>16)<<16)|(tint(dye>>8)<<8)|tint(dye)];
+  const studio = makeStudio(S,geometry);
   const {
     group,
     mesh,
@@ -38,20 +46,25 @@ export function createCompanion(S) {
     body = group(kit),
     head = group(kit);
   const face = makeFace(head, studio);
+  const ornament=trimHair(studio,head,face);
   const [, , , pawWidth, tailWidth] = S.build;
   const ribbon = group(body),
-    charm = group(ribbon, 0.012, -0.031, 0.857),
+    wear = group(ribbon),
+    charm = group(wear, 0.012, -0.031, 0.857),
     bell = group(charm, 0, -0.19, 0.028);
   function band(a, b, r, h, d) {
     const f = r + d * spow(cos(b), 0.667);
     return [f * sin(a), h * spow(sin(b), 0.685) - 0.052 * cos(a), (f + 0.015) * cos(a)];
   }
   const [neckColor, trimColor] = S.band;
+  if (['bichon','ragdoll','samoyed','yorkie','collie'].includes(S.breed))wear.scale.set(1.034,1.054,1.06);
+  wear.visible=S.charm!=='off';
+  charm.visible=S.charm!=='plain' && wear.visible;
   const r = 0.796,
     thick = 0.052,
     ht = 0.099;
   grid(
-    ribbon,
+    wear,
     116,
     38,
     (u, v) => {
@@ -62,7 +75,7 @@ export function createCompanion(S) {
   );
   for (const edge of [-1, 1]) {
     const border = Array.from({ length: 100 }, (_, i) => band((TAU * i) / 100, edge * 0.778, r, ht, thick));
-    tube(ribbon, border, 0.012, 0xffdc90, fabric, 144, 8, true);
+    tube(wear, border, 0.012, 0xffdc90, fabric, 144, 8, true);
   }
   ring(charm, 0, -0.066, 0, 0.062, 0.012, gold);
   if (S.charm === 'bone') {
@@ -78,7 +91,7 @@ export function createCompanion(S) {
   } else if (S.charm === 'clover') {
     for (const x of [-0.065, 0.065])
       for (const y of [-0.065, 0.065]) oval(bell, x, y, 0.018, 0.08, 0.08, 0.048, 0xffcb55, gold, 22, 14);
-    oval(bell, 0, 0, 0.065, 0.047, 0.047, 0.028, 0x387b69, smoothMat, 18, 12);
+    oval(bell, 0, 0, 0.065, 0.047, 0.047, 0.028, dye, smoothMat, 18, 12);
   } else if (S.charm === 'moon') {
     const curve = [];
     for (let i = 0; i < 29; i++) {
@@ -123,9 +136,10 @@ export function createCompanion(S) {
       23,
       7
     );
-    const sprig = group(ribbon, -0.466, -0.041, 0.645);
+    const sprig = group(wear, -0.466, -0.041, 0.645);
+    sprig.visible=S.hasBell;
     sprig.rotation.y = -0.637;
-    oval(sprig, 0, -0.019, 0.032, 0.109, 0.079, 0.083, 0x3f9973, fabric);
+    oval(sprig, 0, -0.019, 0.032, 0.109, 0.079, 0.083, dye, fabric);
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? 1 : -1;
       oval(
@@ -136,7 +150,7 @@ export function createCompanion(S) {
         0.117,
         0.066,
         0.032,
-        i ? 0x7aa342 : 0x95c95c,
+        i ? 0xe09659 : 0xffc475,
         velvet,
         32,
         18
@@ -170,7 +184,11 @@ export function createCompanion(S) {
   const heart = mesh(bell, new T.ShapeGeometry(heartShape,12),
     new T.MeshBasicMaterial({color:0xe94053,toneMapped:false}),
     S.charm==='moon' ? .085 : 0, S.charm==='bell' ? .042 : S.charm==='moon' ? .05 : .002,
-    {bell:.156,clover:.098,star:.092,moon:.087,fish:.063,bone:.055}[S.charm]);
+    {bell:.156,clover:.098,star:.092,moon:.087,fish:.063,bone:.055}[S.charm]??.12);
+  if(!charm.visible && ornament) {
+    ornament.add(heart);
+    heart.position.set(0,0,.131);
+  }
   heart.visible=false;
   heart.userData.size = S.charm === 'bell' ? .068 : .057;
   heart.scale.setScalar(heart.userData.size);
@@ -224,6 +242,7 @@ export function createCompanion(S) {
       furLength,
       (p, n, d) => {
         d.set(p.x * 0.23, -1, p.z * 0.24);
+        if(S.mane && length0>3)d.set(.473*p.x,-1,.486*p.z);
         return 1;
       },
       0.0077
@@ -304,8 +323,13 @@ export function createCompanion(S) {
   const [bib,drop,depth,tuft] = {
     siamese:[.799,.593,.79,.083], british:[.808,.57,.756,.049],
     american:[.721,.556,.699,.038], orange:[.755,.523,.699,.043],
-    husky:[.777,.613,.739,.066], golden:[.754,.622,.727,.091]
+    husky:[.777,.613,.739,.066], golden:[.754,.622,.727,.091],
+    calico:[.768,.53,.736,.044],tuxedo:[.717,.572,.694,.036],devon:[.69,.526,.692,.03],
+    ragdoll:[.913,.68,.79,.162],bichon:[.769,.63,.756,.077],yorkie:[.699,.605,.69,.115],
+    shiba:[.764,.59,.745,.059],samoyed:[.875,.693,.784,.142],collie:[.741,.67,.731,.088]
   }[S.breed];
+  // Clearance for the folded wrist at the front of this pet's bib.
+  const cuffReach = depth + .255 + tuft * 1.23;
   const chest = oval(
     body,
     0,
@@ -323,6 +347,17 @@ export function createCompanion(S) {
   );
   fur(chest, 47800, tuft, (p, n, d) => {
     d.set(-.121*p.x+.305*sin(p.x*17+p.z*12+p.y*4),-1, .03+.164*cos(p.x*12+p.y*9));
+    if(S.mane){
+      const side=smooth(.186,.673,abs(p.x));
+      d.x=1.176*p.x+.139*sin(p.y*17.2-p.x*8);
+      d.y=-1.23+.096*cos(p.x*18);
+      if(S.mane==='silk'){
+        const feather=side*smooth(.432,-.028,p.y);
+        d.x+=p.x*(.364+.294*side);
+        return .754+.702*side+.562*feather+.217*smooth(-.085,-.52,p.y);
+      }
+      return .72+.562*side+.424*smooth(-.085,-.52,p.y);
+    }
     return 1 + 0.25 * smooth(0.04, 0.56, p.z);
   });
   const bodyShade = shadow(0, -0.024, 0, 1.81, 1.471, 0.31, 0.237),
@@ -335,8 +370,8 @@ export function createCompanion(S) {
       (0.182 + 0.018 * t + 0.052 * sin(PI * t) + 0.064 * (1 - smooth(0.038, 0.352, t))) *
       sqrt(max(0, 1 - sq(max(0, (t - 0.919) / 0.081)))),
     paint.tail,
-    21800,
-    0.075
+    S.mane?38200:21800,
+    S.mane==='silk'?.174:S.mane?.136:.075
   );
   // A fitted neck fills the collar even when the shoulders rotate in a gallop.
   const ruff = oval(
@@ -344,20 +379,41 @@ export function createCompanion(S) {
     0,
     0.035,
     0,
-    0.858,
-    0.489,
-    0.816,
+    0.818,
+    0.611,
+    0.789,
     (p) => paint.neck(p, mix(cream, ivory, 0.35 + 0.316 * p.z), true),
     velvet,
     66,
-    38
+    38,
+    p=>{p.x*=1+(S.mane?.298:.164)*smooth(.087,.342,p.y);}
   );
   fur(ruff, 8900, 0.021, (p,n,d) => {
     const back = smooth(-.065,-.6,p.z);
     d.x = p.x * .32 * back;
     d.z = -.36 * back;
+    if(p.y>.105)return 1+3.79*smooth(.105,.425,p.y);
     return 1 + 2.63 * back;
   });
+  // Only surfaces that touch the collar share its transform. Its local
+  // matrix remains correct during a camera move, a handoff or a visit.
+  if(wear.visible) {
+    const bandSpace={value:new T.Matrix4()},bandWorld={value:wear.matrixWorld};
+    const pile=surfaceMat('HAIR');
+    for(const source of [chest,ruff]){
+      source.material=pile;
+      for(const layer of source.children)if(layer.userData.fur)layer.material=pile;
+    }
+    for(const mat of [pile,torso.material]){
+      mat.defines.COLLAR=1;
+      Object.assign(mat.uniforms,{bandSpace,bandWorld});
+    }
+    const project=()=>bandSpace.value.copy(wear.matrixWorld).invert();
+    for(const source of [chest,ruff,torso]) {
+      source.onBeforeRender=project;
+      for(const layer of source.children)layer.onBeforeRender=project;
+    }
+  }
   const legs = [];
   for (const front of [true, false])
     for (const s of [-1, 1]) {
@@ -380,7 +436,7 @@ export function createCompanion(S) {
           );
         },
         front ? 14300 : 15700,
-        0.041
+        S.mane?.063:S.breed==='yorkie'?.066:.041
       );
       const foot = group(kit),
         pads = group(foot);
@@ -411,7 +467,7 @@ export function createCompanion(S) {
       fur(
         toes,
         6040,
-        0.028,
+        S.mane?.047:S.breed==='yorkie'?.059:.028,
         (p, n, d) => {
           d.set(0.4 * p.x, -0.59, 0.9);
           return 0.88;
@@ -520,7 +576,9 @@ export function createCompanion(S) {
     torso,
     back,
     chest,
+    cuffReach,
     ribbon,
+    wear,ornament,
     charm,
     bell,
     heart,

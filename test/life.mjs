@@ -9,7 +9,7 @@ import { framePet } from '../renderer/framing.js';
 import { Accessories } from '../renderer/accessories.js';
 import { pupilWidth } from '../renderer/rhythm.js';
 import { lowestVertex } from '../renderer/rigBounds.js';
-import { Handoff } from '../renderer/handoff.js';
+import { Handoff, greetingKind } from '../renderer/handoff.js';
 
 const hour = 3600000;
 const today = new Date(new Date().getFullYear() - 1, 5, 7, 12).getTime();
@@ -187,9 +187,31 @@ for (const { id, species } of core.BREEDS) {
   disposePet(pet);
   assert.equal(scene.children.length, 0);
 }
-for (const kind of ['nose', 'arch', 'circle', 'sniff']) {
-  const old = stage('siamese'),
-    next = stage(kind === 'sniff' ? 'golden' : 'american');
+const examples = {
+  nose:['siamese','american'], arch:['british','devon'], circle:['siamese','american'],
+  sniff:['siamese','golden'], nod:['orange','shiba'], blink:['calico','ragdoll'],
+  cheek:['ragdoll','tuxedo'], bow:['collie','bichon'], wait:['husky','british'],
+  wag:['yorkie','samoyed'], peek:['shiba','devon'], gift:['british','siamese']
+};
+const kinds=new Set();
+for(const first of core.BREEDS)for(const second of core.BREEDS){
+  if(first===second)continue;
+  const pair=[first,second].map(p=>({breed:p.id,species:p.species}));
+  let last='';
+  for(let n=0;n<72;n++){
+    const quiet=n>=60;
+    const kind=greetingKind(...pair,((n*13)%37)/37,{count:1,game:n%3===2?'ball':''},quiet);
+    assert.notEqual(last,kind);
+    last=kind;
+    if(quiet)assert.ok(['nod','blink'].includes(kind));
+    if(kind==='arch'||kind==='cheek')assert.ok(pair.every(p=>p.species==='cat'));
+    if(kind==='bow'||kind==='wag')assert.ok(pair.every(p=>p.species==='dog'));
+    kinds.add(kind);
+  }
+}
+assert.deepEqual(kinds,new Set(Object.keys(examples)));
+for (const [kind,[from,to]] of Object.entries(examples)) {
+  const old = stage(from), next = stage(to);
   if (kind === 'circle') {
     const fresh = core.createState('american');
     next.a.setModifiers(fresh, core.lifeSummary(fresh));
@@ -205,6 +227,7 @@ for (const kind of ['nose', 'arch', 'circle', 'sniff']) {
     assert.ok(h.update(1 / 15));
     framePet(camera, next.a, 1 / 15, next.view);
     h.frame(camera);
+    if(kind==='gift'&&i===42)assert.ok(h.gift.visible&&h.gift.position.toArray().every(Number.isFinite));
     const p = next.a.lastPose;
     maxArch = Math.max(maxArch, p.arch);
     minZ = Math.min(minZ, p.z);
@@ -221,6 +244,7 @@ for (const kind of ['nose', 'arch', 'circle', 'sniff']) {
   assert.equal(h.update(1 / 15), false);
   h.dispose();
   assert.deepEqual(scene.children, [next.pet.group]);
+  if(kind==='gift')assert.equal(h.gift.parent,null);
   next.a.play('idle', 1300);
   next.step(7.24);
   assert.ok(Math.cos(next.a.lastPose.yaw) > 0.99, 'must not unwind the circle');
@@ -243,4 +267,4 @@ for (const cut of [0.1, 1.35, 2.85, 4.44]) {
   assert.ok(Math.cos(next.a.lastPose.yaw) > 0.99);
   disposePet(next.pet);
 }
-console.log('Life: care, growth, touch, props, sleep, four greetings and interrupted handoffs passed.');
+console.log('Life: care, growth, touch, props, sleep, twelve greetings and interrupted handoffs passed.');

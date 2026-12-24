@@ -61,8 +61,8 @@ function pattern({cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb,S}){
     tail(t){return mix(rgb(0x8b5b49),mix(cocoa,seal,.72),smooth(0,.888,t))}
   };
 }
-export function build(density){
-  return createCompanion({density,
+export function build(density,outfit,geometry){
+  return createCompanion({geometry,outfit,density,
     breed:'siamese',pattern,
     head:[.979,.993,.999,2.37],
     shape:[2.195,.044,.021,1.038,1.045],
@@ -72,7 +72,6 @@ export function build(density){
     fur:[2.326,1.313,.814,.233,.081],
     iris:[0x172c54,0x3494d7,0x7ee3ff],
     nose:[0x462a34,0x965a5d],
-    band:[0x197967,0x66bea1],charm:'bell',
     build:[1.112,1.112,1,1.031,.925]
   });
 }

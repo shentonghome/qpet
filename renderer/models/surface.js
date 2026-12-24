@@ -4,14 +4,19 @@ const { sin, cos, abs, sqrt, max, pow, min } = Math;
 
 // Local, seeded coat generation. Colors in these shaders are authored in display space.
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
-export function makeStudio(S) {
+export function makeStudio(S, transfer) {
   const density = S.density ?? .34;
-  const brush={press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
+  const brush={strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
   const dark = { value: 0 },
     mouth = { value: 0 },
     opening = { value: new T.Vector4() },
     moodCurve = { value: 0 };
   let seed = 749;
+  function receive(kind,m,n) {
+    const data=transfer.read(kind,m,n);
+    seed=data.seed;
+    return data.geo;
+  }
   function rand() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -41,11 +46,18 @@ export function makeStudio(S) {
     throat = { value: V() };
   const lightV = `
 attribute vec3 tint;
+#ifdef EAR_BEND
+ uniform vec3 bendEar;
+#endif
 #ifdef HAIR
  attribute float fibre;
  uniform vec4 press,ruffle;
+ uniform vec3 strokeDir;
 #endif
 varying vec3 col,norm,eye,pos,world;
+#ifdef COLLAR
+ uniform mat4 bandSpace,bandWorld;
+#endif
 #ifdef TRUNK
  uniform vec4 sections[33];
 #endif
@@ -74,6 +86,13 @@ void main(){
  normal0.xz=normal.xz/q.xy;
  normal0.y-=dot(normal0.xz,position.xz*slope.xy+slope.zw);
  #endif
+ #ifdef EAR_BEND
+ // A tapered displacement deforms the fabric of the ear around its
+ // fixed root. Move the shell, edge hairs and inner velvet together.
+ float f=smoothstep(.06,1.15,abs(local.y));
+ local+=bendEar*f;
+ normal0.y-=dot(normal0,bendEar)*sign(position.y)*1.36*sqrt(max(0.,4.*f*(1.-f)));
+ #endif
  world=(modelMatrix*vec4(local,1.)).xyz;
  col=tint;norm=normalMatrix*normal0;pos=position;
  #ifdef HAIR
@@ -82,7 +101,9 @@ void main(){
  if(fibre>0. && press.w>.001){
    vec3 d=world-press.xyz;
    float area=press.w*(1.-smoothstep(.002,.194,dot(d,d)))*fibre;
-   world-=normalize(mat3(modelMatrix)*normal0)*.041*area;
+   vec3 outward=normalize(mat3(modelMatrix)*normal0);
+   vec3 tangent=strokeDir-outward*dot(outward,strokeDir);
+   world+=(tangent*.058-outward*.055)*area;
    col*=1.-.069*area;
  }
  #ifdef TRUNK
@@ -95,13 +116,26 @@ void main(){
  }
  #endif
  #endif
+ #ifdef COLLAR
+ // Compress the pile inside the collar in its own moving frame, then
+ // release gradually above and below each stitched edge.
+ vec3 knit=(bandSpace*vec4(world,1.)).xyz;
+ float r=length(knit.xz);
+ float dy=abs(knit.y+.052*knit.z/.815);
+ float pressure=(1.-smoothstep(.102,.24,dy))*(1.-smoothstep(1.034,1.192,r));
+ if(pressure>.0 && r>.796) {
+   knit.xz*=mix(1.,.796/r,pressure);
+   world=(bandWorld*vec4(knit,1.)).xyz;
+   col*=1.-.058*pressure;
+ }
+ #endif
  #ifdef BENT
  // Continue the warm saddle across the outside of the folded thigh.
  float sock=haunch*smoothstep(.115,.437,s*.05)*(1.-smoothstep(.49,.745,s*.05));
  col*=1.-vec3(.057,.123,.145)*sock;
  col+=haunch*vec3(.083,.047,.034)*smoothstep(.49,.72,s*.05);
  #endif
- #ifdef TRUNK
+ #if defined(TRUNK) || defined(HAIR)
  // The underside of the soft coat flattens progressively against the floor.
  // View-space normals follow the derivative of that compression.
  if(world.y<.085){
@@ -110,10 +144,8 @@ void main(){
    vec3 up=viewMatrix[1].xyz;
    norm+=up*dot(up,norm)*(1./max(.04,compression)-1.);
  }
- vec4 mv=viewMatrix*vec4(world,1.);
- #else
- vec4 mv=viewMatrix*vec4(world,1.);
  #endif
+ vec4 mv=viewMatrix*vec4(world,1.);
  eye=-mv.xyz;
  gl_Position=projectionMatrix*mv;
 }`;
@@ -187,6 +219,17 @@ void main(){
  float groove=length(p-vec2(0.,clamp(p.y,-.398,-.306)))-.011;
  float line=min(edge-width,groove);
  float pore=min(length(p-vec2(.241,-.339)),min(length(p-vec2(.294,-.386)),length(p-vec2(.332,-.326))))-.011;
+ #ifdef DOG_LIP
+ // A single curved sweep beneath a broad muzzle. The centre remains
+ // connected to the nose even when the lips turn up in a smile.
+ float d=clamp(p.x/.202,0.,1.);
+ float smileLine=-.463-.013*sin(3.141593*d)+.064*pow(d,2.49);
+ float widthDog=.017-.009*d*d;
+ float arch=length(vec2(max(0.,p.x-.202),p.y-smileLine))-widthDog;
+ float vertical=length(vec2(p.x,p.y-clamp(p.y,-.461,-.337)))-.008;
+ line=min(arch,vertical);
+ pore=1.;
+ #endif
  float aa=clamp(.52*fwidth(line),.001,.009);
  float ink=1.-smoothstep(-aa,aa,line);
  float dots=1.-smoothstep(-.004,.004,pore);
@@ -198,7 +241,7 @@ void main(){
  c=mix(c,c*vec3(.885,.872,.99)+vec3(.02,.01,.036),night*.75);
  gl_FragColor=vec4(c,1.);
 }`,
-      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dog ? 1.19 : 1 } },
+      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : 1) } },
       { defines: { [style]: 1, GROVE: 1 }, side: T.DoubleSide }
     );
   }
@@ -207,6 +250,7 @@ void main(){
     smoothMat = surfaceMat('SATIN');
   // Parametric surfaces have their own color and ambient occlusion fields.
   function grid(parent, m, n, fn, mat = velvet, reverse = false) {
+    if(transfer?.read)return mesh(parent,receive('grid',m,n),mat);
     const p = [],
       c = [],
       uv = [],
@@ -245,6 +289,7 @@ void main(){
         ns.setXYZ(b, q.x, q.y, q.z);
       }
     }
+    transfer?.record?.('grid',m,n,geo,seed);
     return mesh(parent, geo, mat);
   }
   function oval(parent, x, y, z, rx, ry, rz, color, mat = velvet, m = 64, n = 40, alter) {
@@ -270,6 +315,7 @@ void main(){
     const [amount, length, girth, ruffle, variation] = S.fur;
     const soft=count>40000;
     count = Math.round(count * density * amount * (soft?1.17:1));
+    if(transfer?.read)return attachCoat(o,receive('fur',count,len));
     len *= length;
     width *= girth * 1.33;
     const geo = o.geometry,
@@ -334,6 +380,13 @@ void main(){
       }
       const guard=soft&&rand()<.177;
       let l = len * (guard?.94+rand()*.416:.42+rand()*.589) * (scale ?? 1);
+      if(S.breed==='devon'||S.breed==='bichon'){
+        const wave=rt.y*38+sin(rt.x*15)*1.64+rt.z*11;
+        const curl=cos(33*rt.x+23*rt.z+1.4*sin(wave*.64));
+        dir.x+=.613*sin(wave);dir.z+=.62*curl;
+        l*=1+.31*cos(wave)+.21*curl;
+        tc.multiplyScalar(1+.052*sin(wave));
+      }
       dir.addScaledVector(nm, -dir.dot(nm)).normalize();
       side.set(rnd(), rnd(), rnd()).normalize();
       dir
@@ -356,6 +409,7 @@ void main(){
       if(soft){
         // Raised middle, tapered tip that falls back along the natural direction of the fur.
         bow.copy(nm).multiplyScalar(.115).addScaledVector(comb,.098);
+        if(S.breed==='devon'||S.breed==='bichon')bow.addScaledVector(nm,.29);
         mid.lerpVectors(rt,tip,.47).addScaledVector(bow,l);
         a.copy(mid).addScaledVector(side,-.649).toArray(P,k+6);
         a.copy(mid).addScaledVector(side,.649).toArray(P,k+9);
@@ -382,6 +436,10 @@ void main(){
     fg.setAttribute('position', new T.BufferAttribute(P, 3));
     fg.setAttribute('normal', new T.BufferAttribute(N, 3));
     fg.setAttribute('tint', new T.BufferAttribute(C, 3));
+    transfer?.record?.('fur',count,len/length,fg,seed);
+    return attachCoat(o,fg);
+  }
+  function attachCoat(o,fg) {
     const hairs = mesh(o, fg, velvet);
     hairs.userData.fur = true;
     hairs.raycast = () => {};

@@ -129,7 +129,7 @@ for (const { id } of core.BREEDS) {
   const list=platform.clips(core,id);
   const preview=list.filter(x=>x.group!=='guest').map(x=>x.id);
   assert.deepEqual(list.filter(x=>x.group==='guest').map(x=>x.id),Object.keys(platform.guests));
-  assert.deepEqual(preview.sort(), [...new Set([...core.getBreedToolActions(id), 'sneeze'])].sort());
+  assert.deepEqual(preview.sort(), [...new Set([...core.getBreedToolActions(id), 'sneeze','carried'])].sort());
   for (const name of ['gaze', 'peekaboo', 'nose_touch']) {
     assert.ok(core.getBreedPlanActions(id).includes(name));
     assert.ok(core.planAllowed(s, name, now));
@@ -168,7 +168,7 @@ for (const { id } of core.BREEDS) {
   if (id === 'husky') assert.ok(p.jaw > 0.38 && p.smile > 1 && p.tongue === 0);
   disposePet(pet);
 }
-assert.equal(unique.size, 6);
+assert.equal(unique.size, core.BREEDS.length);
 console.log(
-  'Affection: six distinct gazes, cooldown, quiet conditions, care timestamps, Lv.131, persistent preview list, shortcut conflicts and false typing triggers passed.'
+  'Affection: distinct gazes for every companion, cooldown, quiet conditions, care timestamps, Lv.131, persistent preview list, shortcut conflicts and false typing triggers passed.'
 );

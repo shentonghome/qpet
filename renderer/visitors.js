@@ -1,5 +1,6 @@
 import { group, bead, stem, glow, star } from './miniatures.js';
 import * as T from './three.js';
+import { personal, keepsake } from './keepsakes.js';
 import { flightAt } from './flight.js';
 import { TAU, smooth, clamp } from './math.js';
 
@@ -185,12 +186,18 @@ const definitions = {
   feather: [plume, 7.47, .135],
   ufo: null
 };
-export const visitors = Object.keys(definitions);
+export const sharedVisitors=Object.keys(definitions);
+export const visitors=[...sharedVisitors,...Object.values(personal)];
 export function invitedVisitor(message) {
+  const gifts={金鱼:'goldfish',小金鱼:'goldfish',餐巾:'napkin',光斑:'prism',小橘子:'citrus',雪团:'snowball',树枝:'stick',花瓣:'petal',
+    猜球:'cups',猜猜小球:'cups',晒暖:'beam',纸角:'page',吹泡泡:'bubble',泡泡:'bubble',两颗毛球:'flock',雪花:'crystal',枫叶:'maple',丝带:'ribbon'};
+  const gift=message.trim().replace(/^(?:我?想看|看看|来一[条根片只颗团]?)/,'').replace(/[吧呀！!]$/,'');
+  if(Object.hasOwn(gifts,gift))return gifts[gift];
   const noun = /^(?:我?想看|看看|来[一只个架片根]*|请来|叫来|邀请|看)?(?:小)?(蝴蝶|鸟|瓢虫|纸飞机|羽毛|飞碟|ufo)(?:来玩|吧|呀|！|!)?$/iu.exec(message.trim())?.[1];
   return noun && ({'蝴蝶':'butterfly', '鸟':'bird', '瓢虫':'ladybug', '纸飞机':'plane', '羽毛':'feather', '飞碟':'ufo', ufo:'ufo'})[noun.toLowerCase()];
 }
 export function makeVisitor(layer, kind, direction = 1) {
+  if(Object.values(personal).includes(kind))return keepsake(layer,kind,direction);
   if(kind==='ufo') return abduction(layer,direction);
   const [builder, duration, scale] = definitions[kind];
   const mover = group(layer);

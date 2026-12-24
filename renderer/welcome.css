@@ -106,7 +106,7 @@ main {
   overflow: hidden;
   min-width: 0;
 }
-#landscape {
+#landscape, .pastPlace {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -115,6 +115,10 @@ main {
   object-position: 50% 27%;
   z-index: -3;
 }
+.outgoing, .arrival { pointer-events:none; }
+.arrival { object-fit:contain; }
+#stageBox[aria-busy=true] p { font-size:0; }
+#stageBox[aria-busy=true] p::after { content:'朝你跑来啦…'; font-size:12px; }
 #stageBox::before {
   content: '';
   position: absolute;
@@ -170,7 +174,7 @@ main {
   bottom: 11%;
   z-index: -1;
 }
-canvas {
+canvas, .arrival {
   width: 100%;
   height: 88%;
   position: absolute;
@@ -237,9 +241,9 @@ h1 {
 }
 #choices {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(8, 1fr);
   gap: 7px;
-  margin: 19px 1px 25px;
+  margin: 13px 4px 16px;
 }
 #choices button {
   border-radius: 50%;
@@ -329,9 +333,10 @@ small {
 @media (max-width: 485px), (max-height: 462px) {
   #location { top: 8px; left: 8px; padding: 5px 8px; font-size: 11px; }
   #audition { top: 7px; right: 7px; }
-  #landscape { object-position: 50% 20%; }
+  #landscape, .pastPlace { object-position: 50% 20%; }
 }
 @media (max-height: 462px) {
+  #choices {grid-template-columns:repeat(15,36px);overflow:auto;scrollbar-width:none;padding:5px;}
   header {
     height: 37px;
   }
@@ -393,6 +398,8 @@ small {
     grid-template-columns: 1fr;
     grid-template-rows: 42% 58%;
   }
+  #choices {grid-template-columns:repeat(15,40px);overflow:auto;scrollbar-width:none;padding:5px;}
+  #profile {min-width:0;}
   #stageBox p {
     display: none;
   }
@@ -403,7 +410,7 @@ small {
     font-size: 18px;
   }
   #choices {
-    margin: 10px 3px;
-    max-width: 250px;
+    margin: 7px 3px;
+    max-width: 352px;
   }
 }

@@ -92,4 +92,4 @@ assert.equal(breaks.sitting,0);
 breaks.reset();
 breaks.tick(now,true,prefs);
 assert.deepEqual(advance(30,{standMinutes:10,waterMinutes:15}),[[true,false],[false,true],[true,false],[true,true]]);
-console.log('Experience: four platform profiles, six voices, sleeping purr, mute options and independent active-time reminders passed.');
+console.log('Experience: four platform profiles, 15 voices, sleeping purr, mute options and independent active-time reminders passed.');

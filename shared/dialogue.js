@@ -11,7 +11,16 @@
     orange: ['sniff', '这么多……能换几条小鱼干？'],
     american: ['flex_paw', '这些符号会跑吗？我想抓！'],
     husky: ['head_tilt', '汪？'],
-    golden: ['wave', '这个我不会，给你加个油！']
+    golden: ['wave', '这个我不会，给你加个油！'],
+    calico:['twice_rub','我只会蹭蹭。你需要两次吗？'],
+    tuxedo:['pretend','等我先观察一下。'],
+    ragdoll:['slow_blink','让我在你身边看你做吧。'],
+    devon:['ear_scout','咦？这是我还没听过的词。'],
+    bichon:['head_tilt','歪歪头，也没想明白。'],
+    collie:['listen','我会帮你守着，别忘了歇一歇。'],
+    samoyed:['sunny_smile','这可难倒我啦。给你一个笑脸吧！'],
+    shiba:['secret_look','唔……我去旁边想一想。'],
+    yorkie:['head_tilt','我只懂打扮自己呀。']
   };
   const comfort = {
     siamese: ['rub', '那我靠近一点，陪你歇一会儿。'],
@@ -19,9 +28,19 @@
     orange: ['lie', '这里暖和，分你一半。'],
     american: ['head_tilt', '先不玩了，陪你。'],
     husky: ['lie', '呜……脑袋给你枕。'],
-    golden: ['rub', '辛苦啦，靠着我歇一会儿吧。']
+    golden: ['rub', '辛苦啦，靠着我歇一会儿吧。'],
+    calico:['rub','靠着你坐一会儿，好吗？'],
+    tuxedo:['slow_blink','今天就不捣乱了。我在这儿呢。'],
+    ragdoll:['pillow_chin','我的毛很软，给你靠一会儿。'],
+    devon:['listen','我听着呢。慢慢说。'],
+    bichon:['come','我来啦，给你抱。'],
+    collie:['company','这会儿我来守着，你闭上眼睛歇一歇。'],
+    samoyed:['rub','我把暖呼呼的这面留给你。'],
+    shiba:['lie','一起发会儿呆吧。'],
+    yorkie:['chin_rest','我把下巴轻轻搁在这里，陪着你。']
   };
   const tricks = [
+    'shake_hands','fortune','keyboard',
     'sit',
     'stand',
     'lie',
@@ -98,6 +117,40 @@
     const say = (response, strict = true) => ({ response, strict });
     const cleaned = text.replace(/[，。！～、,“”‘’：:!?「」\s]/g, '');
     const explicit = { explicit: true };
+    const meeting=/开会|会议/.test(cleaned);
+    if(meeting && /撤销|取消|忘[记掉]|恢复原来|不再需要/.test(cleaned)&&
+       /约定|安静|陪伴|趴下|别叫|习惯|规矩/.test(cleaned)){
+      mind.coach(s,{meet:''});
+      if(s.intent?.type==='quiet')s.intent=null;
+      return say(['slow_blink','好，开会时的约定已经取消了。']);
+    }
+    if(meeting&&/(?:时|时候|以后|每次|下次)/.test(cleaned)&&
+       /别叫|不要叫|别出声|安静|趴着|趴下|坐好|猫面包|别吵|别打扰/.test(cleaned)&&
+       !/如果|假如|朋友|同事|[他她]在/.test(cleaned)){
+      const cat=core.getBreed(breed).species==='cat';
+      const meet=cat&&/猫面包/.test(cleaned)?'loaf':/坐好|坐着/.test(cleaned)?'sit':'lie';
+      mind.coach(s,{meet});
+      return say(['slow_blink','记住了，你开会时我会安静'+({loaf:'收起小爪子',sit:'坐好',lie:'趴好'})[meet]+'。']);
+    }
+    if(s.corrections?.meet&&/^(我|现在|我现在|我正在|我在|我要|我去|我开始)?(开会中|开会了?|正在开会|在开会|会议开始了)[哦啊啦呀]?$/.test(cleaned)){
+      mind.intent(s,t,'quiet',{...explicit,duration:3600});
+      s.corrections.until=t+3600000;
+      return say([mind.meetingPose(s),'我就在这里。']);
+    }
+    if(/^(?:我|已经|我已经)?(?:开完会了?|散会了?|忙完了?|下班了?|有空了?)/.test(cleaned)){
+      const c=s.corrections||={};
+      c.freeUntil=t+15*60000;
+      if(c.until>t&&s.intent?.type==='quiet')s.intent=null;
+      c.until=0;
+    }
+    const less=cleaned.match(/^(?:以后|请你|你)?(?:少|不要总|别老|别总|少一点)(?:跟我|找我|让我|主动)?(击掌|邀玩|玩耍|邀我玩|求摸摸|蹭我)/);
+    if(less){
+      mind.coach(s,{less:less[1]==='击掌'?'offer_paw':/摸|蹭/.test(less[1])?'seek_touch':'invite_play'});
+      return say(['slow_blink','嗯，我会少主动邀请你做这件事。']);
+    }
+    if(/^(?:恢复|撤销|取消)(?:原来的?)?(?:邀请频率|少邀请|减少邀请|邀请偏好)$/.test(cleaned)){
+      mind.coach(s,{less:''});return say(['slow_blink','好，像以前一样。']);
+    }
     if (/^请?(?:你|能不能)?(?:(?:我?想|好想)?听听?(?:猫咪|你)?的?)?(?:给我)?(?:来|打)?个?(?:呼噜+|咕噜咕噜|purr)(?:声|一下|一会儿)?(?:吧|好吗|吗|呀)?[？~]*$/i.test(cleaned))
       return { cmd: 'purr' };
     if (
@@ -224,7 +277,16 @@
           british: ['slow_blink', '哼……当然啦。'],
           siamese: ['rub', '那，再摸一下嘛。'],
           orange: ['sniff', '有没有小鱼干奖励？'],
-          american: ['wink', '嘿嘿，看见了吧！']
+          american: ['wink', '嘿嘿，看见了吧！'],
+          calico:['twice_rub','再夸一句好不好？'],
+          tuxedo:['pretend','哼哼，早就算好啦。'],
+          ragdoll:['pillow_chin','最喜欢听你这么说了。'],
+          devon:['ear_scout','两只耳朵都听见啦！'],
+          bichon:['dance_steps','高兴得停不下来啦。'],
+          collie:['herd_watch','下次我也会好好看着。'],
+          samoyed:['sunny_smile','笑一个给你看！'],
+          shiba:['secret_look','才没有开心得摇尾巴呢。'],
+          yorkie:['parade','那我再给你看看这一边。']
         }[breed],
         false
       );

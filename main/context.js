@@ -74,6 +74,8 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
         .map((h) => h.name + (h.familiar ? '（这个时段）' : ''))
         .join('、'),
     s.preferences?.quiet ? '不主动提醒。' : '',
+    info.coaching?.notes.length?'陪伴偏好（可修正）'+info.coaching.notes.join('、'):'',
+    mind.meeting(s,t)?'主人正在开会，当前只安静陪伴。':'',
     '有效约定：' + ((s.promises || []).map((r) => `「${r.cue}」→${r.action}`).join('、') || '无'),
     s.waitingPlay > t ? '等主人明确说忙完后再玩' : '',
     s.appointment?.day >= mind.day(t)
