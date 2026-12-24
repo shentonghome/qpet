@@ -404,6 +404,7 @@ async function boot() {
         });
     };
   $('#btnSaveSettings').onclick = save;
+  $('#showGuide').onclick = () => qpet.showGuide();
   $('#btnResetPet').onclick = resetPet;
   $('#btnClose').onclick = () => qpet.closeSettings();
   window.addEventListener('keydown', (e) => {

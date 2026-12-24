@@ -26,6 +26,7 @@ app.whenReady().then(async () => {
     if (breeds && breeds !== 'all' && !breeds.split(',').includes(breed)) continue;
     const options = {
       breed, moves: moves && moves !== 'all' ? moves.split(',') : null, samples, side,
+      scenery: process.argv.includes('--scene'),
       size: Number(process.env.STUDIO_SIZE) || 181, columns: Number(process.env.STUDIO_COLUMNS) || 6,
       offset: Number(process.env.STUDIO_OFFSET) || 0, bed: process.argv.includes('--bed') ? 'always' : 'off', cover: process.argv.includes('--cover')
     };

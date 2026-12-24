@@ -116,7 +116,29 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(b.state.pet.name, '雪糕');
   assert.deepEqual(Object.values(b.companions).filter((c) => c.days).length, 1);
   assert.ok(!findDebug());
-  if (phase === 'adopt') return;
+  if (phase === 'adopt') {
+    assert.equal(b.config.hintGestureSeen,false);
+    await snap(w, 'guide');
+    for (let i=0; i<4; i++) {
+      const title = await js(`(() => {
+        const panel = document.querySelector('#firstSteps');
+        const r = panel.getBoundingClientRect();
+        if (panel.hidden || r.top < 0 || r.bottom > innerHeight || r.width < 64) return '';
+        const t = panel.querySelector('b').textContent;
+        panel.querySelector('[data-next]').click();
+        return t;
+      })()`);
+      assert.ok(title);
+    }
+    assert.ok((await api('bootstrap()')).config.hintGestureSeen);
+    assert.ok(await js("document.getElementById('firstSteps').hidden"));
+    return;
+  }
+  assert.ok(b.config.hintGestureSeen);
+  assert.ok(await js("document.getElementById('firstSteps').hidden"));
+  await api('showGuide()');
+  assert.equal(await js("document.getElementById('firstSteps').hidden"),false);
+  await js("document.querySelector('[data-skip]').click()");
   press('Ctrl+Alt+Shift+D');
   assert.ok(findDebug());
   const preview = (id) => getMenu().getMenuItemById('preview:' + id);
@@ -139,6 +161,9 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal((await api('getState()')).behavior.actionId, 'gaze');
   await wait(1050);
   // Tap the face in the real gaze pose. It should answer with a nose touch.
+  // Startup uses showInactive so the app does not take focus while typing.
+  w.focus();
+  await wait(150);
   const { width, height } = w.getContentBounds();
   const face = { x: Math.round(width * 0.5), y: Math.round(height * 0.41) };
   wc.sendInputEvent({ type: 'mouseMove', ...face });
@@ -241,7 +266,7 @@ else {
           app,
           phase,
           () => menu,
-          (key) => callbacks.get(key)()
+          (key) => callbacks.get(process.platform === 'darwin' ? key.replace('Ctrl+Alt','Command+Option') : key)()
         );
         assert.deepEqual(errors, []);
         fs.writeFileSync(path.join(dir, phase + '.done'), 'ok');

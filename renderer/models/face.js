@@ -443,7 +443,7 @@ void main(){
     nose.position.y = -0.285 + noseTick * 0.009;
     for (const { whisker, root } of whiskerTips) {
       // Fold the whiskers against the down-facing cheek, not under its weight.
-      const press = smooth(0, 0.71, -Math.sin(p.flip) * Math.sign(root)) * p.sleep;
+      const press = smooth(0, 0.71, -Math.sin(p.flip) * Math.sign(root)) * Math.max(p.sleep,p.lie);
       whisker.scale.x = 1 - 0.51 * press;
       whisker.position.x = root * (1 - whisker.scale.x);
       whisker.rotation.z = 0.024 * noseTick * Math.sign(root);

@@ -1,5 +1,8 @@
 import { PetSound } from './sound.js';
+import { Atmosphere } from './atmosphere.js';
+import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
+import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
 import { Handoff } from './handoff.js';
 import { contactAt } from './contact.js';
@@ -21,14 +24,21 @@ const qpet = window.qpet;
 const platform = window.QPetPlatform;
 const sound = new PetSound();
 const edge = new EdgeTab(() => qpet.undock());
+const guide = new Guide(() => {
+  config.hintGestureSeen = true;
+  qpet.markHintSeen();
+  refreshHover();
+});
 let frameRequest = 0;
 let prefs = platform.preferences();
 function configureExperience() {
   prefs = platform.preferences(config?.experience);
+  document.body.classList.toggle('no-effects', !prefs.scenery);
   sound.configure(prefs, !!config?.docked || document.hidden || !!state?.preferences?.quiet);
   const wasDocked = edge.side;
   edge.set(config?.docked, state?.pet.breed);
   if (config?.docked || document.hidden) {
+    atmosphere?.clear();
     cancelAnimationFrame(frameRequest);
     frameRequest = 0;
     typingTarget.active = false;
@@ -74,6 +84,7 @@ let breeds = [];
 let renderer = null;
 let screenShadow = null;
 let scene = null;
+let atmosphere = null;
 let camera = null;
 let pet = null;
 let animator = null;
@@ -148,6 +159,7 @@ function initThree() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
   scene = new THREE.Scene();
+  atmosphere = new Atmosphere(scene);
   lightProps(scene);
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
   camera.lookAt(0.35, 2.0, 0.05);
@@ -382,6 +394,12 @@ function loop() {
     }
   }
   updateDebug(dt);
+  const occupied = !!(chatOpen || radialOpen || typingTarget.active || dragState || handoff ||
+    rightPress || previewTimer || state.sleeping || state.preferences?.quiet);
+  atmosphere.update(camera, animator, {
+    visitors: prefs.visitors && !animator?.vitals?.quiet && !platform.night(prefs),
+    scenery: prefs.scenery, busy: occupied, hidden: !!(radialOpen || handoff || dragState)
+  });
   renderer.render(scene, camera);
   if (pet) screenShadow.draw(animator.lastPose);
   updateCuriosity();
@@ -412,6 +430,7 @@ function loadPet(breedId, changed = false) {
   if (!renderer) return;
   try {
     sound.stop();
+    atmosphere.clear();
     const next = buildPet(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
@@ -455,6 +474,7 @@ function loadPet(breedId, changed = false) {
 let previewTimer = null;
 function endPreview(resume = true) {
   if (!previewTimer) return;
+  atmosphere.clear();
   clearTimeout(previewTimer);
   previewTimer = null;
   delete $('#stage').dataset.preview;
@@ -486,6 +506,7 @@ function previewAction(id) {
   animator.nextClimate = animator.vitals;
   const duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
   respondWithSound({ actionId: id, source: 'preview', dur: duration });
+  atmosphere.play({ actionId: id, dur: duration }, demo.pet.breed, prefs, true);
   animator.play(id, duration, '预览 · ' + def.name, { mode: def.kind });
   $('#stage').dataset.preview = id;
   previewTimer = setTimeout(endPreview, duration);
@@ -522,6 +543,9 @@ function receiveAction(payload) {
       props.pending = null;
     }
     respondWithSound(payload);
+    const direct = payload.directed || ['command','ui'].includes(payload.source);
+    if (direct || (!state.preferences?.quiet && !chatOpen && !typingTarget.active && !platform.night(prefs)))
+      atmosphere.play(payload, state.pet.breed, prefs);
     animator.play(payload.actionId, payload.dur || 2400, payload.label || '', {
       mode: payload.mode,
       hold: !!payload.hold,
@@ -1006,6 +1030,14 @@ async function sendChat() {
   const input = $('#chatInput');
   const text = input.value.trim();
   if (!text) return;
+  const visitor = invitedVisitor(text);
+  if (visitor) {
+    input.value = '';
+    closeChat();
+    if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
+    else if (!handoff && !config.docked) atmosphere.invite(visitor, true);
+    return;
+  }
   sendBusy = true;
   $('#chatSend').disabled = true;
   input.value = '';
@@ -1035,7 +1067,7 @@ function overPetModel(x, y) {
 
 function computeInteractive(target, x, y) {
   if (orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
-  if (target && target.closest && target.closest('.hud,.chatbar,.radial-item,.poop-btn')) return true;
+  if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps')) return true;
   if (target && target.id === 'stage') return overPetModel(x, y);
   return false;
 }
@@ -1297,6 +1329,7 @@ function bindUi() {
   });
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (guide.open && !chatOpen && !radialOpen) guide.finish();
       orbit.reset();
       cancelRightPress();
       closeChat();
@@ -1399,6 +1432,11 @@ function bindIpc() {
     if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
   });
   qpet.onUi((what) => {
+    if (what === 'guide') {
+      dismissFromBlur();
+      guide.start(config);
+      return;
+    }
     if (what?.type === 'break') {
       if (config.docked) edge.notice(what.text);
       else showBubble(what.text, 5300);
@@ -1481,28 +1519,15 @@ async function boot() {
   updateToolUi();
   updateHud();
   initThree();
-  if (config && !config.hintGestureSeen) {
-    try {
-      if (qpet.markHintSeen) qpet.markHintSeen();
-    } catch (e) {}
-    setTimeout(function () {
-      if (
-        !handoff &&
-        !chatOpen &&
-        !radialOpen &&
-        !previewTimer &&
-        !core.isAffection(animator?.action) &&
-        animator?.action !== 'flex_paw'
-      )
-        showBubble('左键拍拍 · 按右键滑动顺毛 · 按住不动再滑选，松开执行', 5200);
-    }, 2600);
-  }
+  if (!config.hintGestureSeen) guide.start(config);
   loadPet(state.pet.breed);
   if (!state.sleeping) {
     setTimeout(() => {
       const br = breedOf(state.pet.breed);
       const greet = br.species === 'dog' ? '汪！主人好呀～' : '喵～主人好呀！';
       if (
+        guide.open ||
+        config.docked ||
         handoff ||
         previewTimer ||
         core.isAffection(animator?.action) ||

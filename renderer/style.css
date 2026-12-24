@@ -31,6 +31,52 @@ body {
 .hidden {
   display: none !important;
 }
+#firstSteps {
+  position: absolute;
+  z-index: 34;
+  left: 50%;
+  bottom: 7px;
+  width: min(94%, 280px);
+  transform: translateX(-50%);
+  padding: 7px 10px 8px;
+  border: 1px solid #cfddcc;
+  border-radius: 16px;
+  color: #22493d;
+  background: #fffdf5f7;
+  box-shadow: 0 3px 10px #31220f29;
+  font-size: 12px;
+  line-height: 1.48;
+}
+body.handoff #firstSteps,
+body:has(.chatbar:not(.hidden),.radial:not(.hidden),.hud:not(.hidden),#stage[data-preview],#stage.orbiting) #firstSteps {
+  display: none;
+}
+#firstSteps p { margin: 2px 0 5px; }
+#firstSteps .step-header, #firstSteps .step-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#firstSteps button {
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: #526c61;
+}
+#firstSteps [data-skip] { font-size: 11px; margin-right: -5px; }
+#firstSteps [data-next] { background: #226552; color: #fffcf6; }
+#firstSteps button:hover { text-decoration: underline; }
+#firstSteps .step-footer span { display: flex; gap: 4px; }
+#firstSteps i { background: #d3dfd6; width: 5px; height: 5px; border-radius: 4px; }
+#firstSteps i.current { width: 13px; background: #41997c; }
+@media (max-width: 150px) {
+  #firstSteps { font-size: 10px; line-height: 1.35; padding: 5px; bottom: 2px; border-radius: 10px; }
+  #firstSteps [data-skip] { font-size: 10px; }
+  #firstSteps p { margin: 1px 0 3px; }
+}
 #edgeTab, #edgeNotice, body.docked > :not(#edgeTab, #edgeNotice) {
   display: none !important;
 }
@@ -138,9 +184,8 @@ body.docked #edgeTab, body.docked #edgeNotice:not(:empty) {
   opacity: 0;
   transition: opacity 0.3s;
 }
-body.is-sleeping .zzz {
-  opacity: 1;
-  animation: zzz 2.8s ease-in-out infinite;
+body.is-sleeping:not(.no-effects) .zzz {
+  animation: zzz 2.8s ease-in-out 2;
 }
 @keyframes zzz {
   0% {

@@ -602,6 +602,7 @@ function syncDebugWindow() {
 function createWindow() {
   win = new BrowserWindow({
     ...initialBounds(),
+    acceptFirstMouse: true,
     transparent: true,
     frame: false,
     resizable: false,
@@ -3551,6 +3552,11 @@ function setupIpc() {
     config.hintGestureSeen = true;
     saveConfig();
     return publicConfig();
+  });
+  ipcMain.handle('qpet:guide', () => {
+    if (!win || envLocked) return;
+    showExistingPet();
+    sendToRenderer('pet:ui', 'guide');
   });
 
   ipcMain.handle('qpet:setApiKey', function (e, key) {

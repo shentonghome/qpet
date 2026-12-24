@@ -3,6 +3,7 @@ import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
 import { framePet } from './framing.js';
 import { lightProps } from './accessories.js';
+import { Atmosphere, welcomeTint } from './atmosphere.js';
 
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true 
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 const scene = new THREE.Scene();
+const atmosphere = new Atmosphere(scene);
 lightProps(scene);
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
 function resize() {
@@ -63,6 +65,8 @@ function select(i) {
   for (const btn of $('choices').children)
     btn.setAttribute('aria-pressed', String(btn.dataset.breed === b.id));
   if (pet) disposePet(pet);
+  $('stageBox').style.setProperty('--tint', welcomeTint(b.id));
+  atmosphere.welcome(b.id);
   pet = buildPet(b.id);
   scene.add(pet.group);
   actor = new PetAnimator(pet.rig, pet);
@@ -116,6 +120,7 @@ function tick() {
   if (performance.now() > next) greet();
   actor.update(dt);
   framePet(camera, actor, dt, view);
+  atmosphere.update(camera, actor);
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
 }
@@ -124,6 +129,7 @@ window.addEventListener(
   'pagehide',
   () => {
     disposePet(pet);
+    atmosphere.clear();
     renderer.dispose();
   },
   { once: true }

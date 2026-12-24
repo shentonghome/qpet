@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('qpet', {
   markHintSeen: function () {
     return ipcRenderer.invoke('qpet:markHintSeen');
   },
+  showGuide: () => ipcRenderer.invoke('qpet:guide'),
   setApiKey: function (key) {
     return ipcRenderer.invoke('qpet:setApiKey', key);
   },

@@ -81,8 +81,25 @@ export function salute(u, beats, amplitude, side, lean = 0.17) {
   };
 }
 export function tumble(u, side) {
-  const f = smooth(0.226, 0.811, u);
-  return { ...rest(0.79), flip: side * f * TAU, x: side * (f - 0.5) * 0.57, headY: -0.067, tailLift: -0.07 };
+  // Lower a shoulder, flop onto the flank, wriggle belly-up and use that
+  // same flank to push back up. The jaw must not become the rotation axis.
+  const flank = gate(u, 0.105, 0.934, 0.226);
+  const back = gate(u, 0.288, 0.784, 0.182);
+  const rock = wave(u-0.08, 4.2) * back;
+  const f = 1.24 * flank + 1.39 * back + 0.214 * rock;
+  return {
+    ...rest(0.38 + 0.29 * flank),
+    flip: side * f,
+    bellyUp: 0.83 * back,
+    yaw: -side * (0.168 + 0.627 * gate(u, 0, 1, 0.285)) + 0.124,
+    x: -side * (0.29 * flank + 0.056 * rock),
+    headX: -side * 0.127 * flank,
+    headY: -0.067,
+    tilt: side * (-0.19 * flank + 0.088 * rock),
+    nod: 0.163 * flank - 0.182 * back,
+    tailLift: -0.07, wag: wave(u,2.98)*0.33*flank,
+    pawL: (0.131 + 0.098 * rock) * back, pawR: (0.131 - 0.098 * rock) * back
+  };
 }
 export function knead(a, h) {
   return {
@@ -272,11 +289,11 @@ export function peekaboo({ u }, breed) {
     peek = gate(u, 0.406, 0.98, 0.16);
   const side = ['siamese', 'husky', 'british'].includes(breed) ? 1 : -1;
   return {
-    knock: 0.94 * hide,
+    knock: hide,
     press: 0.26 * hide,
-    headY: -0.248 * hide + 0.062 * peek,
-    headX: -0.215 * hide + side * 0.162 * peek,
-    look: -0.145 * hide,
+    headY: -0.426 * hide + 0.062 * peek,
+    headX: -0.091 * hide + side * 0.162 * peek,
+    look: -0.054 * hide,
     tilt: side * (lively ? 0.27 : 0.16) * peek - 0.115 * hide,
     nod: 0.133 * hide - 0.12 * peek,
     close: 0.952 * gate(u, 0.17, 0.483, 0.11),

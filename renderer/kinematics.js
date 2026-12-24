@@ -339,7 +339,8 @@ export function poseRig(rig, p, t, phase, motion) {
   }
   // A roll pivots around the folded body, with the head clearing the floor.
   const angle = p.flip,
-    weight = 1 - cos(angle);
+    weight = 1 - cos(angle),
+    reclining = max(sleep, p.lie);
   kit.rotation.z = angle;
   kit.position.set(0.911 * sin(angle), 1.03 * weight, 0);
   root.position.set(p.x, 0, p.z);
@@ -361,8 +362,8 @@ export function poseRig(rig, p, t, phase, motion) {
     const swing = S.drop
       ? -0.46 * earMove + 0.104 * sin(beat + 0.33 * s) * (walking + fast) - 0.351 * p.tilt
       : earMove;
-    const sideFold = sleep * smooth(0.1, 0.72, -s * sin(angle));
-    const backFold = sleep * smooth(0.98, 1.78, weight);
+    const sideFold = reclining * smooth(0.1, 0.72, -s * sin(angle));
+    const backFold = reclining * smooth(0.98, 1.78, weight);
     ears[i].rotation.z = -s * (earTilt + swing + twitch + (S.drop ? 0 : 0.643 * clamp(weight)));
     ears[i].rotation.x =
       p.earBack -
@@ -392,7 +393,7 @@ export function poseRig(rig, p, t, phase, motion) {
   }
   // The head is wider than the rib cage. While lying on a side or back,
   // settle the spine into the floor independently of the head's pivot.
-  const settle = smooth(0.28, 0.676, weight) * sleep;
+  const settle = smooth(0.28, 0.676, weight) * reclining;
   const above = kit.position.y + torso.position.x * sin(angle) + torso.position.y * cos(angle);
   const drop = settle * max(0, above - (0.897 + 0.71 * (width - 1) - 0.109 * p.bellyUp));
   const lower = V(-sin(angle) * drop, -cos(angle) * drop, 0);
@@ -480,7 +481,7 @@ export function poseRig(rig, p, t, phase, motion) {
       orient.slerp(angles(-1.23 + 0.302 * p.ripple, s * 0.288, 0.114 * s), swat);
       foot.lerp(contactPoint.clone().add(V(-0.048, -0.338 + 0.031 * lick, 0.094 - 0.059 * lick)), groom);
       orient.slerp(angles(-1.475 + 0.416 * lick, 2.623, 0.215), groom);
-      foot.lerp(V(-0.572, 1.58 + 0.143 * p.press, 1.49 + 0.255 * p.press + 0.48 * st), knock);
+      foot.lerp(V(-0.601, 1.974 + 0.116 * p.press, 1.376 + 0.163 * p.press + 0.48 * st), knock);
       orient.slerp(angles(-1.53 - 0.065 * p.press, -0.057, 0.15), knock);
     } else {
       foot.z += 0.284 * fold;
