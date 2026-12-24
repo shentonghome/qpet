@@ -9,9 +9,11 @@
     "start": "electron .",
     "test": "node test/motion.mjs && node test/layers.mjs && node test/experience.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/windowLayout.cjs",
     "inspect:motion": "node test/studio.cjs",
-    "test:desktop": "node test/desktop.cjs",
+    "test:desktop": "node test/desktop.cjs && node test/single.cjs",
     "test:welcome": "node test/welcome.cjs",
     "pack": "electron-builder --dir --config scripts/unpacked.cjs",
+    "pack:mac": "electron-builder --mac dir --arm64 --x64",
+    "dist:mac": "electron-builder --mac dmg --arm64 --x64",
     "dist": "electron-builder",
     "prestart": "node scripts/build-caret.cjs",
     "test:caret": "powershell.exe -NoProfile -File test/caret.ps1",
@@ -52,7 +54,13 @@
       ]
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "category": "public.app-category.entertainment",
+      "minimumSystemVersion": "11.0",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "extraResources": [
+        { "from": "build/native/QPetCaret", "to": "native/QPetCaret" }
+      ]
     },
     "linux": {
       "target": "AppImage"

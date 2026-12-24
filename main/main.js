@@ -80,6 +80,7 @@ let lastStatsSave = 0;
 let weatherLastTry = 0;
 let dragMoved = false;
 let dragPos = null;
+let quitting = false;
 const SMOKE = process.argv.indexOf('--smoke') !== -1;
 // Smoke tests reset the pet and overwrite credentials. Keep those writes isolated.
 const smokeHome = SMOKE ? fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-smoke-')) : null;
@@ -105,7 +106,7 @@ const DEFAULT_CONFIG = {
   autonomySeconds: 45,
   sleepAutonomyMinutes: 45,
   alwaysOnTop: true,
-  clickThrough: process.platform !== 'linux',
+  clickThrough: platform.passthrough,
   tool: 'hand',
   hintGestureSeen: false,
   shortcuts: true,
@@ -664,6 +665,11 @@ function createWindow() {
   win.on('resize', () => {
     if (debugWin) syncDebugWindow();
   });
+  win.on('close', (event) => {
+    if (quitting || !tray) return;
+    event.preventDefault();
+    minimizePet();
+  });
   win.on('closed', function () {
     clearTimeout(movingTimer);
     win = null;
@@ -829,7 +835,7 @@ function buildTrayMenu() {
       }
     }
   ];
-  if (process.platform !== 'linux') {
+  if (platform.passthrough) {
     items.push({
       label: '鼠标穿透（悬停宠物/按钮时可点）',
       type: 'checkbox',
@@ -873,7 +879,8 @@ function createTray() {
     tray = new Tray(process.platform === 'darwin' ? icon.resize({ width: 18, height: 18 }) : icon);
     tray.setToolTip('QPet 桌面宠物');
     tray.setContextMenu(buildTrayMenu());
-    tray.on('click', toggleWindow);
+    // The macOS menu bar opens its context menu on a primary click.
+    if (process.platform !== 'darwin') tray.on('click', toggleWindow);
     // macOS reports hover directly; Windows is polled against tray.getBounds() below
     if (process.platform === 'darwin') {
       try {
@@ -971,7 +978,7 @@ function setClickThrough(v) {
   sendToRenderer('pet:config', publicConfig());
 }
 function toggleWindow() {
-  if (!win) return;
+  if (!win) return showExistingPet();
   if (config.dockSide) return setDock(null);
   if (win.isVisible()) minimizePet();
   else win.showInactive();
@@ -3616,7 +3623,7 @@ function setupIpc() {
   });
   ipcMain.on('qpet:hover', function (e, interactive) {
     if (!win || !config.clickThrough || config.dockSide) return;
-    if (process.platform === 'linux') return;
+    if (!platform.passthrough) return;
     win.setIgnoreMouseEvents(!interactive, { forward: true });
   });
   ipcMain.handle('qpet:setClickThrough', function (e, enabled) {
@@ -3771,24 +3778,26 @@ function chooseFirstCompanion() {
   });
   panel.loadURL('app://qpet/renderer/welcome.html');
 }
-const gotLock = SMOKE ? true : app.requestSingleInstanceLock();
+app.setName('QPet');
+function showExistingPet() {
+  if (quitting || !state) return;
+  if (!welcomeWin && !win) createWindow();
+  if (win && config.dockSide) setDock(null);
+  const main = welcomeWin || win;
+  if (main.isMinimized()) main.restore();
+  main.show();
+  main.focus();
+}
+// The test harness redirects userData to its own temporary profile, so the
+// same per-profile lock is safe during smoke tests.
+const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', function () {
-    if (welcomeWin) {
-      welcomeWin.show();
-      welcomeWin.focus();
-      return;
-    }
-    if (win) {
-      if (config.dockSide) setDock(null);
-      win.show();
-      win.focus();
-    }
-  });
+  app.on('second-instance', showExistingPet);
+  app.on('before-quit', () => { quitting = true; });
   app.whenReady().then(function () {
-    app.setName('QPet');
+    if (process.platform === 'win32') app.setAppUserModelId('com.qpet.desktop');
     // Both windows import Three.js before they can bind any controls.
     const three = path.join(APP_ROOT, 'node_modules', 'three', 'build', 'three.module.min.js');
     if (!fs.existsSync(three)) {
@@ -3804,15 +3813,10 @@ if (!gotLock) {
     if (first) chooseFirstCompanion();
     else startCompanion();
   });
-  app.on('window-all-closed', function () {});
-  app.on('activate', function () {
-    if (welcomeWin) welcomeWin.show();
-    else if (!win && state) createWindow();
-    else if (win) {
-      if (config.dockSide) setDock(null);
-      win.show();
-    }
+  app.on('window-all-closed', function () {
+    if (!tray && !quitting) app.quit();
   });
+  app.on('activate', showExistingPet);
 }
 function startCompanion() {
   app.on('browser-window-focus', () => typingWatcherTick(false));
@@ -3852,7 +3856,7 @@ function startCompanion() {
     } catch (e) {}
   }, 200);
   // fast dedicated poll for Windows tray hover so enter/leave feels instant
-  trayHoverInterval = setInterval(function () {
+  if (process.platform === 'win32') trayHoverInterval = setInterval(function () {
     try {
       trayHoverTick();
     } catch (e) {}

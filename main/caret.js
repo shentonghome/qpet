@@ -6,10 +6,11 @@ const fs = require('node:fs');
 // Probe during recent OS activity to confirm actual caret travel. Never block
 // Electron on a slow accessibility provider or keep old window positions.
 function createCaretProbe(app, screen) {
+  const mac = process.platform === 'darwin';
   const executable = path.join(
     app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build'),
     'native',
-    'QPetCaret.exe'
+    mac ? 'QPetCaret' : 'QPetCaret.exe'
   );
   let proc = null,
     inflight = 0,
@@ -25,7 +26,7 @@ function createCaretProbe(app, screen) {
     if (child) child.kill();
   }
   function start(now) {
-    if (now < nextTry || process.platform !== 'win32') return;
+    if (now < nextTry || (!mac && process.platform !== 'win32')) return;
     nextTry = now + 15000;
     if (!fs.existsSync(executable)) return;
     const child = (proc = spawn(executable, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] }));
@@ -49,7 +50,9 @@ function createCaretProbe(app, screen) {
       point = null;
       if (match && !discardReply) {
         try {
-          point = screen.screenToDipPoint({ x: Number(match[1]), y: Number(match[2]) });
+          const pos = { x: Number(match[1]), y: Number(match[2]) };
+          // AX coordinates are already in global top-left screen points.
+          point = mac ? pos : screen.screenToDipPoint(pos);
         } catch {}
       }
     });

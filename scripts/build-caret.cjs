@@ -4,10 +4,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 function build(ctx) {
-  if (ctx && ctx.electronPlatformName !== 'win32') return;
-  if (process.platform !== 'win32') return;
+  const target = ctx?.electronPlatformName || process.platform;
   const home = path.resolve(__dirname, '..');
   const dir = path.join(home, 'build', 'native');
+  if (target === 'darwin') {
+    const file = path.join(dir, 'QPetCaret');
+    const source = path.join(home, 'native', 'QPetCaret.c');
+    if (process.platform !== target) {
+      if (!fs.existsSync(file)) throw new Error('Build the macOS input helper on a Mac before packaging.');
+      return;
+    }
+    if (!ctx && fs.existsSync(file) && fs.statSync(file).mtimeMs > fs.statSync(source).mtimeMs) return;
+    fs.mkdirSync(dir, { recursive: true });
+    execFileSync('xcrun', [
+      'clang', '-O2', '-Wall', '-arch', 'arm64', '-arch', 'x86_64',
+      '-mmacosx-version-min=11.0', source, '-framework', 'ApplicationServices',
+      '-framework', 'CoreFoundation', '-o', file
+    ], { stdio: 'inherit' });
+    return;
+  }
+  if (target !== 'win32' || process.platform !== 'win32') return;
   const file = path.join(dir, 'QPetCaret.exe');
   const source = path.join(home, 'native', 'QPetCaret.cs');
   const framework = ['Framework64', 'Framework']

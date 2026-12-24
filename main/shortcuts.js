@@ -9,7 +9,8 @@ const bindings = [
   ['gaze', '对视', 'Ctrl+Alt+4'],
   ['panel', '开关调试面板', 'Ctrl+Alt+D'],
   ['debug', '显示或隐藏托盘调试菜单', 'Ctrl+Alt+Shift+D']
-];
+].map(([id, label, key]) => [id, label,
+  process.platform === 'darwin' ? key.replace('Ctrl+Alt', 'Command+Option') : key]);
 function createShortcuts(service, run) {
   const registered = new Set();
   function stop() {
