@@ -1,3 +1,5 @@
+import { PetSound } from './sound.js';
+const audition = new PetSound();
 const $ = (s) => document.querySelector(s);
 const qpet = window.qpet;
 
@@ -40,6 +42,9 @@ function showCareTimes(times = {}) {
     highfive: '击掌',
     chat: '聊天',
     nose_touch: '碰鼻尖',
+    blanket: '盖毯子',
+    nuzzle: '贴贴',
+    dance: '一起跳舞',
     sleep: '入睡',
     wake: '醒来'
   };
@@ -96,6 +101,7 @@ function updatePage() {
     : '轻轻摸摸我的脑袋，看看我有什么反应。';
   const habits = Object.values(info.habits || {}).map((h) => h.name);
   if (habits.length) $('#details').textContent += ' 已养成：' + habits.join('、') + '。';
+  if (info.ritual) $('#details').textContent += ' 你们的小默契是' + info.ritual + '。';
   const list = $('#journal');
   list.replaceChildren();
   for (const event of info.journal.slice().reverse()) {
@@ -135,7 +141,35 @@ function buildBreedGrid() {
   updatePage();
 }
 
+const preferenceFields = [...document.querySelectorAll('[data-pref]')];
+const prefsFromForm = () => Object.fromEntries(preferenceFields.map((el) =>
+  [el.dataset.pref, el.type === 'range' ? Number(el.value) : el.checked]));
+function updateSoundControls() {
+  const prefs = prefsFromForm();
+  $('#levelText').textContent = prefs.volume + '%';
+  $('#hearVoice').disabled = !prefs.sound || !prefs.volume;
+  $('#hearPurr').disabled = $('#hearVoice').disabled || !prefs.purr;
+  audition.configure(prefs);
+}
+async function listen(purr) {
+  const dog = ['husky','golden'].includes(selectedBreed);
+  const breed = purr && dog ? 'siamese' : selectedBreed;
+  audition.stop();
+  audition.unlock();
+  if (!audition.ctx) return toast('当前设备没有可用的声音输出');
+  await audition.ctx.resume();
+  const played = await audition.play({ actionId: purr ? 'pet' : dog ? 'bark' : 'meow',
+    touch: purr ? { part: 'chin' } : null }, { pet: { breed } }, { preview: true });
+  if (!played) toast('暂时无法播放，请检查声音设置');
+}
+
 function fill() {
+  const prefs = window.QPetPlatform.preferences(config.experience);
+  for (const el of preferenceFields) {
+    if (el.type === 'range') el.value = prefs[el.dataset.pref];
+    else el.checked = prefs[el.dataset.pref];
+  }
+  updateSoundControls();
   selectedBreed = state.pet.breed;
   $('#inName').value = state.pet.name || '';
   buildBreedGrid();
@@ -249,6 +283,7 @@ function renderWeatherStatus(st) {
 
 async function save() {
   const patch = {
+    experience: prefsFromForm(),
     llm: {
       enabled: $('#inLlmEnabled').checked,
       baseUrl: $('#inBaseUrl').value.trim(),
@@ -337,6 +372,10 @@ async function boot() {
   breeds = b.breeds;
   companions = b.companions;
   fill();
+  for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
+  $('#hearVoice').onclick = () => listen(false);
+  $('#hearPurr').onclick = () => listen(true);
+  window.addEventListener('pagehide', () => audition.stop());
   $('#inName').oninput = updatePage;
   qpet.onConfig((c) => {
     if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
@@ -353,6 +392,7 @@ async function boot() {
   });
   for (const button of document.querySelectorAll('nav button'))
     button.onclick = () => {
+      audition.stop();
       for (const el of document.querySelectorAll('nav button')) el.classList.toggle('active', el === button);
       for (const page of document.querySelectorAll('main section'))
         page.hidden = page.id !== button.dataset.tab;

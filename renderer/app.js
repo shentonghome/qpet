@@ -1,3 +1,5 @@
+import { PetSound } from './sound.js';
+import { EdgeTab } from './edgeTab.js';
 import { Orbit } from './orbit.js';
 import { Handoff } from './handoff.js';
 import { contactAt } from './contact.js';
@@ -16,6 +18,40 @@ import { ScreenShadow } from './screenShadow.js';
 
 const $ = (s) => document.querySelector(s);
 const qpet = window.qpet;
+const platform = window.QPetPlatform;
+const sound = new PetSound();
+const edge = new EdgeTab(() => qpet.undock());
+let frameRequest = 0;
+let prefs = platform.preferences();
+function configureExperience() {
+  prefs = platform.preferences(config?.experience);
+  sound.configure(prefs, !!config?.docked || document.hidden || !!state?.preferences?.quiet);
+  const wasDocked = edge.side;
+  edge.set(config?.docked, state?.pet.breed);
+  if (config?.docked || document.hidden) {
+    cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+    typingTarget.active = false;
+    if (!wasDocked && config?.docked) {
+      endPreview(false);
+      if (handoff) finishHandoff();
+      for (const e of document.querySelectorAll('.show')) e.classList.remove('show');
+    }
+  } else if (renderer && !frameRequest) {
+    if (wasDocked && animator) {
+      camCur.ready = false;
+      resumePet();
+    }
+    onResize();
+    clock.getDelta();
+    frameRequest = requestAnimationFrame(loop);
+  }
+}
+function respondWithSound(event) {
+  const direct = event.directed || ['command', 'ui', 'preview'].includes(event.source);
+  if (document.hidden || config?.docked || (!direct && platform.night(prefs))) return;
+  sound.play(event, state, { busy: !direct && (chatOpen || radialOpen || typingTarget.active) });
+}
 
 function showErr(e) {
   const el = $('#err');
@@ -297,7 +333,9 @@ function updateDebug(dt) {
 }
 
 function loop() {
-  requestAnimationFrame(loop);
+  frameRequest = 0;
+  if (config?.docked || document.hidden) return;
+  frameRequest = requestAnimationFrame(loop);
   const dt = clock.getDelta();
   if (handoff && !handoff.update(dt)) finishHandoff();
   if (animator && !handoff) {
@@ -373,6 +411,7 @@ function finishHandoff() {
 function loadPet(breedId, changed = false) {
   if (!renderer) return;
   try {
+    sound.stop();
     const next = buildPet(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
@@ -446,13 +485,14 @@ function previewAction(id) {
   animator.setModifiers(demo, core.lifeSummary(state), senses);
   animator.nextClimate = animator.vitals;
   const duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
+  respondWithSound({ actionId: id, source: 'preview', dur: duration });
   animator.play(id, duration, '预览 · ' + def.name, { mode: def.kind });
   $('#stage').dataset.preview = id;
   previewTimer = setTimeout(endPreview, duration);
   updateDebug(1);
 }
 function receiveAction(payload) {
-  if (!payload) return;
+  if (!payload || config?.docked) return;
   if (previewTimer) {
     if (!payload.directed && !['ui', 'command'].includes(payload.source)) return;
     endPreview(false);
@@ -481,6 +521,7 @@ function receiveAction(payload) {
       props.contact = payload.touch && pending?.part === payload.touch.part ? pending : null;
       props.pending = null;
     }
+    respondWithSound(payload);
     animator.play(payload.actionId, payload.dur || 2400, payload.label || '', {
       mode: payload.mode,
       hold: !!payload.hold,
@@ -1023,6 +1064,10 @@ function updateHover(e) {
 
 function bindUi() {
   const canvas = $('#stage');
+  document.addEventListener('pointerdown', () => sound.unlock(), true);
+  document.addEventListener('keydown', () => sound.unlock(), true);
+  document.addEventListener('visibilitychange', configureExperience);
+  window.addEventListener('pagehide', () => sound.stop());
   orbit.bind(canvas, {
     allowed: (e) => !chatOpen && !radialOpen && !handoff &&
       (e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
@@ -1301,7 +1346,10 @@ function bindIpc() {
   qpet.onState((s) => {
     const refreshMenu = radialOpen && (state?.sleeping !== s.sleeping || hasPoop() !== !!s.poop?.has);
     const changedSleep = state?.sleeping !== s.sleeping;
+    const covering = s.blanket && !state?.blanket && s.sleeping;
     state = s;
+    configureExperience();
+    if (covering) respondWithSound({ actionId: 'blanket', source: 'ui' });
     if (changedSleep) updateToolUi();
     if (refreshMenu) cancelRightPress();
     updateHud();
@@ -1314,18 +1362,21 @@ function bindIpc() {
   qpet.onAction(receiveAction);
   qpet.onConfig((c) => {
     config = c;
+    configureExperience();
     if (c && c.tool && c.tool !== currentTool) {
       currentTool = c.tool;
       updateToolUi();
     }
-    ignoreMouseAllowed = !!(c.platform && c.platform !== 'linux' && c.clickThrough);
-    if (!ignoreMouseAllowed) setHover(false);
+    ignoreMouseAllowed = !!(c.capabilities?.passthrough && c.clickThrough && !c.docked);
+    hoverState = null;
+    if (ignoreMouseAllowed) refreshHover();
     updateDebug(1);
   });
   qpet.onReset((p) => {
     if (!p || !p.state) return;
     endPreview(false);
     state = p.state;
+    configureExperience();
     if (Array.isArray(p.tools)) tools = p.tools;
     if (
       !tools.some(function (t) {
@@ -1348,6 +1399,11 @@ function bindIpc() {
     if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
   });
   qpet.onUi((what) => {
+    if (what?.type === 'break') {
+      if (config.docked) edge.notice(what.text);
+      else showBubble(what.text, 5300);
+      return;
+    }
     if (what === 'debug-on' || what === 'debug-off') {
       if (!handoff && !chatOpen) showToast(what === 'debug-on' ? '托盘调试菜单已开启' : '托盘调试菜单已隐藏');
     } else if (what === 'chat') openChat();
@@ -1391,6 +1447,7 @@ async function boot() {
   const b = await qpet.bootstrap();
   state = b.state;
   config = b.config;
+  configureExperience();
   breeds = b.breeds;
   tools = Array.isArray(b.tools) ? b.tools : [];
   currentTool = (config && config.tool) || 'hand';
@@ -1417,7 +1474,7 @@ async function boot() {
       presenceCtx.cursor.ty = Number(b.presence.cursor.ty) || 0;
     }
   }
-  ignoreMouseAllowed = !!(config.platform && config.platform !== 'linux' && config.clickThrough);
+  ignoreMouseAllowed = !!(config.capabilities?.passthrough && config.clickThrough && !config.docked);
   buildHud();
   bindUi();
   bindIpc();

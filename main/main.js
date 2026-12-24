@@ -19,6 +19,12 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const core = require('../shared/petCore.js');
+const { capabilities, preferences } = require('../shared/platform.js');
+const { BreakClock } = require('../shared/reminders.js');
+const { sides, nearestEdge, edgeBounds, alongEdge } = require('./edge.js');
+const platform = capabilities(process.platform);
+const breakClock = new BreakClock();
+let edgeTimer = null;
 const context = require('./context.js');
 const dialogue = require('./dialogue.js');
 const memory = require('../shared/memory.js');
@@ -89,6 +95,7 @@ let mockPlanStyle = '';
 let summaryReceived;
 
 const DEFAULT_CONFIG = {
+  experience: preferences(),
   window: { x: null, y: null },
   petSize: 'medium',
   llm: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', enabled: false },
@@ -222,7 +229,9 @@ function loadStore() {
   migrateLegacyData();
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
-  if (process.platform === 'linux') config.clickThrough = false;
+  config.experience = preferences(rawCfg.experience);
+  config.dockSide = config.experience.snap && sides.includes(rawCfg.dockSide) ? rawCfg.dockSide : null;
+  if (!platform.passthrough) config.clickThrough = false;
   config.window = Object.assign({}, DEFAULT_CONFIG.window, rawCfg.window || {});
   if (typeof config.petSize !== 'string' || !Object.hasOwn(SIZES, config.petSize))
     config.petSize = DEFAULT_CONFIG.petSize;
@@ -396,6 +405,7 @@ const MIME = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
@@ -406,7 +416,8 @@ function registerAppProtocol() {
       let rel = decodeURIComponent(url.pathname || '/');
       if (rel === '/' || rel === '') rel = '/renderer/index.html';
       const full = path.normalize(path.join(APP_ROOT, rel));
-      if (!full.startsWith(APP_ROOT)) return new Response('forbidden', { status: 403 });
+      if (url.host !== 'qpet' || !full.startsWith(APP_ROOT + path.sep))
+        return new Response('forbidden', { status: 403 });
       const data = await fs.promises.readFile(full);
       const ext = path.extname(full).toLowerCase();
       return new Response(data, {
@@ -455,7 +466,7 @@ function restoreWheel() {
   if (win && !win.isDestroyed()) win.setBounds(bounds);
 }
 function expandWheel(point) {
-  if (!win || !win.isVisible() || dragPos || !Number.isFinite(point?.x) || !Number.isFinite(point.y))
+  if (config.dockSide || !win || !win.isVisible() || dragPos || !Number.isFinite(point?.x) || !Number.isFinite(point.y))
     return null;
   const base = (wheelBase ||= win.getBounds());
   const area = screen.getDisplayMatching(base).workArea;
@@ -475,16 +486,70 @@ function reflowPet() {
     sendToRenderer('pet:ui', 'dismiss');
   }
   if (!win || win.isDestroyed() || dragPos) return;
+  if (config.dockSide) return placeDock();
   const b = win.getBounds();
   applyBounds(win, petBounds(config.petSize, screen.getDisplayMatching(b).workArea, b));
   config.window = win.getBounds();
   syncDebugWindow();
 }
 
+function placeDock(notice = false) {
+  if (!config.dockSide || !win || win.isDestroyed()) return;
+  const full = initialBounds();
+  const area = screen.getDisplayMatching(full).workArea;
+  config.window = alongEdge(full, area, config.dockSide);
+  win.setIgnoreMouseEvents(false);
+  applyBounds(win, edgeBounds(config.window, area, config.dockSide, notice));
+}
+function setDock(side) {
+  if (!win || win.isDestroyed() || side === config.dockSide) return;
+  clearTimeout(edgeTimer);
+  restoreWheel();
+  if (side) {
+    const b = win.getBounds();
+    config.window = petBounds(config.petSize, screen.getDisplayMatching(b).workArea, b);
+    interruptBackground(true);
+    clearTimeline();
+    clearTrayHoverOnHide();
+    caretProbe.stop();
+    typingState = null;
+    typingInfo = { active: false, tx: 0, ty: 0, at: 0 };
+    typingAim = null;
+    chatOpen = false;
+    sendToRenderer('pet:ui', 'dismiss');
+    config.dockSide = side;
+    placeDock();
+  } else {
+    config.dockSide = null;
+    applyBounds(win, initialBounds());
+    win.setIgnoreMouseEvents(config.clickThrough, { forward: true });
+    if (!win.isVisible()) win.showInactive();
+  }
+  saveConfig();
+  syncDebugWindow();
+  refreshTrayMenu();
+  sendToRenderer('pet:config', publicConfig());
+}
+function minimizePet() {
+  if (!win || config.dockSide) return;
+  if (!config.experience.snap) return win.hide();
+  restoreWheel();
+  const b = win.getBounds();
+  setDock(nearestEdge(b, screen.getDisplayMatching(b).workArea, true));
+}
+function deliverBreak(message) {
+  if (config.dockSide) {
+    clearTimeout(edgeTimer);
+    placeDock(true);
+    edgeTimer = setTimeout(() => placeDock(), 5600);
+  }
+  sendToRenderer('pet:ui', message);
+}
+
 // A separate, unfocusable surface keeps diagnostics out of the pet's canvas,
 // hit testing and camera framing. It has no access to the settings bridge.
 function syncDebugWindow() {
-  if (!config.debug.enabled || !win || win.isDestroyed()) {
+  if (config.dockSide || !config.debug.enabled || !win || win.isDestroyed()) {
     if (debugWin && !debugWin.isDestroyed()) debugWin.destroy();
     debugWin = null;
     return;
@@ -556,7 +621,8 @@ function createWindow() {
   });
   if (config.alwaysOnTop) win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  if (config.clickThrough && process.platform !== 'linux') win.setIgnoreMouseEvents(true, { forward: true });
+  if (config.dockSide) placeDock();
+  else if (config.clickThrough && platform.passthrough) win.setIgnoreMouseEvents(true, { forward: true });
   win.webContents.on('console-message', function (event, level, message, line, sourceId) {
     if (SMOKE)
       smokeLogs.push({
@@ -575,11 +641,8 @@ function createWindow() {
   });
   win.loadURL('app://qpet/renderer/index.html');
   win.once('ready-to-show', function () {
-    win.show();
+    win?.showInactive();
   });
-  setTimeout(function () {
-    if (win && !win.isDestroyed() && !win.isVisible() && !SMOKE) win.show();
-  }, 1800);
   win.on('blur', function () {
     if (SMOKE && settingsWin) return;
     sendToRenderer('pet:ui', 'dismiss');
@@ -590,7 +653,7 @@ function createWindow() {
     clearTimeout(movingTimer);
     movingTimer = setTimeout(function () {
       movingTimer = null;
-      if (!win || dragPos || wheelBase) return;
+      if (!win || config.dockSide || dragPos || wheelBase) return;
       const b = win.getBounds();
       if (b.x !== config.window.x || b.y !== config.window.y) {
         reflowPet();
@@ -679,6 +742,7 @@ function runShortcut(id) {
   if (id === 'panel') return changeDebug('enabled');
   if (wheelBase || dragPos || chatOpen || settingsWin?.isFocused()) return;
   if (['feed', 'water', 'play', 'gaze'].includes(id)) {
+    if (config.dockSide) setDock(null);
     if (!win.isVisible()) win.showInactive();
     handleInteract(id);
   }
@@ -730,12 +794,13 @@ function buildTrayMenu() {
     }
   );
   const items = [
-    { label: '显示 / 隐藏', click: toggleWindow },
+    { label: config.dockSide ? '请伙伴回来' : config.experience.snap ? '收在屏幕边缘 · 勿扰' : '显示 / 隐藏', click: toggleWindow },
     { label: '道具', submenu: toolItems },
     {
       label: '聊天…',
       click: function () {
         if (win) {
+          if (config.dockSide) setDock(null);
           win.show();
           win.focus();
           sendToRenderer('pet:ui', 'chat');
@@ -746,6 +811,7 @@ function buildTrayMenu() {
       label: '状态面板',
       click: function () {
         if (win) {
+          if (config.dockSide) setDock(null);
           win.show();
           win.focus();
           sendToRenderer('pet:ui', 'hud');
@@ -804,7 +870,7 @@ function setCurrentTool(id) {
 function createTray() {
   try {
     const icon = nativeImage.createFromPath(path.join(APP_ROOT, 'assets', 'tray.png'));
-    tray = new Tray(icon);
+    tray = new Tray(process.platform === 'darwin' ? icon.resize({ width: 18, height: 18 }) : icon);
     tray.setToolTip('QPet 桌面宠物');
     tray.setContextMenu(buildTrayMenu());
     tray.on('click', toggleWindow);
@@ -834,7 +900,7 @@ function trayRectContains(cursor, rect, pad) {
   );
 }
 function petWindowVisible() {
-  return !!(win && !win.isDestroyed() && win.isVisible());
+  return !!(!config.dockSide && win && !win.isDestroyed() && win.isVisible());
 }
 function showTrayPeek() {
   // when the whole pet is hidden there must be no hover effect at all
@@ -876,7 +942,7 @@ function setTrayHover(inside) {
   }
 }
 function trayHoverTick() {
-  if (SMOKE || process.platform !== 'win32') return;
+  if (SMOKE || config.dockSide || process.platform !== 'win32') return;
   if (!tray) {
     setTrayHover(false);
     return;
@@ -898,19 +964,17 @@ function trayHoverTick() {
   setTrayHover(trayRectContains(cursor, rect, 2));
 }
 function setClickThrough(v) {
-  config.clickThrough = !!v && process.platform !== 'linux';
-  if (win) win.setIgnoreMouseEvents(config.clickThrough, { forward: true });
+  config.clickThrough = !!v && platform.passthrough;
+  if (win && !config.dockSide) win.setIgnoreMouseEvents(config.clickThrough, { forward: true });
   saveConfig();
   refreshTrayMenu();
   sendToRenderer('pet:config', publicConfig());
 }
 function toggleWindow() {
   if (!win) return;
-  if (win.isVisible()) {
-    win.hide();
-  } else {
-    win.show();
-  }
+  if (config.dockSide) return setDock(null);
+  if (win.isVisible()) minimizePet();
+  else win.showInactive();
 }
 function setAlwaysOnTop(v) {
   config.alwaysOnTop = !!v;
@@ -926,6 +990,9 @@ function sendToRenderer(channel, payload) {
 
 function publicConfig() {
   return {
+    capabilities: platform,
+    docked: config.dockSide || null,
+    experience: preferences(config.experience),
     llm: {
       contextSize: config.llm.contextSize || 8192,
       baseUrl: config.llm.baseUrl,
@@ -1096,6 +1163,7 @@ function pointerGlance(cursor, bounds) {
   return { tx: tx, ty: ty };
 }
 function typingWatcherTick(force) {
+  if (config.dockSide) return;
   // The chat bar also reports its lifetime: focusing the web input and
   // focusing the transparent native window need not happen in the same tick.
   const ownInput = chatOpen || !!BrowserWindow.getFocusedWindow();
@@ -1158,6 +1226,7 @@ function computeRestOrientation(bounds, workArea) {
   };
 }
 function presenceWatcherTick(force) {
+  if (config.dockSide) return;
   const now = Date.now();
   let cursor = null;
   try {
@@ -2511,7 +2580,7 @@ function reminderShot(id) {
   return ['rub', 'sniff', 'yawn', 'stretch', 'howl', 'slow_blink'].includes(id) ? 'face' : null;
 }
 function runNeedReflex(now) {
-  if (!state || state.sleeping) return false;
+  if (!state || state.sleeping || !config.experience.remindCare) return false;
   const need = core.needSpeech(state, now);
   if (!need) return false;
   const P = core.personalityOf(state);
@@ -2642,6 +2711,7 @@ function deliverCareReminder(rem, now) {
   deliverLocalReminder(rem, now);
 }
 function attentionFree(now) {
+  if (config.dockSide) return false;
   const r = state.reminders;
   const muted =
     state.sleeping ||
@@ -2665,6 +2735,7 @@ function markNudge(now) {
   r.lastNudge = now;
 }
 function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(config.weather, now)) {
+  if (!config.experience.remindCare) return false;
   const hour = new Date(now).getHours(),
     day = core.mind.day(now);
   if (env.locked || !env.ownerActive || env.idleSec > 120 || hour < 6 || hour >= 23 || !attentionFree(now))
@@ -2703,21 +2774,16 @@ function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(con
   return true;
 }
 function runCareReminders(now) {
-  if (carePaused || !state || state.sleeping) return 0;
+  if (carePaused || !state || state.sleeping || !config.experience.remindCare) return 0;
   const env = ownerPresenceEnv(now);
   if (env.locked || !env.ownerActive || !attentionFree(now)) return 0;
   const r = state.reminders;
   if (now - (r.lastNudge || 0) < (3 + 4 * (r.skipped || 0)) * 60000) return 0;
-  const due = core.careReminders(state, now, env);
+  const due = core.careReminders(state, now, { ...env, ownerBreaks: false });
   if (!due.length) return 0;
   const rem = due[0];
   if (due.length > 1) {
-    const more = due.slice(1).map((x) => x.type);
-    const extra = more.includes('drink')
-      ? '也喝口水吧。'
-      : more.includes('sedentary')
-        ? '顺便起来走走。'
-        : '也休息一下吧。';
+    const extra = '也休息一下吧。';
     rem.say += extra;
     rem.llm += ' 合并提醒：' + extra;
   }
@@ -2772,7 +2838,7 @@ function ownerGreetLLMTrigger(now) {
 function handleOwnerReturn(source) {
   const now = Date.now();
   envLocked = false;
-  if (!state) return;
+  if (!state || config.dockSide) return;
   core.pushEvent(state, source === 'resume' ? '主人回到了电脑前' : '主人解锁了电脑，回到电脑前了', now);
   memAdd('event', source === 'resume' ? '主人回到了电脑前' : '主人解锁了电脑，回到电脑前了', 2);
   if (state.sleeping) {
@@ -3225,7 +3291,9 @@ function schedulerTick() {
   if (!state) return;
   const now = Date.now();
   const info = core.applyDecay(state, now);
-  ownerPresenceEnv(now);
+  const env = ownerPresenceEnv(now);
+  const message = breakClock.tick(now, !!(env.ownerActiveSince && win?.isVisible() && !carePaused), config.experience);
+  if (message) deliverBreak(message);
   if (state.heat && now - state.heat.at > 240000) state.heat = null;
   if (state.intent && state.intent.until <= now) state.intent = null;
   if (!carePaused && core.maybePoop(state, now)) {
@@ -3240,14 +3308,14 @@ function schedulerTick() {
   if (info.becameSick) {
     core.pushEvent(state, state.pet.name + '生病了', now);
     memAdd('event', (state.pet.name || '小暹') + '生病了，身体不舒服', 3);
-    playImmediate(
+    if (!config.dockSide && config.experience.remindCare) playImmediate(
       { actionId: 'daze', dur: 3200, say: '呜…身体有点不舒服…', source: 'system' },
       { preApplied: false }
     );
   } else if (info.recovered) {
     core.pushEvent(state, state.pet.name + '康复了', now);
     memAdd('event', (state.pet.name || '小暹') + '康复了', 3);
-    playImmediate(
+    if (!config.dockSide && config.experience.remindCare) playImmediate(
       { actionId: 'hop', dur: 1600, say: '我好像好起来啦！', source: 'system' },
       { preApplied: false }
     );
@@ -3257,7 +3325,7 @@ function schedulerTick() {
     memAdd('event', (state.pet.name || '小暹') + '睡饱醒来了', 3, { actionId: 'wake', ok: true });
     const wokeGreet = !!state.greetOnWake && !state.preferences?.quiet;
     state.greetOnWake = false;
-    playImmediate(
+    if (!config.dockSide) playImmediate(
       {
         actionId: 'wake',
         dur: res.dur || 2600,
@@ -3291,7 +3359,7 @@ function fastTick() {
   }
 }
 function fastTickInner(now) {
-  if (!state || now < handoffUntil) return;
+  if (!state || config.dockSide || now < handoffUntil) return;
   if (state.appointment?.day < core.mind.day(now)) state.appointment = null;
   if (state.sleeping) {
     if (!timeline || !timeline.active || timeline.active.action !== 'sleep')
@@ -3363,6 +3431,9 @@ function setupIpc() {
 
   ipcMain.handle('qpet:saveConfig', function (e, patch) {
     patch = patch || {};
+    config.experience = preferences(config.experience, patch.experience);
+    if (config.dockSide && !config.experience.snap) setDock(null);
+    if (patch.experience) refreshTrayMenu();
     if (patch.llm) {
       if (
         ['enabled', 'baseUrl', 'model'].some(
@@ -3544,7 +3615,7 @@ function setupIpc() {
     debugWin.webContents.send('debug:text', text.slice(0, 2048));
   });
   ipcMain.on('qpet:hover', function (e, interactive) {
-    if (!win || !config.clickThrough) return;
+    if (!win || !config.clickThrough || config.dockSide) return;
     if (process.platform === 'linux') return;
     win.setIgnoreMouseEvents(!interactive, { forward: true });
   });
@@ -3561,7 +3632,7 @@ function setupIpc() {
 
   ipcMain.on('qpet:dragStart', function () {
     dragMoved = false;
-    if (!win) {
+    if (!win || wheelBase || config.dockSide) {
       dragPos = null;
       return;
     }
@@ -3577,8 +3648,13 @@ function setupIpc() {
     win.setPosition(Math.round(dragPos.x + (Number(d.dx) || 0)), Math.round(dragPos.y + (Number(d.dy) || 0)));
   });
   ipcMain.on('qpet:dragEnd', function () {
+    const moved = dragPos && dragMoved;
     dragPos = null;
-    if (dragMoved) {
+    dragMoved = false;
+    if (moved && win) {
+      const b = win.getBounds();
+      const side = config.experience.snap && nearestEdge(b, screen.getDisplayMatching(b).workArea);
+      if (side) return setDock(side);
       reflowPet();
       saveConfig();
     }
@@ -3588,8 +3664,9 @@ function setupIpc() {
     return state;
   });
   ipcMain.handle('qpet:hide', function () {
-    if (win) win.hide();
+    minimizePet();
   });
+  ipcMain.handle('qpet:undock', () => setDock(null));
   ipcMain.handle('qpet:quit', function () {
     app.quit();
   });
@@ -3705,6 +3782,7 @@ if (!gotLock) {
       return;
     }
     if (win) {
+      if (config.dockSide) setDock(null);
       win.show();
       win.focus();
     }
@@ -3729,8 +3807,11 @@ if (!gotLock) {
   app.on('window-all-closed', function () {});
   app.on('activate', function () {
     if (welcomeWin) welcomeWin.show();
-    else if (!win) createWindow();
-    else win.show();
+    else if (!win && state) createWindow();
+    else if (win) {
+      if (config.dockSide) setDock(null);
+      win.show();
+    }
   });
 }
 function startCompanion() {
@@ -3778,6 +3859,7 @@ function startCompanion() {
   }, 60);
   app.on('before-quit', function () {
     shortcuts.stop();
+    clearTimeout(edgeTimer);
     if (scheduler) clearInterval(scheduler);
     if (fastTimer) clearInterval(fastTimer);
     if (typingTimer) clearInterval(typingTimer);

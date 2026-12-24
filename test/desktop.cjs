@@ -78,8 +78,55 @@ function launch() {
 }
 
 async function check(win, phase) {
+  win.webContents.setAudioMuted(true);
   const run = (js) => win.webContents.executeJavaScript(js);
   const api = (js) => run('window.qpet.' + js);
+  async function checkSounds() {
+    const out = await win.webContents.executeJavaScript(`(async()=>{
+      const {PetSound, soundNames} = await import('./sound.js');
+      const s = new PetSound(), prefs = QPetPlatform.preferences();
+      s.configure(prefs);
+      s.unlock();
+      await s.ctx.resume();
+      const clips = await Promise.all(soundNames.map(id=>s.buffer(id)));
+      const state = await qpet.getState();
+      const sound = {actionId:'pet',touch:{part:'chin'},source:'ui'};
+      const started = await s.play(sound,state);
+      const clip = s.clip;
+      s.configure({...prefs,purr:false});
+      const off = !s.source && !(await s.play(sound,state,{preview:true}));
+      s.configure(prefs,true);
+      const silent = !(await s.play({actionId:'meow'},state,{preview:true}));
+      await s.ctx.close();
+      return {started, clip, off, silent, files:clips.map(x=>x?.duration)};
+    })()`, true);
+    assert.equal(out.files.length, 20);
+    assert.ok(out.files.every(x => x > 0.1 && x < 18), JSON.stringify(out));
+    assert.ok(out.started && out.clip === 'purr' && out.off && out.silent, JSON.stringify(out));
+  }
+  async function checkEdge() {
+    const { screen } = require('electron');
+    const before = win.getBounds();
+    const area = screen.getDisplayMatching(before).workArea;
+    const dx = area.x + 6 - before.x;
+    await run(`qpet.dragStart(); qpet.dragMove(${dx},-72); qpet.dragEnd()`);
+    const read = async () => (await api('bootstrap()')).config.docked;
+    assert.equal(await read(), 'left');
+    assert.ok(win.getBounds().width <= 45 && win.getBounds().height <= 64, JSON.stringify(win.getBounds()));
+    assert.ok(await run("document.body.matches('.docked') && document.querySelector('#edgeTab svg path') !== null"));
+    win.webContents.send('pet:ui', {type:'break', water:true, text:'喝水'});
+    assert.equal(await run("document.querySelector('#edgeNotice').textContent"), '喝水');
+    await run("document.querySelector('#edgeTab').click()");
+    assert.equal(await read(), null);
+    assert.equal(win.getBounds().width, before.width);
+    await api('hide()');
+    assert.equal(await read(), 'left');
+    await api("saveConfig({experience:{snap:false}})");
+    assert.equal(await read(), null);
+    assert.equal(win.getBounds().height, before.height);
+    await api("saveConfig({experience:{snap:true}})");
+    win.setBounds(before);
+  }
   async function ring(expected) {
     // Let the newly loaded rig reach its pose and update its hit volumes.
     await require('node:timers/promises').setTimeout(expected === 'wake' ? 1450 : 330);
@@ -397,6 +444,8 @@ async function check(win, phase) {
   if (phase === 'save') {
     assert.equal(seed.state.pet.name, '小贝');
     assert.equal(seed.config.petSize, 'medium');
+    await checkSounds();
+    await checkEdge();
     await chooseSmall();
     await ring('sleep');
     await testRightSlide();
@@ -530,6 +579,8 @@ async function check(win, phase) {
         assert.ok(r.ok && !r.over && r.touch.style === 'delighted');
       }
       assert.ok((await api(`interact('water')`)).ok);
+      await api('hide()');
+      assert.ok((await api('bootstrap()')).config.docked);
     } finally {
       server.close();
     }
@@ -537,6 +588,8 @@ async function check(win, phase) {
     const core = require('../shared/petCore.js');
     assert.equal(seed.state.pet.name, '小晴');
     assert.equal(seed.config.petSize, 'large');
+    assert.ok(seed.config.docked);
+    await api('undock()');
     await checkSize('large');
     assert.ok(seed.state.life.firsts.water);
     assert.ok(!seed.state.life.firsts.feed);

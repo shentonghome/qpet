@@ -17,6 +17,7 @@
   <nav aria-label="设置分类">
     <button data-tab="family" class="active">我的伙伴</button>
     <button data-tab="diary">成长日记</button>
+    <button data-tab="comfort">陪伴偏好</button>
     <button data-tab="brain">对话与行为</button>
     <button data-tab="desktop">桌面与天气</button>
   </nav>
@@ -30,7 +31,7 @@
       <div id="selectedInfo"></div>
     </div>
     <div class="hint">每只伙伴都有独立的名字、记忆和成长记录。切换后，上一只会去休息，回来时仍保留离开时的状态。</div>
-    <div class="guide"><b>相处小贴士</b><span>左键轻拍，右键轻抚。按下右键马上滑动可顺毛；按住不动，等小圆环走满再滑向菜单，松开选择，回中心松开取消。滚轮换道具，双击聊天。试试说「击掌」，再点它伸出的爪子。</span></div>
+    <div class="guide"><b>相处小贴士</b><span>左键拍拍，右键顺毛。长按右键滑动选道具，睡着时可以盖毯。滚轮换道具，双击聊天。按住 Shift 拖动或滚动可环视，按住 Shift 单击回正。试试说「跳舞」「猫面包」「贴贴」。</span></div>
   </section>
   <section id="diary" hidden>
     <div class="cover">
@@ -47,6 +48,39 @@
     </div>
     <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。下方的照顾时间按每次实际互动更新。</div>
     <div class="reset"><button id="btnResetPet" class="danger">重置这只伙伴</button></div>
+  </section>
+  <section id="comfort" hidden>
+    <h3>声音</h3>
+    <div class="weather-box">
+      <label class="check"><input type="checkbox" data-pref="sound">开启宠物叫声与动作音效</label>
+      <div class="sound-row">
+        <label for="soundLevel">音量</label>
+        <input type="range" id="soundLevel" data-pref="volume" min="0" max="100" step="1">
+        <output id="levelText" for="soundLevel"></output>
+        <button class="mini-btn" type="button" id="hearVoice">听叫声</button>
+      </div>
+      <div class="sound-row">
+        <label class="check"><input type="checkbox" data-pref="purr">猫咪放松时打呼噜</label>
+        <button class="mini-btn" type="button" id="hearPurr">听呼噜</button>
+      </div>
+      <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
+      <label class="check"><input type="checkbox" data-pref="quietNight">夜里十点到早上八点只回应我的操作</label>
+      <div class="hint">四只猫和两只狗有不同的嗓音。自主声音间隔至少三分钟，勿扰时保持安静。</div>
+    </div>
+    <h3>画面与互动</h3>
+    <div class="weather-box">
+      <label class="check"><input type="checkbox" data-pref="scenery">动作时短暂出现星光、爱心和小场景</label>
+      <label class="check"><input type="checkbox" data-pref="visitors">偶尔有蝴蝶、小鸟、瓢虫和飞碟来访</label>
+      <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕边缘收起宠物，进入勿扰</label>
+      <div class="hint" id="dockingHelp">拖出边缘的小爪子或耳朵即可回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
+    </div>
+    <h3>提醒</h3>
+    <div class="weather-box">
+      <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动一下</label>
+      <label class="check"><input type="checkbox" data-pref="remindWater">喝口水</label>
+      <label class="check"><input type="checkbox" data-pref="remindCare">用餐、作息和其他主动关心</label>
+      <div class="hint">全部取消勾选即可关闭这些提醒。</div>
+    </div>
   </section>
   <section id="brain" hidden>
   <h3>大模型（OpenAI 兼容接口）</h3>
@@ -186,6 +220,7 @@
 </dialog>
 <div class="toast" id="toast"></div>
 <div id="err"></div>
+<script src="../shared/platform.js"></script>
 <script type="module" src="./settings.js"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { petBounds, debugBounds, wheelBounds } = require('../main/windowLayout.js');
+const { sides, edgeBounds, nearestEdge, alongEdge } = require('../main/edge.js');
 const sizes = ['small', 'medium', 'large'];
 const typical = { x: 0, y: 0, width: 1920, height: 1032 };
 assert.deepEqual(petBounds('medium', typical), { x: 1704, y: 736, width: 192, height: 280 });
@@ -75,6 +76,14 @@ for (const [width, height, dpi] of [
         }
         const panel = debugBounds(pet, area);
         contained(pet, area);
+        for (const side of sides) {
+          const full = alongEdge(pet, area, side);
+          contained(full, area);
+          contained(edgeBounds(full, area, side), area);
+          contained(edgeBounds(full, area, side, true), area);
+          assert.ok(nearestEdge(full, area));
+          assert.deepEqual(petBounds(size, area, full), full);
+        }
         contained(panel, area);
         assert.ok(
           panel.x + panel.width <= pet.x - 10 ||
@@ -90,3 +99,4 @@ for (const [width, height, dpi] of [
 console.log(
   `Window: ${cases} layouts, 3 sizes, DPI, portrait, negative origins, edge placement and debug separation passed.`
 );
+assert.equal(nearestEdge(petBounds('medium', typical), typical), null);

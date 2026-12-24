@@ -541,6 +541,12 @@ dialog form {
   border: 1px solid var(--line);
   background: #fffefa;
 }
+#comfort .sound-row { display:flex; align-items:center; gap:10px; margin-top:10px; }
+.sound-row label { margin:0; }
+.sound-row input[type="range"] { accent-color:var(--sage); min-width:40px; flex:1; }
+.sound-row output { font-variant-numeric:tabular-nums; min-width:3em; font-size:13px; text-align:right; }
+.sound-row button { margin-left:auto; white-space:nowrap; }
+.sound-row button:disabled { opacity:0.47; }
 #keys .unavailable {
   color: #9c4820;
 }

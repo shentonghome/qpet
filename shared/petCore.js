@@ -2488,6 +2488,7 @@
     }
     // water: thirsty after ~2 hours, also remind the owner to drink
     if (
+      env.ownerBreaks !== false &&
       cs.hoursSinceDrink >= CARE.THIRST_HOURS &&
       now - (R.lastDrinkAskAt || 0) >= CARE.DRINK_REMIND_COOLDOWN_MIN * 60000
     ) {
@@ -2539,6 +2540,7 @@
     // sedentary: continuous computer use >= 30 min, at most once per hour
     const activeSince = env.ownerActiveSince !== undefined ? env.ownerActiveSince : R.ownerActiveSince || 0;
     if (
+      env.ownerBreaks !== false &&
       env.ownerActive &&
       activeSince &&
       now - activeSince >= CARE.SEDENTARY_ACTIVE_MIN * 60000 &&

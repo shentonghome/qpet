@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('qpet', {
   hide: function () {
     return ipcRenderer.invoke('qpet:hide');
   },
+  undock: () => ipcRenderer.invoke('qpet:undock'),
   quit: function () {
     return ipcRenderer.invoke('qpet:quit');
   },
