@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** One explicit press, one editable result. No recording files or remote fallback. */
+/** A single on-device transcript. The renderer commits on release only. */
 final class Dictation {
     static final int PERMISSION=784;
     private final MainActivity owner;
@@ -30,7 +30,7 @@ final class Dictation {
 
     Dictation(MainActivity owner){this.owner=owner;}
 
-    void request(int id){
+    void request(int id,String tag){
         cancel();
         current=id;
         if(!owner.isVisible()||Build.VERSION.SDK_INT<31){
@@ -48,8 +48,8 @@ final class Dictation {
                 return;
             }
             engine=SpeechRecognizer.createOnDeviceSpeechRecognizer(owner);
-            Locale locale=Locale.getDefault();
-            String lang="zh".equals(locale.getLanguage())?locale.toLanguageTag():"zh-CN";
+            Locale locale=Locale.forLanguageTag(tag);
+            String lang=locale.getLanguage().isEmpty()?Locale.getDefault().toLanguageTag():locale.toLanguageTag();
             Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,lang)
@@ -77,7 +77,7 @@ final class Dictation {
             public void onSupportResult(RecognitionSupport result){
                 if(id!=current)return;
                 if(!supports(result.getInstalledOnDeviceLanguages(),tag)){
-                    finish(null,"本机还没有中文语音包，请用键盘输入");return;
+                    finish(null,"缺少当前语言的语音包，请用键盘输入");return;
                 }
                 start(id,intent);
             }

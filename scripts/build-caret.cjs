@@ -12,12 +12,13 @@ function build(ctx) {
     const file = path.join(dir, 'QPetCaret');
     const source = path.join(home, 'native', 'QPetCaret.c');
     const climate = path.join(home, 'native', 'WeatherLocation.m');
+    const speech = path.join(home,'native','Dictation.m');
     if (process.platform !== target) {
       if (!fs.existsSync(file)) throw new Error('Build the macOS input helper on a Mac before packaging.');
       return;
     }
     const metadata=path.join(home,'package.json');
-    if (!ctx && fs.existsSync(file) && [source,climate,__filename,metadata]
+    if (!ctx && fs.existsSync(file) && [source,climate,speech,__filename,metadata]
         .every(p=>fs.statSync(p).mtimeMs<fs.statSync(file).mtimeMs)) return;
     fs.mkdirSync(dir, { recursive: true });
     // Also embed the usage descriptions for launches outside QPet.app,
@@ -31,7 +32,8 @@ function build(ctx) {
         (typeof v==='boolean'?'<'+v+'/>':'<string>'+xml(v)+'</string>')).join('')+'</dict></plist>');
     execFileSync('xcrun', [
       'clang', '-O2', '-Wall', '-arch', 'arm64', '-arch', 'x86_64',
-      '-mmacosx-version-min=11.0', source, climate, '-framework', 'ApplicationServices',
+      '-mmacosx-version-min=11.0', source, climate, speech, '-framework', 'ApplicationServices',
+      '-framework','AVFoundation','-framework','Speech',
       '-framework', 'Foundation', '-framework', 'CoreLocation', '-framework', 'CoreAudio',
       '-framework', 'CoreFoundation', '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT',
       '-Xlinker', '__info_plist', '-Xlinker', info, '-o', file
@@ -43,17 +45,19 @@ function build(ctx) {
   const file = path.join(dir, 'QPetCaret.exe');
   const source = path.join(home, 'native', 'QPetCaret.cs');
   const playback = path.join(home, 'native', 'Playback.cs');
+  const speech = path.join(home,'native','Dictation.cs');
   const framework = ['Framework64', 'Framework']
     .map((name) => path.join(process.env.SystemRoot, 'Microsoft.NET', name, 'v4.0.30319'))
     .find((x) => fs.existsSync(path.join(x, 'csc.exe')));
   if (!framework) throw new Error('Windows .NET Framework 4.x compiler not found');
-  if (!ctx && fs.existsSync(file) && [source,playback,__filename].every(s=>fs.statSync(file).mtimeMs>fs.statSync(s).mtimeMs)) return;
+  if (!ctx && fs.existsSync(file) && [source,playback,speech,__filename].every(s=>fs.statSync(file).mtimeMs>fs.statSync(s).mtimeMs)) return;
   fs.mkdirSync(dir, { recursive: true });
   const refs = [
     'Accessibility.dll','System.Windows.Forms.dll','System.Device.dll',
     'WPF/UIAutomationClient.dll',
     'WPF/UIAutomationTypes.dll',
-    'WPF/WindowsBase.dll'
+    'WPF/WindowsBase.dll',
+    'WPF/System.Speech.dll'
   ];
   execFileSync(
     path.join(framework, 'csc.exe'),
@@ -63,7 +67,7 @@ function build(ctx) {
       '/target:exe',
       '/out:' + file,
       ...refs.map((r) => '/reference:' + path.join(framework, r)),
-      source, playback
+      source, playback, speech
     ],
     { stdio: 'inherit', windowsHide: true }
   );

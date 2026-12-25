@@ -117,8 +117,8 @@ main {
 }
 .outgoing, .arrival { pointer-events:none; }
 .arrival { object-fit:contain; }
-#stageBox[aria-busy=true] p { font-size:0; }
-#stageBox[aria-busy=true] p::after { content:'朝你跑来啦…'; font-size:12px; }
+#stageBox[aria-busy=true] p span:first-child,
+#stageBox:not([aria-busy=true]) p span:last-child { display:none }
 #stageBox::before {
   content: '';
   position: absolute;
@@ -149,7 +149,7 @@ main {
 }
 #count {
   font: 600 12px 'Trebuchet MS', sans-serif;
-  letter-spacing: 0.8px;
+  letter-spacing: 0;
   color: #5d7467;
   border-right: 1px solid #3b604438;
   padding-right: 9px;
@@ -213,11 +213,6 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#unwrap {
-  position:absolute;bottom:15px;z-index:7;padding:7px 14px;border:1px solid #fff8e6;
-  border-radius:18px;background:#fff9ede8;color:#704740;font-size:12px;cursor:pointer
-}
-#stageBox:has(#preview[data-parcel]) p {visibility:hidden}
 #stageBox p {
   position: absolute;
   bottom: 15px;
@@ -225,7 +220,7 @@ svg {
   font-size: 12px;
   color: #405c4a;
   padding: 6px 15px;
-  letter-spacing: 0.45px;
+  letter-spacing: 0;
   pointer-events: none;
 }
 #profile {
@@ -242,7 +237,7 @@ p {
 }
 h1 {
   font-size: 25px;
-  letter-spacing: 0.5px;
+  letter-spacing: 0;
 }
 #slotTerms {text-align:left;color:#85572f;margin-top:6px;line-height:1.5}
 #choices {
@@ -419,4 +414,135 @@ small {
     margin: 7px 3px;
     max-width: 352px;
   }
+}
+
+/* Open photograph on the left. The binding and name tag stay in the
+   paper margin so neither costs any space in the live canvas. */
+body {
+  --ink:#383248;
+  --pink:#cc4d61;
+  --berry:#a43b56;
+  color:var(--ink);
+  background:#fffcf8;
+  font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+}
+header {
+  color:#6d6072;
+  padding:0 12px 0 18px;
+  height:51px;
+  gap:10px;
+}
+.wordmark { color:var(--berry); font-size:23px; display:flex; align-items:center; gap:7px }
+.wordmark::before {
+  content:""; display:block; width:32px; height:34px;
+  background:url("./portraits/siamese.webp") center / contain no-repeat;
+  filter:drop-shadow(0 2px 1px #945d4a22);
+  transform:rotate(-8deg);
+}
+header select {
+  margin-left:auto; border:0; color:#514b64; font:inherit; font-weight:600;
+  background:transparent; height:34px; max-width:110px; cursor:pointer; -webkit-app-region:no-drag;
+}
+#close,#bringHome {margin-left:0; color:#64556b}
+main { padding:0; gap:0; grid-template-columns: 49% minmax(0,1fr); border-top:1px solid #eadeda }
+#stageBox {border-radius:0}
+#stageBox::after {
+  content:"";position:absolute;right:-1px;top:0;bottom:0;width:10px;
+  background:radial-gradient(circle at right center,#fffcf8 7px,transparent 7.7px) right top/100% 14px;
+  pointer-events:none;
+}
+#location {border-radius:7px; color:#564259; background:#fff8efed}
+#count {color:#895770}
+#audition {right:18px}
+#audition[aria-pressed=true] {background:#53465f; box-shadow:0 3px 6px #3b15242a}
+svg {stroke:#51405b}
+#next {right:16px}
+#stageBox p {color:#5d445a}
+#profile {
+  padding:14px 30px 18px 26px; scrollbar-width:thin;
+  background:#fffcf8;
+}
+h1 {font-size:24px; line-height:1.3; text-wrap:balance}
+#slotTerms {color:#795f65; font-size:12px; margin:7px 0 0;}
+#choices {gap:9px; margin:18px 2px}
+#choices button {
+  --cloth:#ffdfd9;
+  display:block; position:relative; background-color:var(--cloth);
+  border-radius:48% 52% 47% 53%; box-shadow:inset 0 -2px 3px #8f606823,0 2px 2px #77422513;
+  transition:transform .25s cubic-bezier(.18,1.8,.39,1),box-shadow .2s;
+}
+#choices button:nth-child(4n+2){ --cloth:#e7e2fc }
+#choices button:nth-child(4n+3){ --cloth:#ffedc0 }
+#choices button:nth-child(4n+4){ --cloth:#d7f0ed }
+#choices button:nth-child(n+9){ --cloth:#e1eefc }
+#choices button:nth-child(n+9):nth-child(odd){ --cloth:#fde2e6 }
+#choices button::before {
+  content:"";position:absolute;inset:2px;border-radius:50%;border:1px dashed #fff9ee;pointer-events:none
+}
+#choices img { position:relative; height:100%; object-fit:contain; transform:scale(.95); }
+#choices button[aria-pressed=true] {
+  background:var(--cloth);box-shadow:0 0 0 2px #fffcf8,0 0 0 4px var(--pink);
+}
+#choices button[aria-pressed=true]::after {
+  content:"";position:absolute;right:-3px;top:-4px;
+  width:14px;height:14px;transform:rotate(12deg);
+  background:var(--pink);
+  clip-path:polygon(50% 94%,5% 48%,2% 25%,12% 10%,28% 5%,44% 9%,50% 19%,60% 8%,76% 4%,92% 11%,99% 30%,94% 50%);
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  #choices button:hover {transform:translateY(-4px) rotate(-7deg)}
+  #choices button:nth-child(even):hover {transform:translateY(-4px) rotate(6deg)}
+  #adopt:hover span {transform:translateX(5px)}
+}
+#choices button:active {transform:scale(.92)}
+.bio { padding-top:14px; border-top:1px dashed #cdbab5; line-height:1.45; }
+.bio h2 {font-size:19px;}
+#trait {color:#9e425a; background:none; padding:0; margin-left:8px; font-weight:600}
+#story {color:#5c5264; font-size:14px; min-height:4.65em; line-height:1.55; margin-top:5px}
+form {margin-top:6px;gap:6px}
+form label {font-size:13px}
+#name {border-radius:8px; padding:9px 12px; color:var(--ink); background:#fff; border:1px solid #d5c8cb}
+#name:focus,button:focus-visible,canvas:focus-visible {outline:2px solid #b34566; outline-offset:1px}
+#adopt {
+  background:#b43e59;color:#fff; border-radius:8px; font-weight:700;
+  line-height:44px; margin-top:6px; position:relative; box-shadow:0 3px #872842,0 5px 8px #812b3924;
+}
+#adopt::before {content:"";position:absolute;inset:4px;border:1px dashed #ffe9d682;border-radius:6px}
+#adopt:hover {background:#a33352}
+#adopt span {display:inline-block;transition:transform .22s ease}
+#adopt:active {transform:translateY(2px);box-shadow:0 1px #872842}
+@media (max-height:548px) and (min-width:486px) {
+  #profile {padding:9px 20px 12px}
+  #choices {margin:12px 4px;gap:8px}
+  #choices button {max-width:36px}
+  header {height:40px}
+  .bio {padding-top:8px}
+  #story {font-size:13px;min-height:3.2em}
+  h1 {font-size:21px}
+}
+@media (max-width:700px) {
+  #profile {padding-inline:14px}
+  .bio h2 {font-size:17px}
+  #trait {margin-left:5px}
+  .greeting {display:none}
+}
+@media (max-width:485px) {
+  header {padding:0 7px 0 12px;height:45px;gap:6px}
+  main {grid-template-columns:minmax(0,1fr);grid-template-rows:41% minmax(0,1fr)}
+  #stageBox::after {display:none}
+  #profile {padding:10px 16px 14px}
+  #choices {margin:8px -5px;max-width:none;gap:10px;scroll-snap-type:x proximity}
+  #choices button {scroll-snap-align: center;}
+  #story {font-size:13px;min-height:3.1em}
+  .bio {padding-top:8px}
+  #slotTerms {font-size:11px; margin-top:5px}
+  .wordmark {font-size:20px}
+  #bringHome {font-size:11px}
+}
+@media (max-width:355px) {
+  .wordmark::before {display:none}
+  header select {max-width:86px}
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::after,*::before {animation:none!important; transition:none!important}
 }

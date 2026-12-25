@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import locale from '../shared/locale.js';
+import platform from '../shared/platform.js';
+import core from '../shared/petCore.js';
+import mobile from '../shared/modelLink.js';
+import {firstWords} from '../renderer/guide.js';
+
+globalThis.QPetLocale=locale;
+await import('../shared/commonLabels.js');
+for (const section of ['meeting','preferences']) await import('../renderer/locales/'+section+'.js');
+assert.deepEqual(Object.keys(platform.languages),Object.keys(locale.names));
+assert.equal(platform.preferences({language:'wrong'}).language,'zh-CN');
+assert.equal(platform.preferences({language:'es-ES'},{language:false}).language,'es-ES');
+assert.equal(platform.commandText('Cuddle!'),'贴贴');
+assert.equal(platform.commandText("I need a cuddle today."),"I need a cuddle today.");
+assert.equal(platform.commandText('サプライズ'),'我的彩蛋');
+const {translate}=locale;
+const labels=new Set();
+for(const page of ['settings','welcome','index']){
+  const src=readFileSync(new URL('../renderer/'+page+'.html',import.meta.url),'utf8');
+  for (const m of src.matchAll(/>([^<>\n]*[\u3400-\u9fff][^<>\n]*)<|(?:title|placeholder|aria-label)="([^"]*[\u3400-\u9fff][^"]*)"/g)){
+    const label=(m[1]||m[2]).trim();
+    if(!['QPet','初次见面'].includes(label))labels.add(label);
+  }
+}
+for(const b of core.BREEDS){
+  labels.add(b.name);
+  labels.add(firstWords[b.id][0]);
+  labels.add(b.desc.split(' · ')[0]);
+}
+const missing=[...labels].filter(s=>translate(s,'en-US')===s);
+assert.deepEqual(missing,[]);
+for(const lang of Object.keys(locale.names)){
+  if(lang==='zh-CN')continue;
+  for(const label of labels)assert(translate(label,lang).length);
+  for(const name of ['花花','开心','小鱼','Tim','Kit · Kat','$&']){
+    assert(translate('喵～我是'+name,lang).includes(name));
+    assert(translate('带「'+name+'」回家？',lang).includes(name));
+  }
+  const req=mobile.messages('chat',core.createState('siamese'),Date.now(),8192,'hello',{language:lang});
+  assert(req[0].content.includes(platform.languages[lang]));
+}
+assert.equal(translate('三花猫 · 领养后占用 1 / 3 个卡槽','en-US'),'Calico · 1 of 3 places filled');
+assert.equal(translate('Lv.4 解锁第 5 个卡槽','en-US'),'Place 5 at Lv.4');
+assert.equal(translate('默契 Lv.2  ·  11 点','en-US'),'Bond Lv.2 · 11 pts');
+console.log('Locale: '+labels.size+' labels, 15 introductions, 6 languages, literal names, commands and mobile model requests passed.');

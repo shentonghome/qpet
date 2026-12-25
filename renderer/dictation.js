@@ -1,63 +1,133 @@
-// Voice is a way to enter text. It never presses Send for the owner.
-export function dictation(api,config,toast){
-  const button=document.querySelector('#dictate'), input=document.querySelector('#chatInput');
+// Recognition can finish on a pause, before the finger is lifted. Only a
+// deliberate release commits the transcript. Keep it out of the input.
+export function pushToTalk({start,stop,cancel,send,paint,error,allow,delay=210}) {
+  let turn;
+  const close=(item,discard=false)=>{
+    if(!item||item!==turn)return;
+    clearTimeout(item.timer);
+    clearTimeout(item.deadline);
+    turn=null;
+    if(discard&&item.started)cancel();
+    paint('idle');
+  };
+  const commit=item=>{
+    if(turn!==item||!item.released||!item.result)return;
+    const text=item.result.text?.trim();
+    close(item);
+    if(!allow())return;
+    if(!text||text.length>300)return error(text?'这句话太长了，请分开说':item.result.error||'没有听清，请再说一次');
+    send(text);
+  };
+  return {
+    get active(){return !!turn;},
+    press(){
+      if(turn||!allow())return;
+      const item=turn={};
+      paint('press');
+      item.timer=setTimeout(async()=>{
+        if(turn!==item||!allow())return close(item);
+        item.started=true;
+        paint('listening');
+        item.deadline=setTimeout(()=>{close(item,true);error('听写已结束，请再试一次');},21000);
+        try{ item.result=await start()||{}; }
+        catch{item.result={error:'听写暂时不可用，请用键盘输入'};}
+        if(turn!==item)return;
+        if(!item.result.text){
+          close(item);
+          if(item.result.error)error(item.result.error);
+          return;
+        }
+        if(!item.released)paint('ready');
+        commit(item);
+      },delay);
+    },
+    release(){
+      const item=turn;
+      if(!item||item.released)return;
+      if(!item.started){close(item);return error('按住说话，松开发送');}
+      item.released=true;
+      if(!item.result){paint('waiting');stop();}
+      commit(item);
+    },
+    abort(){close(turn,true);}
+  };
+}
+
+export function dictation(api,getConfig,toast,send,available){
+  const button=document.querySelector('#dictate');
+  const input=document.querySelector('#chatInput');
+  const label=document.querySelector('#voiceState');
+  const config=getConfig();
   const mobile=config.capabilities.touch;
-  const hint=mobile?'按住说话 · 仅本机识别':config.platform==='win32'?'聚焦输入框后按 Win + H 进行系统听写':
-    config.platform==='darwin'?'使用 Mac 键盘听写键或系统听写快捷键':'可使用系统输入法的听写功能';
+  const hint=mobile||config.platform==='win32'||config.platform==='darwin'?'按住说话，松开发送':'可使用系统输入法的听写功能';
   button.title=hint;
   button.setAttribute('aria-label',hint);
-  const label=document.querySelector('#voiceState');
-  let held=false,pending=false,revision=0;
-  const paint=()=>{
-    button.setAttribute('aria-pressed',String(held));
-    label.hidden=!pending;
-    label.textContent=held?'本机听写中 · 松开转为文字':'正在识别…';
-  };
-  function cancel(){
-    if(!pending)return;
-    revision++;held=pending=false;
-    api.dictate?.('cancel');paint();
+  let pointer=null,keyboard=false,caption;
+  const labels={press:'按住说话，松开发送',listening:'正在听 · 滑出取消',ready:'松开发送 · 滑出取消',waiting:'正在识别…'};
+  const talk=pushToTalk({
+    start:()=>api.dictate?.('start',document.documentElement.lang),
+    stop:()=>api.dictate?.('stop'),
+    cancel:()=>api.dictate?.('cancel'),
+    allow:()=>available()&&!document.hidden,
+    error:toast,
+    paint(state){
+      clearTimeout(caption);
+      label.removeAttribute('translate');
+      button.dataset.voice=state;
+      button.setAttribute('aria-pressed',String(['press','listening','ready'].includes(state)));
+      label.hidden=state==='idle';
+      label.textContent=labels[state]||'';
+    },
+    send(text){
+      if(getConfig().experience.voiceCaptions){
+        label.setAttribute('translate','no');
+        label.textContent=text;label.hidden=false;
+        caption=setTimeout(()=>{label.hidden=true;label.textContent='';},3400);
+      }
+      send(text);
+    }
+  });
+  function reset(){
+    keyboard=false;pointer=null;talk.abort();
+    clearTimeout(caption);label.hidden=true;label.textContent='';
   }
-  function release(){
-    if(!held)return;
-    held=false;
-    api.dictate?.('stop');paint();
-  }
-  async function start(){
-    if(pending)return;
-    const original=input.value, id=++revision;
-    const from=input.selectionStart??original.length,to=input.selectionEnd??from;
-    held=pending=true;paint();
-    try{
-      const result=await api.dictate?.('start');
-      if(revision!==id)return;
-      if(!result?.text)return toast(result?.error||'可改用键盘输入');
-      if(original!==input.value||document.hidden)return;
-      const room=input.maxLength-original.length+(to-from);
-      if(room<=0)return toast('输入框已满');
-      input.setRangeText(result.text.slice(0,room),from,to,'end');
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-      input.focus();
-      toast('可编辑，点发送后才会聊天');
-    }catch{if(revision===id)toast('听写暂时不可用，请用键盘输入');}
-    finally{if(revision===id){held=pending=false;paint();}}
-  }
-  if(!mobile){
+  if(!mobile&&!['win32','darwin'].includes(config.platform)){
     button.onclick=()=>{input.focus();toast(hint);};
-  }else{
-    button.onpointerdown=e=>{
-      if(e.button!==0||pending)return;
-      e.preventDefault();
-      button.setPointerCapture(e.pointerId);
-      start();
-    };
-    button.onpointerup=release;
-    button.onpointercancel=cancel;
-    button.onlostpointercapture=()=>{if(held)cancel();};
-    button.onkeydown=e=>{if(e.key===' '&&!e.repeat){e.preventDefault();start();}};
-    button.onkeyup=e=>{if(e.key===' ')release();};
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
-    window.addEventListener('pagehide',cancel);
+    return reset;
   }
-  return cancel;
+  const inside=e=>{
+    const r=button.getBoundingClientRect(),slop=mobile?13:3;
+    return e.clientX>=r.left-slop&&e.clientX<=r.right+slop&&e.clientY>=r.top-slop&&e.clientY<=r.bottom+slop;
+  };
+  button.oncontextmenu=e=>e.preventDefault();
+  button.onpointerdown=e=>{
+    if(e.button!==0||talk.active||!e.isPrimary)return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    pointer=e.pointerId;
+    talk.press();
+  };
+  function discard(){
+    const active=talk.active;
+    reset();
+    if(active)toast('已取消发送');
+  }
+  button.onpointermove=e=>{if(pointer===e.pointerId&&!inside(e))discard();};
+  button.onpointerup=e=>{
+    if(pointer!==e.pointerId)return;
+    pointer=null;
+    if(inside(e))talk.release();else discard();
+  };
+  button.onpointercancel=button.onlostpointercapture=e=>{if(pointer===e.pointerId)reset();};
+  button.onkeydown=e=>{
+    if([' ','Enter'].includes(e.key)&&!e.repeat&&!talk.active){
+      e.preventDefault();keyboard=true;talk.press();
+    }
+  };
+  button.onkeyup=e=>{if(keyboard&&[' ','Enter'].includes(e.key)){keyboard=false;talk.release();}};
+  button.onblur=()=>{if(keyboard)reset();};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
+  window.addEventListener('blur',reset);
+  window.addEventListener('pagehide',reset);
+  return reset;
 }

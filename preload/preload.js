@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('qpet', {
   chat: function (text) {
     return ipcRenderer.invoke('qpet:chat', text);
   },
+  dictate: (operation, locale) => ipcRenderer.invoke('qpet:dictate', operation, locale),
   getState: function () {
     return ipcRenderer.invoke('qpet:state');
   },

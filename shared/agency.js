@@ -134,6 +134,29 @@ const endings={
   perched:'小伙伴飞来在你身上停了一会儿', startled:'主人点了还在吃玉米的斑鸠，把它提前吓飞了。你回头看了主人一眼',
   chased:'你盯着斑鸠吃玉米，忍不住扑了一下，斑鸠飞走了', watched:'你安静地看着斑鸠吃完玉米飞走了'
 };
+// Facts only, keyed by the same resolution ids used by the touch handler.
+const episodes={
+  biscuitChick:['小鸡追着饼干跑','主人接住饼干，小鸡慢慢探头','主人点了追饼干的小鸡'],
+  lotusFrog:['青蛙从荷叶上跳起来，溅起水花','主人点了青蛙，它改跳另一片荷叶','主人点了青蛙，水面泛起波纹'],
+  icePenguin:['企鹅在冰上转了两个圈','主人让企鹅慢慢刹车','企鹅旋转时主人点了它'],
+  thiefMouse:['怪盗鼠的帽子落到了你头上','主人提前拦下帽子，帽子落在地上','主人点了小鼠或帽子，帽子落在你头上'],
+  hatchling:['小恐龙从蛋壳里探头','主人轻轻点了蛋壳，小恐龙慢慢出来了','小恐龙破壳时主人点了它'],
+  peonyWing:['蝴蝶飞到你的胸前，花瓣落下来','主人给你拍了照，蝴蝶停在耳边','主人按下快门，蝴蝶飞走了'],
+  moonMoth:['月光蛾点亮星星，你闭起眼睛休息','主人把月光蛾招到你脸旁','主人点了月光蛾，星星亮起来'],
+  puffSeed:['绒球落在鼻尖，你打了个喷嚏','主人提前吹走了蒲公英','主人帮你吹散了种子'],
+  honeyBee:['小蜜蜂沿路开花，飞到蝴蝶结旁','主人点了蜜蜂，花提前开了','主人点了送蝴蝶结的蜜蜂']
+};
+const tasks={hayVole:'找到小田鼠',oakSquirrel:'给松鼠挑出橡果',woolly:'选对羊圈的门',snowFox:'循脚印找到雪狐',leafHog:'找到落叶里的刺猬'};
+function encounterText({guest,outcome}){
+  const activity=tasks[guest];
+  if(activity){
+    const prefix=({found:'主人一下就帮你',retry:'主人试了两次才帮你',tracked:'你自己'})[outcome];
+    if(prefix)return prefix+activity;
+  }
+  const event=episodes[guest];
+  if(event)return event[['beckon','peek'].includes(outcome)?1:['settle','send'].includes(outcome)?2:0];
+  return endings[outcome];
+}
 function rememberVisitor(s,breed,guest,outcome,now){
   if(!s?.pet||breed!==s.pet.breed||s.sleeping||s.sick||s.preferences?.quiet||
     typeof guest!=='string'||!Object.hasOwn(platform.guests,guest)||
@@ -145,7 +168,7 @@ function visitorMemory(s,t){
   const v=visitors.get(s);
   if(!v)return '';
   if(t<v.at||t-v.at>8*60000){visitors.delete(s);return '';}
-  return '【刚经历过的相遇】'+platform.guests[v.guest]+'。'+endings[v.outcome]+'。若被问起，按上述真实经过用第一人称回答，不要杜撰动作、原因或次数。\n';
+  return '【刚经历过的相遇】'+platform.guests[v.guest]+'。'+encounterText(v)+'。若被问起，按上述真实经过用第一人称回答，不要杜撰动作、原因或次数。\n';
 }
 // One private intention per companion. Only execution can create it. Reading
 // a prompt or queuing a speculative plan never counts as fulfilling a wish.

@@ -44,12 +44,12 @@ header #btnClose{margin-left:0}
   box-sizing: border-box;
 }
 :root {
-  --paper: #faf8f2;
-  --ink: #243f38;
-  --sage: #236a5f;
-  --muted: #6d7971;
-  --line: #e4e5db;
-  --tint: #deeee5;
+  --paper: #fffcf9;
+  --ink: #3c334a;
+  --sage: #a43856;
+  --muted: #706479;
+  --line: #e7dede;
+  --tint: #fce4e8;
 }
 html,
 body {
@@ -58,7 +58,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font:
-    13px/1.6 'Microsoft YaHei',
+    13px/1.6 'Segoe UI', 'Microsoft YaHei UI',
     'PingFang SC',
     sans-serif;
 }
@@ -81,7 +81,7 @@ button {
     transform 0.15s;
 }
 button:hover {
-  background: #e7eee6;
+  background: #f6edf0;
 }
 button:active {
   transform: scale(0.975);
@@ -89,7 +89,7 @@ button:active {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #479987;
+  outline: 2px solid #ce5374;
   outline-offset: 2px;
 }
 .wrap {
@@ -463,7 +463,7 @@ footer span {
   box-shadow: 0 3px 7px #1c494320;
 }
 .primary:hover {
-  background: #195248;
+  background: #86213f;
 }
 .reset {
   margin-top: 21px;

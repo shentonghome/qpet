@@ -780,7 +780,7 @@ async function check(win, phase) {
         }));
       });
       const answer=await api("chat('刚才我找了几次呀')");
-      assert.match(transcript,/橡果松鼠。主人找了两次/);
+      assert.match(transcript,/帮松鼠接橡果。主人试了两次才帮你给松鼠挑出橡果/);
       assert.match(answer.reply,/第二次/);
       assert.equal(answer.action,null);
       await api(`saveConfig({llm:{enabled:false}})`);

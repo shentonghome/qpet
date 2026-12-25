@@ -181,7 +181,9 @@ app.whenReady().then(async()=>{
     else if(key.endsWith('.webp'))fs.writeFileSync('renderer/portraits/'+key,bytes);
     else frames[key]=bytes;
   }
-  icons(frames);
-  fs.copyFileSync('assets/tray/siamese.png','assets/tray.png');
+  if (!process.argv.includes('--keep-icon')) {
+    icons(frames);
+    fs.copyFileSync('assets/tray/siamese.png','assets/tray.png');
+  }
   app.quit();
 }).catch(e=>{console.error(e);app.exit(1);});

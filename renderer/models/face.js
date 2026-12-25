@@ -235,7 +235,7 @@ export function makeFace(head, studio) {
         y-=.412*fold;z+=.31*fold;
       }
       let color = mix(cocoa, seal, smooth(0.0, 0.69, v) * 0.79 + 0.184);
-      if(S.breed==='calico' && sign<0)color=mix(sand,rgb(0xc9642f),.41*v);
+      if(S.breed==='calico')color=mix(sand,rgb(sign<0?0xdb8634:0x825242),(.17+.32*v));
       if(S.breed==='samoyed')color=mix(ivory,sand,.45*v);
       if(S.breed==='devon')color=mix(cocoa,seal,.591+.357*v);
       if(S.breed==='yorkie')color=mix(sand,cocoa,.289*v);

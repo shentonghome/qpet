@@ -41,7 +41,7 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
       JSON.stringify(JSON.stringify(careConfig))+')'),30);
   }
   if(method==='dictate'){
-    if(operation==='start')dictateId=value;
+    if(operation==='start'||operation.startsWith('start:'))dictateId=value;
     else if(dictateId){
       const id=dictateId,sender=e.sender;
       const data={text:operation==='stop'?'窗边的朋友':''};
@@ -433,10 +433,10 @@ app.whenReady().then(async()=>{
   assert.equal(JSON.parse(save).config.debugUnlocked,true);
   await click('#roomChat');
   await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
-  await until("!document.getElementById('voiceState').hidden");
+  await until("document.getElementById('dictate').dataset.voice==='listening'");
   await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
-  await until("document.getElementById('chatInput').value==='窗边的朋友'");
-  assert.ok(!save.includes('窗边的朋友'));
+  await until("document.getElementById('voiceState').hidden&&!document.getElementById('chatSend').disabled");
+  assert.ok(await js("!document.getElementById('chatInput').value && !document.getElementById('voiceState').textContent"));
   await js("document.querySelector('#chatInput').value='来只蝴蝶'");
   await click('#chatSend');
   assert.equal(await js("document.querySelector('#chatbar').classList.contains('hidden')"),true);

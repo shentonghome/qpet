@@ -1,6 +1,12 @@
-import {clamp,lerp,smooth,V} from './math.js';
-import {bead,group,glow,heart,star} from './miniatures.js';
-import {animal,blossom,flying,shelter,toyBox} from './littleGuests.js';
+import {clamp,smooth,V} from './math.js';
+import {bead,group,glow,star} from './miniatures.js';
+import {blossom,flying} from './littleGuests.js';
+import {episode} from './episodes/stage.js';
+import {biscuitChick,lotusFrog,icePenguin,thiefMouse,hatchling} from './episodes/surprises.js';
+import {hayVole,oakSquirrel,woolly,snowFox,leafHog} from './episodes/tracks.js';
+import {peonyWing,moonMoth,puffSeed,honeyBee} from './episodes/portraits.js';
+const episodes={biscuitChick,lotusFrog,icePenguin,thiefMouse,hatchling,
+  hayVole,oakSquirrel,woolly,snowFox,leafHog,peonyWing,moonMoth,puffSeed,honeyBee};
 
 const {sin,cos,PI}=Math;
 const wave=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
@@ -19,7 +25,7 @@ export const tales=Object.freeze({
   peonyWing:scene('calico','fly','butterfly',0xd93172,0xffb798,'簪花蝶','花蝴蝶'),
   thiefMouse:scene('tuxedo','box','mouse',0x765195,0xeba7c0,'怪盗鼠','怪盗小鼠','小老鼠'),
   moonMoth:scene('ragdoll','fly','moth',0x667ec4,0xf2eaff,'月光蛾','月亮飞蛾'),
-  hatchling:scene('devon','box','dino',0x268dab,0xffcb51,'恐龙盒','小恐龙'),
+  hatchling:scene('devon','box','dino',0x268dab,0xffcb51,'恐龙盒','恐龙蛋','小恐龙'),
   puffSeed:scene('bichon','fly','puff',0xe6b966,0xfffbe2,'蒲公英','小绒球'),
   woolly:scene('collie','hide','lamb',0x38987e,0x9bdd78,'小羊','找小羊','小绵羊'),
   snowFox:scene('samoyed','hide','fox',0x88b7dc,0xf3faff,'小雪狐','雪狐'),
@@ -47,11 +53,6 @@ function project(camera,point,scale,r,choice){
   const unit=Math.min(1,camera.aspect);
   return {x:p.x*camera.aspect/unit,y:p.y/unit,r:p.z<1&&p.z>-1?clamp(Math.abs(edge.x-p.x)*camera.aspect/unit,.166,.39):0,choice};
 }
-function shade(g,x,z,w){
-  const f=glow(g,0x412937,x,.014,z,w,.59*w,.27);
-  f.rotation.x=-PI/2;
-  return f;
-}
 function scatter(g,hue,game,guest){
   const dots=Array.from({length:13},(_,i)=>{
     const obj=group(g);
@@ -76,150 +77,6 @@ function scatter(g,hue,game,guest){
   };
 }
 
-function surprise(stage,cast,dir){
-  const base=group(stage),box=group(base);
-  const lid=toyBox(box,cast.hue,cast.guest);
-  shade(base,0,0,1.94);
-  const friend=group(box),tick=animal(friend,cast.guest);
-  const burst=scatter(stage,cast.hue,'box',cast.guest);
-  const mark=group(stage);heart(mark,.111);
-  const pos=V(dir*1.44,0,1.75);
-  const auto=4.16;
-  return {
-    duration:11.3,open: auto,
-    tap(t){
-      if(this.choice || t<1.16 || t>7.04 || Math.abs(t-auto)<.08)return false;
-      this.choice=t<auto?'peek':'settle';
-      this.at=t;
-      if(t<auto)this.open=t;
-      this.duration=this.open+7.14;
-      return true;
-    },
-    play(t,m){
-      const dt=t-this.open, calm=this.choice==='peek';
-      const at=this.at==null?-1:t-this.at;
-      const scale=smooth(.06,.97,t)*(1-smooth(5.63,6.94,dt));
-      const shake=wave(t,1.13,1.62,3.96,4.26)*(1-smooth(-.06,.13,dt));
-      const swing=.076*shake*(sin(13*t)+.43*sin(22*t))*sin(t*3.33);
-      const lidUp=smooth(0,calm?.93:.31,dt)*(1-smooth(5.14,5.74,dt));
-      const pop=smooth(calm?.218:.073,calm?1.24:.54,dt)*(1-smooth(4.67,5.36,dt));
-      const nudge=calm?0:wave(dt,.12,.35,.36,.69);
-      base.position.copy(pos);
-      base.position.x+=dir*1.22*(1-smooth(.04,1.08,t));
-      base.scale.setScalar(Math.max(.001,scale));
-      box.rotation.set(0,-dir*.267,swing);
-      box.position.y=.48*Math.abs(swing)+.054*nudge;
-      lid.rotation.x=-lidUp*(1.87+.13*sin(17*dt)*pulse(dt,.55,.22));
-      const hello=wave(dt,.37,.83,2.62,3.66);
-      friend.visible=pop>.003;
-      friend.scale.setScalar(.48+.79*pop);
-      friend.position.set(0,.144+.461*pop+.29*nudge+.054*hello*sin(6*dt),0);
-      friend.rotation.set(-.08*pop,dir*(-.26+.422*cos(dt*1.65)),.118*hello*sin(dt*6.22));
-      tick(t,hello,dir*sin(2.38*dt));
-      const met=this.choice==='settle', grateful=met?at:calm?dt-1.53:-1;
-      mark.visible=grateful>0&&grateful<1.59;
-      if(mark.visible){
-        mark.position.set(pos.x,.99+.82*smooth(0,1.35,grateful),pos.z+.37);
-        mark.scale.setScalar(wave(grateful,0,.25,1.04,1.59));
-      }
-      burst(V(pos.x,.89,pos.z),dt-(calm?.63:.25),false);
-      m.target=V(pos.x,.43+pop*.588,pos.z);
-      if(!this.choice&&t>1.16&&t<7.04&&Math.abs(dt)>.08)m.hits.push([m.target,.737]);
-      m.dt=dt;
-      m.tap=wave(dt,-1.19,-.83,-.49,.056)*(calm?0:1);
-      m.start=!calm&&dt>=.154&&dt<.72?{k:met?.48:1,age:dt-.154}:null;
-      m.watch=wave(dt,.69,1.42,3.51,4.22);
-      m.owner=wave(dt,calm?1.73:2.64,calm?2.59:3.36,4.17,5.46);
-      m.joy=wave(grateful,.02,.54,1.68,2.92);
-      m.feeling=calm?'bashful':null;
-      m.since=dt-1.84;
-      m.lookY=.331-.187*pop;
-      m.focus=wave(t,.35,1.41,this.open-.76,this.open+.06);
-      m.close=wave(dt,2.36,3.71,4.21,5.66);
-      m.sound=dt<0?['rattle',t-1.63,'paw_wood',.29,1.29]:
-        met?['hello',at,'bubble',.226,1.19]:['open',dt-.12,calm?'tinkle':'bubble',.29,calm?1.18:.858];
-      m.outcome=this.choice||'surprise';
-    }
-  };
-}
-
-function findFriend(stage,cast,dir,feint){
-  const patches=[-1,1].map(s=>{
-    const spot=group(stage,s*1.392,0,2.13);
-    shade(spot,0,0,1.83);
-    shelter(spot,cast.hue,cast.guest);
-    return spot;
-  });
-  const friend=group(stage), tick=animal(friend,cast.guest);
-  const shadow=shade(stage,0,1.655,1.07);
-  const burst=scatter(stage,cast.hue,'hide',cast.guest);
-  const winner=feint?dir:-dir;
-  return {
-    duration:11.88, reveal:7.43, winner,
-    tap(t,side){
-      if(![-1,1].includes(side)||t<3.73||t>=this.reveal-.17||this.choice)return false;
-      if(side!==winner){
-        if(this.tried)return false;
-        this.tried=t;
-        this.reveal=Math.max(this.reveal,t+1.93);
-      }else{
-        this.choice=this.tried?'retry':'found';
-        this.reveal=t;
-      }
-      this.duration=this.reveal+4.45;
-      return true;
-    },
-    play(t,m){
-      const dt=t-this.reveal, off=this.tried?t-this.tried:-1;
-      const entry=smooth(.3,1.31,t)*(1-smooth(2.08,4.24,dt));
-      const hurry=smooth(1.18,2.96,t);
-      const dodge=feint?smooth(2.67,3.62,t):0;
-      const hop=smooth(0,.822,dt);
-      const x=dir*(1.39-2.78*hurry+2.78*dodge)-winner*1.082*hop;
-      const y=.026+(.163+.068*Math.abs(sin(9.78*t)))*wave(t,1.31,1.65,2.44,2.95)
-        +.37*sin(PI*hop)+.068*wave(dt,.87,1.27,2.28,2.62)*Math.abs(sin(dt*6));
-      const run=wave(t,.93,1.38,2.86,3.21)+.74*wave(dt,0,.29,.69,1.47);
-      friend.position.set(x,y,1.676+.637*hop);
-      friend.rotation.set(0,-dir*.921*run,-.138*run*sin(9.78*t));
-      const hide=wave(t,feint?3.21:2.72,3.67,this.reveal,this.reveal+.32);
-      friend.scale.setScalar(Math.max(.001,entry*(1.18-.88*hide)));
-      tick(t,run+.36*hop,winner);
-      shadow.position.set(x,.013,friend.position.z);
-      shadow.scale.setScalar(entry*(1-hide)*(1-y*.41));
-      for(let i=0;i<2;i++){
-        const sign=i===0?-1:1;
-        const hint=sign===winner?pulse(t,4.13,.18)+pulse(t,5.62,.23)+pulse(off,.977,.19)+pulse(dt,.13,.26):pulse(off,.14,.226);
-        const patch=patches[i];
-        patch.scale.setScalar(Math.max(.001,entry));
-        patch.rotation.z=.153*sin(21*t)*hint;
-        if(t>3.73&&dt<-.17&&(!this.tried||sign===winner))m.hits.push([V(1.392*sign,.273,2.13),.677,sign]);
-      }
-      const seek=wave(t,3.38,4.12,this.reveal-.27,this.reveal+.49);
-      const missed=wave(off,0,.37,.64,1.43);
-      m.target=V(x,y+.334,friend.position.z);
-      m.follow=clamp(x/1.39,-1,1)*dir;
-      m.owner=wave(dt,.667,1.31,2.43,3.41);
-      m.tap=!this.choice?wave(dt,-.84,-.47,-.23,.47):0;
-      m.joy=wave(dt,.113,.631,1.877,3.16)*(this.choice?1:.64);
-      m.watch=seek;
-      m.dt=dt;
-      m.feeling=missed>.02&&dt<0?'disappointed':this.choice?'relieved':null;
-      m.since=m.feeling==='disappointed'?off:dt-.58;
-      m.lookY=.383-.12*hop;
-      m.focus=wave(t,.18,1.22,2.69,3.77);
-      m.close=wave(dt,.687,1.68,2.07,3.77);
-      m.attempt=this.tried;
-      m.sound=dt>0?['pop',dt,'paw_pad',.32,1.2]:off>0?['rustle',off,'sisal',.164,1.32]:
-        ['patter',t-1.49,'taps',.189,1.33];
-      m.outcome=this.choice||'tracked';
-      burst(V(1.391*winner,.34,2.12),dt,false);
-    }
-  };
-}
-
-
-// The flying visitor actually touches the moving nose or temple. Never
-// estimate the face from the viewport centre (breed muzzles differ).
 function flier(stage,cast,dir){
   const {guest:id,hue}=cast;
   const bloom=id==='butterfly'||id==='bee', soft=id==='puff', lantern=id==='glowfly';
@@ -316,8 +173,7 @@ function flier(stage,cast,dir){
 
 export function makeTale(layer,kind,dir,feint=true){
   const cast=tales[kind],stage=group(layer);
-  const act=cast.game==='fly'?flier(stage,cast,dir):
-    cast.game==='hide'?findFriend(stage,cast,dir,feint):surprise(stage,cast,dir);
+  const act=kind==='lanternBug'?flier(stage,cast,dir):episode(stage,cast,dir,feint,episodes[kind]);
   return Object.assign(act,{
     world:true,story:true,targets:[],
     choose:act.tap,

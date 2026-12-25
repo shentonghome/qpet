@@ -135,7 +135,8 @@ function story(pet,id,branch,screen){
     checks++;
   }
   assert(seen>8 && shots>5,id+' visible target and reaction close-up');
-  assert.equal(taps,branch==='auto'||branch==='lab'?0:branch==='retry'?2:1);
+  assert.equal(taps,branch==='auto'||branch==='lab'?0:branch==='retry'?2:1,
+    id+' '+branch+' '+screen.join('x')+' missed hit, count '+taps);
   assert.equal(room.children.length,0);
   assert.equal(actor.moment,null);
   assert.deepEqual(messages,branch==='lab'?[]:[[breed,id,expected[branch]]]);

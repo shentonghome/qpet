@@ -86,7 +86,7 @@ export function liftPose(a,p,dt) {
   const w=smooth(.002,.976,a.carried);
   const dog=a.rig.S.dog;
   const swing=(demo?sin(TAU*(a.motionU-.17)):(a.dragTx||0))*.83;
-  const nod=dog?.126:.17;
+  const nod=dog?-.078:.197;
   const settle=target?0:beat(a.carried,.23,.096);
   const suspended={
     stand:dog?.735:.386,lie:0,loaf:0,cuffs:0,wave:0,waveShift:0,wash:0,scratch:0,itch:0,
@@ -94,9 +94,10 @@ export function liftPose(a,p,dt) {
     digLift:0,digReach:0,run:0,walk:0,jump:0,land:0,give:0,joinPaws:0,pawL:0,pawR:0,
     tapKeys:0,swatL:0,swatR:0,riseOnHinds:dog?.14:.29,x:0,z:-.084,shift:0,hipShift:0,
     forward:0,arch:0,prayerDip:0,offerSide:0,handshake:0,waveReach:0,tuck:0,
-    yaw:-.438-.194*swing,sway:.036*swing,bounce:.01,tilt:.089*swing,
-    look:.237+.097*swing,nod,headX:-.046*swing,headY:-.061,headZ:.121,
-    ears:.073,earBack:-.211+.052*swing,pitch:-.036,tailLift:-.26,wag:-.097*swing
+    yaw:(dog?-.285:-.368)-.15*swing,sway:.036*swing,bounce:.01,tilt:.089*swing,
+    look:(dog?.293:.213)+.09*swing,nod,headX:-.046*swing,headY:dog?.041:-.068,headZ:.138,
+    ears:dog?.157:.066,earBack:(dog?-.09:-.219)+.052*swing,pitch:-.036,tailLift:dog?.19:-.26,
+    wag:dog?.31*sin(a.now*8)-.15*swing:-.097*swing
   };
   for(const key in suspended)p[key]=lerp(p[key],suspended[key],w);
   p.lifted=w;

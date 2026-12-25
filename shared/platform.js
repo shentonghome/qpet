@@ -26,12 +26,35 @@
   'theme_ragdoll','theme_devon','theme_husky',
   'theme_golden','theme_bichon','theme_collie',
   'theme_samoyed','theme_shiba','theme_yorkie']);
+  const languages=Object.freeze({'zh-CN':'中文','en-US':'英语','ja-JP':'日语','ko-KR':'韩语','es-ES':'西班牙语','fr-FR':'法语'});
+  const commands=new Map();
+  for(const [meaning,...phrases] of [
+    ['贴贴','cuddle','snuggle','すりすり','안아 줘','안아줘','abrazo','câlin'],
+    ['跳舞','dance','踊って','ダンス','춤춰','baila','danse'],
+    ['猫面包','loaf','cat loaf','香箱座り','식빵','pan de gato','pattes rentrées'],
+    ['握手','shake','shake hands','お手','손','dame la pata','donne la patte'],
+    ['击掌','high five','high-five','ハイタッチ','하이파이브','choca esos cinco','tape là'],
+    ['打招呼','say hi','あいさつ','인사해','saluda','dis bonjour'],
+    ['呼噜','purr','ゴロゴロ','골골송','ronronea','ronronne'],
+    ['我不开心','i am sad',"i'm sad",'i’m sad','悲しい','슬퍼','estoy triste','je suis triste'],
+    ['我爱你','i love you','大好き','사랑해','te quiero','je t’aime',"je t'aime"],
+    ['来只蝴蝶','butterfly','ちょうちょ','나비','mariposa','papillon'],
+    ['斑鸠','dove','spotted dove','カノコバト','점박이비둘기','tórtola','tourterelle'],
+    ['鱼缸','fish tank','aquarium','水槽','어항','pecera'],
+    ['我的彩蛋','my surprise','easter egg','サプライズ','깜짝 이벤트','sorpresa','surprise'],
+    ['玩毛线球','yarn','毛糸玉','털실','ovillo','pelote']
+  ])for(const alias of phrases)commands.set(alias,meaning);
+  function commandText(text){
+    const phrase=text.trim().toLowerCase().replace(/[！。!.?？]+$/u,'');
+    return commands.get(phrase)||text;
+  }
   const defaults = Object.freeze({
+    language:'zh-CN',
     voice:true, quietStart:'22:00',quietEnd:'08:00', standMinutes:30,waterMinutes:60,
     sound: true, purr: true, purrVolume:46, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
-    scenery: true, visitors: true, snap: true,
+    scenery: true, visitors: true, snap: true, voiceCaptions:false,
     remindStand: true, remindWater: true, remindCare: true
   });
 
@@ -44,7 +67,9 @@
       if (!source || typeof source !== 'object') continue;
       for (const k of Object.keys(defaults)) {
         const value = source[k];
-        if (k==='lastInvitationAt'){
+        if(k==='language'){
+          if(typeof value==='string'&&Object.hasOwn(languages,value))next[k]=value;
+        }else if (k==='lastInvitationAt'){
           if(Number.isSafeInteger(value)&&value>=0)next[k]=value;
         }else if (k==='standMinutes'||k==='waterMinutes'){
           if(Number.isFinite(value))next[k]=Math.max(5,Math.min(240,Math.round(value)));
@@ -92,9 +117,9 @@
   // offered to a planner or counted as care, actions or commands.
   const guests=Object.freeze({
     ufo:'飞碟奇遇',plane:'纸飞机',feather:'飘落的羽毛',butterfly:'蝴蝶',bird:'小鸟',ladybug:'小瓢虫',
-    lanternBug:'提灯萤火虫',biscuitChick:'饼干盒里的小鸡',hayVole:'草垛里的田鼠',lotusFrog:'荷花盒里的小青蛙',
-    oakSquirrel:'橡果松鼠',icePenguin:'冰雪盒里的小企鹅',peonyWing:'簪花蝶',thiefMouse:'怪盗小鼠',moonMoth:'月光蛾',
-    hatchling:'盒子里的小恐龙',puffSeed:'蒲公英的喷嚏',woolly:'走丢的小羊',snowFox:'雪堆里的小雪狐',
+    lanternBug:'提灯萤火虫',biscuitChick:'小鸡追饼干',hayVole:'草垛里的田鼠',lotusFrog:'青蛙跳荷叶',
+    oakSquirrel:'帮松鼠接橡果',icePenguin:'企鹅冰上舞',peonyWing:'蝴蝶照相馆',thiefMouse:'小鼠偷帽子',moonMoth:'月光蛾点星星',
+    hatchling:'破壳的小恐龙',puffSeed:'蒲公英的喷嚏',woolly:'走丢的小羊',snowFox:'雪堆里的小雪狐',
     leafHog:'枫叶刺猬',honeyBee:'蝴蝶结和小蜜蜂',
     dove:'窗边的珠颈斑鸠',goldfish:'猫电视 · 小鱼缸',napkin:'餐巾一角',prism:'跳动的小光斑',citrus:'一颗小橘子',snowball:'鼻尖的雪团',stick:'捡到树枝',
     petal:'落花',cups:'猜猜小球',beam:'午后的暖光',page:'纸角捉迷藏',bubble:'吹泡泡',flock:'两颗毛球',crystal:'一片雪花',maple:'追枫叶',ribbon:'丝带和风'
@@ -123,5 +148,5 @@
       loop:input.loop===true,offline:input.offline===true,bones:input.bones===true,
       side:[1,-1].includes(input.side)?input.side:0};
   }
-  return { capabilities, preferences, defaults, scores, night,inviteMind,unlockClicks,clips,guests,faces,fragments,previewControl };
+  return { capabilities, preferences, defaults, languages, commandText, scores, night,inviteMind,unlockClicks,clips,guests,faces,fragments,previewControl };
 });

@@ -13,7 +13,7 @@
     ['american','american','美国短毛猫','银豆','mischievous','机灵调皮 · 银色经典虎斑 · 黄绿眼','#557298','clover','薄荷星星','bat_ball'],
     ['husky','husky','哈士奇','雪球','goofy','帅气又憨憨 · 面罩 · 立耳 · 蓬尾','#ca4952','star','北极雪花','talk_back'],
     ['golden','golden','金毛寻回犬','布丁','lively','聪明热情 · 垂耳 · 长毛 · 温柔','#b04d35','bone','蜂蜜小雏菊','bring_gift'],
-    ['calico','siamese','三花猫','花花','clingy','爱美黏人 · 斜刘海 · 美人痣 · 会摆好角度等你夸','#d45a71','bell','樱桃小花','twice_rub'],
+    ['calico','siamese','三花猫','花花','clingy','爱美黏人 · 浅橄榄眼 · 珍珠红坠 · 会摆好角度等你夸','#d45a71','pearls','樱桃小花','twice_rub'],
     ['tuxedo','american','奶牛猫','墨点','mischievous','聪明搞怪 · 白焰脸 · 戏多，连自己的爪子都要查一查','#c0454b','star','黑白棋盘','pretend'],
     ['ragdoll','british','布偶猫','云朵','lazy','安静慢热 · 海豹双色 · 蓬松围脖 · 爱把下巴搁在身边','#9976c4','moon','暮云星河','pillow_chin'],
     ['devon','american','德文卷毛猫','卷耳','mischievous','好奇敏捷 · 大耳朵 · 卷毛 · 听到动静就探头','#9258a8','fish','紫藤涟漪','ear_scout'],
@@ -57,7 +57,7 @@
   const map=f=>Object.fromEntries(breeds.map(b=>[b.id,f(b)]));
   const items=Object.entries({
     off:'不戴项圈',plain:'素色项圈',bell:'小金铃',moon:'弯月',fish:'小鱼',star:'星星',clover:'四叶花',bone:'骨头',
-    bow:'蝴蝶结',flower:'小雏菊',none:'不戴头饰'
+    pearls:'珍珠红坠',bow:'蝴蝶结',flower:'小雏菊',none:'不戴头饰'
   }).map(([id,title])=>Object.freeze({id,title,author:'QPet',version:1,license:'MIT',rig:1,
     slot:['none','bow','flower'].includes(id)?'head':'neck',sound:id==='bell'?'chime':null}));
   function fits(item,b) {

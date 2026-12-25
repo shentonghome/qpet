@@ -78,11 +78,12 @@ export function framePet(camera, animator, dt, view) {
   const scene=animator.moment;
   const watching=scene?.window && scene.kind!=='dove' ? smooth(.08,1.62,scene.t)*(1-scene.leave) : 0;
   theta=lerp(theta,0,watching);
-  const yaw = view.orbitYaw || 0;
-  theta += yaw;
+  const carry = p.lifted||0;
+  const yaw = (view.orbitYaw || 0)*(1-carry);
+  theta = lerp(theta,S.dog?.667:.818,carry)+yaw;
   animator.viewerYaw = yaw;
   animator.viewerPitch = view.orbitPitch || 0;
-  const elevation = clamp((view.orbitPitch || 0) + (shot?shot[4]:
+  const elevation = lerp(clamp((view.orbitPitch || 0) + (shot?shot[4]:
     0.126 +
     0.085 * p.lie +
     0.084 * rest - .147 * (p.cuffs || 0) +
@@ -93,7 +94,7 @@ export function framePet(camera, animator, dt, view) {
     0.18 * p.claw +
     0.085 * (animator.quiltWeight || 0) +
     0.048 * (animator.bedWeight || 0) +
-    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip))), -0.028, 1.38);
+    0.152 * p.sleep * smooth(0.14, 1.15, Math.abs(p.flip))), -0.028, 1.38),.103,carry);
   const right = V(Math.cos(theta), 0, -Math.sin(theta));
   const back = V(
     Math.sin(theta) * Math.cos(elevation),
@@ -272,8 +273,8 @@ export function framePet(camera, animator, dt, view) {
   }
   if(animator.cursorVisit)visitFrame(camera,animator);
   camera.userData.focus=null;
-  if(scene?.story)taleShot(camera,view,scene,rig);
-  if(scene?.kind==='dove') windowShot(camera,view,scene,rig);
+  if(!carry&&scene?.story)taleShot(camera,view,scene,rig);
+  if(!carry&&scene?.kind==='dove') windowShot(camera,view,scene,rig);
 }
 
 // Approach along the arc behind the kitten, then drift a few centimetres

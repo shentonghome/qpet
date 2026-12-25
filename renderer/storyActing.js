@@ -25,6 +25,30 @@ export function actInTale(actor,p,m){
   p[aim>0?'earR':'earL']-=.191*peak(t,1.51,.148)+.094*watch;
   p[aim>0?'earL':'earR']+=.168*peak(t,1.95,.119);
   p.smile+=.398*joy;
+  if(m.pose){
+    const k=m.pose;
+    shift('stand',k.sit??.12);
+    if(k.lie)shift('lie',k.lie);
+    for(const key of ['ears','headY','bow','shift','wag','jaw','smile','brow','lick'])
+      if(k[key])p[key]+=w*k[key];
+    p.tilt=clamp(lerp(p.tilt,k.tilt??p.tilt,w),-.217,.217);
+    p.yaw+=w*(k.yaw||0);
+    p.nod+=w*((k.nod||0)-.29*(k.lookUp||0));
+    p.eyes*=lerp(1,k.eyes??1,w);
+    p.earL+=w*.21*(k.listen||0);
+    p.earR-=w*.16*(k.listen||0);
+    if(k.paw){
+      p[aim<0?'swatL':'swatR']=.71*w*k.paw;
+      p.ballAim=.913;
+    }
+    if(k.prance){
+      p.pawL+=.196*w*k.prance*Math.max(0,sin(9*t));
+      p.pawR+=.196*w*k.prance*Math.max(0,-sin(9*t));
+    }
+    if(dog)p.wag+=joy*.34*sin(t*8.67);
+    else p.tailLift+=.223*joy;
+    return;
+  }
   if(fly){
     const tickle=m.perched;
     p.eyes*=1-.31*tickle-.53*peak(t,4.71,.153)-.872*m.sneeze;
@@ -79,6 +103,16 @@ export function taleShot(camera,view,m,rig){
   const entry=smooth(.06,1.185,t)*(1-leave);
   const fly=game==='fly',hide=game==='hide',box=game==='box';
   const ratio=Math.min(1,camera.aspect);
+  if(m.rail){
+    const {angle,pitch,length,pivot}=m.rail;
+    const d=length/Math.pow(ratio,.971);
+    const anchor=pivot.clone().multiplyScalar(scale);
+    const eye=V(sin(angle)*cos(pitch),sin(pitch),cos(angle)*cos(pitch)).multiplyScalar(d*scale).add(anchor);
+    camera.position.lerp(eye,entry);
+    camera.lookAt(V(view.tx,view.ty,view.tz).lerp(anchor,entry));
+    if(focus>.01)camera.userData.focus={amount:focus*entry,near:scale*(d-1.61),far:scale*(d+.8)};
+    return;
+  }
   const angle=side*((box?-.197:hide?.062:.071)+.091*sin(.637*t)-.157*close);
   const pitch=lerp(hide?.238:.139,fly?.093:.069,focus)+.04*close;
   const brace=box&&m.outcome==='surprise'?smooth(-.529,.196,m.dt)*(1-smooth(1.197,2.48,m.dt)):0;

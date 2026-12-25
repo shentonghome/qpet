@@ -131,3 +131,98 @@
 #adminEnter {width:100%;min-height:42px;margin-top:14px}
 #adminError {color:#9b3b25}
 #adminOpen {margin-left:auto}
+
+/* The book has five illustrated tabs and a stitched bookmark. */
+.wrap header {padding:10px 18px;gap:10px}
+.wrap header h1 {border-color:#dfcdd4;white-space:nowrap}
+.brand img {background:transparent;transform:rotate(-7deg)}
+#btnClose {color:#754f60;background:#f5ebea;border-radius:50%;flex-shrink:0}
+.wrap nav {
+  padding:0 12px; margin:0 0 2px; gap:0; border-radius:0; background:none;
+  border-bottom:1px solid var(--line); overflow-x:auto;scrollbar-width:none;
+}
+.wrap nav button {
+  font-weight:600;display:flex;flex-direction:column;gap:3px;
+  align-items:center;justify-content:center;padding:6px 4px 7px;
+  min-height:56px;line-height:1.35;color:#665969;border-radius:0;flex:1 0 auto;
+  background:none;position:relative;box-shadow:none;
+}
+.wrap nav button svg {width:22px;height:22px; color:#523b54; stroke:#5e415a; pointer-events:none}
+.wrap nav button.active {color:var(--sage)}
+.wrap nav button::after {
+  content:'';position:absolute;bottom:0;left:16%;right:16%;height:3px;
+  background:transparent;border-radius:2px 2px 0 0;
+}
+.wrap nav button.active::after {background:#c04d66}
+#keeperCard {
+  border:none;border-radius:0;padding:10px 10px 10px 0;margin:8px 0 15px;
+  background:transparent;color:var(--ink);border-bottom:1px dashed #dbc2b8;
+}
+#keeperCard svg {
+  width:43px;height:43px;background:#ffe7ad;fill:#9e5734;
+  outline:1px dashed #b36e40; outline-offset:-4px; padding:10px;
+}
+#keeperBar::-webkit-progress-bar {background:#f2e5d8}
+#keeperBar::-webkit-progress-value {background:#ec9843}
+#keeperNext,.keeper-link,.keeper-label small {color:#814c38}
+#family .breed-btn,#family .new-slot {
+  border-radius:8px; color:#564056; border-color:#d3bccc;
+  padding:6px 4px; line-height:1.3; background:#fff9f3;
+}
+#family .new-slot {background:#fffdfc;border-color:#d9bec7}
+#family .new-slot span {background:#f4e6e9;color:#a33c57}
+#family .new-slot:hover {border-color:var(--sage);background:#fff4f6}
+#family .breed-btn.active {
+  color:#8b2c46;background:#ffe8eb;border-color:#b34661;
+  box-shadow:0 2px 0 #d58191;
+}
+#family .breed-btn.active::after {background:#b23958}
+#family .breed-btn small,#family .new-slot small {color:#695565;overflow-wrap:anywhere}
+#family .breed-btn img {filter:drop-shadow(0 4px 2px #64333b14)}
+#family details,.wrap main section>details {
+  border:none; background:none; border-top:1px dashed #ddc8cc;
+  border-radius:0; box-shadow:none; margin:12px 0 0; padding:10px 0 1px;
+}
+.wrap main details summary {color:#554058}
+.wrap .guide {background:#ecf4f7; color:#3a5566; border-radius:8px}
+.wrap .language-line {
+  display:flex; justify-content:space-between; gap:10px; align-items:center;
+  font-weight:600; margin:16px 0 11px;
+}
+.wrap .language-line select {width:auto; min-width:130px}
+.wrap .primary {border-radius:7px;box-shadow:0 2px #701f3a}
+.wrap .mini-btn {border-radius:7px}
+.wrap :is(input,select) {accent-color:#ba4462}
+.wrap input[type=checkbox] {width:16px;height:16px;flex-shrink:0}
+.wrap footer {padding:10px 20px;background:#fffcfa}
+.wrap .hint {overflow-wrap:anywhere}
+.wrap button {overflow-wrap:anywhere;letter-spacing:0}
+.wrap main section,.wrap main label {min-width:0}
+.wrap button:disabled {cursor:default}
+@media (prefers-reduced-motion:no-preference) {
+  .brand img,.wrap nav svg,#family .breed-btn img,#family .new-slot span {
+    transition:transform .25s cubic-bezier(.25,1.9,.5,1);
+  }
+  .brand:hover img {transform:rotate(8deg)}
+  .wrap nav button:hover svg,.wrap nav button.active svg {transform:translateY(-1.5px) rotate(-7deg)}
+  #family .breed-btn:hover img {transform:translateY(-2px) rotate(5deg)}
+  #family .new-slot:hover span {transform:rotate(-10deg) scale(1.05)}
+}
+@media(max-width:465px) {
+  .wrap nav {padding-inline:5px}
+  .wrap nav button {padding-inline:5px;font-size:12px}
+  .wrap header {gap:5px; padding:6px 10px}
+  .wrap header h1 {display:none}
+  .wrap footer {padding-inline:10px}
+  .wrap footer .primary {padding-inline:13px}
+  #keeperCard {gap:4px 8px;grid-template-columns:40px minmax(0,1fr) auto}
+  #keeperCard svg {width:38px;height:38px}
+  #family .breed-btn small {font-size:10px}
+}
+@media(max-width:364px) {
+  .wrap nav button {font-size:11px}
+  .wrap footer #selection {display:none}
+  #keeperCard {padding-right:0}
+  .keeper-label b {font-size:13px}
+  .slot-title {flex-wrap:wrap}
+}

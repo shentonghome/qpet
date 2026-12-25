@@ -94,7 +94,9 @@ static int playback(void) {
   return 0;
 }
 
+extern int dictate(const char *locale);
 int main(int argc, char *argv[]) {
+  if (argc == 3 && strcmp(argv[1], "--dictate") == 0) return dictate(argv[2]);
   if (argc == 2 && strcmp(argv[1], "--locate") == 0) return qpet_locate();
   if (argc == 2 && strcmp(argv[1], "--playback") == 0) return playback();
   AXUIElementRef system = AXUIElementCreateSystemWide();

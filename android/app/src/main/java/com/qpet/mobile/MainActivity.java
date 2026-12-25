@@ -144,7 +144,8 @@ public final class MainActivity extends Activity {
     }
 
     void dictate(int id,String op){
-        if("start".equals(op))dictation.request(id);
+        if("start".equals(op)||op!=null&&op.startsWith("start:"))
+            dictation.request(id,op.length()>6?op.substring(6):"");
         else if("stop".equals(op))dictation.stop();
         else dictation.cancel();
     }

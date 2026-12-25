@@ -104,6 +104,7 @@
     <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。照顾时间只记录吃饭、喝水、洗澡、看病和玩耍。</div>
   </section>
   <section id="comfort" hidden>
+    <label class="language-line"><span>语言</span><select data-pref="language" data-language aria-label="语言" title="语言" translate="no"></select></label>
     <h3>陪伴音乐</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
@@ -126,6 +127,7 @@
         <output id="levelText" for="soundLevel"></output>
       </div>
       <label class="check"><input type="checkbox" data-pref="voice">动物叫声和呼噜声</label>
+      <label class="check"><input type="checkbox" data-pref="voiceCaptions">显示语音消息字幕</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
       <div class="sound-row voice-preview">
         <label for="voiceMood" id="voiceLabel">听听叫声</label>
@@ -495,6 +497,11 @@
 </dialog>
 <div class="toast" id="toast"></div>
 <div id="err"></div>
+<script src="../shared/locale.js"></script>
+<script src="../shared/commonLabels.js"></script>
+<script src="./locales/meeting.js"></script>
+<script src="./locales/preferences.js"></script>
+<script src="./i18n.js"></script>
 <script src="../shared/platform.js"></script>
 <script src="../shared/calendar.js"></script>
 <script src="../shared/resonance.js"></script>

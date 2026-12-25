@@ -412,6 +412,38 @@ function invitation(parent, dog) {
     }
   };
 }
+// Express contact in the animal's frame. A screen-space palm sticks to the
+// cursor when the window moves and can pass straight across the face.
+function carry(parent){
+  const item=hand(parent);
+  item.update=(u,p,rig)=>{
+    const dog=rig.S.dog;
+    const {g,palm,fingers,thumb}=item;
+    const weight=smooth(.11,.81,p.lifted||0);
+    g.visible=weight>.005;
+    if(!g.visible)return;
+    g.scale.setScalar(weight*rig.root.scale.x*(dog?.99:.92));
+    const volume=rig.S.mane?.22:rig.S.breed==='bichon'?.123:0;
+    g.position.copy(rig.head.localToWorld(dog
+      ?V(.833+volume,-1.143,-.292)
+      :V(.782,-.73,-.653)));
+    g.quaternion.copy(rig.kit.getWorldQuaternion(g.quaternion));
+    if(dog){
+      g.rotateY(1.416);
+      g.rotateZ(.739);
+      g.rotateX(-.167);
+    }else{
+      g.rotateY(1.34);
+      g.rotateZ(2.43);
+      g.rotateX(.06);
+    }
+    palm.rotation.z=(p.suspendedSwing||0)*.072;
+    for(let i=0;i<4;i++)fingers[i].rotation.x=-.12-weight*(.24+.07*i);
+    thumb.rotation.x=-.274*weight;
+  };
+  return item;
+}
+
 export class Accessories {
   constructor(scene, dog) {
     this.dog = dog;
@@ -426,7 +458,7 @@ export class Accessories {
     this.comfort.update(a);
     const id = a.action;
     const key =
-      id === 'sharpen_claws'
+      a.carried>.012 ? 'carry' : id === 'sharpen_claws'
         ? 'scratchBoard'
         : id === 'invite' || id==='bring_gift'
           ? 'offer'
@@ -440,9 +472,10 @@ export class Accessories {
                   ? id
                   : null;
     if (this.current) this.current.g.visible = false;
-    if (!key || a.encounter || a.carried>.012) return;
+    if (!key || a.encounter) return;
     const create = {
       hand,
+      carry,
       scratchBoard,
       offer: (p) => invitation(p, this.dog),
       wand,

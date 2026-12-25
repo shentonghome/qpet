@@ -20,6 +20,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const core = require('../shared/petCore.js');
+require('../shared/commonLabels');
+const {translate}=require('../shared/locale');
 const { capabilities, preferences, night } = require('../shared/platform.js');
 const { DeskMoments, observeDesktop } = require('./ambient.js');
 const desk = new DeskMoments();
@@ -966,6 +968,11 @@ function buildTrayMenu() {
       app.quit();
     }
   });
+  for(const item of items){
+    if(item.label)item.label=translate(item.label,config.experience.language);
+    if(Array.isArray(item.submenu))for(const entry of item.submenu)
+      if(entry.label)entry.label=translate(entry.label,config.experience.language);
+  }
   return Menu.buildFromTemplate(items);
 }
 let trayBreed = '';
@@ -1865,7 +1872,7 @@ async function buildLLMMessages(kind, trigger, now = Date.now(), opts = {}) {
   const win = opts.windowSec || defaultWindowSec();
   // No network call or summary on the chat path. An oversized history is
   // sliced for this request and consolidated by the idle task afterwards.
-  return context.makeMessages(state, kind, trigger, now, getEnv(), win, defaultWindowSec(), tools, size,config.llm);
+  return context.makeMessages(state, kind, trigger, now, getEnv(), win, defaultWindowSec(), tools, size,{...config.llm,language:config.experience.language});
 }
 // ---------- behavior timeline (model-directed, variable cadence) ----------
 function finalizePlan(rawSteps, opts) {
@@ -3104,12 +3111,13 @@ async function handleChat(text) {
   agency.observe(state, 'chat', now);
   const priority = interruptBackground(true);
   let attempted = false;
-  const understood = dialogue.read(state, text, now);
+  const localText=require('../shared/platform').commandText(text);
+  const understood = dialogue.read(state, localText, now);
   memAdd('chat_user', text, 3);
   core.noteInteraction(state, now);
   core.recordCare(state, 'chat', now);
-  const request = understood.cmd || (understood.response || understood.converse ? null : parseCommand(text));
-  const directReply = command(state, text, understood, request, interactionHost(), now);
+  const request = understood.cmd || (understood.response || understood.converse ? null : parseCommand(localText));
+  const directReply = command(state, localText, understood, request, interactionHost(), now);
   credit(keeper.chat(request,directReply),now);
   if (directReply) return directReply;
 
@@ -3260,7 +3268,7 @@ async function handleChat(text) {
   llmStatus.lastSource = llmReady() && !understood.strict ? 'local(回退)' : 'local';
   llmStatus.lastAt = Date.now();
   notifyLlm();
-  return localAnswer(state, text, understood, interactionHost(), now, () => {
+  return localAnswer(state, localText, understood, interactionHost(), now, () => {
     const current = weather.current(config.weather, now);
     return current && weather.brief(current, state.pet.breed, now);
   });
@@ -3882,10 +3890,20 @@ function setupIpc() {
       if(!state.sleeping)clearTimeline();
     }
   });
+  const dictation = require('./dictation').createDictation(app);
+  app.on('before-quit',dictation.cancel);
+  ipcMain.handle('qpet:dictate',(e,operation,locale)=>{
+    if(e.sender!==win?.webContents)return;
+    if(operation==='cancel')return dictation.cancel();
+    if(!chatOpen||config.dockSide||envLocked||!win.isVisible())return dictation.cancel();
+    if(operation==='start')return dictation.start(e.sender,locale);
+    if(operation==='stop')return dictation.stop();
+  });
   ipcMain.on('qpet:chatOpen', function (e, open) {
     if (e.sender !== win?.webContents) return;
     chatOpen = !!open;
     if (chatOpen) typingWatcherTick(false);
+    else dictation.cancel();
   });
   ipcMain.handle('qpet:chat', async function (e, text) {
     return await handleChat(text);
@@ -4077,8 +4095,8 @@ let welcomeWin = null;
 let justAdopted=false;
 function chooseFirstCompanion() {
   const area = screen.getPrimaryDisplay().workArea;
-  const width = Math.min(area.width, 764),
-    height = Math.min(area.height, 508);
+  const width = Math.min(area.width, 884),
+    height = Math.min(area.height, 570);
   const panel = new BrowserWindow({
     title: 'QPet · 初次见面',
     width,
@@ -4168,12 +4186,14 @@ function chooseFirstCompanion() {
     )
       return false;
     const name = typeof info.name === 'string' ? info.name.trim().slice(0, 16) : '';
+    config.experience=preferences(config.experience,{language:info.language});
     state = core.createState(info.breed, name);
     home=keeper.open(undefined,state);
     ensureMemory();
     if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
     core.pushEvent(state, state.pet.name + '来到了桌面', Date.now());
     if(!saveStateNow())return false;
+    saveConfig();
     justAdopted=true;
     welcomeWin = null;
     startCompanion();

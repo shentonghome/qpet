@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="./adoption.css">
 </head>
 <body>
-<header><span class="wordmark">QPet</span><span>初次见面</span><button type="button" id="bringHome" hidden>从备份恢复</button><button type="button" id="close" aria-label="退出">×</button></header>
+<header><span class="wordmark">QPet</span><span class="greeting">初次见面</span><select data-language aria-label="语言" title="语言" translate="no"></select><button type="button" id="bringHome" hidden>从备份恢复</button><button type="button" id="close" aria-label="退出">×</button></header>
 <main>
   <section id="stageBox" aria-label="伙伴预览">
     <img id="landscape" alt="">
@@ -19,10 +19,9 @@
     </button>
     <div id="shade"></div>
     <canvas id="preview" aria-label="点一下打个招呼" tabindex="0" role="button"></canvas>
-    <button type="button" id="unwrap" hidden>跳过开箱</button>
     <button id="prev" aria-label="上一只"><svg viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></svg></button>
     <button id="next" aria-label="下一只"><svg viewBox="0 0 20 20"><path d="m8 4 6 6-6 6"/></svg></button>
-    <p>点点我，打个招呼</p>
+    <p><span>点点我，打个招呼</span><span>朝你跑来啦…</span></p>
   </section>
   <section id="profile">
     <h1>想和谁一起生活？</h1>
@@ -48,6 +47,10 @@
     <button type="button" id="confirmRestore">恢复小窝</button>
   </div>
 </dialog>
+<script src="../shared/locale.js"></script>
+<script src="../shared/commonLabels.js"></script>
+<script src="./locales/meeting.js"></script>
+<script src="./i18n.js"></script>
 <script src="../shared/platform.js"></script>
 <script src="../shared/catalog.js"></script>
 <script src="../shared/keeper.js"></script>

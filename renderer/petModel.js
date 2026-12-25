@@ -30,6 +30,7 @@ export function disposePet(pet) {
   const mats = new Set();
   const maps = new Set();
   pet.group.traverse(function (o) {
+    if (o.isInstancedMesh) o.dispose();
     if (o.geometry) geos.add(o.geometry);
     if (o.material) {
       const ms = Array.isArray(o.material) ? o.material : [o.material];

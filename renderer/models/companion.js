@@ -5,6 +5,7 @@ import { makeFace } from './face.js';
 import { makeBack } from './back.js';
 import { catalog } from '../catalog.js';
 import { trimHair } from './trimmings.js';
+import { pearlNecklace } from './pearls.js';
 
 const { sqrt, cos, sin, min, max, abs } = Math;
 
@@ -63,7 +64,7 @@ export function createCompanion({geometry, ...S}) {
   const r = 0.796,
     thick = 0.052,
     ht = 0.099;
-  grid(
+  if (S.charm!=='pearls') grid(
     wear,
     116,
     38,
@@ -73,12 +74,14 @@ export function createCompanion({geometry, ...S}) {
     },
     fabric
   );
-  for (const edge of [-1, 1]) {
+  if(S.charm!=='pearls')for (const edge of [-1, 1]) {
     const border = Array.from({ length: 100 }, (_, i) => band((TAU * i) / 100, edge * 0.778, r, ht, thick));
     tube(wear, border, 0.012, 0xffdc90, fabric, 144, 8, true);
   }
   ring(charm, 0, -0.066, 0, 0.062, 0.012, gold);
-  if (S.charm === 'bone') {
+  if (S.charm==='pearls') {
+    pearlNecklace(studio,wear,bell);
+  } else if (S.charm === 'bone') {
     oval(bell, 0, 0, 0, 0.188, 0.067, 0.052, 0xffe5a2, smoothMat, 32, 20);
     for (const x of [-0.144, 0.144])
       for (const y of [-0.049, 0.049]) oval(bell, x, y, 0, 0.069, 0.071, 0.059, 0xffedbd, smoothMat, 22, 12);
@@ -184,7 +187,7 @@ export function createCompanion({geometry, ...S}) {
   const heart = mesh(bell, new T.ShapeGeometry(heartShape,12),
     new T.MeshBasicMaterial({color:0xe94053,toneMapped:false}),
     S.charm==='moon' ? .085 : 0, S.charm==='bell' ? .042 : S.charm==='moon' ? .05 : .002,
-    {bell:.156,clover:.098,star:.092,moon:.087,fish:.063,bone:.055}[S.charm]??.12);
+    {bell:.156,pearls:.112,clover:.098,star:.092,moon:.087,fish:.063,bone:.055}[S.charm]??.12);
   if(!charm.visible && ornament) {
     ornament.add(heart);
     heart.position.set(0,0,.131);

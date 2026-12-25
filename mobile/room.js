@@ -8,7 +8,7 @@ export function attachRoom(api, state, ui) {
   room.innerHTML = `
     <div class="room-top">
       <button type="button" id="roomProfile" aria-label="伙伴状态">
-        <img alt=""><span><b></b><small></small></span>
+        <img alt=""><span><b translate="no"></b><small></small></span>
       </button>
       <button type="button" id="roomYarn" aria-label="玩毛线球">${icon('yarn')}<span>毛线球</span></button>
       <button type="button" id="roomWalk" aria-label="一起散步">${icon('stroll')}<span>散步</span></button>

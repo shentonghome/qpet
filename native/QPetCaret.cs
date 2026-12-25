@@ -164,6 +164,10 @@ sealed class ScrollWindow : System.Windows.Forms.NativeWindow {
 
     [MTAThread]
     static void Main(string[] args) {
+        if (args.Length == 2 && args[0] == "--dictate") {
+            Dictation.Run(args[1]);
+            return;
+        }
         if (args.Length == 1 && args[0] == "--playback") {
             Playback.Serve();
             return;

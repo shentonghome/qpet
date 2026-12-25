@@ -1,5 +1,6 @@
 import {connection,autoSave,fillResonance} from './connection.js';
 let modelDraft;
+import {icon} from './icons.js';
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
 import {setupHome} from './home.js';
@@ -86,7 +87,10 @@ function updatePage() {
   const info = companions[b.id];
   const name = $('#inName').value.trim() || info.name;
   $('#selectedInfo').textContent = info.days ? info.stage + ' · 相识第 ' + info.days + ' 天' : '初次见面';
-  $('#selection').textContent = b.name + ' · ' + name;
+  const selection=$('#selection'), nickname=document.createElement('span');
+  nickname.translate=false;
+  nickname.textContent=name;
+  selection.replaceChildren(b.name, ' · ',nickname);
   const card=$('#breedGrid .breed-btn[data-id="'+selectedBreed+'"] b');
   if(card)card.textContent=name;
   $('#voiceLabel').textContent=name+'的声音';
@@ -294,6 +298,7 @@ async function listen() {
 
 function fill() {
   const prefs = window.QPetPlatform.preferences(config.experience);
+  window.qpetI18n.apply(prefs.language,true);
   for (const el of preferenceFields) {
     if (el.type !== 'checkbox') el.value = prefs[el.dataset.pref];
     else el.checked = prefs[el.dataset.pref];
@@ -744,6 +749,9 @@ async function boot() {
       });
     }
   });
+  const tabs={family:'friends',diary:'yarn',comfort:'settings',brain:'hud',desktop:'nook'};
+  for(const el of document.querySelectorAll('nav [data-tab]'))
+    el.insertAdjacentHTML('afterbegin',icon(tabs[el.dataset.tab]));
   for (const button of document.querySelectorAll('nav button'))
     button.onclick = () => {
       if(!$('#debug').hidden)qpet.preview({op:'close'});

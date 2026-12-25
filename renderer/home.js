@@ -61,7 +61,7 @@ export function setupHome({select,adopt}) {
     $('pickStory').textContent=b?b.name+' · '+b.desc:'点一下头像，了解它的性格。';
     input.disabled=submit.disabled=!b;
     input.placeholder=b?.nick||'给它起个名字';
-    input.value=b?names.get(b.id)??b.nick:'';
+    input.value=b?names.get(b.id)??qpetI18n.t(b.nick):'';
   }
   function filter(kind) {
     for(const btn of filters)btn.setAttribute('aria-pressed',String(btn.dataset.kind===kind));
@@ -100,7 +100,7 @@ export function setupHome({select,adopt}) {
   $('slotForm').onsubmit=e=>{
     e.preventDefault();
     if(!choice || progress.slots[slot]!==null || !picker.open)return;
-    confirm({breed:choice,name:input.value.trim()||choice.nick,slot,used:progress.used,capacity:progress.slots.length},
+    confirm({breed:choice,name:input.value.trim()||qpetI18n.t(choice.nick),slot,used:progress.used,capacity:progress.slots.length},
       async info=>{
         if(!await adopt(info))return false;
         names.delete(info.breed);
@@ -134,6 +134,7 @@ export function setupHome({select,adopt}) {
         const img=new Image(),name=document.createElement('b'),breed=document.createElement('small');
         img.src=portrait(id);
         img.alt='';
+        name.translate=false;
         name.textContent=nameFor(id);
         breed.textContent=b.name;
         btn.append(img,name,breed);

@@ -7,7 +7,6 @@ import { Atmosphere, welcomeTint } from './atmosphere.js';
 import { places } from './scenery.js';
 import { PetSound } from './sound.js';
 import { tracks } from './music.js';
-import { Parcel } from './parcel.js';
 import { adoptionSheet } from './adoption.js';
 
 const core = window.QPetCore;
@@ -26,7 +25,7 @@ const bio = {
   american: ['来玩躲猫猫！猜猜看，下一秒我会从哪只爪子后面探头？', 'peekaboo', 'wink', 'wave'],
   husky: ['我听见你叫我了！等一下，刚刚是让我坐好，还是让我笑一个？', 'head_tilt', 'gaze', 'giggle'],
   golden: ['手给我！看到我伸出爪子，你就点一下。我们先来击个掌吧。', 'flex_paw', 'wave', 'gaze'],
-  calico:['等我理一下脸颊……好啦！看到这颗美人痣了嘛？','pretty_pose','cheek_fluff','twice_rub'],
+  calico:['让我把珍珠摆正一点。你看，最中间这颗宝石会跟着我一起跳舞。','pretty_pose','cheek_fluff','twice_rub'],
   tuxedo:['刚才有东西动了！让我查查……咦，怎么是我的爪子？','paw_mystery','air_catch','pretend'],
   ragdoll:['让我把下巴搁在你旁边。你忙你的，我陪你慢慢来。','slow_blink','pillow_chin','rub'],
   devon:['听！是风车在转，还是你刚刚偷偷拆了一包零食？','ear_scout','wink','wave'],
@@ -85,15 +84,7 @@ let index = -1,
   gesture,
   next,
   locked = false;
-let parcel;
-function unwrap(){
-  if(!parcel)return;
-  parcel.dispose();parcel=null;
-  $('unwrap').hidden=true;
-  canvas.removeAttribute('data-parcel');
-}
 function greet() {
-  unwrap();
   if(!pet||!isReady)return;
   passerby.clear();
   const sequence = bio[pet.breed];
@@ -223,19 +214,14 @@ function reveal(nextPet) {
   $('stageBox').setAttribute('aria-busy','false');
   gesture=0;
   greet();
-  if(first&&selection===1&&!reduced){
-    parcel=new Parcel(scene,pet);
-    canvas.dataset.parcel='welcome';
-    $('unwrap').hidden=false;
-  }
   if(!staged)arrive(canvas,first);
 }
 function select(i) {
   if(locked)return;
-  unwrap();
   const b=at(i);
   if(index!==-1&&b.id===options[index].id){ if(isReady)greet();return; }
-  if(index!==-1)drafts.set(options[index].id,$('name').value);
+  if(index!==-1&&$('name').value!==$('name').placeholder)drafts.set(options[index].id,$('name').value);
+  else if(index!==-1)drafts.delete(options[index].id);
   direction=i<index?-1:1;
   index=options.indexOf(b);
   selection++;
@@ -244,8 +230,8 @@ function select(i) {
   canvas.dataset.breed='';
   isReady=false;
   $('count').textContent=String(index+1).padStart(2,'0')+'  /  '+String(options.length).padStart(2,'0');
-  $('name').placeholder=core.NAMES[b.id];
-  $('name').value=drafts.get(b.id)??core.NAMES[b.id];
+  $('name').placeholder=qpetI18n.t(core.NAMES[b.id]);
+  $('name').value=drafts.get(b.id)??$('name').placeholder;
   $('breed').textContent=b.name;
   $('story').textContent=bio[b.id][0];
   $('trait').textContent=b.desc.split(' · ')[0];
@@ -259,7 +245,7 @@ function select(i) {
   $('stageBox').setAttribute('aria-busy','true');
   demo=core.createState(b.id);
   updateMusic();
-  if((reduced||selection>1)&&!gallery.cache.has(b.id))introduce(b.id,selection);
+  if(!gallery.cache.has(b.id))introduce(b.id,selection);
   if(pet?.breed===b.id)reveal(pet);
   gallery.select(choices,reveal);
 }
@@ -334,9 +320,8 @@ if (window.intro.chooseBackup) {
   window.QPetSurface?.importReady();
 }
 canvas.onclick = greet;
-$('unwrap').onclick = greet;
 window.addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]') || e.isComposing || e.repeat || e.target === $('name')) return;
+  if (document.querySelector('dialog[open]') || e.isComposing || e.repeat || e.target === $('name') || e.target.matches('select')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     select(index + (e.key === 'ArrowLeft' ? -1 : 1));
@@ -346,16 +331,21 @@ window.addEventListener('keydown', (e) => {
     greet();
   }
 });
+window.addEventListener('qpet-language',()=>{
+  const input=$('name'),untouched=input.value===input.placeholder;
+  input.placeholder=qpetI18n.t(core.NAMES[options[index].id]);
+  if(untouched)input.value=input.placeholder;
+});
 $('name').onfocus = (e) => e.target.select();
 document.querySelector('form').onsubmit = e => {
   e.preventDefault();
   if (locked) return;
-  const breed=options[index],name=$('name').value.trim() || core.NAMES[breed.id];
+  const breed=options[index],name=$('name').value.trim() || $('name').placeholder;
   confirmAdoption({breed,name,slot:0,used:0,capacity},async info=>{
     locked = $('adopt').disabled = true;
     try {
       await fadeOut();
-      if (await window.intro.adopt(info)) return true;
+      if (await window.intro.adopt({...info,language:qpetI18n.lang})) return true;
     } catch {}
     locked = $('adopt').disabled = false;
     updateMusic();
@@ -382,10 +372,8 @@ function tick(timestamp = 0) {
       next=performance.now()+duration+1020;
     } else greet();
   }
-  actor.parcel=parcel;
   actor.update(dt);
   framePet(camera, actor, dt, view);
-  if(parcel&&!parcel.frame(dt,camera))unwrap();
   atmosphere.update(camera, actor);
   if(passerby.feature)passerby.update(camera,actor,{previewing:true});
   renderer.render(scene, camera);
@@ -394,7 +382,6 @@ tick();
 window.addEventListener(
   'pagehide',
   () => {
-    unwrap();
     gallery.close();
     warmArt.clear();
     arrival?.remove();

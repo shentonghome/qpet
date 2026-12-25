@@ -126,7 +126,7 @@ const guide = new Guide(() => {
   config.hintGestureSeen = true;
   qpet.markHintSeen();
   refreshHover();
-});
+}, () => qpet.openSettings('brain'));
 let parcel=null;
 function meet(skip=false){
   if(parcel){
@@ -137,9 +137,13 @@ function meet(skip=false){
   }
   const name=Array.from(state.pet.name).slice(0,9).join('');
   const hello=(pet.species==='dog'?'汪！':'喵～')+'我是'+name;
-  if(!config.hintGestureSeen)guide.start(config,hello);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!config.hintGestureSeen)guide.start(config,{hello,breed:pet.breed,play(actionId){
+    if(reduced||state.sleeping||!core.ACTIONS[actionId])return;
+    animator.play(actionId,core.ACTIONS[actionId].dur,'');
+  }});
   else showBubble(hello+'，初次见面！');
-  if(!skip&&!state.sleeping){
+  if(!reduced&&!state.sleeping){
     const actionId=pet.species==='dog'?'welcome_wag':'wave';
     const dur=core.ACTIONS[actionId].dur;
     animator.play(actionId,dur,hello);
@@ -161,6 +165,7 @@ let frameRequest = 0;
 let prefs = platform.preferences();
 function configureExperience() {
   prefs = platform.preferences(config?.experience);
+  if(window.qpetI18n.lang!==prefs.language)window.qpetI18n.apply(prefs.language,true);
   document.body.classList.toggle('no-effects', !prefs.scenery);
   const meeting=state && core.mind.meeting(state,Date.now());
   sound.configure(prefs,!!(config?.paused||document.hidden||state?.preferences?.quiet||meeting),!!config?.docked);
@@ -591,7 +596,7 @@ function loop(timestamp = 0) {
       elapsed:feature?atmosphere.now()-feature.start:0});
   }
   if (props && animator?.lastPose)
-    props.bed.update(animator, dt, handoff || playdate || yarn?.active || animator.moment?.window || animator.moment?.story ? 'off' : config?.bedding || 'auto');
+    props.bed.update(animator, dt, handoff || playdate || yarn?.active || animator.carried>.01 || animator.moment?.window || animator.moment?.story ? 'off' : config?.bedding || 'auto');
   framePet(camera, animator, dt, camCur);
   if(parcel&&!parcel.frame(dt,camera))meet();
   yarn?.frame(camera);
@@ -599,8 +604,10 @@ function loop(timestamp = 0) {
   playdate?.frame(camera,camCur);
   if (props && animator) {
     props.update(animator, camera);
-    if(config.capabilities.touch && prefs.fingerOnly && props.items.hand)
-      props.items.hand.g.visible=false;
+    if(config.capabilities.touch && prefs.fingerOnly){
+      if(props.items.hand)props.items.hand.g.visible=false;
+      if(props.items.carry)props.items.carry.g.visible=false;
+    }
     const onStage = !handoff && !!props.current?.g.visible && !dragState;
     if (onStage !== propVisible) {
       document.body.classList.toggle('has-prop', onStage);
@@ -845,7 +852,7 @@ function receiveAction(payload) {
     invitation.observe(payload,animator);
     considerHeartbeat(payload);
   }
-  if (payload.say) showBubble(payload.say, Math.max(2800, Math.min(10000, (payload.dur || 2400) + 800)));
+  if (payload.say) showBubble(payload.say, Math.max(2800, Math.min(10000, (payload.dur || 2400) + 800)),payload.source==='llm');
   if (payload.emote) showEmote(payload.emote);
 }
 
@@ -908,7 +915,10 @@ function updateHud() {
   updateRank();
   if (!state) return;
   const life = core.lifeSummary(state);
-  $('#hud strong').textContent = state.pet.name + ' · ' + life.stage;
+  const nickname=document.createElement('span');
+  nickname.translate=false;
+  nickname.textContent=state.pet.name;
+  $('#hud strong').replaceChildren(nickname,' · ',life.stage);
   $('#hud small').textContent = state.sleeping ?
     (state.blanket ? '已盖毯' : '睡梦中') + ' · 舒适度 ' + Math.round(core.mind.senses(state).comfort*100) :
     '相识第 ' + life.days + ' 天 · ' + life.trust;
@@ -967,10 +977,11 @@ function considerHeartbeat(payload){
   },Math.min(12000,Math.max(payload.dur||4000,4500)+1100));
 }
 
-function showBubble(text, ms) {
+function showBubble(text, ms,verbatim=false) {
   if (!text) return;
   const el = $('#bubble');
   el.classList.remove('heartbeat');
+  el.translate=!verbatim;
   el.textContent = String(text).slice(0, 120);
   el.classList.add('show');
   if (bubbleTimer) clearTimeout(bubbleTimer);
@@ -1122,6 +1133,7 @@ function updateToolUi() {
   }
 }
 function showToolAt(x, y) {
+  if(dragFacing.active||animator?.carried>.04)return hideToolFx();
   const wrap = $('#toolWrap'),
     vis = $('#toolVisual');
   if (!wrap || !vis) return;
@@ -1476,20 +1488,23 @@ function closeChat() {
   refreshHover();
 }
 
-async function sendChat() {
+async function sendChat(spoken) {
   if (sendBusy) return;
   const input = $('#chatInput');
-  const text = input.value.trim();
+  const byVoice = typeof spoken === 'string';
+  const text = byVoice ? spoken : input.value.trim();
+  const sent = () => { if (!byVoice) input.value=''; };
   if (!text) return;
-  if (yarn && /^(一起|来|想)?玩(个|一下)?毛线球[吧呀！!。]?$/.test(text)) {
-    input.value='';
+  const commandText=platform.commandText(text);
+  if (yarn && /^(一起|来|想)?玩(个|一下)?毛线球[吧呀！!。]?$/.test(commandText)) {
+    sent();
     closeChat();
     return yarn.start();
   }
-  if(nook.command(text)){input.value='';closeChat();return;}
-  const visitor = invitedVisitor(text,state.pet.breed);
+  if(nook.command(commandText)){sent();closeChat();return;}
+  const visitor = invitedVisitor(commandText,state.pet.breed);
   if (visitor) {
-    input.value = '';
+    sent();
     closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
     else if(tales[visitor] && (state.sick||!atmosphere.canFly(animator)))
@@ -1506,7 +1521,7 @@ async function sendChat() {
   }
   sendBusy = true;
   $('#chatSend').disabled = true;
-  input.value = '';
+  sent();
   const ph = input.placeholder;
   input.placeholder = '它正在回应…';
   try {
@@ -1528,7 +1543,7 @@ async function sendChat() {
     sendBusy = false;
     $('#chatSend').disabled = false;
     input.placeholder = ph;
-    if (chatOpen) input.focus();
+    if (chatOpen&&!byVoice) input.focus();
   }
 }
 
@@ -1751,6 +1766,7 @@ function bindUi() {
     if (!dragState.moved && Math.hypot(dx, dy) > 4) dragState.moved = true;
     if(dragState.toss)return;
     if (dragState.moved) {
+      if(!dragFacing.active)hideToolFx();
       const ddx = dx - dragState.lastDx,
         ddy = dy - dragState.lastDy;
       dragState.lastDx = dx;
@@ -1831,7 +1847,7 @@ function bindUi() {
   });
 
   $('#hud').addEventListener('click', () => hideHud());
-  cancelDictation=dictation(qpet,config,showToast);
+  cancelDictation=dictation(qpet,()=>config,showToast,sendChat,()=>chatOpen&&!sendBusy&&!config.floating);
   $('#chatSend').onclick = sendChat;
   $('#chatInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {

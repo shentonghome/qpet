@@ -51,7 +51,9 @@ public final class CareAlertsTest {
         CareAlerts care=new CareAlerts(app);
         NotificationManager notes=app.getSystemService(NotificationManager.class);
         JobScheduler jobs=app.getSystemService(JobScheduler.class);
-        long now=Instant.now().atZone(ZoneId.systemDefault()).withHour(10).toInstant().toEpochMilli();
+        // foreground() compares the snapshot with real time. Keep the simulated
+        // workday in the past even when this test runs before 10 am.
+        long now=Instant.now().atZone(ZoneId.systemDefault()).minusDays(2).withHour(10).toInstant().toEpochMilli();
         JSONObject room=state(now);
         care.background(room.toString(),false);
         assertNull(jobs.getPendingJob(CareAlerts.JOB));

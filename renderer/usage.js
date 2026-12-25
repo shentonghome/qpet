@@ -52,7 +52,7 @@ function history(w){
   const slider=node('input');
   Object.assign(slider,{type:'range',min:0,max:n-1,step:1,value:n-1});
   slider.setAttribute('aria-label','分时段查看输入与输出');
-  const format=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const format=new Intl.DateTimeFormat(document.documentElement.lang,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function show(i){
     const b=buckets[i];
     cursor.setAttribute('d','M '+x(i)+' 2 v 96');
@@ -122,7 +122,9 @@ export function setupUsage(api){
     if(w.known.cached>0)note.push('缓存覆盖 '+w.known.cached+' / '+w.requests+' 次请求，命中部分已计入输入。');
     note.push('费用以服务商账单为准。');
     if(report.unsaved)note.push('部分统计未能写入本机。');
-    root.append(node('p',note.join(''),'hint'));
+    const help=node('p',undefined,'hint');
+    for (const sentence of note)help.append(node('span',sentence),' ');
+    root.append(help);
   }
   async function load(){
     if(panel.hidden||document.hidden||!api.usage)return;

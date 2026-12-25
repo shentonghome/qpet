@@ -283,13 +283,14 @@
       this.queue=[];
       this.revision++;
       agency.observe(s,'chat',now);
-      const understood=dialogue.read(s,text,now);
+      const localText=platform.commandText(text);
+      const understood=dialogue.read(s,localText,now);
       this.memAdd('chat_user',text,3);
       core.noteInteraction(s,now);
       core.recordCare(s,'chat',now);
-      const request=understood.cmd || (understood.response || understood.converse ? null : core.parseCommand(text));
+      const request=understood.cmd || (understood.response || understood.converse ? null : core.parseCommand(localText));
       const host=this.host(()=>{});
-      const direct=actions.command(s,text,understood,request,host,now);
+      const direct=actions.command(s,localText,understood,request,host,now);
       this.credit(keeper.chat(request,direct),now);
       if(!direct&&!understood.strict&&!s.sleeping&&this.model?.available('chat')){
         this.playImmediate({actionId:'listen',dur:2100,source:'chat'},{preApplied:true});
@@ -300,7 +301,7 @@
           if(this.revision!==version||link!==this.model||generation!==link.generation||s.sleeping)
             return {reply:'',action:null,state:this.state};
           if(!plan){
-            const answer=actions.localAnswer(s,text,understood,host,this.now());
+            const answer=actions.localAnswer(s,localText,understood,host,this.now());
             this.broadcast();
             return answer;
           }
@@ -313,7 +314,7 @@
           return {reply,action:acted?this.active?.action:null,notice:!acted,state:s};
         });
       }
-      const result=direct || actions.localAnswer(s,text,understood,host,now);
+      const result=direct || actions.localAnswer(s,localText,understood,host,now);
       // Include the reply and XP in the same snapshot as the action.
       this.broadcast();
       return result;

@@ -55,11 +55,13 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
     contextSize - maxOut - 160,
     sleep ? 800 : chat ? (important||R.complex(trigger) ? 6000 : profile.id==='light'?3400:5000) : tools.length ? (profile.id==='deep'?4000:profile.id==='light'?2850:3300) : 2000
   );
+  const language = require('../shared/platform').languages[llm.language]||'中文';
   const system = [
+    language==='中文'?'':'面向主人说话时只用'+language+'。工具名及参数格式保持不变。',
     `你是桌面上的${breed.name}「${s.pet.name}」。性格与节奏：${core.rhythmOf(s).line}`,
     sleep
       ? '你现在正在睡觉。可沉默或说20字以内的梦话，不调用工具，不醒来。'
-      : '你是宠物，靠动作、表情和一句40字内的中文陪伴主人，可以沉默。不会编程、证明或专业咨询。只相信实际感知，不猜天气、不假定主人答应。记忆与目标仅为回忆，称呼、约定、日程以有效清单为准。尊重否定、条件、休息和触摸偏好。关心主人，但照顾和定时提醒（含久坐、喝水）由本地管理，不擅自催促或执行。',
+      : '你是宠物，靠动作、表情和一句40字内的'+language+'陪伴主人，可以沉默。不会编程、证明或专业咨询。只相信实际感知，不猜天气、不假定主人答应。记忆与目标仅为回忆，称呼、约定、日程以有效清单为准。尊重否定、条件、休息和触摸偏好。关心主人，但照顾和定时提醒（含久坐、喝水）由本地管理，不擅自催促或执行。',
     sleep||contextSize<2500?'':'用第一人称说话，不写动作描写或旁白。动作只用工具表达。工具参数要用完整合法的 JSON，数字须写前导零。',
     sleep || chat || contextSize<2500 ? '' : R.hint(llm),
     sleep||contextSize<4096?'':'想等合适的时机再做一件小事时，可以留下 wish 和 revisit。心愿不等于已经发生。',

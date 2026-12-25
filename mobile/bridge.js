@@ -131,7 +131,7 @@
     return;
   }
   if(session.state&&caps().remoteChat){
-    link=new window.QPetModel.Link({config:JSON.parse(native.modelConfig()),send,
+    link=new window.QPetModel.Link({language:()=>session.config.experience.language,config:JSON.parse(native.modelConfig()),send,
       request:payload=>askHost('modelRequest',JSON.stringify(payload))});
     session.model=link;
   }
@@ -347,6 +347,7 @@
       },
       adopt: async info => {
         if (info?.confirmed!==true || !session.adopt(info)) return false;
+        session.saveConfig({experience:{language:info.language}});
         location.replace('./index.html#hello');
         return true;
       },
@@ -449,9 +450,9 @@
       }
     },
     interact: async (id,part)=>session.interact(id,part),
-    dictate:op=>{
+    dictate:(op,lang)=>{
       if(!chatOpen||surface.floating||sheet||surface.paused||!native.dictate)return null;
-      if(op==='start')return askHost('dictate','start');
+      if(op==='start')return askHost('dictate',lang?'start:'+lang:'start');
       native.dictate(0,op==='stop'?'stop':'cancel');
     },
     chat: async text=>session.chat(text),

@@ -181,6 +181,7 @@ async function check(w, app, phase, getMenu, press) {
     assert.ok(await js("document.getElementById('firstSteps').querySelector('b').textContent.includes("+JSON.stringify(b.state.pet.name.slice(0,9))+")"));
     await snap(w, 'guide');
     for (let i=0; i<4; i++) {
+      assert.equal(await js("document.querySelector('#firstSteps [data-connect]').hidden"),i!==3);
       const title = await js(`(() => {
         const panel = document.querySelector('#firstSteps');
         const r = panel.getBoundingClientRect();
@@ -282,6 +283,22 @@ async function check(w, app, phase, getMenu, press) {
   const ui = (code) => settings.webContents.executeJavaScript(code);
   settings.webContents.setAudioMuted(true);
   await snap(settings,'home');
+  if(shots) {
+    await ui("document.querySelector('[data-language]').value='en-US';document.querySelector('[data-language]').dispatchEvent(new Event('change'))");
+    const labels={};
+    for(const tab of ['family','diary','comfort','brain','desktop']){
+      await ui("document.querySelector('[data-tab="+tab+"]').click()");
+      await snap(settings,'en-'+tab);
+      labels[tab]=await ui(`(function(){
+        const visible=document.body.innerText.split('\\n').filter(s=>/[\\u3400-\\u9fff]/.test(s));
+        const oversized=[...document.querySelectorAll('button,label,h2,summary')].filter(el=>el.clientWidth>0&&el.scrollWidth>el.clientWidth+1).map(el=>el.textContent.trim().slice(0,32));
+        return {visible,oversized};
+      })()`);
+    }
+    fs.writeFileSync(path.join(shots,'language.json'),JSON.stringify(labels,null,2));
+    assert.equal(await ui("document.documentElement.lang"),'en-US');
+    await ui("document.querySelector('[data-language]').value='zh-CN';document.querySelector('[data-language]').dispatchEvent(new Event('change'));document.querySelector('[data-tab=family]').click()");
+  }
   assert.ok(await ui("document.querySelectorAll('.new-slot').length===2 && !document.querySelector('#btnResetPet')"));
   await ui("document.querySelector('#keeperCard').click()");
   assert.ok(await ui("document.querySelector('#keeperDetails').open && document.querySelectorAll('#unlockList li').length===13"));

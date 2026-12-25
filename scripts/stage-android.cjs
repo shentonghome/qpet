@@ -34,7 +34,7 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
-  const shared=['platform','catalog','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
+  const shared=['locale','commonLabels','platform','catalog','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
@@ -44,7 +44,7 @@ function stage() {
   copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');
   for (const page of ['welcome','index','settings']) {
     const rel='renderer/'+page+'.html';
-    const deps = page==='settings'?['platform','calendar','resonance']:shared;
+    const deps = page==='settings'?['locale','commonLabels','platform','calendar','resonance']:shared;
     // One game canvas moves between a 43dp tab, the overlay and the room.
     // Keep one CSS pixel per dp when Chromium changes its visual viewport.
     const scale = page==='index' ? ', minimum-scale=1, maximum-scale=1' : '';
@@ -54,8 +54,9 @@ function stage() {
         '<meta name="viewport" content="width=device-width, initial-scale=1'+scale+', viewport-fit=cover">')
       .replace('</head>', '<link rel="stylesheet" href="../mobile/touch.css">\n</head>')
       .replace('<body>', '<body class="touch '+page+'">')
-      .replace('<script type="module"', deps.map(id=>'<script src="../shared/'+id+'.js"></script>').join('\n')+
-        '\n<script src="../mobile/bridge.js"></script>\n<script type="module"');
+      .replace('<script src="./locales/meeting.js">',deps.map(id=>'<script src="../shared/'+id+'.js"></script>').join('\n')+
+        '\n<script src="./locales/meeting.js">')
+      .replace('<script type="module"','<script src="../mobile/bridge.js"></script>\n<script type="module"');
     if (!html.includes('mobile/bridge.js')) throw Error('Missing module entry in '+rel);
     put(path.join(web, rel), html);
   }
