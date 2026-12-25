@@ -5,3 +5,25 @@ check success
 windows success
 mac success
 linux success
+publish=failure
+pImage: OK
+QPet-0.8.2-mac-arm64.dmg: OK
+QPet-0.8.2-mac-x64.dmg: OK
+QPet-0.8.2-win-x64-setup.exe: OK
+QPet-0.8.2-win-x64.zip: OK
+https://github.com/shentonghome/qpet/releases/tag/untagged-34d089f448c8ee831b94
+d90f7436b1103980f9e3962b3a5bf2c5fcd9031cdf1deb0e13bd9f7b1a04e9f2 QPet-0.8.2-android.apk
+7d22b074832fa397bd574c2f4277785fc0d4093ae8736a59387243922c994c22 QPet-0.8.2-win-x64.zip
+5356d6c75dee6a5218ff96145b54e55b77b17a8a71cf5cfab2d08158d4e8f2e7 QPet-0.8.2-mac-arm64.dmg
+dd969d8105dae5876d4dc97c4ed51324059ebdf614d9a472f945f0a768845a33 SHA256SUMS.txt
+47f26dd12af3b28957cdfbd10fabc3ea276cb11a27278b6f76da8534ae5302f8 QPet-0.8.2-win-x64-setup.exe
+0f4601e23d0bf2db74633dfe82672813e6c278b48180b95a1b8c2e39dc5a1bc2 QPet-0.8.2-linux-x64.AppImage
+aacf5f5bd925238b16b16d2b6721896004a9eb3dac0e895f976e63440baf0d51 QPet-0.8.2-mac-x64.dmg
+[qpet-ship-v082-1 eea0839] Request local verification of the six QPet archives
+ 3 files changed, 12 insertions(+)
+ create mode 100644 .delivery/SHA256SUMS.txt
+ create mode 100644 .delivery/draft.json
+To https://github.com/shentonghome/qpet
+   e780ae4..eea0839  HEAD -> qpet-ship-v082-1
+Awaiting local release signature.
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":null,"failed":[],"name":"publish"}]
