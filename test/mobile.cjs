@@ -415,6 +415,11 @@ app.whenReady().then(async()=>{
   await inside("$('#debugLink').click()");
   await until("document.querySelector('#settingsSheet.lab')&&"+frame+".querySelector('[data-clip=loaf_paws]')");
   await inside("$('#clipGroups [data-group=guest]').click()");
+  assert.ok(await inside("!!$('#clipFragment option[value=startled]')"));
+  await inside("$('[data-clip=biscuitChick]').click()");
+  await until("document.getElementById('stage').dataset.preview==='biscuitChick'");
+  await wait(1580);
+  await snap('debug-chick');
   await inside("$('[data-clip=ufo]').click()");
   await until("document.getElementById('stage').dataset.preview==='ufo'");
   await wait(2090);

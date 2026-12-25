@@ -217,10 +217,11 @@ export function createCompanion({geometry, ...S}) {
   // Transport a normal along the centreline to prevent twists at the elbow.
   const X = V(1, 0, 0),
     up = V(0, 1, 0);
-  function bendable(length0, radius, tint, count, furLength) {
+  function bendable(length0, radius, tint, count, furLength, tail = false) {
     const material = surfaceMat('HAIR'),
       frame = Array.from({ length: 21 }, () => new T.Matrix4());
     material.defines.BENT = 1;
+    if (tail) material.defines.BRUSH_TAIL = 1;
     material.uniforms.frame = { value: frame };
     material.uniforms.length0 = { value: length0 };
     material.uniforms.haunch = { value: 0 };
@@ -282,7 +283,7 @@ export function createCompanion({geometry, ...S}) {
           .makeBasis(x, y, z)
           .scale(B.set(width*taper, 1, depth*taper))
           .setPosition(path[i]);
-        const r = radii[i] * max(width, depth) * taper;
+        const r = radii[i] * max(width, depth) * taper + (tail?.15*studio.brush.hackles.value.y:0);
         box.expandByPoint(B.copy(path[i]).addScalar(-r));
         box.expandByPoint(C.copy(path[i]).addScalar(r));
       }
@@ -384,7 +385,7 @@ export function createCompanion({geometry, ...S}) {
       sqrt(max(0, 1 - sq(max(0, (t - 0.919) / 0.081)))),
     paint.tail,
     S.mane?38200:21800,
-    S.mane==='silk'?.174:S.mane?.136:.075
+    S.mane==='silk'?.174:S.mane?.136:.075, true
   );
   // The throat sits inside the bib. Without a band it follows the same
   // colouring and outward comb as the chest, including when looking up.

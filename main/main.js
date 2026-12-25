@@ -1723,8 +1723,7 @@ async function llmChatRaw(messages, opts) {
     if(controller.signal.aborted||took>R.staleAfter(kind))throw Error('stale response');
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
     if (!msg || (!String(msg.content||'').trim()&&!msg.tool_calls?.length)) throw new Error('empty response');
-    const content = typeof msg.content === 'string' ? msg.content.trim() : '';
-    const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+    const {content,toolCalls}=modelRequest.unpack(msg,toolNames);
     llmLog({
       type: 'response',
       usage: data?.usage || null,
@@ -3858,6 +3857,10 @@ function setupIpc() {
       if(requestJob?.phase==='visit')interruptBackground();
       guestVisit=null;companionMode='';
     }
+  });
+  ipcMain.on('qpet:visitor',(e,breed,id,outcome)=>{
+    if(e.sender!==win?.webContents||guestVisit)return;
+    agency.rememberVisitor(state,breed,id,outcome,Date.now());
   });
   ipcMain.on('qpet:audition',(e,on)=>{
     if(e.sender===settingsWin?.webContents)sendToRenderer('pet:ui',{type:'audition',on:!!on});

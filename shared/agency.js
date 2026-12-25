@@ -5,11 +5,11 @@
 'use strict';
 const {scores}=platform;
 const signals = ['none', 'pet', 'highfive', 'play', 'found', 'chat'];
-const emotions = ['gentle', 'curious', 'happy', 'sleepy', 'puzzled', 'proud', 'hopeful'];
+const emotions = ['gentle', 'curious', 'happy', 'sleepy', 'puzzled', 'proud', 'hopeful', 'wary', 'relieved', 'bashful', 'disappointed'];
 const focus = ['owner', 'toy', 'ambient'];
 const invitations = { seek_touch: 'pet', offer_paw: 'highfive', invite_play: 'play' };
 const expressionSchema = {
-  emotion: { type: 'string', enum: emotions },
+  emotion: { type: 'string', enum: emotions, description:'可在安静姿势里表达试探 wary、放松 relieved、害羞 bashful 或小失落 disappointed' },
   attention: { type: 'string', enum: focus },
   strength:{type:'number',minimum:.2,maximum:1,description:'动作和表情的力度'},
   paw:{type:'integer',enum:[-1,1],description:'挥爪、伸爪或扒屏先用哪只爪，左负右正'},
@@ -122,6 +122,31 @@ function arrange(plan, calls) {
 // A proposal is not a memory. Keep only recent enacted attempts per animal,
 // never the owner's words, and do not write the model's goals to the save.
 const sessions = new WeakMap();
+// An encountered guest is a fact, not a command. Only the renderer that
+// actually staged it reports the ending. The next normal request may use
+// this memory, without waking the planner, recording input or granting XP.
+const visitors=new WeakMap();
+const endings={
+  peek:'主人提前点开盒子，盖子慢慢打开，小伙伴探头。你没有受惊', settle:'盒盖突然打开，你吓了一跳。主人帮忙安抚了你',
+  surprise:'盒盖自己弹开，你吓了一跳又慢慢放松', found:'主人一下就找到了藏起来的小伙伴',
+  retry:'主人找了两次，第一次猜错。你看向正确的藏身处，主人第二次才找对', tracked:'你自己找到了躲起来的小伙伴',
+  beckon:'主人招了招手，小伙伴飞来绕了一圈', send:'主人轻轻送走了停在你身上的小伙伴',
+  perched:'小伙伴飞来在你身上停了一会儿', startled:'主人点了还在吃玉米的斑鸠，把它提前吓飞了。你回头看了主人一眼',
+  chased:'你盯着斑鸠吃玉米，忍不住扑了一下，斑鸠飞走了', watched:'你安静地看着斑鸠吃完玉米飞走了'
+};
+function rememberVisitor(s,breed,guest,outcome,now){
+  if(!s?.pet||breed!==s.pet.breed||s.sleeping||s.sick||s.preferences?.quiet||
+    typeof guest!=='string'||!Object.hasOwn(platform.guests,guest)||
+    typeof outcome!=='string'||!Object.hasOwn(endings,outcome)||!Number.isFinite(now))return false;
+  visitors.set(s,{guest,outcome,at:now});
+  return true;
+}
+function visitorMemory(s,t){
+  const v=visitors.get(s);
+  if(!v)return '';
+  if(t<v.at||t-v.at>8*60000){visitors.delete(s);return '';}
+  return '【刚经历过的相遇】'+platform.guests[v.guest]+'。'+endings[v.outcome]+'。若被问起，按上述真实经过用第一人称回答，不要杜撰动作、原因或次数。\n';
+}
 // One private intention per companion. Only execution can create it. Reading
 // a prompt or queuing a speculative plan never counts as fulfilling a wish.
 const wishes=new WeakMap();
@@ -217,9 +242,9 @@ function followUp(s,t){
     maxSteps:1,autonomous:true});
   return checked.steps[0]||null;
 }
-function summary(s, t) {
+function summary(s, t, includeVisitor=true) {
   const rows = recent(s,t);
-  const insight=reflection(s,t);
+  const insight=(includeVisitor?visitorMemory(s,t):'')+reflection(s,t);
   if (!rows.length) return insight;
   const brief = rows.map(r => ({
     秒前: Math.round((t-r.at)/1000), 目标:r.goal || undefined, 已做:r.actions,
@@ -227,5 +252,5 @@ function summary(s, t) {
   }));
   return insight+'【近期尝试，仅作回忆】' + JSON.stringify(brief) + '\n';
 }
-return { schema, expressionSchema, arrange, performed, observe, interacted, followUp, sensed, summary };
+return { schema, expressionSchema, arrange, performed, observe, interacted, followUp, sensed, summary, rememberVisitor, visitorMemory };
 });

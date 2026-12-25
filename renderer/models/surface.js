@@ -15,7 +15,7 @@ export function devonCurl({x,y,z}, out) {
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
 export function makeStudio(S, transfer) {
   const density = S.density ?? .34;
-  const brush={strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
+  const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
   const dark = { value: 0 },
     mouth = { value: 0 },
     opening = { value: new T.Vector4() },
@@ -62,6 +62,9 @@ attribute vec3 tint;
  attribute float fibre;
  uniform vec4 press,ruffle;
  uniform vec3 strokeDir;
+ #if defined(TRUNK) || defined(BRUSH_TAIL)
+ uniform vec2 hackles;
+ #endif
 #endif
 varying vec3 col,norm,eye,pos,world;
 #ifdef COLLAR
@@ -105,6 +108,26 @@ void main(){
  world=(modelMatrix*vec4(local,1.)).xyz;
  col=tint;norm=normalMatrix*normal0;pos=position;
  #ifdef HAIR
+ // Lift only the tips. Cluster the guard hairs in bind space so that
+ // adjacent strands stay together when the spine flexes and the tail turns.
+ #ifdef TRUNK
+ if(fibre>0. && hackles.x>.001){
+   float nape=smoothstep(-.06,.76,-position.z)*(1.-smoothstep(.76,.99,abs(position.y)));
+   float guard=sin(48.*position.x+7.*sin(14.*position.y+position.z*6.));
+   float lift=hackles.x*nape*fibre;
+   world+=mat3(modelMatrix)*(normalize(normal0)*(.156+.052*guard)+vec3(.013*guard,-.046,0.))*lift;
+   norm+=normalMatrix*vec3(.118*guard,-.24,0.)*lift;
+   col*=1.+.086*lift;
+ }
+ #endif
+ #ifdef BRUSH_TAIL
+ if(fibre>0. && hackles.y>.001){
+   float brush=hackles.y*smoothstep(.02,.24,.05*s)*(1.-.47*smoothstep(.88,1.,.05*s));
+   float tuft=sin(dot(position,vec3(29.,19.,31.))+sin(position.y*13.)*2.);
+   world+=mat3(modelMatrix)*normalize(normal0)*fibre*brush*(.118+.031*tuft);
+   col*=1.+.12*brush*fibre;
+ }
+ #endif
  // Per-strand root weights keep the skin and the base of each hair fixed.
  // The same uniforms are shared by the skull, limbs, chest and tail.
  if(fibre>0. && press.w>.001){

@@ -3,6 +3,30 @@ const assert=require('node:assert/strict');
 const R=require('../shared/resonance'),core=require('../shared/petCore');
 const context=require('../main/context'),M=require('../main/modelTools'),http=require('../main/modelRequest');
 const agency=require('../shared/agency');
+// Occasional DeepSeek text envelopes must never reach the speech bubble.
+{
+  const args={action:'look_back',emotion:'wary',say:'是你吗？'};
+  const raw='<do_action>\n'+JSON.stringify(args)+'\n</do_action>';
+  const parsed=http.unpack({content:raw},['do_action']);
+  assert.equal(parsed.content,'');
+  assert.equal(parsed.toolCalls[0].function.name,'do_action');
+  assert.deepEqual(JSON.parse(parsed.toolCalls[0].function.arguments),args);
+  assert.equal(http.unpack({content:'  今天真好。 '}).content,'今天真好。');
+  assert.deepEqual(http.unpack({content:raw,tool_calls:parsed.toolCalls}),parsed);
+  for(const text of [raw+'尾巴',raw+raw,'<do_action>{}', '<do_action>{','<tool_call>','<do_action>{"action":null}'])
+    assert.throws(()=>http.unpack({content:text},['do_action']));
+  assert.throws(()=>http.unpack({content:raw},['plan_actions']));
+  assert.throws(()=>http.unpack({content:raw},[]));
+  const say='第二次找到了小羊。',words={content:say,toolCalls:[]};
+  const call=a=>({type:'function',function:{name:'do_action',arguments:JSON.stringify(a)}});
+  const speech=call({say,action:'  '});
+  assert.deepEqual(http.unpack({tool_calls:[speech]},['do_action']),words);
+  assert.deepEqual(http.unpack({content:'<do_action>'+JSON.stringify({say})+'</do_action>'},['do_action']),words);
+  for(const [calls,names] of [
+    [[speech],[]],[[speech,speech],['do_action']],[[call({say,silent:true})],['do_action']],
+    [[call({say,action:'feed'})],['do_action']],[[call({say:raw})],['do_action']]
+  ])assert.deepEqual(http.unpack({tool_calls:calls},names),{content:'',toolCalls:calls});
+}
 const base={baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'};
 const modern={baseUrl:'https://api.openai.com/v1',model:'gpt-5'};
 const turns=[{role:'user',content:'你好'}];

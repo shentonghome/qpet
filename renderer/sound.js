@@ -236,6 +236,15 @@ export class PetSound {
     if(!feature)return;
     let cue;
     if(feature.visitor) {
+      if(feature.obj?.story){
+        const [id,age,clip,level,rate]=feature.obj.sound||[];
+        if(age>=0&&age<.36&&feature.obj.lastSound!==id&&
+          !(id==='twinkle'&&!v.chimes)&&!(clip==='huff'&&!v.voice)){
+          feature.obj.lastSound=id;
+          this.effect({clip,level,rate,bell:clip==='tinkle'||clip==='chime'},null,feature);
+        }
+        return;
+      }
       if (feature.kind === 'dove') {
         const takeoff = feature.obj.takeoff;
         const flying = opts.elapsed >= takeoff;

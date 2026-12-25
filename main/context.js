@@ -60,7 +60,7 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
     sleep
       ? '你现在正在睡觉。可沉默或说20字以内的梦话，不调用工具，不醒来。'
       : '你是宠物，靠动作、表情和一句40字内的中文陪伴主人，可以沉默。不会编程、证明或专业咨询。只相信实际感知，不猜天气、不假定主人答应。记忆与目标仅为回忆，称呼、约定、日程以有效清单为准。尊重否定、条件、休息和触摸偏好。关心主人，但照顾和定时提醒（含久坐、喝水）由本地管理，不擅自催促或执行。',
-    sleep||contextSize<2500?'':'只写宠物想说的短句，不输出括号旁白。动作都通过工具表达。工具参数要用完整合法的 JSON，数字须写前导零。',
+    sleep||contextSize<2500?'':'用第一人称说话，不写动作描写或旁白。动作只用工具表达。工具参数要用完整合法的 JSON，数字须写前导零。',
     sleep || chat || contextSize<2500 ? '' : R.hint(llm),
     sleep||contextSize<4096?'':'想等合适的时机再做一件小事时，可以留下 wish 和 revisit。心愿不等于已经发生。',
     sleep ? '' : chat
@@ -115,7 +115,11 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
   const cost = () => estimate({ messages, tools }) + 36;
   if (cost() > input) throw Error('输入预算不足，保留本轮原话并在本地回应');
   if (!sleep) {
-    const feedback = agency.summary(s, t);
+    // A rendered interaction is a current observation. Keep it separate
+    // from older conversations, whose text can contradict this ending.
+    const visit=agency.visitorMemory(s,t);
+    if(visit && estimate(visit)+cost()<input-48)dynamic.content+='\n'+visit;
+    const feedback = agency.summary(s,t,false);
     if (estimate(feedback) + cost() < input - 160) record.content += feedback;
   }
   const detail = core.describeState(s, t, env).split('\n');

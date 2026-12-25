@@ -1,6 +1,7 @@
 import { group, bead, stem, glow, star } from './miniatures.js';
 import * as T from './three.js';
 import { personal, keepsake } from './keepsakes.js';
+import {tales,makeTale,invitedTale} from './tales.js';
 import { doveVisit } from './windowWatch.js';
 import { flightAt } from './flight.js';
 import { TAU, smooth, clamp } from './math.js';
@@ -188,8 +189,10 @@ const definitions = {
   ufo: null
 };
 export const sharedVisitors=Object.keys(definitions);
-export const visitors=[...sharedVisitors,...Object.values(personal),'dove'];
-export function invitedVisitor(message) {
+export const visitors=[...sharedVisitors,...Object.values(personal),'dove',...Object.keys(tales)];
+export function invitedVisitor(message,breed) {
+  const tale=invitedTale(message,breed);
+  if(tale)return tale;
   if (/^(?:图图[，, ]*)?(?:我?想看|看看|看|来一?只?|请来|叫来|邀请)?(?:窗边的|小)?(?:[珠朱]颈)?斑鸠(?:来玩|吧|呀)?[！!。]?$/u.test(message.trim())) return 'dove';
   if (/^(?:我?想看|看看|看)?(?:猫电视|小?鱼缸|鱼缸里的小鱼|小?鱼)(?:吧|呀)?[！!。]?$/u.test(message.trim())) return 'goldfish';
   const gifts={金鱼:'goldfish',小金鱼:'goldfish',餐巾:'napkin',光斑:'prism',小橘子:'citrus',雪团:'snowball',树枝:'stick',花瓣:'petal',
@@ -200,6 +203,7 @@ export function invitedVisitor(message) {
   return noun && ({'蝴蝶':'butterfly', '鸟':'bird', '瓢虫':'ladybug', '纸飞机':'plane', '羽毛':'feather', '飞碟':'ufo', ufo:'ufo'})[noun.toLowerCase()];
 }
 export function makeVisitor(layer, kind, direction = 1, pounce = true) {
+  if(Object.hasOwn(tales,kind))return makeTale(layer,kind,direction,pounce);
   if(kind==='dove')return doveVisit(layer,direction,pounce);
   if(Object.values(personal).includes(kind))return keepsake(layer,kind,direction);
   if(kind==='ufo') return abduction(layer,direction);

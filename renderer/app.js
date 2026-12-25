@@ -6,6 +6,7 @@ import { PetSound } from './sound.js';
 import { renderFlight } from './flight.js';
 import { Atmosphere } from './atmosphere.js';
 import { preparePlace } from './scenery.js';
+import {tales} from './tales.js';
 import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
 import { dictation } from './dictation.js';
@@ -325,7 +326,8 @@ function initThree() {
   scene = new THREE.Scene();
   weather=new WeatherRoom(scene);
   weather.configure(config);
-  atmosphere = new Atmosphere(scene,()=>lab.active?lab.now:performance.now()/1000);
+  atmosphere = new Atmosphere(scene,()=>lab.active?lab.now:performance.now()/1000,Math.random,
+    (breed,id,outcome)=>qpet.rememberVisitor?.(breed,id,outcome));
   lightProps(scene);
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
   camera.lookAt(0.35, 2.0, 0.05);
@@ -588,7 +590,7 @@ function loop(timestamp = 0) {
       elapsed:feature?atmosphere.now()-feature.start:0});
   }
   if (props && animator?.lastPose)
-    props.bed.update(animator, dt, handoff || playdate || yarn?.active || animator.moment?.window ? 'off' : config?.bedding || 'auto');
+    props.bed.update(animator, dt, handoff || playdate || yarn?.active || animator.moment?.window || animator.moment?.story ? 'off' : config?.bedding || 'auto');
   framePet(camera, animator, dt, camCur);
   if(parcel&&!parcel.frame(dt,camera))meet();
   yarn?.frame(camera);
@@ -704,6 +706,7 @@ let previewTimer = null;
 function endPreview(resume = true) {
   if (!previewTimer) return;
   atmosphere.clear();
+  if(animator){animator.alarm=null;animator.moment=null;}
   lab.end(animator);
   previewTimer = null;
   delete $('#stage').dataset.preview;
@@ -743,7 +746,7 @@ function previewAction(input) {
   if (id === 'pant') senses.pant = 1;
   animator.setModifiers(demo, core.lifeSummary(state), senses);
   animator.nextClimate = animator.vitals;
-  let duration = def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
+  let duration = cmd.fragment==='startled' && def.kind==='hold'?6400:def.kind === 'hold' ? Math.max(4600, def.dur) : def.dur;
   const startScene=()=>{
     if(guest){
       atmosphere.invite(id,true);
@@ -767,7 +770,7 @@ function receiveAction(payload) {
   if (payload.source==='system' && payload.actionId==='keyboard' && atmosphere?.feature?.visitor) return;
   // A silent, autonomous idle change can wait for this short scene. User
   // interactions, care reminders and sleep still take priority.
-  if (atmosphere?.feature?.obj?.window && payload.actionId && !payload.directed &&
+  if ((atmosphere?.feature?.obj?.window || atmosphere?.feature?.obj?.story) && payload.actionId && !payload.directed &&
       !payload.say && !payload.touch && !payload.enterSleep && !state.sleeping &&
       !['wake','sleep'].includes(payload.actionId) &&
       ['local','llm','ambient','auto','resume'].includes(payload.source)) return;
@@ -811,6 +814,8 @@ function receiveAction(payload) {
     }
     if (payload.score) sound.music.suggest(payload.score, state.pet.breed);
     respondWithSound(payload);
+    if(animator.alarm&&animator.moment?.game==='box'&&['pat','pet'].includes(payload.actionId)&&
+        !['dodge','dislike','annoyed'].includes(payload.touch?.style))atmosphere.report(animator,'settle');
     const direct = payload.directed || ['command','ui'].includes(payload.source);
     if (direct || (!state.preferences?.quiet && !chatOpen && !typingTarget.active && !platform.night(prefs)))
       atmosphere.play(payload, state.pet.breed, prefs);
@@ -1477,17 +1482,19 @@ async function sendChat() {
     return yarn.start();
   }
   if(nook.command(text)){input.value='';closeChat();return;}
-  const visitor = invitedVisitor(text);
+  const visitor = invitedVisitor(text,state.pet.breed);
   if (visitor) {
     input.value = '';
     closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
+    else if(tales[visitor] && (state.sick||!atmosphere.canFly(animator)))
+      showToast('等它歇下来，再叫小伙伴来玩吧');
     else if(visitor==='ufo' && !atmosphere.canFly(animator)) showToast('等它歇下来再叫飞碟吧');
     else if (['dove','goldfish'].includes(visitor) && !atmosphere.canFly(animator))
       showToast('等它忙完，再一起看窗外吧');
     else if (!handoff && !config.docked) {
       finishVisit();
-      atmosphere.invite(visitor, true);
+      atmosphere.invite(visitor,true,true,true);
       sound.music.activity('visitor',true);
     }
     return;

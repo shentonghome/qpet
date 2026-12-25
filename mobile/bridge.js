@@ -42,7 +42,7 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.8.0',paused:!!surface.paused,settingsOpen:!!sheet,
+    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.8.1',paused:!!surface.paused,settingsOpen:!!sheet,
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding
   });
@@ -473,6 +473,9 @@
         session.broadcast();
       }
       if(op==='end'){guestVisit=null;companionMode='';}
+    },
+    rememberVisitor:(breed,id,outcome)=>{
+      if(!guestVisit&&!surface.docked&&!surface.paused)window.QPetAgency.rememberVisitor(session.state,breed,id,outcome,Date.now());
     },
     companionMode:mode=>{if(!guestVisit)companionMode=mode;},
     auditioning:on=>send('ui',{type:'audition',on:!!on}),

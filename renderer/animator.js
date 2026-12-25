@@ -19,6 +19,7 @@ import {brushShake,settleStroke} from './strokes.js';
 import { visitPose } from './cursorVisit.js';
 import { listeningPose } from './listening.js';
 import { HappyTail } from './happyTail.js';
+import {feelings} from './expressions/feelings.js';
 import { facePhrase, dreamPose } from './expressions/fragments.js';
 import { liftPose } from './moves/littleThings.js';
 import { attentionPose } from './attention.js';
@@ -683,6 +684,7 @@ export class PetAnimator {
     }
     react(this,p);
     facePhrase(this,p,ctx,speaking);
+    feelings(this,p,ctx,speaking);
     dreamPose(this,p,ctx);
     listeningPose(this,p);
     const heartTime=this.now-this.heartbeatAt;
@@ -758,7 +760,7 @@ export class PetAnimator {
       (1 - 0.62 * this.fatigue) *
       (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
     this.happyTail.update(p,dt,this.rig.S.dog,this.mods.mood??70,
-      this.mods.sleeping||this.mods.sick||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
+      this.mods.sleeping||this.mods.sick||p.brace>.08||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;

@@ -40,7 +40,7 @@
         '可用字段 reply(中文短句)，goal(小目标)，watch(none/pet/highfive/play/chat/found)，intent(seek_touch/offer_paw/invite_play)，'+
         (limit>=4096?'可把稍后想做的小事写进 wish，revisit 选 returned/present/pet/play/chat，等真正发生再考虑。':'')+
         resonance.hint(llm)+'步骤数组 steps 中每步填 action，可选 seconds、emotion、attention、strength、paw、direction、speed、tilt。'+
-        'emotion 选 gentle/curious/happy/sleepy/puzzled/proud/hopeful，attention 选 owner/toy/ambient，strength 0.2 至 1，paw 为 -1 或 1。'+
+        'emotion 选 gentle/curious/happy/sleepy/puzzled/proud/hopeful/wary/relieved/bashful/disappointed，attention 选 owner/toy/ambient，strength 0.2 至 1，paw 为 -1 或 1。'+
         'direction 左 -1 至右 1，speed 为 0.75 至 1.25 倍，tilt 歪头角度左 -12 至右 12。可用 next_think_seconds 建议下次关注时间。'+
         '主人正在忙或需要安静时，自主陪伴只返回 {"steps":[]}，不要说话或邀玩。'+
         (kind==='awake'&&attention.occasion===true?'有一份本地惊喜待送，请勿剧透。可选 occasionTiming 为 now 或 later（稍后再送）。':'')+
@@ -69,7 +69,7 @@
       if(kind!=='chat'||!text||/[{}]/.test(text))return null;
       data={reply:text};
     }
-    if(!data||typeof data!=='object')return null;
+    if(!data||typeof data!=='object'||/<\/?(?:do_action|plan_actions|tool_call)\b/i.test(String(data.reply||'')))return null;
     if(kind==='sleep')return {dream:data.dream===true};
     const reply=kind==='chat'?compact(data.reply,90):'';
     const maxSteps=resonance.profile(llm).maxSteps;

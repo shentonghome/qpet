@@ -2,6 +2,8 @@ import * as T from './three.js';
 import { TAU, smooth, clamp } from './math.js';
 import { group, bead, star, heart, glow, mount, fade, discard } from './miniatures.js';
 import { lightPoint } from './moves/companions.js';
+import {personalTale,tales} from './tales.js';
+import {startle} from './expressions/feelings.js';
 import { personal, rollVisitor } from './keepsakes.js';
 import { makeVisitor, visitors, sharedVisitors } from './visitors.js';
 
@@ -95,7 +97,8 @@ function stage(layer, breed) {
 
 const durations = {love:3.55, spark:2.55, moon:5.2, grove:4.7, stage:6.25, occasion:6.4};
 export class Atmosphere {
-  constructor(scene, clock = () => performance.now()/1000, random = Math.random) {
+  constructor(scene, clock = () => performance.now()/1000, random = Math.random, remember = null) {
+    this.remember=remember;
     this.scene = scene;
     this.now = clock;
     this.random = random;
@@ -106,6 +109,7 @@ export class Atmosphere {
     // Count actual, eligible visits rather than wall-clock time. Switching
     // pets, sleeping or spending the day in quiet mode cannot stack visits.
     this.beforeDove = random() < .55 ? 0 : 1;
+    this.beforeTale = new Map();
   }
   clear() {
     discard(this.layer);
@@ -161,15 +165,22 @@ export class Atmosphere {
   canFly(actor) {
     return calm.has(actor?.action) && !actor.layer && !actor.stroll && !actor.yarn && !actor.mods?.sleeping;
   }
-  invite(kind, preview=false, pounce=true) {
+  invite(kind, preview=false, pounce=true, manual=false) {
     if (!visitors.includes(kind)) return false;
     this.clear();
     this.layer = group(this.scene);
     const direction = this.random()<0.5 ? 1 : -1;
+    if(tales[kind]?.game==='hide')pounce=this.random()<.48;
     const obj=makeVisitor(this.layer,kind,direction,pounce);
-    this.feature={kind,visitor:true,preview,start:this.now(),duration:obj.duration,obj,tick:obj.update.bind(obj),depth:3};
+    this.feature={kind,visitor:true,preview,manual,start:this.now(),duration:obj.duration,obj,tick:obj.update.bind(obj),depth:3};
     this.nextVisit=this.now()+310+this.random()*410;
     return true;
+  }
+  report(actor,outcome){
+    const f=this.feature;
+    if(!f||!outcome||f.reported||!this.remember||!actor?.breed||(f.preview&&!f.manual))return;
+    f.reported=true;
+    this.remember(actor.breed,f.kind,outcome);
   }
   nextGuest(actor,conditions) {
     const breed=actor.breed, favorite=personal[breed];
@@ -180,6 +191,21 @@ export class Atmosphere {
       this.last='dove';
       this.invite('dove',false,this.random()<urge);
       return;
+    }
+    // Replace an occasional ordinary visit. Do not add timers, debt,
+    // or extra interruptions. The window dove keeps its own cadence.
+    const tale=personalTale[breed];
+    const rested=!conditions.sick&&!(conditions.energy<35||conditions.mood<31);
+    if(tale&&rested){
+      const left=this.beforeTale.get(breed)??(this.random()<.56?0:1);
+      if(!left&&this.last!==tale){
+        this.beforeTale.set(breed,2+Math.floor(this.random()*3));
+        if(windowOpen)this.beforeDove--;
+        this.last=tale;
+        this.invite(tale);
+        return;
+      }
+      this.beforeTale.set(breed,Math.max(0,left-1));
     }
     if(!this.remaining.length)this.remaining=favorite?[...sharedVisitors,favorite]:visitors.slice();
     const desire=rollVisitor(breed,conditions,this.random);
@@ -234,16 +260,34 @@ export class Atmosphere {
       this.layer = this.feature = null;
       return;
     }
+    if(f.obj?.story && (actor?.mods?.sleeping||actor?.mods?.sick||actor?.touch||actor?.vitals?.quiet||
+        actor?.stroll||actor?.yarn||actor?.encounter||!calm.has(actor?.action))){
+      this.clear();return;
+    }
     if(!f.obj?.world)mount(this.layer,camera,f.depth);
     if(f.obj?.tap)camera.updateMatrixWorld();
     const target=f.visitor?f.tick(t,camera.aspect,actor,camera):f.tick(t);
     if(actor&&target?.moment)actor.moment=target.moment;
+    const surprise=target?.moment?.start;
+    if(actor&&!f.reacted&&surprise){
+      f.reacted=true;
+      startle(actor,surprise.k,target.moment.side,surprise.age);
+    }
+    if(actor&&!f.reacted&&f.kind==='bubble'&&f.obj.at==null&&t>=4.04&&t<4.44){
+      f.reacted=true;
+      startle(actor,.51,target.moment.side,t-4.04);
+    }
+    const m=target?.moment;
+    if(m?.story && m.outcome==='settle' && actor?.alarm && actor.alarm.comfort==null)
+      actor.alarm.comfort=actor.now;
+    if(m?.story && m.dt>(m.game==='box'?3.11:.85))this.report(actor,m.outcome);
+    if(m?.kind==='dove'&&m.dt>1.48)this.report(actor,m.startled?'startled':m.pounce?'chased':'watched');
     if(f.kind==='ufo') f.flight=target.flight;
-    if (f.visitor && (!conditions.busy || conditions.previewing) && (f.kind!=='ufo' || t<2.52) &&
+    if (f.visitor && (!f.obj?.story||t<.73) && (!conditions.busy || conditions.previewing) && (f.kind!=='ufo' || t<2.52) &&
         (f.kind!=='dove'||t<f.obj.takeoff+.76) && t < f.duration-0.74 && t>0.19)
       actor?.triggerNotice(target.moment?.held?0:target.x,target.moment?.held?0:target.y,true);
     const w = selection ? 1 : smooth(0,0.47,t)*smooth(0,0.64,f.duration-t);
-    const fadeWindow=f.obj?.world?smooth(.07,1.03,t)*smooth(2.09,.67,target.moment.dt):1;
+    const fadeWindow=f.obj?.window&&f.obj.world?smooth(.07,1.03,t)*smooth(2.09,.67,target.moment.dt):1;
     fade(this.layer,w*fadeWindow);
   }
   updateLight(actor) {

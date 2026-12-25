@@ -1,5 +1,6 @@
 import { V, clamp, lerp, smooth } from './math.js';
 import { visitFrame } from './cursorVisit.js';
+import {taleShot} from './storyActing.js';
 import { windowAngle } from './windowWatch.js';
 import { retrieves, discFlight, discRadius } from './disc.js';
 
@@ -271,6 +272,7 @@ export function framePet(camera, animator, dt, view) {
   }
   if(animator.cursorVisit)visitFrame(camera,animator);
   camera.userData.focus=null;
+  if(scene?.story)taleShot(camera,view,scene,rig);
   if(scene?.kind==='dove') windowShot(camera,view,scene,rig);
 }
 

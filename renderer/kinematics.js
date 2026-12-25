@@ -769,6 +769,18 @@ export function poseRig(rig, p, t, phase, motion) {
     }
     tail[i].y = max((S.dog?.277:.244) * S.build[4], tail[i].y + p.tailLift * u * u);
     tail[i].z += p.tailFan * u * u;
+    // A cat carries a bottle-brush tail away from the spine. A dog
+    // lowers it close to the hocks, even when its resting tail curls up.
+    if (p.brace > .001) {
+      const side = p.braceSide || 1;
+      const angle = 1.46*u;
+      const startle = S.dog
+        ? V(socket.x + side*.35*u, max(.29*S.build[4], socket.y - 1.3*sin(angle)),
+            socket.z - 1.25*sin(2.16*u) - .24*u)
+        : V(socket.x + side*(1.19*sin(angle)+.058*sin(7*t-3*u)*u),
+            socket.y + 1.77*u - .38*sin(PI*u), socket.z - 1.42*sin(2.18*u)-.25*u);
+      tail[i].lerp(startle,p.brace);
+    }
     if(!S.dog&&p.tipCurl>.001){
       // Grow the curve from the socket. The tip curls first, and straightens
       // slightly when the whole tail is carried higher. Keep its length.
@@ -822,7 +834,10 @@ export function poseRig(rig, p, t, phase, motion) {
     tail[1].sub(socket).setLength(.785).add(socket);
     tail[2].addScaledVector(beyond.sub(tail[1]),-.37);
   }
-  tailBend(tail, 1 - 0.073 * st, 1 - 0.073 * st);
+  const brush = rig.brush.hackles.value;
+  brush.set(p.hackles||0, p.tailPuff||0);
+  const thickness = (1 - .073*st)*(1+.21*brush.y);
+  tailBend(tail, thickness, thickness);
   bodyShade.position.x =
     (kit.position.x + torso.position.x * cos(angle) - torso.position.y * sin(angle)) * settle;
   bodyShade.position.z=.069*p.loaf;

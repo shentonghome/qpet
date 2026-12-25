@@ -3,6 +3,7 @@
 import * as T from './three.js';
 import {group,bead,star,glow,stem} from './miniatures.js';
 import {smooth,clamp,lerp,V} from './math.js';
+import {actInTale} from './storyActing.js';
 import {aquarium, watchWindow} from './windowWatch.js';
 const {sin,cos,PI}=Math;
 const tau=PI*2;
@@ -292,6 +293,7 @@ export function react(actor,p){
     ornament.rotation.z=ornament.userData.baseAngle;
   }
   if(!m||p.sleep>.02||actor.touch||actor.drag.active||actor.chatOpen)return;
+  if(m.story)return actInTale(actor,p,m);
   if(m.window)return watchWindow(actor,p,m);
   const {side:s,t,kind:k,leave,elapsed:e,held}=m;
   const bump=(at,w,x=t)=>Math.exp(-(((x-at)/w)**2));

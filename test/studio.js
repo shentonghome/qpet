@@ -8,6 +8,7 @@ import { framePet } from '../renderer/framing.js';
 import { Atmosphere } from '../renderer/atmosphere.js';
 import { preparePlace } from '../renderer/scenery.js';
 import { Parcel } from '../renderer/parcel.js';
+import {personalTale,tales} from '../renderer/tales.js';
 import { visitors } from '../renderer/visitors.js';
 
 const core = window.QPetCore;
@@ -37,19 +38,23 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
   ctx.font = '12px Segoe UI, Microsoft YaHei';
   ctx.textAlign = 'center';
   let i = 0;
-  for (const key of list) {
+  for (const item of list) {
+    const [move,branch]=item.split('@');
+    const key=move==='personalTale'?personalTale[breed]:move;
     // node test/studio.cjs siamese occasion_petBirthday,occasion_spring .27,.62
     const event=key.startsWith('occasion_')?events[key.slice('occasion_'.length)]:null;
     if(key.startsWith('occasion_')&&!event)throw Error('Missing calendar entry for '+key);
+    const feeling=key.startsWith('feeling_')?key.slice(8):null;
     const hover=key.startsWith('cursor_')?key.slice(7):null;
     const parcel=key==='parcel'?new Parcel(scene,pet,true):null;
-    const id = event ? event.actionId : hover||parcel?'sit':visitors.includes(key) || key === 'welcome' ? 'idle' : key;
+    const id = event ? event.actionId : feeling?'idle':hover||parcel?'sit':visitors.includes(key) || key === 'welcome' ? 'idle' : key;
     const state = core.createState(breed);
     let now = 0;
     const effects = new Atmosphere(scene, () => now, () => 0.8);
     const a = new PetAnimator(pet.rig, pet, () => now);
     const d = core.ACTIONS[id];
     let ms = Math.min(12000, d?.dur || 2600);
+    if(feeling){ms=6400;a.facePreview={fragment:feeling};}
     if(hover)ms=7200;
     if(parcel){ms=parcel.duration*1000;a.parcel=parcel;}
     if (event) {
@@ -72,6 +77,8 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
     if (cover && id === 'sleep') { a.vitals.safety = 0.9; a.sleepStart = -offset; }
     props.bed.level=props.bed.quiet=0;
     const view = {};
+    const pick=branch==='late'?5.31:branch==='early'?2.03:branch==='miss'?4.1:Infinity;
+    let tapped=false;
     for (const u of samples) {
       const end = u * ms / 1000;
       do {
@@ -85,6 +92,15 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
         framePet(camera, a, dt, view);
         if(parcel)parcel.frame(dt,camera);
         effects.update(camera,a);
+        if(!tapped&&tales[key]&&now>=pick){
+          const guest=effects.feature?.obj;
+          const choices=guest?.targets||[];
+          const hit=choices.find(h=>!guest.winner||h.choice===(branch==='miss'?-guest.winner:guest.winner));
+          if(hit){
+            tapped=guest.tap(now,hit.x,hit.y);
+            if(tapped)effects.feature.duration=guest.duration;
+          }
+        }
       } while (now < end - 1e-6);
       if (side) {
         camera.position.set(13.4, 2.8, 0.71);
@@ -99,7 +115,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       props.update(a, camera);
       if (!camera.position.toArray().every(Number.isFinite)) throw Error('Non-finite camera ' + id);
       renderFlight(pet.rig,camera,effects.feature?.flight,()=>gl.render(scene,camera));
-      if(key==='dove')lens?.draw(a.lastPose,camera);
+      if(key==='dove'||a.moment?.story)lens?.draw(a.lastPose,camera);
       const x = (i % columns) * w, y = Math.floor(i / columns) * h;
       ctx.fillStyle = (i + Math.floor(i / columns)) % 2 ? '#eef0ed' : '#e5e9ea';
       ctx.fillRect(x, y, w, h);
@@ -109,7 +125,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
         ctx.beginPath();ctx.arc(x+.435*w,y+.635*height,3,0,2*Math.PI);ctx.fill();
       }
       ctx.fillStyle = '#385061';
-      ctx.fillText((event?.occasion.label||key) + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
+      ctx.fillText((event?.occasion.label||key+(branch?':'+branch:'')) + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
       i++;
     }
     parcel?.dispose();

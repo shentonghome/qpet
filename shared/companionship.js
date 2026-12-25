@@ -401,7 +401,7 @@
         : type === 'invite_play'
           ? 'toy'
           : 'owner',
-      emotion: ['gentle', 'curious', 'happy', 'sleepy', 'puzzled', 'proud', 'hopeful'].includes(opts.emotion)
+      emotion: ['gentle', 'curious', 'happy', 'sleepy', 'puzzled', 'proud', 'hopeful', 'wary', 'relieved', 'bashful', 'disappointed'].includes(opts.emotion)
         ? opts.emotion
         : quiet
           ? 'gentle'

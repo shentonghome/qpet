@@ -92,6 +92,10 @@
   // offered to a planner or counted as care, actions or commands.
   const guests=Object.freeze({
     ufo:'飞碟奇遇',plane:'纸飞机',feather:'飘落的羽毛',butterfly:'蝴蝶',bird:'小鸟',ladybug:'小瓢虫',
+    lanternBug:'提灯萤火虫',biscuitChick:'饼干盒里的小鸡',hayVole:'草垛里的田鼠',lotusFrog:'荷花盒里的小青蛙',
+    oakSquirrel:'橡果松鼠',icePenguin:'冰雪盒里的小企鹅',peonyWing:'簪花蝶',thiefMouse:'怪盗小鼠',moonMoth:'月光蛾',
+    hatchling:'盒子里的小恐龙',puffSeed:'蒲公英的喷嚏',woolly:'走丢的小羊',snowFox:'雪堆里的小雪狐',
+    leafHog:'枫叶刺猬',honeyBee:'蝴蝶结和小蜜蜂',
     dove:'窗边的珠颈斑鸠',goldfish:'猫电视 · 小鱼缸',napkin:'餐巾一角',prism:'跳动的小光斑',citrus:'一颗小橘子',snowball:'鼻尖的雪团',stick:'捡到树枝',
     petal:'落花',cups:'猜猜小球',beam:'午后的暖光',page:'纸角捉迷藏',bubble:'吹泡泡',flock:'两颗毛球',crystal:'一片雪花',maple:'追枫叶',ribbon:'丝带和风'
   });
@@ -100,7 +104,8 @@
     sad:'委屈',pleading:'期待',annoyed:'闹别扭',angry:'生气',blank:'出神',bliss:'陶醉',
     laugh:'大笑',impish:'淘气',content:'满足',relief:'安心',curious:'好奇',calling:'呼唤',startled:'吃惊'
   });
-  const fragments=Object.freeze({blink:'慢慢眨眼',listen:'转耳聆听',soften:'嘴角放松',hello:'听见你了'});
+  const fragments=Object.freeze({blink:'慢慢眨眼',listen:'转耳聆听',soften:'嘴角放松',hello:'听见你了',
+    startled:'受惊 · 炸毛',wary:'小心试探',relieved:'松一口气',bashful:'害羞偷看',disappointed:'小失落'});
   function clips(core,breed){
     return [...new Set([...core.getBreedToolActions(breed),'sneeze','carried'])]
       .map(id=>({id,name:core.ACTIONS[id].name,

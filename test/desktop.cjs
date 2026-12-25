@@ -477,7 +477,7 @@ async function check(win, phase) {
       return [...original,levels.map(x=>x[0]),new Set(levels.map(x=>x[1])).size,
         $('#brain').scrollWidth <= $('#brain').clientWidth + 1];
     })()`),['natural','auto',['light','natural','deep'],3,true]);
-    assert.match(await panel(),/1,024.*12.5%.*50.0%/);
+    assert.match(await panel(),/2,048.*12\.5%.*50\.0%/);
     await inside("document.querySelectorAll('.usage-tabs button')[1].click()");
     assert.match(await panel(),/72 小时/);
     await inside("document.getElementById('debugLink').click()");
@@ -491,6 +491,12 @@ async function check(win, phase) {
     await inside("document.querySelector('#clipGroups [data-group=guest]').click()");
     assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),Object.keys(require('../shared/platform.js').guests).length);
     assert.equal(await inside("!!document.querySelector('#clipList button[data-clip=dove]:not([hidden])')"),true);
+    assert.ok(await inside("!!document.querySelector('#clipFragment option[value=startled]')"));
+    for(const id of ['biscuitChick','woolly','lanternBug']){
+      await inside("document.querySelector('[data-clip="+id+"]').click()");
+      await wait(253);
+      assert.equal(await run("document.getElementById('stage').dataset.preview"),id);
+    }
     await inside("document.querySelector('[data-clip=ufo]').click()");
     await wait(190);
     assert.equal(await run("document.getElementById('stage').dataset.preview"),'ufo');
@@ -733,6 +739,50 @@ async function check(win, phase) {
       assert.equal(usage.windows[0].total,1059);
       assert.equal(usage.windows[0].cached,512);
       assert.ok(usage.windows[0].requests>=3);
+      // A real invitation followed by two canvas clicks. Observe the
+      // renderer's projected targets without calling any of its hit methods.
+      const ending=await run(`(async()=>{
+        const {Atmosphere}=await import('./atmosphere.js');
+        const proto=Atmosphere.prototype, original=proto.update;
+        let taps=0, stage=document.getElementById('stage');
+        return new Promise(resolve=>{
+          const done=value=>{clearTimeout(timer);proto.update=original;resolve(value);};
+          const timer=setTimeout(()=>done('timed out after '+taps+' taps'),12500);
+          proto.update=function(...args){
+            original.apply(this,args);
+            const f=this.feature;
+            if(f?.kind!=='oakSquirrel')return;
+            if(f.reported)return done(f.obj.outcome);
+            const t=this.now()-f.start;
+            if(taps===2||t<4.02+taps*.83)return;
+            const hit=f.obj.targets.find(h=>h.choice===(taps?1:-1)*f.obj.winner);
+            if(!hit)return;
+            const {width,height,left,top}=stage.getBoundingClientRect();
+            const u=Math.min(width,height)/2;
+            taps++;
+            for(const type of ['pointerdown','pointerup'])
+              stage.dispatchEvent(new PointerEvent(type,{pointerId:1,pointerType:'mouse',bubbles:true,cancelable:true,
+                clientX:left+width/2+hit.x*u,clientY:top+height/2-hit.y*u,button:0,buttons:type==='pointerdown'?1:0}));
+          };
+          document.getElementById('chatInput').value='来个彩蛋';
+          document.getElementById('chatSend').click();
+        });
+      })()`);
+      assert.equal(ending,'retry');
+      let transcript='';
+      server.once('request',async(req,res)=>{
+        req.setEncoding('utf8');
+        for await(const chunk of req)transcript+=chunk;
+        res.end(JSON.stringify({
+          usage:{input_tokens:1024,output_tokens:16,input_tokens_details:{cached_tokens:512}},
+          choices:[{message:{content:'',tool_calls:[{type:'function',
+            function:{name:'do_action',arguments:JSON.stringify({action:'',say:'第二次就找到小松鼠啦。'})}}]}}]
+        }));
+      });
+      const answer=await api("chat('刚才我找了几次呀')");
+      assert.match(transcript,/橡果松鼠。主人找了两次/);
+      assert.match(answer.reply,/第二次/);
+      assert.equal(answer.action,null);
       await api(`saveConfig({llm:{enabled:false}})`);
       await api(`saveConfig({petSize:'large'})`);
       await checkSize('large');

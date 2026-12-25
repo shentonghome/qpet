@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('qpet', {
   },
   invite:id=>ipcRenderer.invoke('qpet:invite',id),
   visit:(token,op,game)=>ipcRenderer.send('qpet:visit',token,op,game),
+  rememberVisitor:(breed,id,outcome)=>ipcRenderer.send('qpet:visitor',breed,id,outcome),
   companionMode:mode=>ipcRenderer.send('qpet:companionMode',mode),
   auditioning:on=>ipcRenderer.send('qpet:audition',!!on),
   setChatOpen: function (open) {
