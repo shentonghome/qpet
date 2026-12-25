@@ -1,0 +1,215 @@
+name: QPet 0.8.2 desktop and Android
+on:
+  push:
+    branches: ['qpet-ship-v082-1']
+    paths-ignore: ['.delivery/SHA256SUMS.txt.sig']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  SOURCE: 794de202c25812151b849b03c3f8814655dc5428
+jobs:
+  start:
+    if: github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+      - name: Confirm exact source and signed APK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          git diff --exit-code "$SOURCE" HEAD -- . ':(exclude).delivery' ':(exclude).github/workflows/package.yml'
+          (cd .delivery && sha256sum -c expected.txt)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf 'source=%s\nrun=%s\n' "$SOURCE" "$GITHUB_RUN_ID" > .delivery/receipt
+          git add .delivery/receipt
+          git commit -m "Start native release builds"
+          git push origin HEAD:refs/heads/qpet-ship-v082-1
+  check:
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    outputs:
+      details: ${{ steps.run.outputs.details }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Build and verify check
+        id: run
+        run: |
+          export LC_ALL=C
+          bash .delivery/build.sh check > build.log 2>&1 || {
+            tail -n 42 build.log
+            node -e "const fs=require('fs'); console.log('details='+fs.readFileSync('build.log').subarray(-3000).toString('base64'))" >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          tail -n 22 build.log
+  windows:
+    needs: start
+    runs-on: windows-2022
+    timeout-minutes: 23
+    outputs:
+      details: ${{ steps.run.outputs.details }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Build and verify windows
+        id: run
+        run: |
+          export LC_ALL=C
+          bash .delivery/build.sh windows > build.log 2>&1 || {
+            tail -n 42 build.log
+            node -e "const fs=require('fs'); console.log('details='+fs.readFileSync('build.log').subarray(-3000).toString('base64'))" >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          tail -n 22 build.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qpet-windows
+          path: out/QPet-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+  mac:
+    needs: start
+    runs-on: macos-15-intel
+    timeout-minutes: 23
+    outputs:
+      details: ${{ steps.run.outputs.details }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Build and verify mac
+        id: run
+        run: |
+          export LC_ALL=C
+          bash .delivery/build.sh mac > build.log 2>&1 || {
+            tail -n 42 build.log
+            node -e "const fs=require('fs'); console.log('details='+fs.readFileSync('build.log').subarray(-3000).toString('base64'))" >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          tail -n 22 build.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qpet-mac
+          path: out/QPet-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+  linux:
+    needs: start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    outputs:
+      details: ${{ steps.run.outputs.details }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.x'
+          package-manager-cache: false
+      - name: Build and verify linux
+        id: run
+        run: |
+          export LC_ALL=C
+          bash .delivery/build.sh linux > build.log 2>&1 || {
+            tail -n 42 build.log
+            node -e "const fs=require('fs'); console.log('details='+fs.readFileSync('build.log').subarray(-3000).toString('base64'))" >> "$GITHUB_OUTPUT"
+            exit 1
+          }
+          tail -n 22 build.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: qpet-linux
+          path: out/QPet-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+  publish:
+    if: always() && needs.start.result == 'success'
+    needs: [start,check,windows,mac,linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: qpet-ship-v082-1
+          fetch-depth: 2
+      - name: Verify build statuses
+        env:
+          BUILDS: ${{ toJSON(needs) }}
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
+          git diff --exit-code "$GITHUB_SHA" HEAD -- . ':(exclude).delivery/receipt'
+          python3 - <<'PY'
+          import json,os,base64
+          status=json.loads(os.environ["BUILDS"])
+          with open(".delivery/receipt","a") as out:
+              for key,v in status.items():
+                  print(key,v['result'],file=out)
+                  if v["outputs"].get("details"):
+                      log=base64.b64decode(v["outputs"]["details"]).decode('utf-8',errors='replace')
+                      print(log,file=out)
+          assert all(x['result']=='success' for x in status.values())
+          PY
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: qpet-*
+          merge-multiple: true
+          path: out
+      - name: Match APK, verify release draft digests and publish
+        id: deliver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .delivery/build-publish.sh 2>&1 | tee "$RUNNER_TEMP/publish.log"
+      - name: Record results
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.deliver.outcome }}
+        run: |
+          set -euo pipefail
+          echo "publish=$OUTCOME" >> .delivery/receipt
+          if test -s .delivery/released; then
+            cat .delivery/released >> .delivery/receipt
+            cat out/SHA256SUMS.txt >> .delivery/receipt
+          elif test -s "$RUNNER_TEMP/publish.log"; then
+            tail -c 1150 "$RUNNER_TEMP/publish.log" | sed -E 's/(ghs_|ghp_|github_pat_)[A-Za-z0-9_]+/[redacted]/g;s#https?://[^ ]+[?][^ ]+#URL#g' >> .delivery/receipt
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | {name,conclusion,failed:[.steps[]|select(.conclusion=="failure")|.name]}]' >> .delivery/receipt || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .delivery/receipt
+          git commit -m "Record native release checks and digests"
+          git push origin HEAD:refs/heads/qpet-ship-v082-1
