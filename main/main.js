@@ -48,7 +48,9 @@ let debugWin = null;
 let tray = null;
 let state = null;
 let handoffUntil = 0;
-const otherPets = Object.create(null);
+let otherPets = Object.create(null);
+const keeper=require('../shared/keeper');
+let home=null;
 let config = null;
 let secret = null;
 let scheduler = null;
@@ -212,7 +214,9 @@ function migrateLegacyData() {
     }
   } catch (e) {}
 }
-let disk;
+let disk,adminDisk,parkedHome;
+const verifyAdmin=require('./admin').createGate();
+const petStore=()=>adminDisk||disk;
 const sessionKeys = new Map();
 const readJson = (name, fallback) => disk.read(name, fallback);
 const writeJson = (name, value) => disk.write(name, value);
@@ -263,6 +267,8 @@ function loadStore() {
 
   const rawState = readJson('state.json', null);
   const saved = rawState && rawState.companions;
+  const ledger = rawState?.keeper;
+  if(rawState) delete rawState.keeper;
   if (rawState) delete rawState.companions;
   if (saved)
     for (const { id } of core.BREEDS) {
@@ -275,6 +281,7 @@ function loadStore() {
       };
     }
   state = rawState ? core.sanitizeState(rawState) : core.createState('siamese');
+  home=keeper.open(ledger,state,otherPets);
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
   ensureMemory();
   if (!state.counters) state.counters = { date: todayStr(), drags: 0, pats: 0 };
@@ -295,11 +302,20 @@ function saveConfig() {
 function saveStateNow() {
   if (!state) return;
   memory.pruneItems(ensureMemory(), Date.now());
-  return writeJson('state.json', { ...state, companions: otherPets });
+  return petStore().write('state.json', { ...state, companions:otherPets,keeper:home });
 }
 // Keep inactive saves out of renderer IPC and model prompts. Pause their care
 // clocks while away; age and calendar milestones still follow the real date.
+function credit(id,now=Date.now()) {
+  const receipt=keeper.reward(home,id,now);
+  if(!receipt)return;
+  sendToRenderer('pet:progress',receipt);
+  if(settingsWin&&!settingsWin.isDestroyed())settingsWin.webContents.send('pet:progress',receipt);
+  if(receipt.up)saveStateNow();
+  scheduleSave();
+}
 function selectCompanion(id) {
+  if(!home.slots.includes(id)||!Object.hasOwn(otherPets,id))throw Error('请先在空卡槽里领养这只伙伴。');
   interruptBackground(true);
   const now = Date.now();
   clearTimeline();
@@ -309,9 +325,9 @@ function selectCompanion(id) {
   otherPets[state.pet.breed] = { pausedAt: now, petState: state };
   const slot = otherPets[id];
   delete otherPets[id];
-  state = slot ? core.sanitizeState(slot.petState) : core.createState(id);
+  state = core.sanitizeState(slot.petState);
   state.ownerDay=ownerDay;
-  if (slot) core.resumeCare(state, slot.pausedAt, now);
+  core.resumeCare(state, slot.pausedAt, now);
   state.activity = state.sleeping ? 'sleep' : 'idle';
   state.behavior = null;
   state.activityUntil = 0;
@@ -325,6 +341,49 @@ function selectCompanion(id) {
   ensureMemory();
   core.visit(state, now);
 }
+// Authentication and the selected store are kept in the main process only.
+// Restart always opens the regular home, regardless of the last active pet.
+function switchTestHome(enter) {
+  const now=Date.now();
+  if(enter===!!adminDisk||!saveStateNow())return false;
+  let dest,profile;
+  if(enter) {
+    dest=require('./disk').openStore(path.join(dataDir(),'admin'),safeStorage,
+      id=>core.BREEDS.some(b=>b.id===id),message=>dialog.showMessageBox({type:'warning',title:'QPet · 测试档',message}));
+    const saved=dest.read('state.json',null);
+    let snapshot;
+    if(saved) {
+      const {keeper:ledger,companions,...pet}=saved;
+      snapshot={version:1,state:pet,companions,keeper:ledger};
+    }
+    profile=require('../shared/testHome').prepare(snapshot,state.pet.breed,now);
+    if(!dest.write('state.json',{...profile.state,companions:profile.companions,keeper:profile.keeper}))return false;
+  } else {
+    profile=parkedHome;
+    if(!profile)return false;
+    core.resumeCare(profile.state,profile.at,now);
+  }
+  interruptBackground(true);
+  clearTimeline();
+  clearTimeout(saveTimer);
+  saveTimer=null;
+  parkedHome=enter?{state,keeper:home,companions:otherPets,at:now}:null;
+  adminDisk=dest;
+  state=profile.state;
+  otherPets=profile.companions;
+  home=profile.keeper;
+  state.activity=state.sleeping?'sleep':'idle';
+  state.behavior=null;
+  state.activityUntil=0;
+  state.lastTick=state.lastAutoThink=now;
+  ownerActivity.activeSince=0;
+  ensureMemory();
+  core.visit(state,now);
+  updateRoom();
+  publishCompanion(false,true);
+  return true;
+}
+
 function publishCompanion(changed, reset) {
   if(changed||reset){companionMode='';guestVisit=null;}
   if (changed || reset) desk.reset();
@@ -342,7 +401,7 @@ function publishCompanion(changed, reset) {
   saveStateNow();
   refreshTrayMenu();
   sendToRenderer('pet:config', publicConfig());
-  sendToRenderer('pet:reset', { state, tools: core.toolsForBreed(state.pet.breed), changed, reset });
+  sendToRenderer('pet:reset', { state, keeper:keeper.summary(home), tools: core.toolsForBreed(state.pet.breed), changed, reset });
   broadcastState();
 }
 function companions() {
@@ -1046,9 +1105,10 @@ function publicConfig() {
     hintGestureSeen: !!config.hintGestureSeen,
     shortcuts: config.shortcuts !== false,
     keys: shortcuts.info(),
-    version:app.getVersion(),
+    version:app.isPackaged?app.getVersion():require('../package.json').version,
     platform: process.platform,
     debug: {
+      admin:!!adminDisk,
       unlocked:!!config.debug.unlocked,
       enabled: !!config.debug.enabled,
       action: !!config.debug.action,
@@ -2179,6 +2239,7 @@ function startCurrentStep(now) {
       shot: step.shot,
       touch: step.touch,
       tone: step.tone,
+      need: step.need,
       score: step.score && {id:step.score, until:Math.min(now+120000,tl.windowEnd)},
       directed: tl.planKind === 'chat' || tl.planKind === 'reaction',
       actionId: step.action,
@@ -2726,7 +2787,7 @@ function runNeedReflex(now) {
     lazy: [B.voice, 'look', 'daze'],
     mischievous: [B.voice, 'look', 'come'],
     glutton: [B.voice, 'rub', 'sniff'],
-    goofy: ['howl', B.voice, 'come']
+    goofy: [B.voice, 'look', 'come']
   };
   const list = (pickMap[P.id] || [B.voice, 'rub', 'come']).filter(function (id) {
     return core.ACTIONS[id] && (!core.ACTIONS[id].cond || core.ACTIONS[id].cond(state));
@@ -2754,6 +2815,7 @@ function runNeedReflex(now) {
       shot: reminderShot(actionId),
       dur: Math.max(3390, res.dur),
       say: need.say,
+      need: need.type,
       source: 'local',
       emote: emote
     },
@@ -3017,6 +3079,7 @@ async function handleChat(text) {
   core.recordCare(state, 'chat', now);
   const request = understood.cmd || (understood.response || understood.converse ? null : parseCommand(text));
   const directReply = command(state, text, understood, request, interactionHost(), now);
+  credit(keeper.chat(request,directReply),now);
   if (directReply) return directReply;
 
   if (
@@ -3179,6 +3242,7 @@ function interactionHost() {
 function handleInteract(id, part) {
   const res = interact(state, id, part, interactionHost());
   agency.interacted(state, id, part, res, Date.now());
+  credit(keeper.interaction(id,res));
   return res;
 }
 
@@ -3454,17 +3518,18 @@ function fastTickInner(now) {
 function setupIpc() {
   updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,
     panel:()=>settingsWin,locked:()=>envLocked||quitting,
-    backup:()=>saveStateNow()&&disk.write('state.json.pre-update',{...state,companions:otherPets})});
+    backup:()=>saveStateNow()&&petStore().write('state.json.pre-update',{...state,companions:otherPets,keeper:home})});
   ipcMain.handle('qpet:backup',async(e,password)=>{
-    if(e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
+    if(adminDisk || e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
     const choice=await dialog.showSaveDialog(settingsWin,{
       title:'导出小窝备份', defaultPath:'QPet-'+todayStr()+'.json',
       filters:[{name:'QPet',extensions:['json']}]
     });
-    if(choice.canceled || !choice.filePath) return false;
-    if(path.dirname(path.resolve(choice.filePath)).toLowerCase()===path.resolve(dataDir()).toLowerCase())
+    if(adminDisk || choice.canceled || !choice.filePath) return false;
+    const location=path.relative(dataDir(),path.resolve(choice.filePath));
+    if(!location.startsWith('..'+path.sep)&&!path.isAbsolute(location))
       throw Error('请选择存档目录以外的位置');
-    const text=await require('../shared/archive').pack({state,companions:otherPets,config},password);
+    const text=await require('../shared/archive').pack({state,companions:otherPets,config,keeper:home},password);
     require('./disk').atomic(choice.filePath,text);
     return true;
   });
@@ -3481,6 +3546,7 @@ function setupIpc() {
       config: publicConfig(),
       breeds: core.BREEDS,
       companions: companions(),
+      keeper:keeper.summary(home),
       tools: core.toolsForBreed(state.pet.breed),
       interactive: core.INTERACTIVE_LIST,
       personalities: Object.keys(core.PERSONALITIES).map(function (id) {
@@ -3651,8 +3717,29 @@ function setupIpc() {
     return { config: pc, status: status };
   });
 
+  ipcMain.handle('qpet:adoptSlot', (e,info)=>{
+    if(![win?.webContents,settingsWin?.webContents].includes(e.sender)||e.senderFrame!==e.sender.mainFrame)return false;
+    const next=keeper.reserve(home,info);
+    if(!next)return false;
+    const id=info.breed;
+    const name=typeof info.name==='string'?info.name.trim().slice(0,16):'';
+    const petState=core.createState(id,name||core.NAMES[id]),now=Date.now();
+    core.pushEvent(petState,petState.pet.name+'和你见面啦',now);
+    const entry={pausedAt:now,petState};
+    // Persist the slot and its new companion atomically before switching.
+    // Failed writes, duplicate clicks and changed slot indices leave no binding.
+    if(!petStore().write('state.json',{...state,keeper:next,companions:{...otherPets,[id]:entry}}))return false;
+    home=next;
+    otherPets[id]=entry;
+    const oldName=state.pet.name;
+    selectCompanion(id);
+    memAdd('event',state.pet.name+'来到了桌面，和'+oldName+'打了个招呼',3);
+    publishCompanion(true,false);
+    return state;
+  });
   ipcMain.handle('qpet:updatePet', function (e, info) {
     info = info || {};
+    if(info.breed!==undefined&&(typeof info.breed!=='string'||!home.slots.includes(info.breed)))return false;
     const oldName = state.pet.name;
     const changed = info.breed !== state.pet.breed && core.BREEDS.some((b) => b.id === info.breed);
     if (changed) selectCompanion(info.breed);
@@ -3660,27 +3747,8 @@ function setupIpc() {
     if (typeof info.name === 'string' && info.name.trim()) state.pet.name = info.name.trim().slice(0, 16);
     if (changed) memAdd('event', state.pet.name + '来到了桌面，和' + oldName + '打了个招呼', 3);
     else if (oldName !== state.pet.name) memAdd('event', '主人给我取名「' + state.pet.name + '」', 3);
-    publishCompanion(changed, false);
-    return state;
-  });
-
-  ipcMain.handle('qpet:resetState', function (e, info) {
-    info = info || {};
-    const breed = core.BREEDS.some((b) => b.id === info.breed) ? info.breed : state.pet.breed;
-    const changed = breed !== state.pet.breed;
-    if (changed) selectCompanion(breed);
-    const name =
-      String(info.name || '')
-        .trim()
-        .slice(0, 16) || state.pet.name;
-    interruptBackground(true);
-    state = Object.assign(core.createState(breed, name),{ownerDay:state.ownerDay});
-    state.memory = memory.createMemory();
-    state.counters = { date: todayStr(), drags: 0, pats: 0 };
-    clearTimeline();
-    core.pushEvent(state, name + '来到了桌面', Date.now());
-    memAdd('event', name + '来到了桌面，开始了新的生活', 3);
-    publishCompanion(changed, true);
+    // In the test home a new rig is ready for scrubbing immediately.
+    publishCompanion(changed&&!adminDisk,changed&&!!adminDisk);
     return state;
   });
 
@@ -3706,6 +3774,7 @@ function setupIpc() {
       sharedPlan(v);
     }
     if(op==='memory'&&v.ready&&Date.now()-v.ready>3500&&visits.finish(v,game)){
+      credit('together');
       broadcastState();scheduleSave();
     }
     if(op==='end'){
@@ -3758,6 +3827,21 @@ function setupIpc() {
     sendToRenderer('pet:config',cfg);
     event.sender.send('pet:config',cfg);
     return true;
+  });
+  ipcMain.handle('qpet:testHome',async(event,op,password)=>{
+    const allowed=()=>!quitting&&!envLocked&&!!win&&!!settingsWin&&!settingsWin.isDestroyed()&&
+      event.sender===settingsWin.webContents && event.senderFrame===event.sender.mainFrame &&
+      config.debug.unlocked && (op==='enter'?!adminDisk:op==='leave'&&!!adminDisk);
+    if(!allowed())return {ok:false,reason:'denied'};
+    try {
+      if(op==='enter') {
+        const result=await verifyAdmin(password);
+        if(!result.ok)return result;
+        if(!allowed())return {ok:false,reason:'denied'};
+      }
+      if(switchTestHome(op==='enter'))return {ok:true};
+    } catch { /* The password must never enter logs or a renderer error. */ }
+    return {ok:false,reason:'storage'};
   });
   ipcMain.handle('qpet:preview',(event,input)=>{
     if(event.sender!==settingsWin?.webContents || !config.debug.unlocked||envLocked||!win)return;
@@ -3933,12 +4017,13 @@ function chooseFirstCompanion() {
       } catch { return false; }
     }
     if(action==='restore' && imported && !fs.existsSync(filePath('state.json'))) {
-      const previous=state;
+      const previous=state,oldHome=home;
       state=imported.state;
+      home=imported.keeper;
       Object.assign(otherPets,imported.companions);
       ensureMemory();
       if(!saveStateNow()) {
-        state=previous;
+        state=previous;home=oldHome;
         for(const id of Object.keys(otherPets)) delete otherPets[id];
         return false;
       }
@@ -3966,15 +4051,17 @@ function chooseFirstCompanion() {
   ipcMain.handle('qpet:adopt', (e, info) => {
     if (
       welcomeWin !== panel ||
-      e.sender !== panel.webContents ||
+      e.sender !== panel.webContents || info?.confirmed!==true ||
       !core.BREEDS.some((b) => b.id === info?.breed)
     )
       return false;
     const name = typeof info.name === 'string' ? info.name.trim().slice(0, 16) : '';
     state = core.createState(info.breed, name);
+    home=keeper.open(undefined,state);
     ensureMemory();
     if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
     core.pushEvent(state, state.pet.name + '来到了桌面', Date.now());
+    if(!saveStateNow())return false;
     welcomeWin = null;
     startCompanion();
     panel.close();
@@ -5837,13 +5924,13 @@ async function runSmoke() {
         out.stateActivity = st.activity;
         out.stats = st.stats;
         const oldPet = await window.qpet.getState();
-        const us = await window.qpet.updatePet({breed:'american', name:'银豆'});
+        const us = await window.qpet.adoptSlot({slot:1,breed:'american',name:'银豆',confirmed:true});
         const firstMeal = await window.qpet.interact('feed');
         const invite = await window.qpet.chat('击掌');
         const highFive = await window.qpet.interact('pat','offered');
         const comfort = await window.qpet.chat('今天好累，抱抱我');
         const memory = await window.qpet.chat('还记得我们的回忆吗');
-        const british = await window.qpet.updatePet({breed:'british'});
+        const british = await window.qpet.adoptSlot({slot:2,breed:'british',confirmed:true});
         const shy = await window.qpet.interact('pet','head');
         const decline = await window.qpet.interact('pet','tail');
         const recovered = await window.qpet.updatePet({breed:'american'});
@@ -5859,7 +5946,8 @@ async function runSmoke() {
           independent:us.pet.name!==british.pet.name && recovered.pet.name===us.pet.name
         };
 
-        const r3 = await window.qpet.updatePet({ breed: 'husky' });
+        out.lockedPet=!(await window.qpet.updatePet({breed:'husky'}));
+        const r3 = await window.qpet.updatePet({ breed: 'british' });
         out.breedAfter = r3 && r3.pet && r3.pet.breed;
         await new Promise(function(res){ setTimeout(res, 600); });
         const r4 = await window.qpet.updatePet({ breed: 'siamese' });
@@ -5870,8 +5958,7 @@ async function runSmoke() {
         out.noInlineDebug = !document.getElementById('debugBox');
         const c2 = await window.qpet.setApiKey('');
         out.keyOk = !!(c2 && c2.hasKey === false);
-        const r5 = await window.qpet.resetState({ name: '小暹', breed: 'siamese' });
-        out.resetOk = !!(r5 && (r5.activity === 'idle' || (r5.pet && r5.pet.name === '小暹')));
+        out.rosterOk=!window.qpet.resetState && (await window.qpet.bootstrap()).keeper.used===3;
         try { window.qpet.setHover(true); window.qpet.setHover(false); await window.qpet.openSettings(); out.settingsCallOk = true; } catch (e) { out.settingsCallOk = 'ERR ' + e.message; }
       } catch (e) { out.ipcErr = String(e && (e.stack || e.message || e)); }
       await new Promise(function(res){ setTimeout(res, 500); });
@@ -5967,7 +6054,8 @@ async function runSmoke() {
         hasNoPersonalitySelect: !document.getElementById('inPersonality'),
         breedIntroHasPersonality: (document.querySelector('#breedGrid .breed-btn small') || {}).textContent || '',
         debugChecks: ['inDebugAction','inDebugExpr','inDebugState','inDebugCamera'].map(function(id){ return !!document.getElementById(id); }).join(','),
-        breedBtns: document.querySelectorAll('.breed-btn').length,
+        breedBtns: document.querySelectorAll('#breedGrid .breed-btn').length,
+        homeSlots:document.querySelectorAll('#breedGrid [data-slot]').length,
         err: (document.getElementById('err')||{}).textContent || ''
       })`);
     }

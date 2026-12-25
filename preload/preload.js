@@ -43,9 +43,8 @@ contextBridge.exposeInMainWorld('qpet', {
   updatePet: function (info) {
     return ipcRenderer.invoke('qpet:updatePet', info);
   },
-  resetState: function (info) {
-    return ipcRenderer.invoke('qpet:resetState', info);
-  },
+  adoptSlot: info => ipcRenderer.invoke('qpet:adoptSlot',info),
+  onProgress: cb => on('pet:progress',cb),
   interact: function (id, part) {
     return ipcRenderer.invoke('qpet:interact', id, part);
   },
@@ -103,6 +102,7 @@ contextBridge.exposeInMainWorld('qpet', {
   },
   usage:()=>ipcRenderer.invoke('qpet:usage'),
   tapVersion:()=>ipcRenderer.invoke('qpet:tapVersion'),
+  testHome:(op,password)=>ipcRenderer.invoke('qpet:testHome',op,password),
   preview:opt=>ipcRenderer.invoke('qpet:preview',opt),
   onOpenLab:cb=>on('qpet:openLab',cb),
   onPreview: (cb) => on('pet:preview', cb),

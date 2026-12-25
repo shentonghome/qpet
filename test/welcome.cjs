@@ -11,6 +11,7 @@ const shots = process.env.QPET_CAPTURE;
 const scale = process.env.QPET_SCALE || '1';
 async function snap(w, name) {
   if (!shots) return;
+  await wait(130);
   fs.mkdirSync(shots, { recursive: true });
   fs.writeFileSync(
     path.join(shots, scale + '-' + name + '.png'),
@@ -37,6 +38,7 @@ function run() {
         assert.equal(s.pet.breed, 'husky');
         assert.equal(s.pet.name, '雪糕');
         assert.deepEqual(Object.keys(s.companions), phase === 'restart' ? ['orange'] : []);
+        assert.deepEqual(s.keeper.slots.slice(0,3),['husky',null,phase==='restart'?'orange':null]);
       }
     }
     console.log(
@@ -144,7 +146,14 @@ async function check(w, app, phase, getMenu, press) {
     await wait(300);
     assert.notEqual(await js("document.querySelector('#preview').dataset.action"), before);
     const created = once(app, 'browser-window-created');
+    assert.match(await js("document.getElementById('slotTerms').textContent"),/3 个卡槽.*不能替换或删除/);
     await js("document.getElementById('adopt').click()");
+    assert.equal(await js("document.activeElement.id"),'adoptCancel');
+    assert.match(await js("document.getElementById('adoptHeading').textContent"),/雪糕/);
+    await snap(w,'adoption');
+    await js("document.getElementById('adoptCancel').click()");
+    assert.equal(await js("document.getElementById('confirmAdoption').open"),false);
+    await js("document.getElementById('adopt').click();document.getElementById('adoptConfirm').click()");
     [, w] = await created;
     wc = w.webContents;
     await ready(w);
@@ -153,6 +162,7 @@ async function check(w, app, phase, getMenu, press) {
   const b = await api('bootstrap()');
   assert.equal(b.state.pet.breed, 'husky');
   assert.equal(b.state.pet.name, '雪糕');
+  assert.deepEqual(b.keeper.slots,['husky',null,null]);
   assert.deepEqual(Object.values(b.companions).filter((c) => c.days).length, 1);
   assert.ok(!findDebug());
   assert.equal(b.config.keys.length,4);
@@ -237,7 +247,7 @@ async function check(w, app, phase, getMenu, press) {
   await api("chat('躲猫猫')");
   assert.equal((await api('getState()')).behavior.actionId, 'hide_box');
   press('Ctrl+Alt+D');
-  await wait(510);
+  for(let n=0;n<60 && !w.getChildWindows().some(d=>d.isVisible());n++) await wait(50);
   assert.ok((await api('bootstrap()')).config.debug.enabled);
   assert.ok(w.getChildWindows().some((d) => d.isVisible() && !d.isFocused()));
   await api("interact('sleep')");
@@ -259,6 +269,38 @@ async function check(w, app, phase, getMenu, press) {
   const [, settings] = await created;
   await ready(settings);
   const ui = (code) => settings.webContents.executeJavaScript(code);
+  settings.webContents.setAudioMuted(true);
+  await snap(settings,'home');
+  assert.ok(await ui("document.querySelectorAll('.new-slot').length===2 && !document.querySelector('#btnResetPet')"));
+  await ui("document.querySelector('#keeperCard').click()");
+  assert.ok(await ui("document.querySelector('#keeperDetails').open && document.querySelectorAll('#unlockList li').length===13"));
+  await snap(settings,'ranks');
+  await ui("document.querySelector('#keeperDetails [data-dismiss]').click()");
+  await ui("document.querySelector('[data-tab=comfort]').click()");
+  assert.ok(await ui("!document.querySelector('#voiceMood option[value=howl]').hidden"));
+  await ui("document.querySelector('#voiceMood').value='howl'");
+  await snap(settings,'audition');
+  async function auditionThree(mood) {
+    const clips = await settings.webContents.executeJavaScript(`(async()=>{
+      const {PetSound}=await import('./sound.js');
+      const original=PetSound.prototype.play,played=[];
+      const button=document.querySelector('#hearVoice'),select=document.querySelector('#voiceMood');
+      select.value=${JSON.stringify(mood)};
+      select.dispatchEvent(new Event('change'));
+      PetSound.prototype.play=async function(...args) {
+        const started=await original.apply(this,args);
+        if(started && this.source?.buffer?.duration>0)played.push(this.clip);
+        return started;
+      };
+      try {
+        for(let n=0;n<3;n++) await button.onclick();
+        return {played,label:button.textContent};
+      } finally {PetSound.prototype.play=original;}
+    })()`,true);
+    assert.equal(clips.label,'换一声');
+    assert.equal(new Set(clips.played).size,3,JSON.stringify(clips));
+  }
+  await auditionThree('howl');
   await ui("document.querySelector('[data-tab=diary]').click()");
   await wait(300);
   const diary = await ui("document.querySelector('#careTimes').textContent");
@@ -270,9 +312,31 @@ async function check(w, app, phase, getMenu, press) {
     ['吃饭','喝水','洗澡','看病','玩耍']);
   assert.equal(await ui("document.querySelectorAll('#keys kbd').length"), 6);
   await snap(settings, 'diary');
+  await ui("document.querySelector('[data-tab=family]').click()");
+  assert.equal(await api("updatePet({breed:'orange'})"),false);
+  await ui("document.querySelector('[data-slot=\"2\"]').click()");
+  assert.ok(await ui("document.querySelector('#slotPicker').open && document.querySelector('#pickAdopt').disabled"));
+  assert.equal(await ui("document.querySelectorAll('#candidates button').length"),14);
+  assert.ok(!(await ui("!!document.querySelector('#candidates [data-id=husky]')")));
+  await snap(settings,'picker');
+  assert.ok(await ui("innerWidth<481 || innerHeight<725 || document.querySelector('#candidates').scrollHeight<=document.querySelector('#candidates').clientHeight+1"));
+  await ui("document.querySelector('.pick-filters [data-kind=cat]').click();document.querySelector('#candidates [data-id=orange]').click()");
+  assert.equal(await ui("document.querySelector('#slotName').value"),'橘饼');
+  await snap(settings,'picker-choice');
+  await ui("document.querySelector('#pickAdopt').click()");
+  await snap(settings,'final-confirmation');
+  await ui("document.querySelector('#adoptCancel').click()");
+  assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,null]);
+  await ui("document.querySelector('#pickAdopt').click();document.querySelector('#adoptConfirm').click()");
+  for(let i=0;i<50 && await ui("document.querySelector('#confirmAdoption').open");i++)await wait(25);
+  assert.ok(await ui("!document.querySelector('dialog[open]') && document.querySelector('#breedGrid .active').dataset.id==='orange'"),await ui("document.querySelector('#err').textContent"));
+  assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,'orange']);
+  assert.ok(await ui("document.querySelector('#voiceMood option[value=howl]').hidden"));
+  await snap(settings,'family-2');
+  await ui("document.querySelector('[data-tab=comfort]').click()");
+  await auditionThree('affection');
   settings.close();
   await wait(160);
-  await api("updatePet({breed:'orange'})");
   await wait(490);
   assert.equal(await js("document.body.classList.contains('handoff')"), true);
   assert.deepEqual((await api('getState()')).life.lastCare, {});

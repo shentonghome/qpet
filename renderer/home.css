@@ -1,0 +1,133 @@
+/* One household. The level bar is independent of each pet's bond meter. */
+#keeperCard {
+  display:grid; width:100%; grid-template-columns:48px minmax(0,1fr) auto;
+  gap:5px 13px; align-items:center; text-align:left;
+  background:linear-gradient(105deg,#f6ebd2,#fcf3df 60%,#faedcf);
+  padding:13px 15px; margin-top:14px; border-radius:18px;
+  border:1px solid #eadbbd; color:#624627; line-height:1.5;
+  font-variant-numeric:tabular-nums;
+}
+#keeperCard:hover {border-color:#d7b783}
+#keeperCard svg {
+  width:48px; height:48px; padding:6px; box-sizing:border-box;
+  grid-area:1/1/4/2; fill:#bd7436; background:#fff9e9;
+  border-radius:50%; transform:rotate(-12deg); box-shadow:0 2px 4px #91683317;
+}
+.keeper-label {grid-area:1/2/2/4; display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap; align-items:baseline}
+.keeper-label b {font-size:15px}
+.keeper-label small {font-size:12px;color:#775230}
+#keeperBar {grid-area:2/2/3/4; width:100%; display:block; height:6px; appearance:none; border:none}
+#keeperBar::-webkit-progress-bar {background:#eadabb; border-radius:9px;overflow:hidden}
+#keeperBar::-webkit-progress-value {background:linear-gradient(90deg,#bb7133,#edb051);border-radius:9px;transition:width .4s}
+#keeperNext,.keeper-link {font-size:12px;color:#805526}
+.keeper-link {font-weight:bold;text-align:right;white-space:nowrap}
+.slot-title,.sheet-row {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.slot-title span {font-size:12px; color:var(--sage)}
+#family .breed-btn,#family .new-slot {min-width:0;min-height:126px;line-height:1.4;justify-content:center}
+#family .breed-btn b,#candidates b,#candidates small {display:block;max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#family .breed-btn small,#family .new-slot small {font-size:11px;color:#54685e}
+#family .new-slot {
+  display:flex; flex-direction:column; gap:3px; align-items:center;
+  border:1.5px dashed #b9c8bb; color:var(--sage);background:#f3f5ec;border-radius:18px;
+}
+#family .new-slot span {
+  font:normal 29px/43px sans-serif;width:43px; margin:10px 0 9px;
+  border-radius:50%;background:#e1ebe0;color:#4c7969;
+}
+#family .new-slot:hover {background:#edf3e7;border-color:var(--sage)}
+#family .new-slot:hover span {background:var(--sage);color:white}
+#family .many {
+  grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;
+}
+#family .many button {min-height:102px;padding:5px 2px 7px}
+#family .many img {width:60px;height:54px}
+#family .many .new-slot span {margin:5px 0}
+#family .many .active::after {top:4px;right:4px;font-size:10px;width:15px;line-height:15px}
+.home-sheet {
+  box-sizing:border-box; width:min(486px,calc(100vw - 26px));max-width:none;
+  padding:18px 20px;max-height:calc(100dvh - 32px);line-height:1.66;
+  overscroll-behavior:contain;
+}
+.home-sheet::backdrop {background:#19382e60;backdrop-filter:blur(3px)}
+.home-sheet h2 {font-size:18px;margin:0}
+.sheet-row button {font-size:21px;width:35px;line-height:35px;background:#ecede5;flex:none}
+.home-sheet p {margin:6px 0}
+.day-rewards {display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:11px 0;}
+.day-rewards div {padding:12px 8px;border-radius:12px;background:#f8ead1;color:#7d4f27;text-align:center}
+.day-rewards div+div {color:var(--sage);background:var(--tint)}
+.day-rewards b,.day-rewards span {display:block}
+.day-rewards b {font-size:15px}
+.day-rewards span {font-size:12px}
+.xp-examples {list-style:none;display:flex;flex-wrap:wrap;gap:6px;padding-left:0;margin:10px 0}
+.xp-examples li {background:#f1eddf;border-radius:10px;padding:4px 9px;font-size:12px}
+#unlockList {list-style:none;padding:0;margin:0}
+#unlockList li {display:grid;grid-template-columns:23% 27% 1fr;padding:7px 10px;border-top:1px solid #e7e5da;font-variant-numeric:tabular-nums}
+#unlockList span {text-align:right;font-size:12px}
+#unlockList .reached {color:var(--sage)}
+#unlockList [aria-current] {background:#f8ead1;color:#815022;border-radius:9px;border-color:transparent}
+#slotPicker[open] {display:flex;flex-direction:column;gap:9px}
+#slotPicker #pickerRule {margin:0;color:#804c26;background:#f6ebd7;border-radius:11px;padding:9px 13px;font-size:13px}
+.pick-filters {display:flex;gap:6px}
+.pick-filters button {padding:5px 15px}
+.pick-filters [aria-pressed=true] {background:var(--tint);color:var(--sage);font-weight:bold}
+#candidates {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;
+  min-height:115px;overflow:auto;overscroll-behavior:contain;
+  padding:3px;margin-inline:-3px;scrollbar-width:thin;
+}
+#candidates button {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:0;line-height:1.48;padding:6px 0 7px;
+  border:1px solid var(--line);border-radius:16px;background:#fffdf8;
+}
+#candidates button:hover {border-color:#adbfac}
+#candidates button[aria-pressed=true] {background:#e0eee3;border-color:#418368;box-shadow:inset 0 0 0 1px #418368}
+#candidates img {width:65px;height:59px;object-fit:contain}
+#candidates small {font-size:11px;color:#64736a}
+.pick-summary {border-top:1px solid var(--line)}
+#pickStory {min-height:2.9em;font-size:13px;line-height:1.45;display:flex;align-items:center;overflow-wrap:anywhere}
+#slotForm {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+#slotForm .primary {font-size:13px;padding:10px 17px;min-height:42px}
+#slotForm .primary:disabled {background:#dde4dc;color:#65746a;cursor:default}
+#slotName {min-width:0}
+.voice-preview {padding-top:11px;border-top:1px solid var(--line)}
+.voice-preview label {max-width:42%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.voice-preview select {width:auto;flex:1;min-width:72px;padding:6px}
+/* On the regular desktop sheet all fourteen portraits fit in four rows.
+   Short windows and phones keep a scrollable grid with the action in reach. */
+@media(min-width:481px) and (max-height:780px) {
+  #candidates button {padding-block:4px}
+  #candidates img {height:clamp(42px,calc(25dvh - 133px),59px)}
+}
+@media(max-width:480px) {
+  #family .many {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #family .active::after {top:5px;right:4px;line-height:16px;width:16px;font-size:10px}
+  #keeperCard {padding:11px 10px;grid-template-columns:38px minmax(0,1fr) auto;column-gap:7px}
+  #keeperCard svg {width:38px;height:38px}
+  #keeperNext,.keeper-link {font-size:11px}
+  .home-sheet {padding:13px}
+  #candidates {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #candidates b {font-size:12px}
+}
+@media(max-height:495px) {
+  #slotPicker[open] {display:block}
+  #slotPicker #pickerRule,.pick-filters {margin:6px 0}
+  #candidates {max-height:145px}
+  #pickStory {min-height:1.45em}
+}
+@media(max-width:345px) {
+  #keeperCard {grid-template-columns:0 minmax(0,1fr) auto;column-gap:4px}
+  #keeperCard svg {visibility:hidden}
+}
+.admin-info {display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:9px 12px;background:#e5eeef;border:1px solid #c8dde0;border-radius:12px;color:#365e61}
+#testBadge {margin-top:12px}
+#testBadge small {display:block;color:#4b6567;font-size:12px}
+#testPet {margin:0;width:auto;min-width:0;max-width:48%;padding:5px 7px}
+#testBar {padding:4px 12px}
+#adminLogin {width:min(385px,calc(100vw - 24px))}
+#adminLogin label {margin:14px 0 5px}
+#adminSecret {width:100%;box-sizing:border-box}
+#adminEnter {width:100%;min-height:42px;margin-top:14px}
+#adminError {color:#9b3b25}
+#adminOpen {margin-left:auto}

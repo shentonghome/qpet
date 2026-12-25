@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'">
   <title>QPet · 初次见面</title>
   <link rel="stylesheet" href="./welcome.css">
+  <link rel="stylesheet" href="./adoption.css">
 </head>
 <body>
 <header><span class="wordmark">QPet</span><span>初次见面</span><button type="button" id="bringHome" hidden>从备份恢复</button><button type="button" id="close" aria-label="退出">×</button></header>
@@ -24,6 +25,7 @@
   </section>
   <section id="profile">
     <h1>想和谁一起生活？</h1>
+    <small id="slotTerms"></small>
     <div id="choices" aria-label="选择伙伴"></div>
     <div aria-live="polite" class="bio">
       <h2 id="breed"></h2><span id="trait"></span>
@@ -34,7 +36,6 @@
       <input id="name" maxlength="16" autocomplete="off" spellcheck="false">
       <button id="adopt" type="submit">带我回家 <span>→</span></button>
     </form>
-    <small>以后可以在设置里换伙伴，每只都会记得你。</small>
   </section>
 </main>
 <dialog id="restoreRoom" aria-labelledby="restoreTitle" aria-describedby="restoreInfo">
@@ -47,6 +48,7 @@
   </div>
 </dialog>
 <script src="../shared/catalog.js"></script>
+<script src="../shared/keeper.js"></script>
 <script src="../shared/companionship.js"></script>
 <script src="../shared/petCore.js"></script>
 <script type="module" src="./welcome.js"></script>

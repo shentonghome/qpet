@@ -7,12 +7,16 @@ import { Atmosphere, welcomeTint } from './atmosphere.js';
 import { places } from './scenery.js';
 import { PetSound } from './sound.js';
 import { tracks } from './music.js';
+import { adoptionSheet } from './adoption.js';
 
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
 const canvas = $('preview');
 const touch = document.body.classList.contains('touch');
 const options = core.BREEDS;
+const confirmAdoption=adoptionSheet();
+const capacity=window.QPetKeeper.initial;
+$('slotTerms').textContent='初始 '+capacity+' 个卡槽，领养后不能替换或删除。';
 const drafts = new Map();
 const bio = {
   siamese: ['我喜欢挨着你的手坐。要是我慢慢眨眼，你也可以轻轻点一下我的脸。', 'wave', 'nose_touch', 'gaze'],
@@ -316,7 +320,7 @@ if (window.intro.chooseBackup) {
 }
 canvas.onclick = greet;
 window.addEventListener('keydown', (e) => {
-  if ($('restoreRoom').open || e.isComposing || e.repeat || e.target === $('name')) return;
+  if (document.querySelector('dialog[open]') || e.isComposing || e.repeat || e.target === $('name')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
     select(index + (e.key === 'ArrowLeft' ? -1 : 1));
@@ -327,15 +331,20 @@ window.addEventListener('keydown', (e) => {
   }
 });
 $('name').onfocus = (e) => e.target.select();
-document.querySelector('form').onsubmit = async (e) => {
+document.querySelector('form').onsubmit = e => {
   e.preventDefault();
   if (locked) return;
-  locked = $('adopt').disabled = true;
-  try {
-    await fadeOut();
-    if (await window.intro.adopt({ breed: options[index].id, name: $('name').value })) return;
-  } catch {}
-  locked = $('adopt').disabled = false;
+  const breed=options[index],name=$('name').value.trim() || core.NAMES[breed.id];
+  confirmAdoption({breed,name,slot:0,used:0,capacity},async info=>{
+    locked = $('adopt').disabled = true;
+    try {
+      await fadeOut();
+      if (await window.intro.adopt(info)) return true;
+    } catch {}
+    locked = $('adopt').disabled = false;
+    updateMusic();
+    return false;
+  });
 };
 select(0);
 const clock = new THREE.Clock();

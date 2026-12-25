@@ -189,7 +189,6 @@ const actions = {
     headZ: 0.178 * pulse(TAU * (2 * u - 0.572)),
     nod: -0.179 * gate(u)
   }),
-  howl: ({ u }) => ({ nod: -0.558 * gate(u), jaw: 0.811 * gate(u), close: 0.863 * gate(u), earBack: -0.197 }),
   dig: ({ elapsed: t }) => ({
     stand: 1,
     bow: 0.806,

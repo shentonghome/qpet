@@ -6,6 +6,8 @@
 <title>QPet 设置</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <link rel="stylesheet" href="./settings.css">
+<link rel="stylesheet" href="./home.css">
+<link rel="stylesheet" href="./adoption.css">
 </head>
 <body>
 <div class="wrap">
@@ -25,14 +27,30 @@
   </nav>
   <main>
   <section id="family">
-    <h3>今天和谁一起？</h3>
+    <div class="admin-info" id="testBadge" hidden>
+      <div><b>管理员测试档</b><small>全部品种已开放 · 独立保存</small></div>
+      <button type="button" class="mini-btn" id="returnHome">返回普通档</button>
+    </div>
+    <button id="keeperCard" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <ellipse cx="10" cy="21" rx="4.3" ry="6" transform="rotate(-24 10 21)"/>
+        <ellipse cx="19" cy="13" rx="4.4" ry="6.3" transform="rotate(-12 19 13)"/>
+        <ellipse cx="30" cy="13" rx="4.4" ry="6.3" transform="rotate(15 30 13)"/>
+        <ellipse cx="38" cy="22" rx="4.3" ry="6" transform="rotate(24 38 22)"/>
+        <path d="M11 33 Q12 29 17 25 C22 18 27 18 32 26 C37 30 40 39 32 39 C25 38 24 37 17 39 Q9 40 11 33Z"/>
+      </svg>
+      <span class="keeper-label"><b id="keeperLevel"></b><small id="keeperXP"></small></span>
+      <progress id="keeperBar" aria-label="陪伴等级进度"></progress>
+      <span id="keeperNext"></span><span class="keeper-link">等级详情 ›</span>
+    </button>
+    <div class="slot-title"><h3>今天和谁一起？</h3><span id="slotCount"></span></div>
     <div class="breed-grid" id="breedGrid"></div>
     <div class="profile">
       <label for="inName">伙伴昵称</label>
       <input id="inName" type="text" maxlength="16" placeholder="给它起个名字">
       <div id="selectedInfo"></div>
     </div>
-    <div class="hint">每只伙伴都有独立的名字、记忆和成长记录。切换后，上一只会去休息，回来时仍保留离开时的状态。</div>
+    <div class="hint">点选已有伙伴，保存后切换。休息中的伙伴保留自己的记忆和成长记录。</div>
     <details id="closet">
       <summary>换件小饰品</summary>
       <div class="studio-box">
@@ -84,7 +102,6 @@
       <ol id="journal"></ol>
     </div>
     <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。照顾时间只记录吃饭、喝水、洗澡、看病和玩耍。</div>
-    <div class="reset"><button id="btnResetPet" class="danger">重置这只伙伴</button></div>
   </section>
   <section id="comfort" hidden>
     <h3>陪伴音乐</h3>
@@ -105,10 +122,18 @@
         <label for="soundLevel">音量</label>
         <input type="range" id="soundLevel" data-pref="volume" min="0" max="100" step="1">
         <output id="levelText" for="soundLevel"></output>
-        <button class="mini-btn" type="button" id="hearVoice">听叫声</button>
       </div>
       <label class="check"><input type="checkbox" data-pref="voice">动物叫声和呼噜声</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
+      <div class="sound-row voice-preview">
+        <label for="voiceMood" id="voiceLabel">听听叫声</label>
+        <select id="voiceMood">
+          <option value="reply">回应</option><option value="hungry">饿了</option>
+          <option value="affection">撒娇</option><option value="happy">开心</option>
+          <option value="sad">委屈</option><option value="howl" hidden>对天狼嚎</option>
+        </select>
+        <button class="mini-btn" type="button" id="hearVoice">听叫声</button>
+      </div>
     </div>
     <details class="weather-box">
       <summary>小窝与环境声</summary>
@@ -172,7 +197,13 @@
   </details>
   </section>
   <section id="debug" hidden>
-    <div class="lab-head"><h3>动作调试</h3><button class="mini-btn" id="exitPreview">结束预览</button></div>
+    <div class="lab-head"><h3>动作调试</h3>
+      <button class="mini-btn" type="button" id="adminOpen">管理员</button>
+      <select id="testPet" hidden aria-label="切换测试伙伴"></select>
+      <button class="mini-btn" id="exitPreview">结束预览</button></div>
+    <div class="admin-info" id="testBar" hidden>
+      <b>管理员测试档</b><button class="mini-btn" type="button" id="adminExit">返回普通档</button>
+    </div>
     <div class="hint" id="labNote">仅预览当前伙伴，不改变成长记录。点选其他动作可直接切换。</div>
     <div class="lab-bar">
       <input type="search" id="clipFilter" placeholder="找动作" aria-label="筛选动作">
@@ -360,10 +391,42 @@
     <p>可选天气数据来自 <button id="aboutWeather">Open-Meteo</button>，地点搜索基于 GeoNames。预报经简化显示，遵循 <button id="aboutWeatherLicense">CC BY 4.0</button> 许可。</p>
   </details>
 </dialog>
-<dialog id="confirmReset">
-  <h3>重新开始？</h3>
-  <p id="resetText"></p>
-  <form method="dialog"><button value="cancel">取消</button><button class="danger" value="reset">确认重置</button></form>
+<dialog id="adminLogin" class="home-sheet" aria-labelledby="adminTitle">
+  <div class="sheet-row"><h2 id="adminTitle">管理员测试档</h2><button id="adminCancel" aria-label="取消" type="button">×</button></div>
+  <p>全部品种可直接切换。测试档单独保存，普通档的伙伴和经验不受影响。</p>
+  <p class="hint">切换会放弃手册里未保存的修改。重启默认回到普通档。</p>
+  <label for="adminSecret">管理员密码</label>
+  <input id="adminSecret" type="password" maxlength="80" spellcheck="false" autocapitalize="none" autocomplete="off" autofocus>
+  <p id="adminError" role="alert" hidden></p>
+  <button id="adminEnter" type="button" class="primary">验证并进入</button>
+</dialog>
+<dialog id="keeperDetails" class="home-sheet" aria-labelledby="keeperTitle">
+  <div class="sheet-row"><h2 id="keeperTitle">我的陪伴等级</h2><button type="button" data-dismiss aria-label="关闭" autofocus>×</button></div>
+  <p id="keeperTotal"></p>
+  <div class="day-rewards"><div><b id="todayGift"></b><span id="dayCount"></span></div>
+    <div><b id="todayTypes"></b><span>每天体验三类互动 +4</span></div></div>
+  <h3>怎么积累经验？</h3>
+  <p>家里所有伙伴共享陪伴经验。每天第一次互动有额外奖励，相伴满 7、14、30 天后，奖励从 8 点涨到 10、12、15 点。中断也不会清零。</p>
+  <ul class="xp-examples" id="xpExamples"></ul>
+  <p class="hint">以上是基础经验。短时间重复同类互动或当天已积累较多时，收益会逐渐减少。伙伴拒绝或吃撑时不加分。休息、自动动作和调试也不计分。</p>
+  <h3>卡槽解锁进度</h3>
+  <ol id="unlockList"></ol>
+</dialog>
+<dialog id="slotPicker" class="home-sheet" aria-labelledby="pickerTitle" aria-describedby="pickerRule">
+  <div class="sheet-row"><h2 id="pickerTitle">认识新伙伴</h2><button type="button" data-dismiss aria-label="关闭" autofocus>×</button></div>
+  <p id="pickerRule"></p>
+  <div class="pick-filters" role="group" aria-label="筛选伙伴">
+    <button type="button" data-kind="all">全部</button><button type="button" data-kind="cat">猫咪</button>
+    <button type="button" data-kind="dog">狗狗</button>
+  </div>
+  <div id="candidates" role="group" aria-label="可领养的伙伴"></div>
+  <div class="pick-summary">
+    <p id="pickStory" aria-live="polite">点一下头像，了解它的性格。</p>
+    <form id="slotForm">
+      <input id="slotName" maxlength="16" aria-label="新伙伴的昵称" autocomplete="off" placeholder="给它起个名字" disabled>
+      <button type="submit" id="pickAdopt" class="primary" disabled>领养并切换</button>
+    </form>
+  </div>
 </dialog>
 <div class="toast" id="toast"></div>
 <div id="err"></div>

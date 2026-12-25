@@ -239,6 +239,7 @@ h1 {
   font-size: 25px;
   letter-spacing: 0.5px;
 }
+#slotTerms {text-align:left;color:#85572f;margin-top:6px;line-height:1.5}
 #choices {
   display: grid;
   grid-template-columns: repeat(8, 1fr);

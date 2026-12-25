@@ -14,7 +14,7 @@ assert.equal(platform.preferences({sound:false}).music,false);
 assert.equal(platform.preferences({music:true,sound:false}).music,true);
 assert.deepEqual(platform.preferences(prefs,{score:'../x', musicVolume:590}),{...prefs,musicVolume:100});
 assert.deepEqual(Object.keys(tracks),platform.scores.slice(1));
-assert.equal(soundNames.length,43);
+assert.equal(soundNames.length,119);
 for(const [name,files] of [['sounds',soundNames],['music',Object.keys(tracks)]]) {
   const path = new URL('../assets/'+name+'/', import.meta.url);
   const actual = fs.readdirSync(path).filter(n=>n.endsWith('.mp3'));
@@ -59,7 +59,7 @@ for(const {id:breed,species,family} of core.BREEDS) {
   assert.deepEqual(collect('look','今天过得怎么样呀？'),['reply']);
   assert.deepEqual(collect('look','一起玩吧',{replies:false}),[]);
   assert.ok(voices[breed].calls.includes(chooseSound({actionId:voice},state).clip));
-  assert.ok((dog?['ruff','talk','woop','woof']:['pip','trill','bright','chirp','mew'])
+  assert.ok(voices[breed].pools.reply
     .includes(chooseSound({actionId:'reply'},state).clip));
   assert.deepEqual(collect('groom'),[]);
   assert.equal(chooseTrack({...state,sleeping:true},'hop'),'pillow');
@@ -115,4 +115,4 @@ for(const {id} of core.BREEDS) {
   assert.equal(pending.at(-1),previewTrack);
 }
 assert.equal(new Set(Object.values(places).map(p=>p.music)).size,15);
-console.log('Audio: 43 effects, 20 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');
+console.log('Audio: 119 effects, 20 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');

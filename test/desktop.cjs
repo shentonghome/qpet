@@ -23,6 +23,7 @@ function launch() {
       record,
       JSON.stringify({
         version: 1,
+        life:{daysTogether:10,met:now-9*86400000},
         pet: { breed: 'siamese', name: '小贝' },
         lastTick: now,
         recentEvents: [{ t: now - 9 * 86400000, text: '旧日记' }]
@@ -65,12 +66,13 @@ function launch() {
         fs.writeFileSync(record, JSON.stringify(data));
       } else {
         assert.equal(data.pet.name, '小贝');
-        assert.equal(data.companions.american.petState.life.bond, 0);
+        assert.ok(data.companions.american.petState.life.bond>0);
+        assert.deepEqual(data.keeper.slots.slice(0,4),['siamese','american','british','golden']);
         assert.ok(data.companions.golden.petState.life.firsts.water);
       }
     }
     console.log(
-      'Desktop: three sizes, separate debug, slide selection, loaf, typing, chat, screen shadow, cuddles, migration, late model reply, restart, inactive care, sleep and isolated reset passed.'
+      'Desktop: three sizes, separate debug, slide selection, loaf, typing, chat, screen shadow, cuddles, migration, late model reply, restart, inactive care, sleep and permanent slots passed.'
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
@@ -89,6 +91,11 @@ async function check(win, phase) {
       s.unlock();
       await s.ctx.resume();
       const clips = await Promise.all(soundNames.map(id=>s.buffer(id)));
+      const {voices} = await import('./voices.js');
+      const signatures=Object.entries(voices).map(([id,voice])=>{
+        const seconds=mood=>clips[soundNames.indexOf(voice.pools[mood][0])]?.duration;
+        return [id,seconds('reply'),seconds('hungry')];
+      });
       const {tracks} = await import('./music.js');
       const recordings = {};
       s.music.volume(0);
@@ -107,9 +114,12 @@ async function check(win, phase) {
       s.configure(prefs,true);
       const silent = !(await s.play({actionId:'meow'},state,{preview:true}));
       await s.ctx.close();
-      return {started, clip, soothing, off, silent, recordings, files:clips.map(x=>x?.duration)};
+      return {started, clip, soothing, off, silent, recordings, signatures, files:clips.map(x=>x?.duration)};
     })()`, true);
-    assert.equal(out.files.length, 43);
+    assert.equal(out.files.length, 119);
+    assert.equal(out.signatures.length,15);
+    for(const [id,reply,hungry] of out.signatures)
+      assert.ok(hungry>reply, id+' should ask for food longer than a reply '+[reply,hungry]);
     assert.equal(Object.keys(out.recordings).length, 20);
     assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 102), JSON.stringify(out.recordings));
     assert.ok(out.files.every(x => x > 0.1 && x < 40), JSON.stringify(out));
@@ -568,7 +578,8 @@ async function check(win, phase) {
     assert.equal(lying.state.behavior.mode, 'hold');
     assert.ok(lying.state.behavior.endsAt - lying.state.behavior.startedAt >= 84000);
     await api(`chat('小贝今天听到了海浪声')`);
-    await api(`updatePet({breed:'american', name:'小麦'})`);
+    assert.equal(await api("updatePet({breed:'american'})"),false);
+    assert.ok(await api("adoptSlot({slot:1,breed:'american', name:'小麦',confirmed:true})"));
     assert.ok((await api(`interact('feed')`)).ok);
     await api(`interact('pet','chin')`);
     await api(`chat('小麦今天看见了蒲公英')`);
@@ -579,7 +590,7 @@ async function check(win, phase) {
     for (let i = 0; i < 4; i++) assert.ok(!(await api("interact('pet','chin')")).woke);
     assert.ok((await api('getState()')).blanket);
     assert.ok(!(await api("interact('uncover')")).covered);
-    await api(`updatePet({breed:'british'})`);
+    assert.ok(await api("adoptSlot({slot:2,breed:'british',confirmed:true})"));
     // Hold the response until a different animal is on the desktop.
     const server = http.createServer();
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -607,7 +618,7 @@ async function check(win, phase) {
       assert.ok(!chatSchema.properties.action.enum.includes('blep'));
       assert.ok(chatSchema.properties.action.enum.includes('loaf'));
       assert.doesNotMatch(text, /海浪声|蒲公英/);
-      await api(`updatePet({breed:'golden',name:'小晴'})`);
+      assert.ok(await api("adoptSlot({slot:3,breed:'golden',name:'小晴',confirmed:true})"));
       res.end(
         JSON.stringify({
           choices: [
@@ -730,9 +741,9 @@ async function check(win, phase) {
     for (const woke of [false, false, true]) assert.equal((await api(`interact('pat','paw')`)).woke, woke);
     const awake = await api('getState()');
     assert.ok(awake.awakeUntil - Date.now() > 300000);
-    const reset = await api(`resetState({breed:'american'})`);
-    assert.equal(reset.life.bond, 0);
-    assert.doesNotMatch(JSON.stringify(reset.memory), /蒲公英/);
+    assert.equal(await run("typeof window.qpet.resetState"),'undefined');
+    assert.equal(await api("adoptSlot({slot:1,breed:'orange',confirmed:true})"),false);
+    assert.match(JSON.stringify((await api('getState()')).memory), /蒲公英/);
     const original = await api(`updatePet({breed:'siamese'})`);
     assert.equal(original.pet.name, '小贝');
     assert.match(JSON.stringify(original.memory), /海浪声/);

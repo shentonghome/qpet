@@ -198,6 +198,7 @@ let animator = null;
 let clock = null;
 let bubbleTimer = null;
 let toastTimer = null;
+let keeper,slotNotice;
 let hudTimer = null;
 let hudExternalMode = false;
 let sendBusy = false;
@@ -535,6 +536,7 @@ function loop(timestamp = 0) {
     }
   }
   updateDebug(dt);
+  if(slotNotice)revealSlot();
   weather?.draw(camera);
   const occupied = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
     rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
@@ -754,7 +756,7 @@ function receiveAction(payload) {
 // ---------- HUD / bubble / toast ----------
 function buildHud() {
   const hud = $('#hud');
-  hud.innerHTML = '<header><img alt=""><div><strong></strong><small></small></div><span class="brain"></span></header>';
+  hud.innerHTML = '<header><img alt=""><div><strong></strong><small></small></div><span class="brain"></span></header><div class="keeper-line" hidden><b></b><span></span></div>';
   for (const d of STAT_DEFS) {
     const row = document.createElement('div');
     row.className = 'row';
@@ -781,8 +783,33 @@ function modelLamp(){
   }[mode];
   lamp.textContent=label;lamp.title=hint;lamp.setAttribute('aria-label',hint);
 }
+function revealSlot() {
+  const now=Date.now();
+  if(now>slotNotice.until||config?.debug?.admin){slotNotice=null;return;}
+  if(now<slotNotice.after||config?.settingsOpen||chatOpen||radialOpen||dragState||guide.open||
+     handoff||previewTimer||nook.opened||yarn?.active||state.preferences?.quiet||
+     core.mind.meeting(state,now)||platform.night(prefs)||$('#hud:not(.hidden),#toast.show,#bubble.show'))return;
+  const badge=$('#slotUnlock');
+  badge.querySelector('span').textContent='第 '+slotNotice.count+' 个卡槽已解锁';
+  // Pseudo-element glints also report the badge as their animation target.
+  // Only the badge's own fade should dismiss it.
+  badge.onanimationend=e=>{
+    if(e.target===badge && !e.pseudoElement)badge.hidden=true;
+  };
+  badge.hidden=false;
+  slotNotice=null;
+}
+
+function updateRank() {
+  const line=$('#hud .keeper-line');
+  if(!keeper||!line)return;
+  line.hidden=false;
+  line.querySelector('b').textContent=config?.debug?.admin?'管理员测试档':'陪伴者 Lv.'+keeper.level;
+  line.querySelector('span').textContent=keeper.next ? Math.round((keeper.xp-keeper.base)*10)/10+' / '+(keeper.next-keeper.base)+' 经验':'已满级';
+}
 function updateHud() {
   modelLamp();
+  updateRank();
   if (!state) return;
   const life = core.lifeSummary(state);
   $('#hud strong').textContent = state.pet.name + ' · ' + life.stage;
@@ -1747,6 +1774,15 @@ function bindIpc() {
     }
   });
   qpet.onPreview(previewAction);
+  // Never turn routine XP or level changes into a notification. Only a new
+  // slot receives a brief visual acknowledgement, after the interaction.
+  qpet.onProgress?.(({progress,unlocked})=>{
+    keeper=progress;
+    if(unlocked&&!config.debug.admin) {
+      const now=Date.now();
+      slotNotice={count:keeper.slots.length,after:now+600,until:now+90000};
+    }
+  });
   qpet.onAction(receiveAction);
   qpet.onConfig((c) => {
     config = c;
@@ -1764,6 +1800,8 @@ function bindIpc() {
     if (!p || !p.state) return;
     endPreview(false);
     state = p.state;
+    if(p.keeper)keeper=p.keeper;
+    if(p.reset){slotNotice=null;$('#slotUnlock').hidden=true;}
     configureExperience();
     if (Array.isArray(p.tools)) tools = p.tools;
     if (
@@ -1862,6 +1900,7 @@ function bindIpc() {
 async function boot() {
   const b = await qpet.bootstrap();
   state = b.state;
+  keeper=b.keeper;
   config = b.config;
   configureExperience();
   breeds = b.breeds;

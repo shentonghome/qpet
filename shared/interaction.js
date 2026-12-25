@@ -440,6 +440,7 @@
       touch: payload.touch,
       say: payload.say || '',
       emote: payload.emote || null,
+      need: payload.need,
       payloadDur: durMs
     };
     // Return to the prior resting pose when a short gesture finishes.
@@ -499,13 +500,13 @@
       const r = handleInteract(region?.[0].includes('拍') ? 'pat' : 'pet', part);
       const reply = r.reply || r.say;
       memAdd('chat_pet', reply, 3);
-      return { reply, action: r.action, state };
+      return { reply,action:r.action,state,ok:r.ok,over:r.over,touch:r.touch,refused:r.refused };
     }
     if (['scoop', 'blanket', 'uncover'].includes(cmd)) {
       const sr = handleInteract(cmd, cmd === 'blanket' ? 'cover' : null);
       memAdd('chat_pet', sr.reply, 3);
       // The blanket stays on the sleeping pose. No new action will carry speech.
-      return { reply: sr.reply, notice: !sr.action, action: sr.ok ? sr.action || cmd : null, state };
+      return { reply: sr.reply, notice: !sr.action, action: sr.ok ? sr.action || cmd : null, changed:sr.changed, state };
     }
     if (cmd) {
       const requested = cmd;

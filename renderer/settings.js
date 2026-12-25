@@ -1,5 +1,6 @@
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
+import {setupHome} from './home.js';
 import {catalog} from './catalog.js';
 import { PetSound } from './sound.js';
 import { chooseTrack, tracks } from './music.js';
@@ -32,6 +33,9 @@ function toast(text) {
 }
 
 let companions = {};
+let keeper;
+const drafts=new Map();
+const family=setupHome({select:choosePet,adopt:newCompanion});
 function showCareTimes(times = {}) {
   const list = $('#careTimes');
   list.replaceChildren();
@@ -71,6 +75,9 @@ function updatePage() {
   const name = $('#inName').value.trim() || info.name;
   $('#selectedInfo').textContent = info.days ? info.stage + ' · 相识第 ' + info.days + ' 天' : '初次见面';
   $('#selection').textContent = b.name + ' · ' + name;
+  const card=$('#breedGrid .breed-btn[data-id="'+selectedBreed+'"] b');
+  if(card)card.textContent=name;
+  $('#voiceLabel').textContent=name+'的声音';
   $('#diaryTitle').textContent = name;
   $('#diaryPicture').src = './portraits/' + b.id + '.webp';
   $('#diary .cover').classList.toggle('anniversary',!!info.festive);
@@ -78,7 +85,6 @@ function updatePage() {
     ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天${info.birthday?' · 生日 '+info.birthday:''}`
     : '保存选择后，就从今天开始记吧。';
   $('#diaryBody').hidden = !info.days;
-  $('#btnResetPet').hidden = !info.days;
   if (!info.days) return;
   $('#trust').textContent = info.trust;
   $('#bondScore').textContent = '默契 Lv.' + info.level + '  ·  ' + info.bond + ' 点';
@@ -117,6 +123,10 @@ function rememberLook() {
   wardrobeDrafts.set(selectedBreed,{outfit:currentLook(),birthday:$('#petBirthday').value});
 }
 function fillLook() {
+  const howl=$('#voiceMood option[value="howl"]');
+  howl.hidden=selectedBreed!=='husky';
+  if(howl.hidden && $('#voiceMood').value==='howl')$('#voiceMood').value='reply';
+  $('#hearVoice').textContent='听叫声';
   const info=companions[selectedBreed];
   const draft=wardrobeDrafts.get(selectedBreed);
   const lesson=coachingDrafts.get(selectedBreed) || info.coaching;
@@ -168,33 +178,36 @@ $('#wearReset').onclick=()=>{
   fillLook();
 };
 window.addEventListener('pagehide',()=>fitting?.dispose());
-function buildBreedGrid() {
-  const grid = $('#breedGrid');
-  grid.replaceChildren();
-  const drafts = {};
-  for (const b of breeds) {
-    const btn = document.createElement('button');
-    btn.className = 'breed-btn';
-    btn.dataset.id = b.id;
-    btn.title = b.desc;
-    btn.classList.toggle('active', b.id === selectedBreed);
-    btn.setAttribute('aria-pressed', String(b.id === selectedBreed));
-    btn.innerHTML = `<img src="./portraits/${b.id}.webp" alt=""><b>${b.name}</b><small>${b.desc.split(' · ')[0]}</small>`;
-    btn.onclick = () => {
-      drafts[selectedBreed] = $('#inName').value;
-      rememberLook();
-      selectedBreed = b.id;
-      fillLook();
-      $('#inName').value = drafts[b.id] ?? companions[b.id].name;
-      for (const c of grid.children) {
-        c.classList.toggle('active', c === btn);
-        c.setAttribute('aria-pressed', String(c === btn));
-      }
-      updatePage();
-    };
-    grid.appendChild(btn);
-  }
+function choosePet(id) {
+  drafts.set(selectedBreed,$('#inName').value);
+  rememberLook();
+  selectedBreed=id;
+  fillLook();
+  $('#inName').value=drafts.get(id)??companions[id].name;
   updatePage();
+}
+function buildBreedGrid() {
+  family.render(keeper,selectedBreed,id=>drafts.get(id)?.trim()||companions[id].name);
+  updatePage();
+}
+async function newCompanion(info) {
+  const arrived=await qpet.adoptSlot(info);
+  if(!arrived)return false;
+  // The binding has already been durably committed. A refresh error must
+  // never invite the owner to try adopting the same pet a second time.
+  try {
+    const data=await qpet.bootstrap();
+    state=data.state;
+    companions=data.companions;
+    keeper=data.keeper;
+    choosePet(info.breed);
+    buildBreedGrid();
+    toast('欢迎「'+arrived.pet.name+'」回家');
+  } catch {
+    toast('领养已保存，请重新打开设置查看');
+    qpet.closeSettings();
+  }
+  return true;
 }
 
 const preferenceFields = [...document.querySelectorAll('[data-pref]')];
@@ -248,17 +261,18 @@ function updateSoundControls() {
   if ($('#hearMusic').disabled) endMusic();
   else if (audition.music.ctx) audition.music.volume(Math.pow(prefs.musicVolume / 100,1.12));
 }
-async function listen(purr) {
-  endMusic();
-  const dog = breeds.find(b=>b.id===selectedBreed)?.species==='dog';
-  const breed = purr && dog ? 'siamese' : selectedBreed;
-  audition.stop();
+async function listen() {
+  const breed=selectedBreed,emotion=$('#voiceMood').value;
+  const dog=catalog.byId[breed].species==='dog';
+  const button=$('#hearVoice');
+  if(button.disabled)return;
   audition.unlock();
   if (!audition.ctx) return toast('当前设备没有可用的声音输出');
   await audition.ctx.resume();
-  const played = await audition.play({ actionId: purr ? 'pet' : dog ? 'bark' : 'meow',
-    touch: purr ? { part: 'chin' } : null }, { pet: { breed } }, { preview: true });
-  if (!played) toast('暂时无法播放，请检查声音设置');
+  const played=await audition.play({actionId:emotion==='howl'?'howl':dog?'bark':'meow',emotion,
+    source:'preview'},{pet:{breed}},{preview:true});
+  if(!played)toast('暂时无法播放，请检查声音设置');
+  else button.textContent='换一声';
 }
 
 function fill() {
@@ -318,7 +332,16 @@ function fill() {
   $('#inWeatherRefresh').value = w.refreshMinutes || 30;
   updateWeatherModeUi();
   renderWeatherStatus(config.weatherStatus);
+  $('#keys').replaceChildren();
   const dbg = config.debug || {};
+  $('#adminOpen').hidden=!!dbg.admin||!qpet.testHome;
+  $('#testPet').hidden=$('#testBadge').hidden=$('#testBar').hidden=!dbg.admin;
+  $('#keeperCard').hidden=!!dbg.admin;
+  $('#localBackup').hidden=!!dbg.admin||!qpet.backup;
+  if(dbg.admin) {
+    $('#testPet').replaceChildren(...keeper.slots.map(id=>new Option(catalog.byId[id].name,id)));
+    $('#testPet').value=selectedBreed;
+  } else $('#testPet').replaceChildren();
   $('#inDebugEnabled').checked = !!dbg.enabled;
   $('#inDebugAction').checked = dbg.action !== false;
   $('#inDebugExpr').checked = dbg.expression !== false;
@@ -459,8 +482,9 @@ async function save({ floatAfterSave = false } = {}) {
     if (coaching || (name && name !== state.pet.name) || selectedBreed !== state.pet.breed ||
         (birthday && birthday!==state.life.birthday) || ownerBirthday!==(state.ownerDay?.date||'') ||
         JSON.stringify(outfit)!==JSON.stringify(catalog.outfit(state.pet.breed,state.outfit))) {
-      await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed,ownerBirthday,
+      const saved=await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed,ownerBirthday,
         birthday:birthday!==companions[selectedBreed].birthday?birthday:undefined,outfit,coaching });
+      if(!saved)return toast('只能切换到已领养的伙伴');
     }
     if (floatAfterSave && config.capabilities.overlay) qpet.requestFloat();
     else qpet.closeSettings();
@@ -469,22 +493,72 @@ async function save({ floatAfterSave = false } = {}) {
   }
 }
 
-async function resetPet() {
-  const name = $('#inName').value.trim() || companions[selectedBreed].name;
-  const dialog = $('#confirmReset');
-  $('#resetText').textContent = '将清空「' + name + '」的状态、成长和记忆，其他伙伴会保留。此操作无法撤销。';
-  dialog.returnValue = '';
-  dialog.showModal();
-  await new Promise((done) => dialog.addEventListener('close', done, { once: true }));
-  if (dialog.returnValue !== 'reset') return;
-  try {
-    state = await qpet.resetState({ name: name, breed: selectedBreed });
-    companions = (await qpet.bootstrap()).companions;
-    updatePage();
-    toast('宠物状态已重置');
-  } catch (e) {
-    toast('重置失败：' + (e.message || e));
+function setupAdmin(showLab) {
+  const login=$('#adminLogin'),password=$('#adminSecret'),message=$('#adminError');
+  const enter=$('#adminEnter'),cancel=$('#adminCancel'),testPet=$('#testPet');
+  let busy=false;
+  const errors={password:'密码不正确，请重试。',wait:'请稍候再试。连续输错 5 次需等待 1 分钟。',
+    storage:'存档暂时无法读写，请检查存储空间。',denied:'无法切换，请重新打开调试页面。'};
+  async function switchHome(op) {
+    if(busy||op==='enter'&&!password.value)return;
+    busy=enter.disabled=cancel.disabled=true;
+    enter.textContent='正在验证…';
+    message.hidden=true;
+    try {
+      const result=qpet.testHome(op,password.value);
+      password.value='';
+      const response=await result;
+      if(!response?.ok) {
+        const warning=errors[response?.reason]||errors.denied;
+        if(op==='leave')return toast(warning);
+        message.textContent=warning;
+        message.hidden=false;
+        password.focus();
+        return;
+      }
+      login.close();
+      await qpet.preview({op:'close'});
+      drafts.clear();
+      wardrobeDrafts.clear();
+      coachingDrafts.clear();
+      const data=await qpet.bootstrap();
+      ({state,config,companions,keeper}=data);
+      fill();
+      $('[data-tab=family]').click();
+      toast(config.debug.admin?'已进入管理员测试档':'已回到普通档');
+    } finally {
+      busy=enter.disabled=cancel.disabled=false;
+      enter.textContent='验证并进入';
+    }
   }
+  $('#adminOpen').onclick=()=>{
+    password.value='';
+    message.hidden=true;
+    login.showModal();
+    password.focus();
+  };
+  cancel.onclick=()=>login.close();
+  login.oncancel=e=>{if(busy)e.preventDefault();};
+  login.onclose=()=>{password.value='';};
+  password.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();switchHome('enter');}
+  };
+  enter.onclick=()=>switchHome('enter');
+  $('#returnHome').onclick=$('#adminExit').onclick=()=>switchHome('leave');
+  testPet.onchange=async()=>{
+    if(!config.debug.admin||busy)return;
+    busy=testPet.disabled=true;
+    try {
+      const id=testPet.value,previous=$('#clipList .active')?.dataset.clip;
+      if(!await qpet.updatePet({breed:id}))return;
+      const data=await qpet.bootstrap();
+      ({state,companions,keeper}=data);
+      choosePet(id);
+      buildBreedGrid();
+      await showLab();
+      if(previous)$('#clipList [data-clip="'+previous+'"]')?.click();
+    } finally {busy=testPet.disabled=false;}
+  };
 }
 
 function setupLab(){
@@ -531,6 +605,7 @@ function setupLab(){
     }
     filter('all');
   };
+  setupAdmin(open);
   link.onclick=open;
   qpet.onOpenLab?.(open);
   if(location.hash==='#debug'&&config.debug.unlocked)open();
@@ -576,10 +651,16 @@ async function boot() {
   config = b.config;
   breeds = b.breeds;
   companions = b.companions;
+  keeper=b.keeper;
   fill();
+  qpet.onProgress?.(receipt=>{
+    const grew=receipt.progress.slots.length!==keeper.slots.length;
+    keeper=receipt.progress;
+    if(grew)buildBreedGrid();
+    else family.rank(keeper);
+  });
   setupAbout(qpet,config.version);
   if(qpet.backup) {
-    $('#localBackup').hidden=false;
     const secret=$('#backupPassword'),confirm=$('#backupConfirm'),button=$('#saveBackup');
     $('#privateCopy').onchange=e=>{
       $('#backupSecret').hidden=!e.target.checked;
@@ -607,7 +688,8 @@ async function boot() {
     $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球一起接球。散步时轻倾设备，或直接点地面带路。';
   }
   for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
-  $('#hearVoice').onclick = () => listen(false);
+  $('#hearVoice').onclick = listen;
+  $('#voiceMood').onchange=()=>{ $('#hearVoice').textContent='听叫声'; };
   $('#hearMusic').onclick = listenMusic;
   setupLab();
   setupUsage(qpet);
@@ -647,7 +729,6 @@ async function boot() {
     };
   $('#btnSaveSettings').onclick = () => save();
   $('#showGuide').onclick = () => qpet.showGuide();
-  $('#btnResetPet').onclick = resetPet;
   $('#btnClose').onclick = () => qpet.closeSettings();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !$('dialog[open]')) qpet.closeSettings();

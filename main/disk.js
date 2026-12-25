@@ -32,6 +32,7 @@ function check(pet, known) {
     if (pet.pet.breed===breed) throw Error('重复的伙伴资料');
     validate(slot?.petState,breed);
   }
+  require('../shared/keeper').check(pet.keeper,[pet.pet.breed,...Object.keys(pet.companions||{})]);
 }
 function parse(data) {
   const value = JSON.parse(data,(k,v)=>{

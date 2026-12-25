@@ -122,6 +122,7 @@ for(const breed of catalog.breeds){
 }
 const old=core.createState('british','旧名字');
 old.life.bond=124;
+old.life.daysTogether=300;
 for(const key of ['birthday','birthYear','birthZone','greeted','estimated'])delete old.life[key];
 delete old.outfit;
 const room=new LocalSession({data:{state:old}});
@@ -129,7 +130,9 @@ assert.equal(room.state.life.estimated,true);
 assert.equal(room.state.life.birthday,'02-29');
 room.updatePet({ownerBirthday:'12-03',birthday:'06-09',outfit:{head:'flower'}});
 for(const {id} of catalog.breeds){
-  room.updatePet({breed:id});
+  if(room.keeper.slots.includes(id))assert.ok(room.updatePet({breed:id}));
+  else assert.ok(room.adoptSlot({slot:room.progress().used,breed:id,confirmed:true}));
+  assert.equal(room.state.pet.breed,id);
   assert.equal(room.state.ownerDay.date,'12-03');
   for(const {petState} of Object.values(room.otherPets))assert.equal(petState.ownerDay,undefined);
 }

@@ -61,12 +61,17 @@ try {
   assert.equal(room.config.experience.purr,false);
   assert.equal(room.config.experience.volume,75);
   assert.equal(room.state.roomC,16);
+  assert.equal(room.updatePet({breed:'husky'}),false);
+  // Simulate a home that has already reached the final unlock.
+  const ranks=require('../shared/keeper');
+  room.keeper.xp10=10*ranks.thresholds.at(-1);
+  room.keeper=ranks.open(room.keeper,room.state);
   const orangeAsleep=structuredClone(room.state);
   const names = new Map([['orange','麦子']]);
   for (const {id,species} of core.BREEDS.filter(b=>b.id!=='orange')) {
     const name='测试'+id;
     names.set(id,name);
-    room.updatePet({breed:id,name});
+    assert.ok(room.adoptSlot({slot:room.progress().used,breed:id,name,confirmed:true}));
     assert.equal(room.state.pet.breed,id);
     assert.equal(room.state.memory.items.length,0);
     if (species==='dog') {
@@ -103,8 +108,10 @@ try {
   assert.equal(room.interact('pat','offered').touch.style,'highfive');
   for(let i=0;i<190;i++) room.memAdd('chat_user','今天接住了第'+i+'个飞盘',2);
   assert.ok(room.state.memory.compactedCount>0);
-  room.updatePet({breed:'husky',name:'果冻'},true);
-  assert.equal(room.state.memory.items.length,0);
+  assert.equal(room.updatePet({breed:'husky',name:'果冻'},true),false);
+  assert.ok(room.state.memory.items.length>0);
+  assert.equal(room.state.pet.breed,'orange');
+  assert.equal(room.companions().husky.name,names.get('husky'));
   assert.equal(room.companions().orange.name,'麦子');
   assert.equal(room.companions().golden.name,names.get('golden'));
 

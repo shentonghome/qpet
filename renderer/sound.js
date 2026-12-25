@@ -2,25 +2,10 @@ import { BedPlayer, restful, eventCue } from './ambience.js';
 import { MusicDirector, hold } from './music.js';
 import { MotionCues, motionClips } from './motionAudio.js';
 
-// A single local mixer per surface. An explicit interaction unlocks audio
-// on touch devices. No audio element, download, timer or autoplay on launch.
-export const voices = {
-  siamese: { calls: ['mew', 'plead', 'hello', 'chirp', 'bright'], pitch: 1.08, chance: 0.72, purr: 1.03 },
-  british: { calls: ['mellow', 'chirp', 'mew', 'trill'], pitch: 0.88, chance: 0.19, purr: 0.89 },
-  orange: { calls: ['chirp', 'mellow', 'hello', 'trill'], pitch: 0.93, chance: 0.35, purr: 0.96 },
-  american: { calls: ['pip', 'mew', 'chirp', 'bright'], pitch: 1.14, chance: 0.5, purr: 1.11 },
-  husky: { calls: ['talk', 'ruff', 'double', 'woop'], pitch: 0.92, chance: 0.48 },
-  golden: { calls: ['ruff', 'woof', 'double', 'woop'], pitch: 0.84, chance: 0.34 },
-  calico: { calls:['bright','plead','chirp','pip','trill'], pitch:1.13, chance:.82, purr:1.056 },
-  tuxedo: { calls:['hello','trill','mellow','pip'], pitch:.99, chance:.37, purr:.974 },
-  ragdoll: { calls:['mellow','plead','hello'], pitch:.95, chance:.26, purr:.918 },
-  devon: { calls:['pip','trill','chirp','bright'], pitch:1.18, chance:.64, purr:1.087 },
-  bichon: { calls:['woop','double','ruff'], pitch:1.28, chance:.56 },
-  collie: { calls:['ruff','woof','woop'], pitch:1.018, chance:.35 },
-  samoyed: { calls:['talk','woop','woof'], pitch:.93, chance:.42 },
-  shiba: { calls:['ruff','talk','woop','double'], pitch:1.082, chance:.28 },
-  yorkie: { calls:['woop','ruff','double'], pitch:1.32, chance:.62 }
-};
+import { voices, vocalCue, CallHistory } from './voices.js';
+export {voices};
+
+// A single local mixer per surface. Touch devices unlock it on interaction.
 const foley = {
   shake: ['shake', 0.19, 0.23],
   dance: ['taps', 0.14, 0.34],
@@ -42,7 +27,7 @@ export function chooseSound(event, state, random = Math.random, last) {
   if (id === 'blanket' && state.blanket) return { clip: 'tuck', rate: 0.92, level: 0.19 };
   if (touch && ['dodge', 'dislike', 'highfive'].includes(touch.style)) return null;
   if (voice.purr && (id === 'pet' || (id === 'pat' && touch?.favorite) ||
-      (id === 'nuzzle' && !state.sleeping)) && !state.sick) {
+      (id === 'nuzzle' && !state.sleeping && touch?.favorite)) && !state.sick) {
     const happy = touch?.favorite || touch?.part === 'chin' || touch?.style === 'cuddle';
     if (happy || state.sleeping || random() < 0.55) {
       return { clip: 'purr', rate: voice.purr, level: state.sleeping ? 0.52 : 0.69,
@@ -52,24 +37,10 @@ export function chooseSound(event, state, random = Math.random, last) {
   if (state.sleeping) return null;
   if (id === 'hiss' && voice.purr) return { clip:'hiss', rate:voice.pitch, level:0.26 };
   if (id === 'growl' && !voice.purr) return { clip:'growl', rate:voice.pitch, level:0.33 };
-  if (id === 'reply') {
-    const pool = voice.purr ? (breed === 'american' ? ['pip','trill','bright'] : ['trill','chirp','mew'])
-      : ['woop','ruff',breed === 'husky' ? 'talk' : 'woof'];
-    const choices = pool.filter(x => x !== last);
-    return { clip:choices[Math.floor(random()*choices.length)] || pool[0],
-      rate:voice.pitch * (0.97 + 0.07 * random()), level:voice.purr ? 0.56 : 0.38 };
+  if (['meow','bark','reply','howl','talk_back','nuzzle','twice_rub'].includes(id) ||
+      (['welcome_wag','nose_touch','knead','rub','pet','pat'].includes(id)&&random()<voice.chance*.7)) {
+    return vocalCue(event,state,random,last);
   }
-  if (id === 'howl' && breed === 'husky')
-    return { clip: random() < 0.5 ? 'howl' : 'woo', rate: 0.91, level: 0.48, delay: 0.38 };
-  if (id === 'meow' || id === 'bark' || (id === 'welcome_wag' && random() < voice.chance)) {
-    const choices = voice.calls.filter((x) => x !== last);
-    const clip = choices[Math.floor(random() * choices.length)] || voice.calls[0];
-    const level = voice.purr ? 0.67 : 0.43;
-    const kitten = state.life?.met && Date.now() - state.life.met < 7 * 86400000;
-    return { clip, rate: voice.pitch * (kitten ? 1.042 : 1) * (0.96 + random() * 0.08), level, delay: 0.21 };
-  }
-  if (!voice.purr && ['pet', 'nose_touch'].includes(id) && random() < 0.25)
-    return { clip: 'huff', rate: 0.75, level: 0.12, delay: 0.4 };
   const action = foley[id];
   if (action) return { clip: action[0], delay: action[1] * Math.min(event.dur || 1800, 5800) / 1000,
     level: action[2], rate: voice.pitch };
@@ -83,6 +54,7 @@ export class PetSound {
     this.breath=new BedPlayer(this);
     this.cues = new Set();
     this.cache = new Map();
+    this.history = new CallHistory();
     this.volume = 0;
     this.nextAuto = 0;
     this.nextCue = 0;
@@ -209,7 +181,8 @@ export class PetSound {
       this.stopVoice();
     if (id === 'feed' || id === 'water') this.buffer(id === 'feed' ? 'crunch' : 'lap');
     if (id === 'hop' || id === 'pounce' || id === 'pom' || id === 'bat_ball') this.buffer(dog ? 'paw_dog' : 'paw_soft');
-    if (['pet','pat','nuzzle','shake','sneeze','dig','dance','nose_touch','welcome_wag'].includes(id))
+    if (['pet','pat','nuzzle','shake','sneeze','dig','dance','nose_touch','welcome_wag',
+         'rub','twice_rub','knead'].includes(id) && !event.need)
       this.play({...event, directed:true},state);
   }
   scene(actor,state,opts) {
@@ -260,8 +233,8 @@ export class PetSound {
     m.sample(actor,this.ctx.currentTime,this.prefs, cue => {
       if (!cue.voice) return this.effect(cue,m);
       if (this.clip === 'purr' || (cue.actionId === 'reply' && this.clip)) return;
-      const event = {actionId:cue.actionId,directed:true};
-      const voice = chooseSound(event,state,Math.random,this.previous);
+      const event={...m.event,actionId:cue.actionId,pose:m.id,expression:actor.expression,directed:true};
+      const voice=chooseSound(event,state,Math.random,this.history);
       if (voice) this.play(event,state,{cue:{...voice, delay:0}, contact:true});
     });
   }
@@ -282,11 +255,10 @@ export class PetSound {
     if (this.clip === 'purr' && ['pat','pet','nuzzle'].includes(id) && !opts.preview &&
         !['dodge', 'dislike'].includes(event.touch?.style)) return false;
     if (id === 'purr' && this.clip === 'purr' && this.source) return true;
-    if (this.clip && !['idle','sit','lie','loaf','chin_rest','gaze','slow_blink'].includes(id) && !(this.clip === 'purr' && id === 'reply')) this.stopVoice();
     if (!opts.preview && !opts.contact && (now < this.nextCue && id !== 'purr' || (!user &&
         (now < this.nextAuto || !this.prefs.autoVoice || Math.random() >= (voices[state.pet.breed]?.chance || 0)))))
       return false;
-    const cue = opts.cue || chooseSound(event, state, Math.random, this.previous);
+    const cue = opts.cue || chooseSound(event, state, Math.random, this.history);
     if (this.prefs.voice===false || !cue || (cue.clip === 'purr' && !this.prefs.purr)) return false;
     this.stopVoice();
     const ticket = this.epoch;
@@ -302,7 +274,7 @@ export class PetSound {
     source.buffer = data;
     source.playbackRate.value = cue.rate;
     const dur = Math.min(data.duration / cue.rate, cue.duration || 12);
-    const t = ctx.currentTime + (cue.delay || 0);
+    const t = ctx.currentTime + (opts.preview ? 0 : cue.delay || 0);
     gain.gain.value = 0;
     gain.gain.setValueAtTime(0, t);
     if (cue.clip === 'purr') {
@@ -328,7 +300,7 @@ export class PetSound {
     };
     source.start(t);
     source.stop(t + dur);
-    this.previous = cue.clip;
+    this.history.remember(cue);
     this.nextCue = now + (cue.clip === 'purr' ? 2600 : 1450);
     this.nextAuto = now + (180 + 240 * Math.random()) * 1000;
     return true;

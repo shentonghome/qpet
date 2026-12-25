@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState','onUpdate'])
+    for (const name of ['onConfig','onState','onProgress','onUpdate'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -24,7 +24,7 @@
   let playing=false, incoming=null, sealed=null;
   const versionTap=platform.unlockClicks();
   let lab=false;
-  let guestVisit=null, visitSequence=0;
+  let guestVisit=null, visitSequence=0, parked=null, changingHome=false;
   let companionMode='', sheet = null, chatOpen = false, pending = null, lastSave = '';
   const listeners = new Map();
   const listen = key => cb => {
@@ -34,14 +34,15 @@
   };
   const send = (key, value) => {
     if (key === 'config') value = config();
+    if(key==='reset'&&parked&&value?.changed)value={...value,changed:false,reset:true};
     if (key === 'ui' && value?.type === 'break' && surface.docked) native.notice();
     for (const cb of listeners.get(key) || []) cb(value);
   };
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.5.0',paused:!!surface.paused,settingsOpen:!!sheet,
-    clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,unlocked:session.config.debugUnlocked},llm:{enabled:false},weatherStatus:weatherStatus,
+    floating:!!surface.floating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.6.0',paused:!!surface.paused,settingsOpen:!!sheet,
+    clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},llm:{enabled:false},weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding
   });
   const core = window.QPetCore;
@@ -58,7 +59,7 @@
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(key==='update')native[key](id,op);
+      if(key==='update'||key==='enterAdmin')native[key](id,op);
       else native[key](id);
     });
   }
@@ -93,17 +94,87 @@
     }
     return fetching;
   }
-  const session = new window.QPetLocal.LocalSession({
-    data:JSON.parse(native.load()||'null'),
-    write(data) {
-      const encoded=JSON.stringify(data);
-      if (encoded!==lastSave) {
-        native.store(encoded);
-        lastSave=encoded;
+  // If a newer build added a pet or changed the slot ledger, keep the
+  // existing home intact. Do not let a partial read become a new adoption.
+  function loadRoom() {
+    const data=JSON.parse(native.load()||'null');
+    if(data) {
+      const checkPet=(s,id)=>(s?.version??1)<=2 && s?.pet?.breed===id && core.BREEDS.some(b=>b.id===id);
+      const active=data.state?.pet?.breed;
+      if(data.version!==1 || !checkPet(data.state,active) || Array.isArray(data.companions) ||
+        (data.companions!=null && typeof data.companions!=='object') ||
+        Object.entries(data.companions||{}).some(([id,entry])=>id===active || !checkPet(entry?.petState,id)))
+        throw Error('unsupported home');
+    }
+    return new window.QPetLocal.LocalSession({data,
+      write(data,commit) {
+        const encoded=JSON.stringify(data);
+        if (encoded!==lastSave) {
+          if ((commit && native.commitHome ? native.commitHome(encoded) : native.store(encoded))===false)return false;
+          lastSave=encoded;
+        }
+      },
+      publish:send
+    });
+  }
+  let session;
+  try { session=loadRoom(); }
+  catch {
+    const message='已保留原存档\n暂时无法读取这个小窝。请更新 QPet 后再试，伙伴和卡槽不会被覆盖。';
+    document.body.classList.add('home-locked');
+    window.qpet={bootstrap:()=>Promise.reject(message)};
+    // A late host callback can still arrive while the error page is visible.
+    const ignore=()=>{};
+    window.QPetSurface={back:()=>native.background(),set:ignore,tilt:ignore,error:ignore,
+      result:ignore,progress:ignore,importReady:ignore};
+    return;
+  }
+  async function testHome(op,password) {
+    const denied={ok:false,reason:'denied'},failure={ok:false,reason:'storage'};
+    if(!sheet||!session.config.debugUnlocked||changingHome||!native.enterAdmin||
+       (op==='enter'?!!parked:op!=='leave'||!parked))return denied;
+    changingHome=true;
+    let authenticated=false;
+    const panel=sheet;
+    try {
+      if(op==='enter') {
+        const answer=await askHost('enterAdmin',password);
+        if(answer?.result!=='ok')return {ok:false,reason:answer?.result||'denied'};
+        authenticated=true;
+        if(sheet!==panel||surface.paused||surface.floating)return denied;
+        if(!session.persist(true))return failure;
+        const saved=JSON.parse(native.loadAdmin());
+        const data=window.QPetTestHome.prepare(saved,session.state.pet.breed);
+        data.config={...(saved?.config || session.config),debugUnlocked:true,hintGestureSeen:true};
+        const test=new window.QPetLocal.LocalSession({
+          data,write:(data,commit)=>native.storeAdmin(JSON.stringify(data),commit),publish:send
+        });
+        if(!test.persist(true))return failure;
+        parked={session,at:Date.now()};
+        session=test;
+      } else {
+        if(!session.persist(true))return failure;
+        native.leaveAdmin();
+        session=parked.session;
+        core.resumeCare(session.state,parked.at);
+        session.activate(session.state);
+        parked=null;
       }
-    },
-    publish:send
-  });
+      version++;
+      playing=false;
+      guestVisit=null;
+      companionMode='';
+      send('config');
+      send('reset',clone({state:session.state,keeper:session.progress(),tools:core.toolsForBreed(session.state.pet.breed),
+        changed:false,reset:true}));
+      send('state',clone(session.state));
+      return {ok:true};
+    } catch { return failure; }
+    finally {
+      if(authenticated&&!parked)native.leaveAdmin();
+      changingHome=false;
+    }
+  }
   function showSurface(data) {
     surface=data;
     document.body.classList.toggle('floating',!!surface.floating);
@@ -181,12 +252,16 @@
       window.dispatchEvent(new CustomEvent('qpet-restore',{detail}));
     },
     back() {
-      const dialog=$('dialog[open]');
-      if (dialog) return dialog.close();
+      const dismiss=doc=>{
+        const dialog=doc?.querySelector('#confirmAdoption[open]')||doc?.querySelector('dialog[open]');
+        if(!dialog)return false;
+        if(!dialog.querySelector('#adoptConfirm:disabled,#adminEnter:disabled'))dialog.close();
+        return true;
+      };
+      if(dismiss(document))return;
       if (playing) return send('ui','stop-toy');
       if (sheet) {
-        const dialog=sheet.contentDocument?.querySelector('dialog[open]');
-        if (dialog) dialog.close(); else closeSettings();
+        if (!dismiss(sheet.contentDocument)) closeSettings();
       } else if (chatOpen || $('.radial:not(.hidden),.hud:not(.hidden)')) send('ui','dismiss');
       else if ($('#firstSteps:not([hidden])')) $('#firstSteps [data-skip]').click();
       else native.background();
@@ -212,7 +287,7 @@
         return true;
       },
       adopt: async info => {
-        if (!session.adopt(info)) return false;
+        if (info?.confirmed!==true || !session.adopt(info)) return false;
         location.replace('./index.html');
         return true;
       },
@@ -226,7 +301,7 @@
   }
   window.qpet = {
     bootstrap:async()=>({
-      state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),
+      state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),keeper:session.progress(),
       tools:core.toolsForBreed(session.state.pet.breed),safeStorage:false,interactive:core.INTERACTIVE_LIST
     }),
     getState:async()=>clone(session.state),
@@ -249,7 +324,9 @@
     setTool:async tool=>{session.saveConfig({tool});return config();},
     markHintSeen:async()=>{session.saveConfig({hintGestureSeen:true});return config();},
     showGuide:()=>{closeSettings();send('ui','guide');},
-    resetState: async info => session.updatePet(info,true),
+    adoptSlot: async info=>!!sheet && session.adoptSlot(info),
+    testHome,
+    onProgress:listen('progress'),
     updatePet: async info => session.updatePet(info),
     async tapVersion(){
       if(!sheet||!versionTap())return false;
@@ -289,7 +366,11 @@
     visit:(token,op,game)=>{
       const v=guestVisit;
       if(!v||v.token!==token)return;
-      if(op==='memory'&&session.state===v.host&&window.QPetVisits.finish(v,game))session.broadcast();
+      if(op==='ready'&&!v.ready)v.ready=Date.now();
+      if(op==='memory'&&v.ready&&Date.now()-v.ready>3500&&session.state===v.host&&window.QPetVisits.finish(v,game)){
+        session.credit('together');
+        session.broadcast();
+      }
       if(op==='end'){guestVisit=null;companionMode='';}
     },
     companionMode:mode=>{if(!guestVisit)companionMode=mode;},
@@ -307,9 +388,10 @@
       return playing;
     },
     backup: native.chooseBackup && (async(password='')=>{
+      if(parked||changingHome)return false;
       session.persist();
       if(native.exportBackup) {
-        const text=await window.QPetArchive.pack({state:session.state,config:session.config,companions:session.otherPets},password);
+        const text=await window.QPetArchive.pack({state:session.state,config:session.config,companions:session.otherPets,keeper:session.keeper},password);
         native.exportBackup(text);
       } else native.chooseBackup(true);
     }),
@@ -340,6 +422,9 @@
   };
   showSurface(surface);
   setInterval(tick,500);
-  window.addEventListener('pagehide',()=>session.persist());
+  window.addEventListener('pagehide',()=>{
+    session.persist(true);
+    if(parked)native.leaveAdmin();
+  });
   document.addEventListener('visibilitychange',()=>{if(document.hidden)session.persist();else tick();});
 })();

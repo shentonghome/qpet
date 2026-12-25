@@ -21,6 +21,7 @@ fs.mkdirSync(dir,{recursive:true});
 app.setPath('userData',path.join(dir,'test-profile'));
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 let save='', backup='', imported='', picker, floatingRequested=0;
+let qa='',authorized=false;
 const surface={platform:'android',tablet:false,floating:false,paused:false,docked:null,tilt:true};
 let sensing=false,weatherCalls=0,locateCalls=0;
 const errors=[];
@@ -33,8 +34,8 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
       operation==='download'?{file:'qpet.apk',downloaded:true}:
       operation==='open'&&requestPermission?{permission:true}:{opened:true};
     if(operation==='open')requestPermission=false;
-    if(operation==='download')setTimeout(()=>sender.executeJavaScript('QPetSurface.progress(63)'),10);
-    setTimeout(()=>sender.executeJavaScript('QPetSurface.result('+value+','+
+    if(operation==='download')setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.progress(63)'),10);
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
       JSON.stringify(JSON.stringify(payload))+')'),operation==='download'?320:50);
   }
   if(method==='queryWeather'||method==='locateWeather'){
@@ -42,11 +43,20 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
       {current:{temperature_2m:9,weather_code:61}};
     if(method==='queryWeather')weatherCalls++;
     const sender=e.sender;
-    setTimeout(()=>sender.executeJavaScript('window.QPetSurface.result('+value+','+
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
       JSON.stringify(JSON.stringify(payload))+')'),45);
   }
   if (method==='environment') reply=JSON.stringify(surface);
-  if (method==='store') save=value;
+  if (method==='store'||method==='commitHome') {save=value;reply=true;}
+  if (method==='enterAdmin') {
+    const sender=e.sender;
+    authorized=operation==='temporary test only';
+    const answer=JSON.stringify({result:authorized?'ok':'password'});
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+JSON.stringify(answer)+')'),30);
+  }
+  if(method==='leaveAdmin')authorized=false;
+  if(method==='loadAdmin')reply=authorized?(qa||'null'):'';
+  if(method==='storeAdmin'){if(authorized)qa=value;reply=authorized;}
   if (method==='load') reply=save;
   if (method==='chooseBackup') {
     picker=value;
@@ -123,6 +133,12 @@ app.whenReady().then(async()=>{
   await js("document.getElementById('name').value='柚子'");
   const loaded=once(wc,'did-finish-load');
   await click('#adopt');
+  await until("document.querySelector('#confirmAdoption').open");
+  await snap('adoption');
+  await js('window.QPetSurface.back()');
+  assert.equal(save,'');
+  await click('#adopt');
+  await click('#adoptConfirm');
   await loaded;
   await until("window.__qpetReady");
   assert.equal((await api('getState()')).pet.name,'柚子');
@@ -210,6 +226,19 @@ app.whenReady().then(async()=>{
   await inside("$('#closeAbout').click()");
   assert.ok(await inside("!$('#tabletMode').hidden && $('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
   await snap('family');
+  assert.equal(await inside("d.querySelectorAll('[data-slot]').length"),3);
+  await inside("$('#keeperCard').click()");
+  await snap('ranks');
+  await js('QPetSurface.back()');
+  await inside("$('.new-slot').click()");
+  assert.ok(await inside("$('#slotPicker').open && $('#slotPicker').scrollWidth <= $('#slotPicker').clientWidth+1"));
+  await snap('picker');
+  await inside("($('#candidates [data-id=husky]').click(),$('#pickAdopt').click())");
+  assert.ok(await inside("$('#confirmAdoption').open"));
+  await js('QPetSurface.back()');
+  assert.ok(await inside("!$('#confirmAdoption').open && $('#slotPicker').open"));
+  await js('QPetSurface.back()');
+  assert.deepEqual((await api('bootstrap()')).keeper.slots,['orange',null,null]);
   assert.equal(weatherCalls+locateCalls,0);
   await inside("$('[data-tab=desktop]').click()");
   assert.equal(await inside("$('#inWeatherEnabled').checked"),false);
@@ -260,6 +289,33 @@ app.whenReady().then(async()=>{
   await until("document.getElementById('stage').dataset.preview==='loaf_paws'");
   await wait(1200);
   await snap('debug-loaf');
+  await inside("$('#adminOpen').click()");
+  await snap('admin-login');
+  await inside("($('#adminSecret').value='no',$('#adminEnter').click())");
+  await until("!"+frame+".getElementById('adminError').hidden");
+  assert.ok(!qa&&!authorized);
+  const currentProgress=JSON.parse(save).keeper;
+  const currentSummary=(await api('bootstrap()')).keeper;
+  await inside("($('#adminSecret').value='temporary test only',$('#adminEnter').click())");
+  await until("!"+frame+".getElementById('testBadge').hidden");
+  assert.ok(!await js("document.getElementById('settingsSheet').classList.contains('lab')"));
+  assert.equal(JSON.parse(qa).keeper.slots.length,15);
+  assert.equal((await api('bootstrap()')).keeper.used,15);
+  assert.deepEqual(JSON.parse(save).keeper,currentProgress);
+  await snap('admin-home');
+  await inside("$('#debugLink').click()");
+  await until("document.querySelector('#settingsSheet.lab')&&"+frame+".querySelector('#testPet:not([hidden])')");
+  await inside("($('#testPet').value='husky',$('#testPet').dispatchEvent(new Event('change')))");
+  await until(frame+".querySelector('[data-clip=howl]')");
+  await snap('admin-lab');
+  await inside("$('#adminExit').click()");
+  await until(frame+".getElementById('testBadge').hidden");
+  assert.ok(!authorized);
+  assert.equal((await api('getState()')).pet.name,'柚子');
+  assert.deepEqual((await api('bootstrap()')).keeper,currentSummary);
+  assert.deepEqual(JSON.parse(save).keeper,currentProgress);
+  await inside("$('#debugLink').click()");
+  await until("document.querySelector('#settingsSheet.lab')&&"+frame+".querySelector('[data-clip=loaf_paws]')");
   await inside("$('#clipGroups [data-group=guest]').click()");
   await inside("$('[data-clip=ufo]').click()");
   await until("document.getElementById('stage').dataset.preview==='ufo'");
@@ -394,6 +450,28 @@ app.whenReady().then(async()=>{
   await until("window.__qpetReady");
   assert.equal((await api('getState()')).pet.name,'柚子');
   assert.equal(JSON.parse(save).state.life.met,JSON.parse(backup).state.life.met);
+  assert.deepEqual(JSON.parse(save).keeper,JSON.parse(backup).keeper);
+  await click('#roomPreferences');
+  await until(frame+".getElementById('btnSaveSettings')?.onclick");
+  await inside("($('.new-slot').click(),$('#candidates [data-id=british]').click(),$('#pickAdopt').click(),$('#adoptConfirm').click())");
+  await until(frame+".querySelector('#breedGrid .active').dataset.id==='british'");
+  assert.deepEqual(JSON.parse(save).keeper.slots,['orange','british',null]);
+  assert.equal(JSON.parse(save).state.pet.name,'端端');
+  await snap('second');
+  await inside("($('#breedGrid [data-id=orange]').click(),$('#btnSaveSettings').click())");
+  await until("!document.querySelector('#settingsSheet')");
+  assert.equal(JSON.parse(save).state.pet.name,'柚子');
+  await w.loadURL('about:blank');
+  const home=JSON.parse(save);
+  for(const fields of [{version:2},{slots:['orange','orange',null]}]) {
+    const incompatible=JSON.stringify({...home,keeper:{...home.keeper,...fields}});
+    save=incompatible;
+    await w.loadURL(url+'renderer/index.html');
+    await until("document.querySelector('#err')?.textContent.includes('已保留原存档')");
+    assert.ok(!await js('!!window.__qpetReady || !!window.intro'));
+    await w.loadURL('about:blank');
+    assert.equal(save,incompatible);
+  }
   assert.deepEqual(errors,[]);
   wc.debugger.detach();
   assert.equal(weatherCalls,1);

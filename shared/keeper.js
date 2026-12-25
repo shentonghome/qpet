@@ -1,0 +1,152 @@
+// One progress record per home. No currency, streak reset or pet-specific multiplier.
+// The saved order is independent of the currently active companion. Indices are
+// zero-based in the save and are never recycled, even after changing devices.
+(function(root,factory) {
+  if (typeof module==='object' && module.exports) module.exports=factory(require('./catalog'));
+  else root.QPetKeeper=factory(root.QPetCatalog);
+})(typeof self!=='undefined'?self:this,function(catalog) {
+  'use strict';
+  const total=catalog.breeds.length;
+  const initial=Math.min(3,total);
+  const maxLevel=1+2*(total-initial);
+  const capacity=level=>Math.min(total,initial+Math.floor((level-1)/2));
+  const unlockLevel=count=>1+Math.max(0,count-initial)*2;
+  const known=id=>typeof id==='string' && Object.hasOwn(catalog.byId,id);
+  const thresholds=[0];
+  for(let i=0;i<maxLevel-1;i++)
+    thresholds.push(thresholds[i]+24+4*i+Math.floor(i*i/12));
+  const levelAt=points=>{
+    let level=1;
+    while(level<maxLevel && points>=10*thresholds[level])level++;
+    return level;
+  };
+  const dayKey=now=>{
+    const d=new Date(now);
+    return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
+  };
+  const dayGift=days=>days>=30?15:days>=14?12:days>=7?10:8;
+  const groups={
+    feed:[9,30], water:[6,15], bathe:[8,60], heal:[10,60], scoop:[6,8],
+    play:[6,5], together:[5,10], handshake:[4,3], blanket:[4,15], chat:[3,1],
+    trick:[2,1], touch:[1,0.25]
+  };
+  const types={
+    pet:'touch',pat:'touch',nuzzle:'touch',rub:'touch',nose_touch:'touch',
+    shake_hands:'handshake',highfive:'handshake',uncover:'touch',
+    tease:'play',pom:'play',bat_ball:'play',duck:'play',hide_box:'play',stroll:'play',yarn:'play'
+  };
+  const group=id=>Object.hasOwn(types,id)?types[id]:Object.hasOwn(groups,id)?id:'trick';
+  function today(day=0) {
+    return {day,earned:0,counts:{},last:{},gift:0};
+  }
+  const unsigned=n=>Number.isSafeInteger(n)&&n>=0;
+  const record=v=>!!v && typeof v==='object'&&!Array.isArray(v);
+  function check(raw,owned) {
+    // Pre-slot homes had no ledger. An unknown format must not silently turn
+    // into a new Lv.1 or replace anybody on a future-version save.
+    if(raw===undefined)return;
+    if(raw?.version>1)throw Object.assign(Error('请升级 QPet 后再打开这个小窝。'),{code:'NEWER'});
+    const fail=()=>{throw Error('卡槽与伙伴记录不一致，请检查存档备份。');};
+    if(raw?.version!==1||!unsigned(raw.xp10)||!unsigned(raw.days)||!Array.isArray(raw.slots)||
+       raw.slots.length>capacity(levelAt(raw.xp10))||!record(raw.today))fail();
+    const ids=raw.slots.filter(id=>id!==null);
+    if(!ids.length||ids.length!==owned.length||new Set(ids).size!==ids.length||
+       !ids.every(id=>known(id)&&owned.includes(id)))fail();
+    const t=raw.today;
+    if(!Number.isSafeInteger(t.day)||!unsigned(t.earned)||t.earned>raw.xp10||
+       !unsigned(t.gift)||!record(t.counts)||!record(t.last))fail();
+    for(const map of [t.counts,t.last])
+      for(const [key,v] of Object.entries(map))if(!Object.hasOwn(groups,key)||!unsigned(v))fail();
+  }
+  function open(raw,state,companions={}) {
+    const pets=[state,...Object.values(companions).map(slot=>slot.petState)];
+    const owned=pets.map(s=>s.pet.breed);
+    check(raw,owned);
+    if(raw!==undefined){
+      const {version,slots,xp10,days,today:t}=raw;
+      const ledger={version,slots:slots.slice(),xp10,days,today:{...t,counts:{...t.counts},last:{...t.last}}};
+      expand(ledger);
+      return ledger;
+    }
+    if(!owned.every(known) || new Set(owned).size!==owned.length)throw Error('请检查伙伴记录');
+    // Keep every pre-0.6 adoption and its identity, including full collections.
+    // Credit the longest shared history once, never sum overlapping calendars.
+    const slots=pets.slice().sort((a,b)=>(a.life?.met||0)-(b.life?.met||0)).map(p=>p.pet.breed);
+    const days=Math.max(0,...pets.map(p=>Math.min(36500,Math.max(0,Math.floor(Number(p.life?.daysTogether)||1)-1))));
+    const xp10=10*Math.max(thresholds[unlockLevel(slots.length)-1],days*8);
+    const ledger={version:1,xp10,slots,days,today:today()};
+    expand(ledger);
+    return ledger;
+  }
+  function expand(h) {
+    const cap=capacity(levelAt(h.xp10));
+    while(h.slots.length<cap)h.slots.push(null);
+  }
+  function reserve(h,info) {
+    const {slot,breed,confirmed}=info||{};
+    if(confirmed!==true || !Number.isInteger(slot)|| slot<0||slot>=capacity(levelAt(h.xp10))||
+       h.slots[slot]!==null||!known(breed)||h.slots.includes(breed))return null;
+    // The caller commits the new pet and the updated ledger in one save.
+    const slots=h.slots.slice();
+    slots[slot]=breed;
+    return {...h,slots};
+  }
+  function summary(h,now=Date.now()) {
+    const level=levelAt(h.xp10),cap=capacity(level),base=thresholds[level-1];
+    const next=level===maxLevel?null:thresholds[level];
+    const nextSlot=cap<total?unlockLevel(cap+1):null;
+    const t=dayKey(now)>h.today.day?today():h.today;
+    return { level,maxLevel,xp:h.xp10/10,base,next,
+      slots:h.slots.slice(),total,used:h.slots.filter(Boolean).length,
+      examples:['feed','water','play','chat','touch'].map(id=>groups[id][0]),
+      nextSlot,goal:nextSlot?thresholds[nextSlot-1]:null,days:h.days,
+      earned:t.earned/10,diversity:Math.min(3,Object.keys(t.counts).length),
+      bonus:t.gift||dayGift(h.days+1),collected:!!t.gift,
+      milestones:thresholds.map((at,i)=>({level:i+1,at,slots:capacity(i+1)})).filter(row=>row.level%2===1)
+    };
+  }
+  function reward(h,id,now=Date.now()) {
+    if(!h||!id||!unsigned(now))return null;
+    const key=group(id),[base,minutes]=groups[key];
+    const previousLevel=levelAt(h.xp10),day=dayKey(now);
+    if(day>h.today.day)h.today=today(day);
+    const t=h.today;
+    let gift=0;
+    if(!t.gift)gift=t.gift=dayGift(++h.days);
+    const count=t.counts[key]||0, elapsed=now-(t.last[key]??-1e12);
+    // Tenths keep even tiny accepted gestures meaningful. Limits are shared
+    // across the roster so swapping pets cannot restart the reward curve.
+    const frequent=elapsed<minutes*60000;
+    const quality=frequent?(elapsed<3000?.06:.26):count<3?1:count<6?.62:.34;
+    const daily=t.earned>=800?.2:t.earned>=540?.55:1;
+    const points=Math.max(1,Math.round(base*10*quality*daily));
+    t.counts[key]=count+1;
+    t.last[key]=now;
+    const variety=count===0 && Object.keys(t.counts).length===3?4:0;
+    const gain=points+10*(gift+variety);
+    h.xp10+=gain;
+    t.earned+=gain;
+    expand(h);
+    const level=levelAt(h.xp10);
+    return {key,gain:gain/10,gift,variety,level,up:level>previousLevel,
+      unlocked:capacity(level)>capacity(previousLevel),progress:summary(h,now)};
+  }
+  function interaction(id,res) {
+    if(!res?.ok||res.changed===false||res.over||res.refused||['dislike','dodge'].includes(res.touch?.style))return null;
+    if(['highfive','handshake'].includes(res.touch?.style))return 'handshake';
+    if(id==='blanket' && res.covered===false)return 'uncover';
+    return id;
+  }
+  function chat(request,result) {
+    // A spoken command is one interaction. A free conversation earns chat
+    // credit regardless of how many gestures an offline or remote plan adds.
+    if(!result)return 'chat';
+    if(result.changed===false)return null;
+    if(result.touch||request==='pet'||request==='pat')return interaction(request==='pat'?'pat':'pet',result);
+    if(request==='purr')return result.cue?'touch':null;
+    if(!result.action && request)return null;
+    return request==='scoop'?'scoop':result.action||'chat';
+  }
+  return {open,check,summary,reserve,reward,interaction,chat,levelAt,thresholds:Object.freeze(thresholds),
+    initial,capacity,maxLevel,dayKey};
+});

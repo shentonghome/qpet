@@ -1,0 +1,36 @@
+.adoption-sheet {
+  box-sizing:border-box; border:1px solid #fff; border-radius:26px;
+  padding:24px; width:min(358px,calc(100vw - 28px)); max-width:none;
+  max-height:calc(100dvh - 24px); overflow:auto;
+  text-align:center; color:#254339; font-size:14px; line-height:1.55;
+  background:radial-gradient(ellipse 72% 35% at 50% 2%,#ffe5b7aa,transparent),#fefbf4;
+  box-shadow:0 20px 60px #16372c40;
+}
+.adoption-sheet::backdrop {background:#14282473;backdrop-filter:blur(3px)}
+.adoption-sheet .home-invite {display:inline-grid;position:relative;margin-bottom:13px;place-items:center}
+.adoption-sheet .home-invite img {
+  width:103px;height:103px;object-fit:contain;
+  border:3px solid #fff;background:#fffaf2;border-radius:50%;
+  box-shadow:0 6px 15px #a46b1e19;
+}
+.adoption-sheet .home-invite span {
+  position:absolute;bottom:-6px;background:#fbe3b5;color:#764323;
+  border-radius:20px;padding:2px 12px;font-size:12px;font-weight:700;
+}
+.adoption-sheet h2{display:block;margin:8px 0 2px;font-size:20px;overflow-wrap:anywhere}
+#adoptBreed{font-size:13px;color:#5d7269}
+#adoptTerms {text-align:left; margin:14px 0 18px; line-height:1.72; padding:11px 13px;
+  background:#f5efe3; border-radius:14px;color:#655647;font-size:13px}
+#adoptTerms b {color:#874221}
+#adoptFailure {color:#a3422f;margin:8px 0;}
+.adopt-actions {display:grid;grid-template-columns:1fr 1.3fr;gap:12px}
+.adopt-actions button {border:0;border-radius:13px;min-height:44px;padding:8px 12px;cursor:pointer;
+  background:#e9ede6;color:#345c50;font-weight:600}
+#adoptConfirm {background:#236858;color:white}
+#adoptConfirm:hover {background:#155344}
+.adopt-actions button:disabled {opacity:.65}
+@media (max-height:460px) {
+  .adoption-sheet {padding:13px 20px}
+  .adoption-sheet .home-invite img{width:64px;height:64px}
+  .adoption-sheet #adoptTerms{margin:8px 0;padding:8px 12px}
+}

@@ -79,7 +79,8 @@ try {
     assert.equal(res.sizes?.[size]?.ok, true, JSON.stringify(res.sizes));
   assert.deepEqual([res.winSize.w, res.winSize.h], res.sizes.medium.dims);
   assert.deepEqual(settings.sizeChoices, ['small', 'medium', 'large']);
-  assert.ok(settings.hasNewControls && settings.breedBtns === 15 && !settings.err, JSON.stringify(settings));
+  assert.ok(res.lockedPet && res.rosterOk,'permanent slot guards');
+  assert.ok(settings.hasNewControls && settings.breedBtns === 3 && settings.homeSlots>=3 && !settings.err, JSON.stringify(settings));
   assert.ok(data.cfgIsInQpet && data.hasRequest && data.hasResponse);
   assert.ok(brain.weather.ok && brain.chatTool.hasTool && brain.sleepTick.dream && brain.compaction.usedLLM);
   assert.ok(brain.pat.third && !brain.pat.first && !brain.pat.second);

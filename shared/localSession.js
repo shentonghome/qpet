@@ -3,10 +3,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./petCore'),require('./interaction'),require('./dialogue'),
-      require('./memory'),require('./platform'),require('./reminders'),require('./climate'));
+      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'));
   else root.QPetLocal = factory(root.QPetCore,root.QPetInteraction,root.QPetDialogue,
-    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate);
-})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate) {
+    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper);
+})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper) {
   'use strict';
   const known = id => core.BREEDS.some(b => b.id === id);
   const copy = data => JSON.parse(JSON.stringify(data));
@@ -42,6 +42,7 @@
         for (const [id,slot] of Object.entries(data.companions || {}))
           if (known(id) && id !== data.state.pet.breed && slot?.petState?.pet?.breed === id)
             this.otherPets[id]={pausedAt: Number(slot.pausedAt)||stamp,petState:slot.petState};
+        this.keeper=keeper.open(data.keeper,data.state,this.otherPets);
         this.activate(core.sanitizeState(data.state));
         this.decay(stamp);
       }
@@ -66,25 +67,47 @@
       if (this.state || !known(info?.breed)) return false;
       this.activate(core.createState(info.breed,cleanName(info.name,core.NAMES[info.breed])));
       core.pushEvent(this.state,this.state.pet.name+'和你见面啦',this.now());
-      this.persist();
+      this.keeper=keeper.open(undefined,this.state);
+      if(!this.persist(true)){
+        this.keeper=this.state=null;
+        return false;
+      }
       return true;
     }
+    progress() { return keeper.summary(this.keeper,this.now()); }
+    credit(id,now=this.now()) {
+      const receipt=keeper.reward(this.keeper,id,now);
+      if(receipt)this.publish('progress',receipt);
+    }
+    adoptSlot(info) {
+      if(!this.state)return false;
+      const next=keeper.reserve(this.keeper,info);
+      if(!next)return false;
+      const id=info.breed,now=this.now();
+      const petState=core.createState(id,cleanName(info.name,core.NAMES[id]));
+      core.pushEvent(petState,petState.pet.name+'和你见面啦',now);
+      const candidates={...this.otherPets,[id]:{pausedAt:now,petState}};
+      // A new permanent binding must hit the same durable snapshot as its pet.
+      if(!this.persist(true,next,candidates))return false;
+      this.keeper=next;
+      this.otherPets=candidates;
+      return this.updatePet({breed:id});
+    }
     updatePet(info, reset=false) {
+      if(!this.state || reset || (info?.breed!==undefined&&!this.keeper.slots.includes(info.breed)))return false;
       const now=this.now();
       const ownerDay=this.state.ownerDay;
       const breed=known(info?.breed)?info.breed:this.state.pet.breed;
       const changed=breed!==this.state.pet.breed;
       if (changed) {
-        this.otherPets[this.state.pet.breed]={pausedAt:now,petState:this.state};
         const slot=this.otherPets[breed];
+        if(!slot)return false;
+        this.otherPets[this.state.pet.breed]={pausedAt:now,petState:this.state};
         delete this.otherPets[breed];
-        if (!reset) {
-          const s=slot?core.sanitizeState(slot.petState):core.createState(breed);
-          if (slot) core.resumeCare(s,slot.pausedAt,now);
-          this.activate(s);
-        }
+        const s=core.sanitizeState(slot.petState);
+        core.resumeCare(s,slot.pausedAt,now);
+        this.activate(s);
       }
-      if (reset) this.activate(core.createState(breed, cleanName(info?.name,core.NAMES[breed])));
       this.state.pet.name=cleanName(info?.name,this.state.pet.name);
       this.state.ownerDay=ownerDay;
       core.personalize(this.state,info || {});
@@ -136,8 +159,9 @@
       this.publish('config');
       this.broadcast();
     }
-    persist() {
-      if (this.state) this.write({version:1,config:this.config,state:this.state,companions:this.otherPets});
+    persist(commit=false,profile=this.keeper,companions=this.otherPets) {
+      if (!this.state) return false;
+      return this.write({version:1,config:this.config,state:this.state,companions,keeper:profile},commit)!==false;
     }
     broadcast() {
       this.persist();
@@ -155,7 +179,7 @@
         memory.applyCompaction(mem,oldItems,memory.fallbackSummary(oldItems,memory.history(mem)),this.now());
       }
     }
-    host() {
+    host(broadcastState) {
       return {
         active:this.active,
         bumpCounter: kind=>{
@@ -165,11 +189,17 @@
         interruptBackground:()=>{this.queue=[];},
         memAdd:this.memAdd.bind(this), playImmediate:this.playImmediate.bind(this),
         beginSleepTimeline:this.beginSleep.bind(this), emitAction:this.emit.bind(this),
-        broadcastState:this.broadcast.bind(this)
+        broadcastState
       };
     }
     interact(id,part) {
-      return actions.interact(this.state,id,part,this.host(),this.now());
+      // Commit pet, memories and household XP together, once per gesture.
+      let changed=false;
+      const now=this.now(),host=this.host(()=>{ changed=true; });
+      const res=actions.interact(this.state,id,part,host,now);
+      this.credit(keeper.interaction(id,res),now);
+      if(changed||res.ok)this.broadcast();
+      return res;
     }
     startToy(mode) {
       const now=this.now(), s=this.state;
@@ -182,6 +212,7 @@
     endToy(hits,mode) {
       const now=this.now(), s=this.state;
       const played=hits>=(mode==='stroll'?5:1) && !s.sleeping && !s.sick;
+      if (played) this.credit('play',now);
       if (played && now-(s.life.lastCare.play||0)>90000) {
         core.recordCare(s,'play',now);
         s.stats.boredom=Math.max(0,s.stats.boredom-9);
@@ -211,11 +242,12 @@
       core.noteInteraction(s,now);
       core.recordCare(s,'chat',now);
       const request=understood.cmd || (understood.response || understood.converse ? null : core.parseCommand(text));
-      const host=this.host();
-      const result = actions.command(s,text,understood,request,host,now) ||
-        actions.localAnswer(s,text,understood,host,now);
-      // Some commands append their final reply after publishing a pose change.
-      this.persist();
+      const host=this.host(()=>{});
+      const direct=actions.command(s,text,understood,request,host,now);
+      this.credit(keeper.chat(request,direct),now);
+      const result=direct || actions.localAnswer(s,text,understood,host,now);
+      // Include the reply and XP in the same snapshot as the action.
+      this.broadcast();
       return result;
     }
     emit(payload) {
@@ -256,7 +288,7 @@
       s.activityUntil=this.nextAction;
       s.behavior={actionId:id,mode,restingOn:step.restingOn,source,startedAt:now,endsAt:this.nextAction};
       this.emit({actionId:id,dur:step.payloadDur||dur,source,mode,directed,shot:step.shot,
-        touch:step.touch,say:step.say,emote:step.emote});
+        touch:step.touch,say:step.say,emote:step.emote,need:step.need});
       return true;
     }
     decay(now) {
@@ -330,6 +362,15 @@
       if (ownerActive && !this.queue.length && this.brief(now)) return;
       if (now-this.lastNudge>360000 && now-s.lastOwnerAt>12000 &&
           !core.mind.senses(s,now).quiet && !platform.night(this.config.experience,now)) {
+        const want=ownerActive&&!this.queue.length&&core.needSpeech(s,now);
+        if(want) {
+          const actionId=core.getBreedBehavior(s.pet.breed).voice;
+          this.lastNudge=now;
+          this.playImmediate({actionId,need:want.type,say:want.say,emote:want.type==='hungry'?'🍖':'💧',
+            source:'local',dur:3400});
+          this.broadcast();
+          return;
+        }
         const reminder=core.careReminders(s,now,{ownerActive,ownerBreaks:false})[0];
         if (reminder) {
           this.lastNudge=now;
@@ -386,7 +427,8 @@
       companions[id]={pausedAt:slot.pausedAt,petState:pet(slot.petState,id)};
     }
     // Imported data may never turn on network access or select a location.
-    const result={version:1,config:configFor({...data.config,weather:null}),state,companions};
+    const result={version:1,config:configFor({...data.config,weather:null}),state,companions,
+      keeper:keeper.open(data.keeper,state,companions)};
     // Exercise activation and decay without a writer before offering import.
     new LocalSession({data:copy(result)}).companions();
     return result;

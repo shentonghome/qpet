@@ -39,6 +39,32 @@ public final class PetSessionTest {
         vault=new RoomVault(javax.crypto.KeyGenerator.getInstance("AES").generateKey());
         app.session=new PetSession(app,vault);
     }
+    @Test public void testRosterRequiresAuthenticationAndIsNeverThePlayerSave() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        PetSession.Host host=app.session.new Host();
+        assertTrue(host.commitHome(SAVE));
+        assertFalse(host.storeAdmin(SAVE,true));
+        assertEquals("",host.loadAdmin());
+        AdminRoom gate=new AdminRoom(app,vault);
+        for(int n=0;n<4;n++)assertEquals("password",gate.enter("invalid"));
+        assertEquals("wait",gate.enter("invalid"));
+        assertEquals("wait",gate.enter("invalid"));
+        gate.leave();
+        assertFalse(gate.save(SAVE,true));
+        assertEquals(SAVE,host.load());
+        // Isolated fixture. It is unrelated to the maintainer's verifier.
+        byte[] salt=new byte[16];
+        new java.security.SecureRandom().nextBytes(salt);
+        String sample="ABCDEFGHJKLMNPQRSTUVWXYZ";
+        byte[] proof=javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            .generateSecret(new javax.crypto.spec.PBEKeySpec(sample.toCharArray(),salt,600000,256)).getEncoded();
+        JSONObject params=new JSONObject().put("iterations",600000)
+            .put("salt",android.util.Base64.encodeToString(salt,android.util.Base64.NO_WRAP))
+            .put("digest",android.util.Base64.encodeToString(proof,android.util.Base64.NO_WRAP));
+        assertTrue(AdminRoom.matches("abcd-efgh-jklm-npqr-stuv-wxyz",params));
+        assertFalse(AdminRoom.matches("ABCD-EFGH-JKLM-NPQR-STUV-WXY2",params));
+    }
+
     @Test public void encryptedRestartAndRecovery() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
         android.content.SharedPreferences prefs=app.getSharedPreferences("companions",0);

@@ -25,9 +25,9 @@
     return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt},
       base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   }
-  function snapshot({state,companions,config},privateCopy) {
+  function snapshot({state,companions,config,keeper},privateCopy) {
     const {experience,bedding,roomMode,roomTemp,tool,hintGestureSeen}=config;
-    const copy=JSON.parse(JSON.stringify({version:1,state,companions,config:{
+    const copy=JSON.parse(JSON.stringify({version:1,state,companions,keeper,config:{
       experience,bedding,roomMode,roomTemp,tool,hintGestureSeen
     }}));
     for (const pet of [copy.state,...Object.values(copy.companions).map(x=>x.petState)]) {

@@ -228,6 +228,7 @@
   // Chat can request an explicit state. Repeating “盖好” must not uncover it.
   function tuckIn(state, now = Date.now(), cover = !state.blanket) {
     if (!state.sleeping) return { ok: false, reply: '等我睡着再盖毯子吧。' };
+    const changed=!!cover!==!!state.blanket;
     let reward = '';
     if (cover && !state.blanket) {
       const first = state.life?.daily?.blanket !== calendarDay(now);
@@ -245,7 +246,7 @@
     }
     state.blanket = !!cover;
     const reply = cover ? BLANKETS[state.pet.breed] + ' · ' + (reward || '已盖好') : '小毯子收好啦。';
-    return { ok: true, covered: state.blanket, reply, reward };
+    return { ok: true, covered: state.blanket, changed, reply, reward };
   }
   function sleepingTouch(state, id, part, now = Date.now()) {
     if (!state.sleeping || !['pet', 'pat'].includes(id)) return null;
@@ -950,6 +951,7 @@
   const toyActions = ['pom','duck','bat_ball','hide_box'];
   const activeGames = [...toyActions,'glass_single','glass_pair','glass_high','reach_out','talk_back','shake_hands'];
   function supports(breed,id) {
+    if (id==='howl') return breed==='husky';
     const who=daily[id]?.[2];
     return !who || who===breed || who===getBreed(breed).species;
   }
@@ -2499,6 +2501,7 @@
     [/击个?掌|伸爪|伸爪子|伸个爪|flex_paw|flex/i, 'flex_paw'],
     [/伸懒腰|伸个懒腰|stretch/i, 'stretch'],
     [/打哈欠|哈欠|yawn/i, 'yawn'],
+    [/狼嚎|嚎一声|嗷呜|^howl$/i, 'howl'],
     [/汪一声|汪|bark|woof/i, 'bark'],
     [/叫一声|喵一声|叫一下|喵|meow/i, 'meow']
     // NOTE: 发呆(daze) and 傻笑(giggle) are autonomous pet behaviours and intentionally have no user command.
@@ -2509,6 +2512,7 @@
     // Text, the direct interaction API, the planner and the animation lab
     // must agree, including when an old save replays a cross-species cue.
     if (dog) {
+      if (action==='howl' && !supports(breed,action)) return 'bark';
       if (action === 'meow') return getBreedBehavior(breed).voice;
       if (action === 'tease') return 'play';
       if (action === 'hiss') return 'growl';

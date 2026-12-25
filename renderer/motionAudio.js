@@ -8,6 +8,7 @@ export const motionClips = ['tinkle','jingle','chime','cat_yawn','dog_yawn',
   'paw_soft','paw_wood','paw_dog','paw_pad','lap','crunch','land','sisal','keytap'];
 export class MotionCues {
   constructor(event, dog, direct) {
+    this.event=event;
     this.id = event.actionId;
     this.dog = dog;
     this.direct = direct;

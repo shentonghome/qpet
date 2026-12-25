@@ -33,6 +33,8 @@ final class PetSession {
     private volatile String surface = "{}";
     private volatile String snapshot;
     private volatile String outgoing;
+    private final AdminRoom admin;
+    private boolean checkingAdmin;
     private final RoomVault vault;
     private boolean locked, recovered;
     private volatile String incoming;
@@ -54,6 +56,7 @@ final class PetSession {
 
     PetSession(CompanionApp context, RoomVault vault) {
         this.vault=vault;
+        admin=new AdminRoom(context,vault);
         app = context;
         updates=new ReleaseClient(app);
         this.context = new MutableContextWrapper(app);
@@ -111,7 +114,7 @@ final class PetSession {
         }
     }
 
-    private static boolean valid(String data) {
+    static boolean valid(String data) {
         if (data == null || data.length() > 4 * 1024 * 1024) return false;
         try {
             JSONObject object = new JSONObject(data);
@@ -431,7 +434,33 @@ final class PetSession {
 
     // Android calls these on a WebView bridge thread. Read immutable snapshots
     // only. Post all platform/UI operations to the main looper without waiting.
+    private void requestAdmin(int id,String password) {
+        if(!inRoom() || checkingAdmin) { hostResult(id,null); return; }
+        checkingAdmin=true;
+        WebView target=web;
+        new Thread(()->{
+            String result=admin.enter(password);
+            ui.post(()->{
+                checkingAdmin=false;
+                if(target!=web || !inRoom()) {
+                    admin.leave();
+                    if(target==web)hostResult(id,null);
+                    return;
+                }
+                try { hostResult(id,new JSONObject().put("result",result)); }
+                catch(JSONException invalid) { admin.leave();hostResult(id,null); }
+            });
+        },"QPet admin login").start();
+    }
+
     final class Host {
+        @JavascriptInterface public void enterAdmin(int id,String password) {
+            ui.post(()->requestAdmin(id,password));
+        }
+        @JavascriptInterface public String loadAdmin() { return admin.load(); }
+        @JavascriptInterface public boolean storeAdmin(String text,boolean commit) { return admin.save(text,commit); }
+        @JavascriptInterface public void leaveAdmin() { admin.leave(); }
+
         @JavascriptInterface public String load() { return snapshot; }
         @JavascriptInterface public void exportBackup(String data) {
             if(data==null || data.length()>4*1024*1024 || !ready())return;
@@ -486,10 +515,13 @@ final class PetSession {
             return save(data,true);
         }
 
-        @JavascriptInterface public void store(String data) {
-            if (valid(data) && !data.equals(snapshot)) {
-                save(data,false);
-            }
+        @JavascriptInterface public boolean store(String data) {
+            return valid(data) && (data.equals(snapshot) || save(data,false));
+        }
+
+        // A permanent adoption must survive a process exit immediately after confirmation.
+        @JavascriptInterface public boolean commitHome(String data) {
+            return valid(data) && (data.equals(snapshot) || save(data,true));
         }
 
         @JavascriptInterface public void background() {

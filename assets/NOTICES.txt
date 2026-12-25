@@ -6,8 +6,9 @@ Third-party software and services retain their own terms.
 
 QPet 的角色造型、骨骼、动画和互动由项目代码生成。图图与它的猫朋友
 参考了主人提供的照片。照片、参考资料和开发者私有文件不随软件分发。
-本版新增的九处领养场景插画由 OpenAI 图像生成工具辅助制作。
-本版新增的十二段配乐和九个音效由 OpenAI Sound 生成并经剪辑与混音。
+0.5 版新增的九处领养场景插画由 OpenAI 图像生成工具辅助制作。
+0.5 版新增的十二段配乐、九个音效和 0.6 版新增的 76 段宠物叫声由
+OpenAI Sound 生成并经剪辑与混音，部分叫声叠加了已有的呼噜声。
 项目的其他音乐、叫声与环境声沿用 QPet 早期版本的资源。
 
 Weather (optional)

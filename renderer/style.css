@@ -739,6 +739,10 @@ header small {
   height: 33px;
   border-radius: 12px;
 }
+.hud .keeper-line:not([hidden]) {
+  display:flex;justify-content:space-between;gap:4px;
+  font-size:11px;color:#875322;font-variant-numeric:tabular-nums;
+}
 .hud .row {
   display: flex;
   align-items: center;
@@ -1015,3 +1019,53 @@ body.edge-ready:not(.docked)::after {
   #nook button {height:26px}
   #nook div {margin-top:4px}
 }
+
+/* A rare, non-interactive unlock. It never resizes or takes focus from the pet. */
+.slot-unlock[hidden] {display:none}
+.slot-unlock {
+  position:absolute;z-index:31;bottom:5%;left:50%;pointer-events:none;
+  display:flex;gap:6px;align-items:center;white-space:nowrap;
+  font-size:clamp(10px,3.9vw,13px);font-weight:600;line-height:1.3;
+  padding:4px 13px 4px 8px;border:1px solid #fffaf1;
+  color:#70421e;background:#fff7e6f2;box-shadow:0 4px 14px #40240c27;
+  border-radius:40px;transform:translateX(-50%);animation:unlock-glide 2.65s both;
+}
+.slot-unlock * {pointer-events:none}
+.slot-unlock b {display:none}
+.slot-unlock svg {width:2.15em;height:2.15em;overflow:visible}
+.slot-unlock .hoop {transform-origin:29.5px 19px;animation:unlock-hoop .43s .28s both}
+.slot-unlock .paw {transform-origin:center;transform-box:fill-box;animation:unlock-paw .5s .34s both}
+.slot-unlock::before,.slot-unlock::after {
+  content:"";width:1em;height:1em;position:absolute;top:-.6em;left:.7em;
+  clip-path:polygon(50% 0,64% 36%,100% 50%,64% 63%,50% 100%,36% 64%,0 50%,36% 36%);
+  background:#ffce5b;animation:unlock-glint .84s .44s both;
+}
+.slot-unlock::after {left:auto;right:5%;font-size:.74em;animation-delay:.61s}
+@keyframes unlock-glide {
+  0% {opacity:0;transform:translate(-50%,8px) scale(.92)}
+  13%,78% {opacity:1;transform:translate(-50%,0) scale(1)}
+  100% {opacity:0;transform:translate(-50%,-10px)}
+}
+@keyframes unlock-hoop {
+  0% {transform:rotate(0)}
+  62% {transform:translateY(-2px) rotate(36deg)}
+  100% {transform:translateY(-1.5px) rotate(26deg)}
+}
+@keyframes unlock-paw {50%{transform:scale(1.19) rotate(-9deg)}}
+@keyframes unlock-glint {
+  0% {transform:translateY(5px) scale(0)}
+  44% {transform:scale(1)}
+  100% {transform:translateY(-7px) scale(0)}
+}
+.touch.index:not(.floating) .slot-unlock {bottom:max(102px,17%)}
+@media (max-width:155px) {
+  .slot-unlock span {display:none}
+  .slot-unlock b {display:block}
+  .slot-unlock {padding:3px 7px;gap:3px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .slot-unlock {animation:unlock-fade 2.65s both}
+  .slot-unlock .hoop,.slot-unlock .paw {animation:none}
+  .slot-unlock::before,.slot-unlock::after {display:none}
+}
+@keyframes unlock-fade {0%,100%{opacity:0}15%,80%{opacity:1}}

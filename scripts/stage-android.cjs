@@ -34,10 +34,11 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
-  const shared=['platform','catalog','companionship','petCore','dialogue','interaction','memory','reminders','climate','localSession','archive','visits'];
+  const shared=['platform','catalog','companionship','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
+  copy('assets/admin-verifier.json');
   copy('assets/NOTICES.txt');
   copy('LICENSE','LICENSE.txt');
   copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');

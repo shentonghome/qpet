@@ -40,6 +40,7 @@ for(const b of catalog.breeds) {
     samoyed:[.924,.071,.056,.264],shiba:[.947,-.05,-.021,.072],yorkie:[1.14,.059,.043,.109]
   }[b.id];
   const actions={...base.actions,...dailyMoves(b.id)};
+  delete actions.howl;
   const familySignature=catalog.byId[b.family].signature;
   if(familySignature!=='glass_high')delete actions[familySignature];
   actions.gaze=ctx=>meetEyes(ctx,b.id);

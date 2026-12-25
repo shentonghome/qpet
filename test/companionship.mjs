@@ -281,7 +281,7 @@ for (const { id, species } of core.BREEDS) {
   assert.ok(props.bed.seat.mat.uniforms.weight.value.z > 0.72);
   if (dog) {
     assert.ok(a.lastPose.tongue > 0.4);
-    for (const action of ['bark', 'howl', 'idle']) {
+    for (const action of id==='husky'?['bark','howl','idle']:['bark','idle']) {
       a.play(action, 4400, '', { say: '主人，今天也要记得好好吃饭哦～' });
       for (let k = 1; k <= 61; k++) {
         const p = step();
