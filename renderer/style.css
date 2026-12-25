@@ -880,7 +880,8 @@ header small {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  /* The unlock badge uses its fade as a reading timer with no motion. */
+  *:not(.slot-unlock) {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }

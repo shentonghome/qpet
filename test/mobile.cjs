@@ -171,6 +171,12 @@ app.whenReady().then(async()=>{
     });
     await wait(68);
   }
+  // The end of a visit can randomly leave the host gazing at us. A face
+  // tap then offers a nose touch by design. Start from a known pose so a
+  // single tap and a stroke test only the gesture they are meant to test.
+  await api("chat('坐下')");
+  assert.equal((await api('getState()')).activity,'sit');
+  await wait(450);
   await touch('Start',[194,387]);
   await touch('End');
   await wait(420);
@@ -472,9 +478,38 @@ app.whenReady().then(async()=>{
     await w.loadURL('about:blank');
     assert.equal(save,incompatible);
   }
+  // Exercise the real gesture -> save -> renderer path, including reduced
+  // motion. A new slot is announced once. Re-opening a home is silent.
+  const {LocalSession}=require('../shared/localSession');
+  const room=new LocalSession({write:data=>{save=JSON.stringify(data);}});
+  assert.ok(room.adopt({breed:'siamese'}));
+  room.keeper.xp10=510;
+  room.saveConfig({hintGestureSeen:true,experience:{sound:false,music:false,quietNight:false}});
+  await wc.debugger.sendCommand('Emulation.setEmulatedMedia',{features:[
+    {name:'prefers-reduced-motion',value:'reduce'}
+  ]});
+  await w.loadURL(url+'renderer/index.html');
+  await until('window.__qpetReady');
+  assert.equal((await api('bootstrap()')).keeper.slots.length,3);
+  assert.ok((await api("interact('pet','chin')")).ok);
+  assert.equal(JSON.parse(save).keeper.slots.length,4);
+  await until("!document.querySelector('#slotUnlock').hidden");
+  const badge=await js(`(()=>{
+    const el=document.querySelector('#slotUnlock');
+    const style=getComputedStyle(el);
+    return [el.querySelector('span').textContent,style.animationName,style.animationDuration,style.pointerEvents];
+  })()`);
+  assert.deepEqual(badge,['第 4 个卡槽已解锁','unlock-fade','2.65s','none']);
+  await snap('unlock');
+  await until("document.querySelector('#slotUnlock').hidden");
+  await w.loadURL(url+'renderer/index.html');
+  await until('window.__qpetReady');
+  assert.deepEqual((await api('bootstrap()')).keeper.slots,['siamese',null,null,null]);
+  await wait(900);
+  assert.ok(await js("document.querySelector('#slotUnlock').hidden"));
   assert.deepEqual(errors,[]);
   wc.debugger.detach();
   assert.equal(weatherCalls,1);
-  console.log('Mobile renderer: opt-in weather, 3D walk, adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet, dock handoff and backup/restore passed.');
+  console.log('Mobile renderer: opt-in weather, 3D walk, adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet, dock handoff, backup/restore and reduced-motion slot unlock passed.');
   app.quit();
 }).catch(e=>{console.error(e);app.exit(1);});
