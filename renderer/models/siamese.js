@@ -55,7 +55,12 @@ function pattern({cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb,S}){
       return mix(base,mix(saddle,nape,.551+.449*shoulder),smooth(-.03,-.674,p.z)*(.245+.562*shoulder));
     },
     leg(t,a,front){
-      return mix(mix(cream,ivory,.44),mix(cocoa,seal,.418),smooth(.238,.668,t+.016*sin(4*a)));
+      const start=mix(cream,ivory,.44), sock=mix(cocoa,seal,.418);
+      if(!front)return mix(start,sock,smooth(.238,.668,t+.016*sin(4*a)));
+      // The light underside continues down the forearm before the warmer
+      // seal points deepen at the wrist. Avoid a straight cuff at the elbow.
+      const q=t+.043*sin(3*a+.53)+.036*cos(a)+.016*sin(7*a+8*t);
+      return mix(mix(start,mix(saddle,mocha,.36),smooth(.063,.62,q)),sock,smooth(.376,.855,q));
     },
     paw(p){return mix(seal,cocoa,.86*smooth(-.18,.17,p.y))},
     tail(t){return mix(rgb(0x8b5b49),mix(cocoa,seal,.72),smooth(0,.888,t))}

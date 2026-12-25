@@ -6,6 +6,7 @@ final class OverlayGeometry {
     private int left, top, right, bottom;
     private int x, y, width, height, startX, startY;
     private boolean dragging, moved, large, tablet;
+    private float finger;
     private String pending;
     private String side;
 
@@ -44,14 +45,17 @@ final class OverlayGeometry {
         density=scale;
         width=Math.min(right-left, dp(tablet ? (large ? 255 : 168) : (large ? 148 : 88)));
         height=Math.min(bottom-top, dp(tablet ? (large ? 342 : 224) : (large ? 192 : 112)));
-        x=bound(left+Math.round(fx*(right-left-width)), left, right-width);
+        x=bound(left+Math.round(fx*(right-left-width)), left-width/4, right-width+width/4);
         y=bound(top+Math.round(fy*(bottom-top-height)), top, bottom-height);
         align();
         dragging=false;
         pending=null;
     }
 
-    void start() {
+    void start() { start(Float.NaN); }
+
+    void start(float localX) {
+        finger=localX*density;
         startX=x;
         startY=y;
         dragging=side == null;
@@ -67,10 +71,11 @@ final class OverlayGeometry {
         // Ignore small corrections and vertical travel along an edge.
         pending = null;
         if (Math.abs(dx) > .32f * Math.abs(dy)) {
-            if (raw <= left - dp(24)) pending = "left";
-            if (raw >= right-width + dp(24)) pending = "right";
+            int outside=Math.round(.56f*width);
+            if (dx<0 && (raw <= left-outside || raw+finger<=left+1)) pending = "left";
+            if (dx>0 && (raw >= right-width+outside || raw+finger>=right-1)) pending = "right";
         }
-        x=bound(raw, left, right-width);
+        x=bound(raw, left-Math.round(.57f*width), right-Math.round(.43f*width));
         y=bound(Math.round(startY+dy*density), top, bottom-height);
         return true;
     }
@@ -79,6 +84,8 @@ final class OverlayGeometry {
         if (!dragging) return;
         dragging=false;
         if (snap && moved) side = pending;
+        // The edge menu must remain reachable even if docking is disabled.
+        if(side==null)x=bound(x,left-width/4,right-width+width/4);
         pending = null;
         align();
     }

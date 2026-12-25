@@ -80,16 +80,16 @@ contextBridge.exposeInMainWorld('qpet', {
   setClickThrough: function (enabled) {
     return ipcRenderer.invoke('qpet:setClickThrough', !!enabled);
   },
-  openSettings: function () {
-    return ipcRenderer.invoke('qpet:openSettings');
+  openSettings: function (tab) {
+    return ipcRenderer.invoke('qpet:openSettings',tab);
   },
   closeSettings: function () {
     return ipcRenderer.invoke('qpet:closeSettings');
   },
   expandWheel: (point) => ipcRenderer.invoke('qpet:expandWheel', point),
   restoreWheel: () => ipcRenderer.send('qpet:restoreWheel'),
-  dragStart: function () {
-    ipcRenderer.send('qpet:dragStart');
+  dragStart: function (silhouette) {
+    ipcRenderer.send('qpet:dragStart',silhouette);
   },
   dragMove: function (dx, dy) {
     ipcRenderer.send('qpet:dragMove', { dx: dx, dy: dy });
@@ -100,6 +100,8 @@ contextBridge.exposeInMainWorld('qpet', {
   onState: function (cb) {
     return on('pet:state', cb);
   },
+  testLlm:()=>ipcRenderer.invoke('qpet:testLlm'),
+  onOpenBrain:cb=>on('qpet:openBrain',cb),
   usage:()=>ipcRenderer.invoke('qpet:usage'),
   tapVersion:()=>ipcRenderer.invoke('qpet:tapVersion'),
   testHome:(op,password)=>ipcRenderer.invoke('qpet:testHome',op,password),

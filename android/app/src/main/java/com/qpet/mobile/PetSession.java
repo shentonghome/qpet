@@ -27,7 +27,7 @@ final class PetSession {
     private final MutableContextWrapper context;
     private final TiltSensor tilt;
     private MainActivity activity;
-    private PetOverlayService overlay;
+    private PetOverlayService overlay, parked;
     private WebView web;
     private boolean paused = true;
     private volatile String surface = "{}";
@@ -36,6 +36,8 @@ final class PetSession {
     private final AdminRoom admin;
     private boolean checkingAdmin;
     private final RoomVault vault;
+    private final ModelGateway model;
+    final CareAlerts care;
     private boolean locked, recovered;
     private volatile String incoming;
     private boolean transferring;
@@ -56,6 +58,8 @@ final class PetSession {
 
     PetSession(CompanionApp context, RoomVault vault) {
         this.vault=vault;
+        model=new ModelGateway(context,vault,ModelGateway::post);
+        care=new CareAlerts(context);
         admin=new AdminRoom(context,vault);
         app = context;
         updates=new ReleaseClient(app);
@@ -73,7 +77,7 @@ final class PetSession {
         prefs = app.getSharedPreferences("companions", Context.MODE_PRIVATE);
         String data = prefs.getString("session", null);
         snapshot = "null";
-        if(data!=null) {
+        if(data!=null || prefs.contains("previous")) {
             try {
                 String text=vault.open(data);
                 if(valid(text)) snapshot=text;
@@ -90,8 +94,13 @@ final class PetSession {
     }
 
     private synchronized boolean save(String text,boolean commit) {
-        if(locked || !valid(text))return false;
+        if(locked || text==null || text.length()>4*1024*1024)return false;
         try {
+            JSONObject room=new JSONObject(text);
+            if(room.getInt("version")!=1)return false;
+            PetRoster next=new PetRoster(room);
+            PetRoster past="null".equals(snapshot)?null:new PetRoster(new JSONObject(snapshot));
+            if(past!=null&&!next.keeps(past))return false;
             String sealed=vault.seal(text);
             SharedPreferences.Editor edit=prefs.edit();
             String old=prefs.getString("session",null);
@@ -103,6 +112,8 @@ final class PetSession {
                 }
                 edit.putString("previous",old);
             }
+            // Refresh both snapshots in the same transaction on adoption.
+            if(past==null||next.pets.size()>past.pets.size())edit.putString("previous",sealed);
             edit.putString("session",sealed);
             if(commit) { if(!edit.commit())return false; } else edit.apply();
             recovered=false;
@@ -118,8 +129,9 @@ final class PetSession {
         if (data == null || data.length() > 4 * 1024 * 1024) return false;
         try {
             JSONObject object = new JSONObject(data);
-            return object.getInt("version") == 1 &&
-                !object.getJSONObject("state").getJSONObject("pet").getString("breed").isEmpty();
+            if(object.getInt("version")!=1)return false;
+            new PetRoster(object);
+            return true;
         } catch (JSONException invalid) {
             return false;
         }
@@ -143,6 +155,10 @@ final class PetSession {
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(true);
+        // Honor each packaged page's viewport. The game must reflow across
+        // hosts instead of zooming its previous (sometimes 43dp) layout.
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(false);
         settings.setSupportZoom(false);
         settings.setGeolocationEnabled(false);
         view.setWebViewClient(new LocalPages(app.getAssets(), this));
@@ -173,8 +189,11 @@ final class PetSession {
         }
         if(recovered) Toast.makeText(owner,"已从上一次保存的进度恢复小窝。",Toast.LENGTH_LONG).show();
         activity = owner;
-        PetOverlayService old = overlay;
-        overlay = null;
+        if (overlay != null) {
+            parked = overlay;
+            overlay = null;
+            parked.park();
+        }
         boolean first = web == null;
         if (first) {
             context.setBaseContext(owner);
@@ -188,7 +207,26 @@ final class PetSession {
         mount(owner, room);
         setPaused(false);
         if (first) web.loadUrl(LocalPages.ROOT + (ready() ? "index.html" : "welcome.html"));
-        if (old != null) old.close();
+    }
+
+    // Keep the service that was started explicitly in the foreground.
+    // An activity covering it temporarily has no visible overlay window.
+    boolean resumeFloating(MainActivity owner, boolean explicit) {
+        if (activity != owner || parked == null || web == null || !ready()) return false;
+        PetOverlayService service=parked;
+        ViewGroup frame=service.unpark();
+        parked=null;
+        if (frame==null) { refresh(); return false; }
+        overlay=service;
+        mount(service,frame);
+        service.syncScreen();
+        if (explicit && !owner.moveTaskToBack(true)) {
+            overlay=null;
+            service.close();
+            owner.recreate();
+            return false;
+        }
+        return true;
     }
 
     void pause(MainActivity owner) {
@@ -198,7 +236,10 @@ final class PetSession {
     void leave(MainActivity owner) {
         if (activity != owner) return;
         activity = null;
-        if (overlay == null) release();
+        if (overlay == null) {
+            if(parked!=null) { parked.close(); parked=null; }
+            release();
+        }
     }
 
     boolean floatInto(PetOverlayService service, ViewGroup target) {
@@ -213,6 +254,7 @@ final class PetSession {
     }
 
     void stopFloating(PetOverlayService service) {
+        if (parked == service) { parked=null; refresh(); return; }
         if (overlay != service) return;
         overlay = null;
         setPaused(true);
@@ -225,8 +267,14 @@ final class PetSession {
         if (overlay == service) setPaused(off);
     }
 
+    void checkCare(int jobId){
+        if(paused&&overlay==null&&!locked&&!"null".equals(snapshot))care.check(snapshot,System.currentTimeMillis(),true,jobId);
+    }
+
     private void setPaused(boolean value) {
         paused = value;
+        if(!value)care.foreground(snapshot);
+        else if(!locked&&!"null".equals(snapshot))care.background(snapshot,overlay!=null||parked!=null);
         if (value || overlay != null) tilt.enable(false);
         if (web != null && !value) web.onResume();
         refresh();
@@ -238,6 +286,7 @@ final class PetSession {
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
         surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"keepFloating\":" + (overlay != null || parked != null)
                 + ",\"large\":" + (overlay != null && overlay.large())
                 + ",\"atEdge\":" + (overlay != null && overlay.atEdge())
                 + ",\"tilt\":" + tilt.available()
@@ -414,8 +463,8 @@ final class PetSession {
 
     void rendererGone(WebView view) {
         if (view != web) return;
-        PetOverlayService old = overlay;
-        overlay = null;
+        PetOverlayService old = overlay!=null?overlay:parked;
+        overlay = parked = null;
         release();
         if (old != null) old.close();
         if (activity != null && activity.isVisible()) activity.renderFailure();
@@ -462,6 +511,19 @@ final class PetSession {
         @JavascriptInterface public void leaveAdmin() { admin.leave(); }
 
         @JavascriptInterface public String load() { return snapshot; }
+
+        // The public API exposes anonymous activity, not stream ownership.
+        // Never request audio focus or microphone permission for this signal.
+        @JavascriptInterface public int mediaPlayers() {
+            try {
+                android.media.AudioManager audio=app.getSystemService(android.media.AudioManager.class);
+                int n=0;
+                for(android.media.AudioPlaybackConfiguration p:audio.getActivePlaybackConfigurations()) {
+                    if(p.getAudioAttributes().getUsage()==android.media.AudioAttributes.USAGE_MEDIA)n++;
+                }
+                return n;
+            } catch(RuntimeException unavailable){return 0;}
+        }
         @JavascriptInterface public void exportBackup(String data) {
             if(data==null || data.length()>4*1024*1024 || !ready())return;
             try {
@@ -495,6 +557,20 @@ final class PetSession {
             });
         }
 
+        @JavascriptInterface public String carePreferences(){return care.config().toString();}
+        @JavascriptInterface public String takeCare(){return care.take(snapshot);}
+        @JavascriptInterface public void careNotices(int id,String patch) {
+            ui.post(()->{
+                if(!inRoom()){hostResult(id,null);return;}
+                activity.setCareNotices(id,patch);
+            });
+        }
+        @JavascriptInterface public void dictate(int id,String op){
+            ui.post(()->{
+                if(inRoom())activity.dictate(id,op);
+                else if(id>0)hostResult(id,null);
+            });
+        }
         @JavascriptInterface public void locateWeather(int id) {
             ui.post(() -> {
                 if (inRoom()) activity.locateWeather(id);
@@ -503,6 +579,26 @@ final class PetSession {
         }
 
         @JavascriptInterface public void update(int id,String op) { ui.post(() -> requestUpdate(id,op)); }
+        @JavascriptInterface public String modelConfig(){ return model.config(); }
+        @JavascriptInterface public String saveModel(String patch){ return model.configure(patch); }
+        @JavascriptInterface public void modelRequest(int id,String request) {
+            ui.post(()->{
+                if(!ready()||paused||web==null){ hostResult(id,null); return; }
+                new Thread(()->{
+                    JSONObject reply=model.call(request);
+                    ui.post(()->hostResult(id,reply));
+                },"QPet companion").start();
+            });
+        }
+        @JavascriptInterface public void modelHistory(int id) {
+            ui.post(()->{
+                if(!inRoom()){hostResult(id,null);return;}
+                new Thread(()->{
+                    JSONObject history=model.history();
+                    ui.post(()->hostResult(id,history));
+                },"QPet counts").start();
+            });
+        }
         @JavascriptInterface public void queryWeather(int id) { ui.post(() -> requestWeather(id)); }
 
         @JavascriptInterface public void trackGravity(boolean enabled) {
@@ -516,12 +612,12 @@ final class PetSession {
         }
 
         @JavascriptInterface public boolean store(String data) {
-            return valid(data) && (data.equals(snapshot) || save(data,false));
+            return data!=null && !"null".equals(data) && (data.equals(snapshot) || save(data,false));
         }
 
         // A permanent adoption must survive a process exit immediately after confirmation.
         @JavascriptInterface public boolean commitHome(String data) {
-            return valid(data) && (data.equals(snapshot) || save(data,true));
+            return data!=null && !"null".equals(data) && (data.equals(snapshot) || save(data,true));
         }
 
         @JavascriptInterface public void background() {
@@ -545,7 +641,14 @@ final class PetSession {
         }
 
         @JavascriptInterface public void closePet() {
-            ui.post(() -> { if (overlay != null) overlay.close(); });
+            ui.post(() -> {
+                if (overlay != null) overlay.close();
+                if (parked != null) { parked.close(); parked=null; refresh(); }
+            });
+        }
+
+        @JavascriptInterface public void beginDragAt(float localX) {
+            ui.post(() -> { if (overlay != null) overlay.beginDragAt(localX); });
         }
 
         @JavascriptInterface public void beginDrag() {

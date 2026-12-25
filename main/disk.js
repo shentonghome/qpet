@@ -34,6 +34,17 @@ function check(pet, known) {
   }
   require('../shared/keeper').check(pet.keeper,[pet.pet.breed,...Object.keys(pet.companions||{})]);
 }
+// Guard the write boundary too. A late save from an older session must
+// never free an occupied slot, even if both snapshots validate separately.
+function addedPartners(old, next) {
+  if (!old) return true;
+  const owned = pet => [pet.pet.breed,...Object.keys(pet.companions||{})];
+  const earlier=owned(old), later=owned(next);
+  if (earlier.some(id=>!later.includes(id)) ||
+      old.keeper?.slots.some((id,i)=>id!==null && id!==next.keeper?.slots[i]))
+    throw Object.assign(Error('已领养的伙伴不能移除、替换或调换卡槽。'),{code:'ROSTER'});
+  return later.length>earlier.length;
+}
 function parse(data) {
   const value = JSON.parse(data,(k,v)=>{
     if (['__proto__','prototype','constructor'].includes(k) || typeof v==='number'&&!Number.isFinite(v))
@@ -127,7 +138,9 @@ function openStore(dir, vault, known, warn) {
     try {
       const file=path.join(dir,name);
       const text=encode(name,value);
+      if(name==='state.json' && !previous.has(name)) read(name,null);
       const before=previous.get(name);
+      const added=name==='state.json' && addedPartners(before && parse(before),value);
       if (before===text && fs.existsSync(file)) return true;
       const protectOld=name==='state.json' && before && !parse(before).storageVersion;
       if (protectOld && !fs.existsSync(file+'.pre-0.5')) {
@@ -139,8 +152,15 @@ function openStore(dir, vault, known, warn) {
       }
       atomic(file,text);
       previous.set(name,text);
+      // The primary rename is the commit point. From here on the adoption
+      // succeeded. Refresh recovery immediately, even on the first adoption.
+      if(added) {
+        try { atomic(file+'.bak',text); }
+        catch { notify('roster-backup','已保存新伙伴，但自动备份未更新，请检查磁盘空间并导出小窝备份。'); }
+      }
       return true;
-    } catch {
+    } catch (err) {
+      if(err.code==='ROSTER') { notify('roster',err.message+'原存档已保留。'); return false; }
       notify(name+'-write','未能保存 '+name+'，请检查磁盘空间、目录权限和系统安全存储。');
       return false;
     }

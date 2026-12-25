@@ -22,7 +22,7 @@
     <button data-tab="family" class="active">我的伙伴</button>
     <button data-tab="diary">成长日记</button>
     <button data-tab="comfort">陪伴偏好</button>
-    <button data-tab="brain">对话与行为</button>
+    <button data-tab="brain">心有灵犀</button>
     <button data-tab="desktop">桌面与天气</button>
   </nav>
   <main>
@@ -113,6 +113,8 @@
         <output id="scoreLevelText" for="musicLevel"></output>
         <button class="mini-btn" type="button" id="hearMusic">试听</button>
       </div>
+      <label class="check"><input type="checkbox" data-pref="listenAlong">其他应用播放时，轻轻调低背景音乐</label>
+      <div class="hint">只看系统提供的播放状态，不录音、不读取曲名。视频也可能触发，无法区分时会跳过。</div>
       <div class="hint" id="scoreHint">根据场景、性格和心情自动选曲。安静陪伴三分钟后淡出，勿扰时暂停。</div>
     </div>
     <h3>叫声和小动静</h3>
@@ -161,7 +163,19 @@
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>
-    <h3>提醒</h3>
+    <div id="careAlerts" hidden>
+      <h3>小窝来信</h3>
+      <div class="weather-box">
+        <div class="hint">离开小窝后，仅为当前伙伴发送本机通知，每天最多两次。支持定时免打扰。</div>
+        <label class="check"><input type="checkbox" data-care="feed">想吃饭</label>
+        <label class="check"><input type="checkbox" data-care="water">想喝水</label>
+        <label class="check"><input type="checkbox" data-care="scoop">需要打扫（静默）</label>
+        <label class="check"><input type="checkbox" data-care="heal">身体不舒服</label>
+        <label class="check"><input type="checkbox" data-care="private">在锁屏上隐藏详情</label>
+        <div class="hint" role="status" id="careHint"></div>
+      </div>
+    </div>
+    <h3>我的提醒</h3>
     <div class="weather-box">
       <div class="interval">
         <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动</label>
@@ -175,9 +189,15 @@
     </div>
   </section>
   <section id="brain" hidden>
-  <h3>大模型（OpenAI 兼容接口）</h3>
+    <div class="mind-heading"><h3>心有灵犀</h3><span>大模型 · 对话与自主陪伴</span></div>
+    <div class="mind-card">
+      <div class="mind-summary"><i id="modelLamp" aria-hidden="true"></i><div><b id="modelState" role="status">本地陪伴</b>
+        <div id="modelName"></div></div><button class="mini-btn" id="editModel">配置模型</button></div>
+      <div id="modelFeedback" role="status" class="hint"></div>
+      <details id="modelForm">
+        <summary>OpenAI 兼容接口</summary>
   <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
-  <label>Base URL</label>
+  <label for="inBaseUrl">服务地址（Base URL）</label>
   <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
   <label for="inModel">模型名</label>
   <input id="inModel" type="text" placeholder="模型提供方给出的名称">
@@ -193,8 +213,14 @@
     </div>
     <div class="hint">浅睡间隔设为 0 即关闭浅睡思考。间隔越短，可能产生的用量越大。</div>
     <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
-    <div id="usage"></div>
   </details>
+  <label class="check" id="eraseKeyRow" hidden><input type="checkbox" id="eraseModelKey">清除已保存的密钥</label>
+  <button class="mini-btn" id="testModel" type="button">保存并测试连接</button>
+  <div class="hint">测试会发送一条简短请求，可能产生少量费用。请先确认服务地址。</div>
+  </details>
+  </div>
+  <div id="usage"></div>
+  <label class="check" id="invitationRow"><input type="checkbox" data-pref="modelInvitation">允许伙伴偶尔邀请我试试大模型</label>
   </section>
   <section id="debug" hidden>
     <div class="lab-head"><h3>动作调试</h3>
@@ -244,6 +270,7 @@
   </section>
   <section id="desktop" hidden>
   <div id="localBackup" hidden>
+    <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">只用手指摸摸和拍拍，隐藏画面里的手</label>
     <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
     <h3>给小窝搬家</h3>
     <div class="weather-box">
@@ -259,8 +286,9 @@
   <div id="tabletMode" hidden>
     <h3>悬浮陪伴</h3>
     <div class="weather-box">
-      <p>第一次打开需要允许 QPet 显示在其他应用上层。手机默认超迷你，平板稍大。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回到应用时，小窗会自动收起。</p>
+      <p>第一次打开需要允许 QPet 显示在其他应用上层。手机默认超迷你，平板稍大。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回到小窝时暂时收起，回到桌面后恢复。</p>
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
+      <button type="button" class="mini-btn" id="stopFloating" hidden>关闭悬浮陪伴</button>
     </div>
   </div>
   <div class="desktop-controls">

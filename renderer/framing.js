@@ -1,4 +1,6 @@
 import { V, clamp, lerp, smooth } from './math.js';
+import { visitFrame } from './cursorVisit.js';
+import { windowAngle } from './windowWatch.js';
 import { retrieves, discFlight, discRadius } from './disc.js';
 
 // The welcome carousel and room share the same GPU budget on large tablets.
@@ -70,6 +72,11 @@ export function framePet(camera, animator, dt, view) {
   if (animator.orientationSource === 'chat') theta *= 0.38;
   const shot=animator.sceneShot;
   if(shot)theta=shot[3];
+  // Frame the pet and the window together. Shift the lens, not the
+  // resting paws, leaving room on the side where the visitor lands.
+  const scene=animator.moment;
+  const watching=scene?.window && scene.kind!=='dove' ? smooth(.08,1.62,scene.t)*(1-scene.leave) : 0;
+  theta=lerp(theta,0,watching);
   const yaw = view.orbitYaw || 0;
   theta += yaw;
   animator.viewerYaw = yaw;
@@ -81,7 +88,7 @@ export function framePet(camera, animator, dt, view) {
     0.056 * p.scratch +
     0.173 * p.dine +
     0.26 * p.nest +
-    0.181 * p.bellyUp +
+    (0.181 + .32*(p.lovie || 0)) * p.bellyUp +
     0.18 * p.claw +
     0.085 * (animator.quiltWeight || 0) +
     0.048 * (animator.bedWeight || 0) +
@@ -106,7 +113,8 @@ export function framePet(camera, animator, dt, view) {
   const room=flight?smooth(.11,1.38,flight.t)*smooth(7.82,6.11,flight.t):0;
   const inspecting = smooth(.028,.84,Math.hypot(Math.sin(.5*yaw)*2,view.orbitPitch||0));
   const tight = inspecting * smooth(.54,1.04,camera.aspect);
-  const natural=shot?Math.max(shot[5]/(2*tan),shot[6]/(2*ratio)):Math.max(shotDistance(animator),S.drop?13.48:0);
+  const baseDistance=shot?Math.max(shot[5]/(2*tan),shot[6]/(2*ratio)):Math.max(shotDistance(animator),S.drop?13.48:0);
+  const natural=lerp(baseDistance,Math.max(2.48/tan,3.19/ratio)*rig.root.scale.x,watching);
   // Once the viewer orbits, follow the actual silhouette. A fixed long
   // tracking lens from the side makes a foreshortened animal look tiny.
   const wide=lerp(natural,Math.min(natural,9.76),tight);
@@ -122,6 +130,10 @@ export function framePet(camera, animator, dt, view) {
   const target = V(x, 1.98 - 0.206 * p.lie + 0.145 * (guide - 12.85) - 0.369 * p.dine, 0.116 * p.stand);
   // Keep the paws on the same desktop baseline as the animal grows.
   if(shot) target.set(shot[0],shot[1],shot[2]);
+  if(watching){
+    target.x=lerp(target.x,scene.side*1.31*rig.root.scale.x,watching);
+    target.y=lerp(target.y,1.58,watching);
+  }
   target.y=lerp(target.y,2.459,room)+.441*(animator.skylight||0);
   target.y -= (1 - rig.root.scale.x) * 0.51;
   const bed = animator.bedWeight||0;
@@ -257,6 +269,52 @@ export function framePet(camera, animator, dt, view) {
     camera.position.lerp(eye, close);
     camera.lookAt(target.set(view.tx, view.ty, view.tz).lerp(center, close));
   }
+  if(animator.cursorVisit)visitFrame(camera,animator);
+  camera.userData.focus=null;
+  if(scene?.kind==='dove') windowShot(camera,view,scene,rig);
+}
+
+// Approach along the arc behind the kitten, then drift a few centimetres
+// across the rail. A tap changes the return path without cutting the shot.
+function windowShot(camera,view,m,rig){
+  const scale=rig.root.scale.x;
+  const {t,dt,side,leave,startled}=m;
+  const enter=smooth(.04,1.36,t)*(1-leave);
+  const close=smooth(.52,2.97,t)*(1-(startled?smooth(.21,1.73,dt):smooth(-1.68,.04,dt)));
+  const focus=smooth(1.97,3.28,t)*(1-(startled?smooth(.04,.84,dt):smooth(-1.83,-.62,dt)));
+  const back=startled?smooth(.53,1.98,dt):0;
+  const ratio=Math.min(1,camera.aspect);
+  const elevation=lerp(.16,.315,close);
+  const drift=side*(.066*Math.sin(.74*t)+.013);
+  const azimuth=lerp(side*windowAngle,drift,close)-side*.058*back;
+  const pivot=V(0,lerp(1.92,2.38,close)-.28*back,lerp(-.936,-1.1,close)*(1-back));
+  const distance=lerp((13.6-4.58*back)/Math.pow(ratio,.956),6.61/Math.pow(ratio,.883),close);
+  const horizontal=distance*Math.cos(elevation);
+  const eye=V(Math.sin(azimuth)*horizontal,distance*Math.sin(elevation),Math.cos(azimuth)*horizontal).add(pivot);
+  for(const v of [pivot,eye])v.applyAxisAngle(V(0,1,0),-side*windowAngle).multiplyScalar(scale);
+  if(back>0){
+    const follow=rig.head.getWorldPosition(V()).sub(pivot);
+    follow.multiply(V(.86,.83,.87)).multiplyScalar(back);
+    pivot.add(follow);
+    eye.add(follow);
+  }
+  camera.position.lerp(eye,enter);
+  camera.lookAt(V(view.tx,view.ty,view.tz).lerp(pivot,enter));
+  camera.userData.focus={amount:focus,near:scale*(distance+.84),far:scale*(distance+2.7)};
+}
+
+// Snapshot before the lift pose changes the pet's screen footprint.
+export function petSpan(camera,rig){
+  camera.updateMatrixWorld();
+  let from=1,to=0;
+  for(const [part,radius] of [[rig.head,1.14*rig.S.head[0]],[rig.torso,.87*rig.S.build[0]]]){
+    const p=part.getWorldPosition(V()).applyMatrix4(camera.matrixWorldInverse);
+    const projection=.5*camera.projectionMatrix.elements[0]/Math.max(.1,-p.z);
+    const center=.5+p.x*projection, half=radius*rig.root.scale.x*projection;
+    from=Math.min(from,center-half);
+    to=Math.max(to,center+half);
+  }
+  return {from:clamp(from),to:clamp(to)};
 }
 
 // Pick a few posed volumes instead of raycasting thousands of hairs or the

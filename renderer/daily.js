@@ -19,13 +19,24 @@ const movement={sniff_food:dinner,talk_back:reply};
 const paws={glass_single:'single',glass_pair:'pair',glass_high:'high',reach_out:'single'};
 const seated=()=>({});
 const laying=()=>rest();
-export const dailyLocks=['company','look_up','look_back','belly_sun','paws_sleep','nod_off','tidy','sulk','shy',
-  'hide_box','pom','duck','shake_hands','fortune','keyboard','carried',...Object.keys(paws),...Object.values(signatures),...Object.keys(personalMoves)];
+export const dailyLocks=['joy_turn','company','look_up','look_back','belly_sun','paws_sleep','nod_off','tidy','sulk','shy',
+  'lovie','hide_box','pom','duck','shake_hands','fortune','keyboard','carried',...Object.keys(paws),...Object.values(signatures),...Object.keys(personalMoves)];
 
 export function dailyMoves(breed){
   const dog=isDog(breed);
   const moves={
-    shake_hands:seated,fortune:seated,keyboard:seated,carried:seated,
+    // Follow the tangent of a small circle. Feet build cadence before the
+    // turn, the ears lead, then the tail catches up after the last step.
+    joy_turn:({u})=>{
+      const k=clamp((u-.12)/.72), pace=4*k*(1-k), angle=2*PI*smooth(0,1,k);
+      const side=['british','tuxedo','husky','bichon'].includes(breed)?-1:1;
+      const r=dog?.48:.414;
+      return {stand:1,yaw:side*angle,x:side*r*(1-cos(angle)),z:r*sin(angle),
+        walk:.82*pace,run:.129*pace,sway:.045*side*pace,tilt:-side*.095*pace,
+        look:side*.273*gate(u,.07,.83,.145),nod:-.12+.07*sin(angle*4)*pace,
+        smile:.84,wag:(dog?.68:.36)*sin(u*PI*11),tailLift:.27*pace,earL:-.08,earR:.04};
+    },
+    lovie:seated,shake_hands:seated,fortune:seated,keyboard:seated,carried:seated,
     company:laying,look_up:seated,look_back:seated,hide_box:seated,sulk:seated,shy:seated
   };
   if(dog)moves.duck=seated;
@@ -154,7 +165,25 @@ export function sampleDaily(a,p,ctx){
   }
   if(!dailyLocks.includes(id))return;
   p.aperture=1;
-  if(['company','look_back','look_up'].includes(id)){
+  if(id==='lovie'){
+    const step=pulse(u,.04,.11,.235,.314), down=smooth(.33,.56,u);
+    const dip=pulse(u,.393,.515,.574,.657), hug=smooth(.54,.71,u);
+    const proud=pulse(u,.054,.165,.266,.365), blink=pulse(u,.69,.81,.89,.989);
+    Object.assign(p,{stand:1,lie:down,walk:.53*step,
+      x:-.18*round.side*(1-down),z:-.69*(1-smooth(.053,.31,u)),
+      yaw:round.side*(.19-.33*down),look:-round.side*.143*proud,
+      headY:.122*proud+.125*down-.079*dip,headZ:-.109*down,
+      nod:-.14*proud+.29*dip+.089*hug,tilt:round.side*(.114*proud-.081*blink),
+      reach:.24*down,tailLift:.32*proud,smile:.23+.59*blink,
+      eyes:p.eyes*(1-.993*blink),jaw:.151*(1-hug),tongue:0});
+    p.wag+=.41*proud*sin(clock*(rig.S.dog?9:3.1));
+    // Set the toy down, nose it to one side and catch it with the other paw.
+    const play=smooth(29,64,a.mods.energy);
+    p.lovieTap=play*round.side*(pulse(u,.61,.655,.662,.711)-.65*pulse(u,.71,.735,.742,.79));
+    p.gazeX+=.124*p.lovieTap;
+    p.nod+=.084*Math.abs(p.lovieTap);
+    a.sceneShot=[0,1.913-.603*down,.342,.04,.171+.122*down,5.02-.84*down,4.44];
+  }else if(['company','look_back','look_up'].includes(id)){
     a.sceneShot=company(p,id,u,clock,a.layer,rig.S.dog);
   }else if(['belly_sun','nod_off','paws_sleep'].includes(id)){
     a.sceneShot=resting(p,id,u*(id==='belly_sun'?15:16),clock,1,false);

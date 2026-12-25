@@ -140,7 +140,7 @@ function build(breed) {
   return { g, mat, h, rx, outline };
 }
 const restful = new Set(['idle', 'sit', 'daze', 'lie', 'curl', 'loaf','loaf_paws', 'chin_rest', 'sleep', 'sunbathe',
-  'company','belly_sun','paws_sleep','nod_off','pillow_chin','soft_knead']);
+  'company','lovie','belly_sun','paws_sleep','nod_off','pillow_chin','soft_knead']);
 export class Bed {
   constructor(root) {
     this.root = root;

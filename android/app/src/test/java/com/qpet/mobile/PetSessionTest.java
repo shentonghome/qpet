@@ -33,6 +33,10 @@ import org.robolectric.shadows.ShadowSettings;
 @Config(sdk={26, 35}, qualifiers="sw390dp-w390dp-h825dp")
 public final class PetSessionTest {
     private static final String SAVE = "{\"version\":1,\"state\":{\"pet\":{\"name\":\"柚子\",\"breed\":\"orange\"}}}";
+    @Test public void dictationDoesNotChooseAnUnrelatedLanguage(){
+        assertTrue(Dictation.supports(java.util.Arrays.asList("en","zh_Hans_CN"),"zh-CN"));
+        assertFalse(Dictation.supports(java.util.Arrays.asList("en","ja-JP"),"zh-CN"));
+    }
     private RoomVault vault;
     @org.junit.Before public void installVault() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
@@ -63,6 +67,29 @@ public final class PetSessionTest {
             .put("digest",android.util.Base64.encodeToString(proof,android.util.Base64.NO_WRAP));
         assertTrue(AdminRoom.matches("abcd-efgh-jklm-npqr-stuv-wxyz",params));
         assertFalse(AdminRoom.matches("ABCD-EFGH-JKLM-NPQR-STUV-WXY2",params));
+    }
+
+    @Test public void neitherLateSavesNorRecoveryUndoAnAdoption() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs=app.getSharedPreferences("companions",0);
+        PetSession.Host host=app.session.new Host();
+        assertTrue(host.commitHome(SAVE));
+        assertEquals(SAVE,vault.open(prefs.getString("previous","")));
+        assertFalse(host.store(SAVE.replace("orange","british")));
+        JSONObject home=new JSONObject(SAVE);
+        JSONObject tutu=new JSONObject(SAVE.replace("orange","siamese")).getJSONObject("state");
+        home.put("companions",new JSONObject().put("siamese",new JSONObject().put("petState",tutu)));
+        home.put("keeper",new JSONObject().put("slots",new org.json.JSONArray("[\"orange\",null,\"siamese\"]")));
+        String both=home.toString();
+        assertTrue(host.commitHome(both));
+        assertFalse(host.store(SAVE));
+        assertFalse(host.commitHome(SAVE));
+        assertFalse(host.restore(SAVE));
+        home.getJSONObject("keeper").put("slots",new org.json.JSONArray("[\"siamese\",null,\"orange\"]"));
+        assertFalse(host.store(home.toString()));
+        assertEquals(both,host.load());
+        prefs.edit().putString("session","room1.incomplete").commit();
+        assertEquals(both,new PetSession(app,vault).new Host().load());
     }
 
     @Test public void encryptedRestartAndRecovery() throws Exception {
@@ -279,6 +306,9 @@ public final class PetSessionTest {
             WebView view = web(content);
             PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
             assertEquals(tablet,new JSONObject(host.environment()).getBoolean("tablet"));
+            assertTrue(view.getSettings().getUseWideViewPort());
+            assertFalse(view.getSettings().getLoadWithOverviewMode());
+            assertFalse(view.getSettings().supportZoom());
             host.store(SAVE);
             assertNull(shadowOf(activity).getNextStartedActivity());
             ShadowSettings.setCanDrawOverlays(false);
@@ -310,6 +340,19 @@ public final class PetSessionTest {
             service.get().undock();
             assertTrue(new JSONObject(host.environment()).isNull("docked"));
             c.resume();
+            for(int i=0;i<3;i++){
+                assertSame(view,web(content));
+                assertTrue(new JSONObject(host.environment()).getBoolean("keepFloating"));
+                assertFalse(new JSONObject(host.environment()).getBoolean("floating"));
+                c.pause().stop();
+                assertTrue(host.environment(),new JSONObject(host.environment()).getBoolean("floating"));
+                assertTrue(new JSONObject(host.environment()).getBoolean("large"));
+                assertNull(web(content));
+                c.restart().start().resume();
+            }
+            host.closePet();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(new JSONObject(host.environment()).getBoolean("keepFloating"));
             service.destroy();
             assertSame(view,web(content));
             assertFalse(new JSONObject(host.environment()).getBoolean("floating"));

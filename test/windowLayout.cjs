@@ -84,8 +84,17 @@ for (const [width, height, dpi] of [
           assert.equal(nearestEdge(full,area),null);
           assert.equal(nearestEdge(full,area,true),side);
           const dir=side==='left' ? -1 : 1;
-          const past={...full,x:full.x+dir*52};
+          const shallow={...full,x:full.x+dir*full.width*.49};
+          assert.equal(nearestEdge(shallow,area,false,dir*52,0),null);
+          const past={...full,x:full.x+dir*full.width*.58};
           assert.equal(nearestEdge(past,area,false,dir*52,0),side);
+          const cursor={x:dir<0?area.x:area.x+area.width-1,y:area.y+200};
+          assert.equal(nearestEdge(shallow,area,false,dir*52,0,{cursor}),side);
+          const neighbours=[{...area,x:area.x+dir*area.width}];
+          assert.equal(nearestEdge(past,area,false,dir*52,0,{cursor,neighbours}),null);
+          const near=petBounds(size,area,past,.4);
+          assert.ok(Math.abs(near.x-full.x)>.36*near.width);
+          contained(wheelBounds(near,area,{x:near.width/2,y:30}),area);
           assert.equal(nearestEdge(past,area,false,dir*52,280),null);
           assert.deepEqual(petBounds(size, area, full), full);
         }

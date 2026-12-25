@@ -3,6 +3,7 @@
 import * as T from './three.js';
 import {group,bead,star,glow,stem} from './miniatures.js';
 import {smooth,clamp,lerp,V} from './math.js';
+import {aquarium, watchWindow} from './windowWatch.js';
 const {sin,cos,PI}=Math;
 const tau=PI*2;
 export const personal=Object.freeze({
@@ -89,7 +90,7 @@ function sphere(g,x,color){
 }
 function makeParts(m,k) {
   const extras={};
-  if(k==='goldfish')extras.animate=goldfish(m);
+  if(k==='goldfish')extras.swim=aquarium(m,goldfish);
   if(k==='napkin'||k==='page')extras.animate=paper(m,k==='page'?.39:.207,k==='page'?0xfff6d8:0xfff1ee,k==='napkin');
   if(k==='citrus'){
     bead(m,[0xee641a,0xffbc31],0,0,0,.114,.105,.106);
@@ -172,9 +173,9 @@ export function keepsake(layer,kind,dir) {
   const parts=makeParts(m,kind);
   const sparks=Array.from({length:6},(_,i)=>star(layer,0,0,.042,i%2?0xffb345:0xff8d93));
   const two=!!parts.left;
-  const duration=two?8.86:kind==='bubble'?5.43:6.72;
+  const duration=two?8.86:kind==='bubble'?5.43:kind==='goldfish'?10.24:6.72;
   const visit={
-    duration, targets:[], choice:0,
+    duration, targets:[], choice:0,window:kind==='goldfish',
     tap(t,x,y){
       if(this.at!==undefined)return false;
       const target=this.targets.find(a=>Math.hypot(x-a.x,y-a.y)<a.r);
@@ -184,15 +185,16 @@ export function keepsake(layer,kind,dir) {
     },
     update(t,aspect,actor,camera) {
       const k=kind, picked=this.at!==undefined,elapsed=picked?t-this.at:-1;
-      const leave=picked?smooth(.12,.97,elapsed):smooth(duration-1.72,duration-.077,t);
+      const leave=picked&&!this.window?smooth(.12,.97,elapsed):smooth(duration-1.72,duration-.077,t);
       const travel=smooth(0,2.36,t);
       let x=dir*lerp(.922,.407,travel),y=-.679,size=1;
       const face=anchor(actor,camera,false);
       const floorY=-.672;
       if(k==='goldfish'){
-        x=dir*lerp(-.786,.756,smooth(0,5.32,t));
-        y=.654+.123*sin(t*2.7)-.072*cos(3.32*t)-.29*smooth(.53,.78,Math.abs(x));
+        x=dir*.592;y=-.162;
+        size*=smooth(0,.787,t);
         m.scale.x=dir;
+        this.fish=parts.swim(t,elapsed);
       }else if(k==='petal'||k==='crystal'){
         const ear=anchor(actor,camera,true);
         const first=k==='crystal'?ear:face;
@@ -260,7 +262,7 @@ export function keepsake(layer,kind,dir) {
       parts.animate?.(t);
       this.targets=!picked&&t>.35&&t<duration-1.15&&size>.41&&(!two||t>3.31)?
         (two?[-1,1].map(side=>({x:(side<0?parts.left:parts.right).position.x,y,r:.208,side})):
-        [{x,y,r:k==='page'?.279:.162}]):[];
+        [{x,y,r:k==='page'?.279:this.window?.299:.162}]):[];
       const blip=picked?elapsed:k==='bubble'?t-4.04:-1;
       for(const [i,s] of sparks.entries()){
         const a=i*tau/6,d=clamp(blip/.684);
@@ -270,6 +272,10 @@ export function keepsake(layer,kind,dir) {
         s.scale.setScalar(.034*sin(PI*d));
       }
       const side=this.choice||Math.sign(x)||dir;
+      if(this.window){
+        const {x:fishX,y:fishY}=this.fish;
+        return {x:x+dir*fishX,y:-y-fishY,moment:{t,kind:k,side,leave,window:true,fishX,fishY}};
+      }
       if(two)x=t>5.66?.29:sin(2.7*t)*.27;
       if(k==='maple'&&!picked&&t<2.43)x=-dir*.327;
       return {x:clamp(x,-.99,.99),y:clamp(-y,-.99,.99),moment:{t,kind:k,held:picked,side,elapsed,leave}};
@@ -286,6 +292,7 @@ export function react(actor,p){
     ornament.rotation.z=ornament.userData.baseAngle;
   }
   if(!m||p.sleep>.02||actor.touch||actor.drag.active||actor.chatOpen)return;
+  if(m.window)return watchWindow(actor,p,m);
   const {side:s,t,kind:k,leave,elapsed:e,held}=m;
   const bump=(at,w,x=t)=>Math.exp(-(((x-at)/w)**2));
   const watch=smooth(.13,.81,t)*(1-leave),paw=watch*bump(2.441,.37);
@@ -298,8 +305,42 @@ export function react(actor,p){
     p.shift-=s*.23*lift;
     p.nod+=.122*watch;
   }
-  if(k==='page'){p.headX+=s*.217*sin(t*3.4)*watch;p.tilt-=s*.163*watch;}
-  if(k==='bubble'){p.nod-=.29*bump(1.768,.211);p.bounce+=.096*bump(1.92,.211);}
+  if(k==='page'){
+    p.headX+=s*.217*sin(t*3.4)*watch;
+    p.tilt-=s*.163*watch;
+    p.earL+=.21*watch*bump(2.51,.125);
+    p.earR+=.24*watch*bump(2.73,.155);
+  }
+  if(k==='bubble'){
+    p.nod-=.29*bump(1.768,.211);
+    p.bounce+=.096*bump(1.92,.211);
+    if(!held)p.eyes*=1-.96*bump(4.12,.111);
+  }
+  if(k==='citrus'){
+    const sniff=watch*(bump(2.74,.137)+bump(3.21,.15));
+    p.headZ+=.11*sniff-.16*watch*bump(3.62,.24);
+    p.nod+=.099*sniff;
+    p.eyes*=1-.64*watch*bump(3.61,.186);
+  }
+  if(k==='napkin'){
+    const settle=watch*smooth(2.62,3.88,t);
+    p.nod+=.097*settle;
+    p.eyes*=1-.69*settle;
+    p.smile+=.46*settle;
+  }
+  if(k==='cups'&&!held){
+    // Check the wrong cup first, then do a double take at the reveal.
+    const surprise=bump(6.47,.38);
+    p.look+=watch*(-.34*bump(5.55,.44)+.26*surprise);
+    p.gazeX+=watch*(-.18*bump(5.37,.49)+.12*bump(6.27,.62));
+    p.nod-=.194*surprise;
+    p.pupil+=.22*surprise;
+  }
+  if(k==='flock'||k==='prism'){
+    const glance=watch*sin(t*(k==='flock'?2.7:2.223));
+    p.look+=.142*glance;
+    p.wag+=.18*watch*sin(7.54*t);
+  }
   if(k==='beam'){
     p.shift+=.083*sin(1.032*t-1.311)*watch;
     p.eyes*=1-.72*watch;
@@ -317,12 +358,18 @@ export function react(actor,p){
       p.nod+=.22*sneeze;
       p.eyes*=1-.92*sneeze;
       p.ears-=.14*sneeze;
+      p.tilt+=.111*watch*sin(22*t)*bump(4.1,.32);
+    }else{
+      p.wag+=.41*watch*sin(10*t)*bump(3.15,1.39);
     }
   }
   if(k==='petal'||k==='crystal') {
     p.eyes*=1-.524*bump(k==='petal'?2.18:3.45,.36);
     p.tilt+=.15*watch;
-    if(k==='crystal')p.earR+=.229*bump(2.91,.103);
+    if(k==='crystal'){
+      p.earR+=.229*bump(2.91,.103);
+      p.smile+=.57*watch*bump(4.06,.57);
+    }else p.headX+=s*.105*watch*bump(2.78,.51);
   }
   if(k==='ribbon'){
     const wind=smooth(.64,1.7,t)*(1-leave);
@@ -330,7 +377,7 @@ export function react(actor,p){
     p.tilt+=.148*wind;
     p.earL+=.21*wind*sin(13*t);
   }
-  if(k==='goldfish'||k==='maple'){
+  if(k==='maple'){
     p.tilt+=.151*watch*sin(3.17*t);
     p.wag+=.224*watch*sin(4.29*t);
   }

@@ -261,6 +261,9 @@
   const userOnly=new Set(['shake_hands','fortune','carried','keyboard']);
   function planAllowed(state, id, now = Date.now()) {
     if(userOnly.has(id) || !Object.hasOwn(ACTIONS,id))return false;
+    if(id==='lovie' && (state.sleeping || state.sick || state.doze || state.waking?.end>now ||
+        state.stats.energy<22 || state.stats.hydration<20 || state.stats.fullness<20 ||
+        state.preferences?.quiet || (state.lastLovie && now-state.lastLovie<9*60000)))return false;
     if(mind.meeting(state,now)&&!['lie','sit','loaf','loaf_paws','chin_rest','slow_blink','daze','sleep'].includes(id))return false;
     if (
       affection.has(id) &&
@@ -514,6 +517,7 @@
     ear: '耳朵',
     chin: '下巴',
     body: '后背',
+    rump: '尾巴根',
     belly: '肚皮',
     paw: '爪子',
     tail: '尾巴'
@@ -760,7 +764,7 @@
       (invited ||
         now < (state.shyUntil || 0) ||
         (info.count === 2 && !sensitive && !(part === 'chin' && mind.habits(state, now).chin)));
-    const touch = { part, style: 'pleased', personality: info.personality, delight: info.delight || 0 };
+    const touch = { part, hipPat:part==='rump' && isPat, style: 'pleased', personality: info.personality, delight: info.delight || 0 };
     if (shy && (retreat || sensitive || info.over)) {
       state.approachedUntil = 0;
       if (!sensitive) state.shyUntil = now + 9400;
@@ -804,6 +808,7 @@
           paw: dog ? '拉个钩，明天也一起玩！' : '肉垫借你捏一小下。',
           tail: dog ? '尾巴停不下来啦！' : '尾巴尖也要蹭蹭你～',
           body: '顺着毛摸，好舒服呀。',
+          rump: dog?'嘿嘿，尾巴要摇起来了。':'嗯，就这里，轻轻拍。',
           belly: '好痒呀，嘿嘿。',
           head: clingy ? '蹭蹭你的手心～' : info.say
         };
@@ -939,6 +944,7 @@
   // medical history or habit therefore survives a change of coat.
   const signature=catalog.map(b=>b.signature);
   const daily = {
+    lovie:['抱抱阿贝贝',11600],
     company:['陪你忙',14000], look_up:['仰头望你',12000], look_back:['回头望你',12000],
     belly_sun:['晒肚皮',15000,'cat'], nod_off:['撑不住了',16000,'cat'],
     paws_sleep:['捂眼睡',16000,'cat'], tidy:['回身理毛',13800,'cat'],
@@ -952,7 +958,7 @@
     ear_scout:['耳朵探路',5500,'devon'],dance_steps:['棉花小碎步',5800,'bichon'],
     herd_watch:['专注守候',7600,'collie'],sunny_smile:['暖暖的笑',7200,'samoyed'],
     secret_look:['偷偷回望',6300,'shiba'],parade:['展示新造型',6800,'yorkie'],
-    shake_hands:['握握手',7400], fortune:['拜年作揖',5800],
+    joy_turn:['开心转圈',4900],shake_hands:['握握手',7400], fortune:['拜年作揖',5800],
     keyboard:['假装打字',5400],carried:['被抱起来',4600], sulk:['生闷气',8400], shy:['有点胆怯',5800]
   };
   const personalActions=new Set();
@@ -1382,7 +1388,7 @@
     const toy=toyActions.includes(id);
     ACTIONS[id]={name,dur,importance:1,autonomy:!sleepStyles.includes(id) && !userOnly.has(id),daily:true,
       effects:toy ? {boredom:-11,mood:3,energy:-2} : {},
-      cond:toy ? s=>!s.sick && s.stats.energy>=16 : undefined,
+      cond:toy ? s=>!s.sick && s.stats.energy>=16 : id==='joy_turn'?s=>!s.sick&&s.stats.energy>=28:undefined,
       failSay:toy ? '让我歇一会儿，待会儿再玩。' : undefined};
   }
   // User-triggerable interactive actions (daze/giggle are autonomous only, never user-triggered)
@@ -1971,7 +1977,9 @@
     add('wink', 1.05);
     add('wave', 0.9);
     add('scratch', state.stats.hygiene < 45 ? 2.3 : 1);
-    add('shake', breed.species === 'dog' ? 1.5 : 0.54);
+    // Keep a full-body fur reset in the rotation even for quiet cats as the
+    // pool grows. Dogs still shake off more often.
+    add('shake', breed.species === 'dog' ? 1.5 : 1);
     if (breed.species === 'dog') add('blep', 1.47);
     add('run', breed.activeness * (state.stats.boredom > 65 ? 4 : 1.8));
   }
@@ -2129,6 +2137,7 @@
     if (state.feeling?.until>now)addAct(state.feeling.mood,13);
     else if(state.stats.mood<39 || (state.pet.personality==='tsundere' && history.familiarity<.32)) addAct('shy',4.3);
     addAct('company',3+history.familiarity*6);
+    addAct('lovie',mind.lovieInterest(state)*(quietNight || state.stats.mood<46 ? 6 : 4));
     addAct('look_up',2.2+history.familiarity*4);
     addAct('look_back',1.8+history.familiarity*4.5);
     addAct('tidy',1.5);
@@ -2451,6 +2460,7 @@
   }
 
   const COMMAND_RULES = [
+    [/^(?:给我看看|拿来|抱抱?|叼来|叼着)?(?:你的|自己的)?(?:阿贝贝|安抚玩具|lovie)[吧呀！!。~～ ]*$/i,'lovie'],
     [/^(?:来|请|你|给我|陪我|一起|玩|来个|宝宝)*(?:纸箱躲猫猫|躲进纸箱|躲猫猫|捉迷藏|hide_box)[吧啊呀！!。~～ ]*$/i,'hide_box'],
     [/晒肚皮|露肚皮|翻肚皮|四脚朝天|仰躺|^belly_sun$/,'belly_sun'],
     [/捂眼睡|捂着眼|蒙头睡|^paws_sleep$/,'paws_sleep'],
@@ -2506,7 +2516,7 @@
     [/吐吐?舌|伸舌|^blep\b/i, 'blep'],
     [/竖起?耳|动动耳|听一听|^listen\b/i, 'listen'],
     [/歪歪?头|歪个头|^tilt\b/i, 'head_tilt'],
-    [/^(转圈)/i, 'play'],
+    [/^(?:开心)?转(?:个)?圈/,'joy_turn'],
     [/铲屎|铲便便|清理便便|清理大便|便便|poop|scoop/i, 'scoop'],
     [/过来|过来呀|过来吧|come|here/i, 'come'],
     [/吃饭|吃点|喂食|喂我|吃吧|feed|food|eat/i, 'feed'],
@@ -2841,6 +2851,7 @@
       state.sleeping = false;
       state.sleepSince = 0;
       state.sleepStyle=null;
+      state.sleepToy='none';
       state.blanket = false;
       state.awakeSince = now;
       const hour = new Date(now).getHours();
@@ -3361,6 +3372,7 @@
     const name = state.pet.name || NAMES[state.pet.breed];
     const breed = getBreed(state.pet.breed);
     const lines = [];
+    if(state.ownerFeeling?.until>now)lines.push('刚才主人的感受（仅是短期线索）：'+state.ownerFeeling.kind);
     lines.push(
       '时间：' +
         (d.getMonth() + 1) +

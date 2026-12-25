@@ -1,12 +1,12 @@
-// Offline host for touch platforms. No WebView, native SDK or filesystem imports.
+// Offline-first host for touch platforms. No WebView, native SDK or filesystem imports.
 // Only this session advances the pet's simulated time, even in a floating window.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./petCore'),require('./interaction'),require('./dialogue'),
-      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'));
+      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'),require('./agency'));
   else root.QPetLocal = factory(root.QPetCore,root.QPetInteraction,root.QPetDialogue,
-    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper);
-})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper) {
+    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper,root.QPetAgency);
+})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper,agency) {
   'use strict';
   const known = id => core.BREEDS.some(b => b.id === id);
   const copy = data => JSON.parse(JSON.stringify(data));
@@ -49,6 +49,8 @@
     }
     activate(s) {
       this.state=s;
+      this.revision=(this.revision||0)+1;
+      this.modelDue=0;
       const now=this.now();
       s.memory=memory.sanitizeMemory(s.memory || memory.createMemory());
       s.behavior=null;
@@ -197,11 +199,16 @@
       let changed=false;
       const now=this.now(),host=this.host(()=>{ changed=true; });
       const res=actions.interact(this.state,id,part,host,now);
+      if(res.ok){
+        this.revision++;
+        agency.interacted(this.state,id,part,res,now);
+      }
       this.credit(keeper.interaction(id,res),now);
       if(changed||res.ok)this.broadcast();
       return res;
     }
     startToy(mode) {
+      this.revision++;
       const now=this.now(), s=this.state;
       core.mind.resolveOffer(s,now,'play');
       core.noteInteraction(s,now);
@@ -237,6 +244,8 @@
       const text=String(input||'').trim().slice(0,300);
       if (!text) return {reply:'',action:null};
       this.queue=[];
+      this.revision++;
+      agency.observe(s,'chat',now);
       const understood=dialogue.read(s,text,now);
       this.memAdd('chat_user',text,3);
       core.noteInteraction(s,now);
@@ -245,6 +254,27 @@
       const host=this.host(()=>{});
       const direct=actions.command(s,text,understood,request,host,now);
       this.credit(keeper.chat(request,direct),now);
+      if(!direct&&!understood.strict&&!s.sleeping&&this.model?.available('chat')){
+        this.playImmediate({actionId:'listen',dur:2100,source:'chat'},{preApplied:true});
+        this.broadcast();
+        const version=this.revision, link=this.model, generation=link.generation;
+        return link.think('chat',s,text).then(plan=>{
+          if(this.revision!==version||link!==this.model||generation!==link.generation||s.sleeping)
+            return {reply:'',action:null,state:this.state};
+          if(!plan){
+            const answer=actions.localAnswer(s,text,understood,host,this.now());
+            this.broadcast();
+            return answer;
+          }
+          const reply=plan.reply;
+          if(reply)this.memAdd('chat_pet',reply,3);
+          this.queue=plan.steps.map(step=>({...step,brain:plan}));
+          if(this.queue.length)this.queue[0].say=reply;
+          const acted=this.performNext(this.now(),'chat');
+          this.broadcast();
+          return {reply,action:acted?this.active?.action:null,notice:!acted,state:s};
+        });
+      }
       const result=direct || actions.localAnswer(s,text,understood,host,now);
       // Include the reply and XP in the same snapshot as the action.
       this.broadcast();
@@ -280,7 +310,8 @@
       }
       const dur=Math.round(Math.max(0.3,step.seconds||2)*1000);
       const mode=step.mode||'once';
-      const directed=['ui','command','local'].includes(source);
+      const directed=['ui','command','local','chat'].includes(source);
+      if(step.brain)agency.performed(s,step.brain,step,now);
       this.nextAction=now+dur;
       this.active={action:id,endsAt:this.nextAction,directed,startedAt:now,apply};
       if (step.offer) core.mind.startOffer(s,now,step.offer,step.wait);
@@ -288,7 +319,8 @@
       s.activityUntil=this.nextAction;
       s.behavior={actionId:id,mode,restingOn:step.restingOn,source,startedAt:now,endsAt:this.nextAction};
       this.emit({actionId:id,dur:step.payloadDur||dur,source,mode,directed,shot:step.shot,
-        touch:step.touch,say:step.say,emote:step.emote,need:step.need});
+        touch:step.touch,say:step.say,emote:step.emote,need:step.need,tone:step.tone,
+        score:step.score&&{id:step.score,until:Math.min(now+120000,step.brain?.windowEnd||now+45000)}});
       return true;
     }
     decay(now) {
@@ -311,10 +343,51 @@
         this.publish('ui',message);
       }
     }
+    performNext(now,source){
+      while(this.queue.length){
+        const step=this.queue.shift();
+        if(step.brain&&(!this.model?.status.ready||step.brain.windowEnd<now||
+            this.state.preferences?.quiet||platform.night(this.config.experience,now)||
+            !core.planAllowed(this.state,step.action,now)))continue;
+        if(this.start(step,source||(step.brain?'llm':step.resumePose?'resume':'auto'),now,true))return true;
+      }
+      return false;
+    }
+    // Never block the room clock on a service. If the user has moved on, discard
+    // the late plan instead of interrupting their new gesture or a sleeping pet.
+    planAhead(now,kind) {
+      const link=this.model,s=this.state;
+      if(!link?.available(kind)||now<this.modelDue||platform.night(this.config.experience,now)||
+        s.preferences?.quiet||this.pausedMind)return;
+      const sleep=kind==='sleep';
+      const secs=sleep?link.config.sleepAutonomyMinutes*60:link.config.autonomySeconds;
+      if(!secs||sleep&&now-s.sleepSince<secs*1000)return;
+      this.modelDue=now+secs*1000;
+      const version=this.revision,generation=link.generation;
+      link.think(kind,s).then(plan=>{
+        if(!plan||link!==this.model||link.generation!==generation||this.revision!==version||
+           this.pausedMind||this.docked||s.sleeping!==sleep||(!sleep&&this.active?.directed)||
+           platform.night(this.config.experience,this.now())||s.preferences?.quiet)return;
+        if(sleep){
+          if(plan.dream)this.publish('ui',{type:'dream'});
+        }else if(plan.steps.length){
+          this.queue=plan.steps.map(step=>({...step,brain:plan}));
+          // A local fallback can be a 45 s rest. Give a successful reply a
+          // natural transition before its plan expires, even on a 15 s budget.
+          // Never cut a moving gesture or the owner's interaction short.
+          const current=this.active;
+          if(current?.apply && s.behavior?.mode==='hold' && s.behavior.source==='auto'){
+            const end=Math.max(current.startedAt+3300,this.now()+550);
+            if(end<this.nextAction)this.nextAction=current.endsAt=s.activityUntil=s.behavior.endsAt=end;
+          }
+        }
+      });
+    }
     tick({visible=true,docked=false,busy=false,ownerActive=true}={}) {
       const now=this.now();
       const s=this.state;
       if (!s) return;
+      this.pausedMind=!visible||busy||docked||!ownerActive;
       if(s.pendingOffer) core.mind.resolveOffer(s,now,null,!visible || docked);
       if (docked!==this.docked) {
         this.docked=docked;
@@ -332,7 +405,8 @@
         this.broadcast();
       }
       this.checkBreak(now,ownerActive);
-      if (busy || docked || s.sleeping) return;
+      if (busy || docked) return;
+      if(s.sleeping) { this.planAhead(now,'sleep');return; }
       const engaged=!!this.active?.directed && now<this.nextAction;
       const need=core.shouldSleep(s,now) || (!core.protectedAwake(s,now) && s.napUntil>now);
       if (need || s.waking || s.doze) {
@@ -385,11 +459,11 @@
         const kind=core.mind.wish(s,now,info);
         if(kind) this.queue=core.mind.offerSteps(s,kind,info);
       }
-      if (!this.queue.length) this.queue=core.localPlanSteps(s,now,45,this.random).steps.slice();
-      while (this.queue.length) {
-        const step=this.queue.shift();
-        if (this.start(step,step.resumePose?'resume':'auto',now,true)) break;
+      if (!this.queue.length) {
+        this.planAhead(now,'awake');
+        this.queue=core.localPlanSteps(s,now,45,this.random).steps.slice();
       }
+      this.performNext(now);
       if (!this.active) this.nextAction=now+1600;
       this.broadcast();
     }

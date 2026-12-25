@@ -1,4 +1,4 @@
-import { BedPlayer, restful, eventCue } from './ambience.js';
+import { BedPlayer, restful, eventCue, doveBuffer } from './ambience.js';
 import { MusicDirector, hold } from './music.js';
 import { MotionCues, motionClips } from './motionAudio.js';
 
@@ -54,6 +54,7 @@ export class PetSound {
     this.breath=new BedPlayer(this);
     this.cues = new Set();
     this.cache = new Map();
+    this.dovePlayed = new WeakMap();
     this.history = new CallHistory();
     this.volume = 0;
     this.nextAuto = 0;
@@ -69,7 +70,9 @@ export class PetSound {
     if(!prefs.ambiance||this.quiet)this.room.stop();
     if(!prefs.voice||!prefs.purr||!prefs.purrVolume||!this.volume)this.breath.stop();
     if (prefs.voice===false || (!prefs.purr && this.clip === 'purr')) this.stopVoice();
-    if (!prefs.chimes) for (const cue of this.cues) if (cue.bell) this.fadeCue(cue);
+    for (const cue of this.cues) {
+      if ((!prefs.chimes && cue.bell) || (prefs.voice === false && cue.clip === 'dove-coo')) this.fadeCue(cue);
+    }
     if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, docked?.58:.16);
   }
   unlock() {
@@ -80,8 +83,16 @@ export class PetSound {
         this.ctx = new AudioContext({ latencyHint: 'interactive' });
         this.master = this.ctx.createGain();
         this.master.gain.value = this.volume;
-        this.master.connect(this.ctx.destination);
-        this.music.attach(this.ctx);
+        // Share headroom between calls, purring, room tone and the score.
+        const mix=this.ctx.createDynamicsCompressor();
+        mix.threshold.value=-6;
+        mix.knee.value=5;
+        mix.ratio.value=14;
+        mix.attack.value=.003;
+        mix.release.value=.19;
+        mix.connect(this.ctx.destination);
+        this.master.connect(mix);
+        this.music.attach(this.ctx,mix);
       }
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     } catch { /* Audio is optional on devices without an output route. */ }
@@ -131,7 +142,7 @@ export class PetSound {
     if (!this.cues.delete(cue)) return;
     const t = this.ctx.currentTime;
     hold(cue.gain.gain,t);
-    const length=cue.owner?.visitor?.55:.18;
+    const length = cue.owner?.kind === 'dove' ? .075 : cue.owner?.visitor ? .55 : .18;
     cue.gain.gain.linearRampToValueAtTime(0,t+length);
     cue.source.stop(t+length+.02);
   }
@@ -139,6 +150,21 @@ export class PetSound {
     if (!this.volume || !this.ctx || this.ctx.state !== 'running') return;
     const data = await this.buffer(cue.clip);
     if (!data || (owner?owner!==this.special:motion!==this.motion) || !this.volume || this.ctx.state !== 'running') return;
+    this.startEffect(cue, data, owner);
+  }
+  doveCue(kind, owner = null) {
+    if (!this.volume || this.quiet || this.ctx?.state !== 'running') return;
+    if (kind !== 'coo' && kind !== 'wings') return;
+    if (kind === 'coo' && this.prefs.voice === false) return;
+    if (kind === 'wings') {
+      for (const cue of this.cues) if (cue.clip === 'dove-coo') this.fadeCue(cue);
+    }
+    const clip = 'dove-' + kind;
+    if (!this.cache.has(clip)) this.cache.set(clip, doveBuffer(this.ctx, kind));
+    this.startEffect({clip, level:kind === 'coo' ? .037 : .155, rate:.986 + Math.random() * .028},
+      this.cache.get(clip), owner);
+  }
+  startEffect(cue, data, owner) {
     const bell = ['chime','jingle','tinkle'].includes(cue.clip);
     if (bell && !this.prefs.chimes) return;
     if (this.cues.size >= 3) this.fadeCue(this.cues.values().next().value);
@@ -210,6 +236,19 @@ export class PetSound {
     if(!feature)return;
     let cue;
     if(feature.visitor) {
+      if (feature.kind === 'dove') {
+        const takeoff = feature.obj.takeoff;
+        const flying = opts.elapsed >= takeoff;
+        const kind = flying ? 'wings' : 'coo';
+        const age = opts.elapsed - (flying ? takeoff : 2.15);
+        // Keep this per visit even if the mixer is briefly muted and resumed.
+        const last = this.dovePlayed.get(feature);
+        if (age >= 0 && age < .35 && last !== kind && last !== 'wings') {
+          this.dovePlayed.set(feature, kind);
+          this.doveCue(kind, feature);
+        }
+        return;
+      }
       if(feature.kind==='bubble'&&feature.obj?.at!==undefined)return;
       cue=eventCue(feature.kind,opts.elapsed,dog);
       if(feature.kind==='snowball'&&opts.elapsed>3.56&&opts.elapsed<3.89)cue={clip:'huff',level:.154,rate:1.13};

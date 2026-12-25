@@ -51,7 +51,7 @@ public final class PetOverlayService extends Service {
     private WindowManager windows;
     private WindowManager.LayoutParams params;
     private FrameLayout frame;
-    private boolean registered, showingNotice, closing;
+    private boolean registered, showingNotice, closing, parked;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -120,7 +120,7 @@ public final class PetOverlayService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void syncScreen() {
+    void syncScreen() {
         if (closing) return;
         boolean off = !getSystemService(PowerManager.class).isInteractive() ||
                 getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
@@ -141,6 +141,7 @@ public final class PetOverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED |
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
@@ -192,8 +193,28 @@ public final class PetOverlayService extends Service {
         session.refresh();
     }
 
+    void park() {
+        ui.removeCallbacks(collapse);
+        showingNotice=false;
+        box.end(false);
+        parked=true;
+        if(frame!=null)frame.setVisibility(android.view.View.GONE);
+    }
+
+    FrameLayout unpark() {
+        if(closing || frame==null || !available()) { close(); return null; }
+        try {
+            fit();
+            layout();
+            parked=false;
+            windows.updateViewLayout(frame,params);
+            frame.setVisibility(android.view.View.VISIBLE);
+            return frame;
+        } catch(RuntimeException lost) { close(); return null; }
+    }
+
     private void resize() {
-        if (closing || frame == null) return;
+        if (closing || frame == null || parked) return;
         layout();
         try { windows.updateViewLayout(frame, params); }
         catch (RuntimeException permissionLost) { close(); }
@@ -201,6 +222,7 @@ public final class PetOverlayService extends Service {
 
     String side() { return box.side(); }
     void beginDrag() { box.start(); }
+    void beginDragAt(float x) { box.start(x); }
     void dragBy(float dx, float dy) {
         String was = box.pending();
         if (box.drag(dx,dy)) resize();

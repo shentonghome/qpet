@@ -524,7 +524,7 @@ function initialBounds() {
   const display = known
     ? screen.getDisplayMatching({ width: 240, height: 350, ...previous })
     : screen.getPrimaryDisplay();
-  return petBounds(config.petSize, display.workArea, previous);
+  return petBounds(config.petSize, display.workArea, previous,.4);
 }
 
 function applyBounds(window, next) {
@@ -564,7 +564,7 @@ function reflowPet() {
   if (!win || win.isDestroyed() || dragPos) return;
   if (config.dockSide) return placeDock();
   const b = win.getBounds();
-  applyBounds(win, petBounds(config.petSize, screen.getDisplayMatching(b).workArea, b));
+  applyBounds(win, petBounds(config.petSize, screen.getDisplayMatching(b).workArea, b,.4));
   config.window = win.getBounds();
   syncDebugWindow();
 }
@@ -720,7 +720,8 @@ function createWindow() {
     guestVisit=null;
     companionMode='';
   });
-  win.loadURL('app://qpet/renderer/index.html');
+  win.loadURL('app://qpet/renderer/index.html'+(justAdopted?'#hello':''));
+  justAdopted=false;
   win.once('ready-to-show', function () {
     win?.showInactive();
   });
@@ -770,6 +771,7 @@ function openSettingsWindow(tab) {
     settingsWin.show();
     settingsWin.focus();
     if(lab)settingsWin.webContents.send('qpet:openLab');
+    if(tab==='brain')settingsWin.webContents.send('qpet:openBrain');
     return;
   }
   const area = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea;
@@ -796,7 +798,7 @@ function openSettingsWindow(tab) {
     }
   });
   settingsWin.setMenuBarVisibility(false);
-  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':''));
+  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':''));
   settingsWin.once('ready-to-show', function () {
     if (settingsWin) settingsWin.show();
     sendToRenderer('pet:config', publicConfig());
@@ -1087,6 +1089,7 @@ function publicConfig() {
       ? cornerLook(config.window, screen.getDisplayMatching(config.window).workArea) : 0,
     experience: preferences(config.experience),
     llm: {
+      configured: !!(config.llm.configured || config.llm.enabled || readSecretField('llm') || config.llm.model!==DEFAULT_CONFIG.llm.model || config.llm.baseUrl!==DEFAULT_CONFIG.llm.baseUrl),
       contextSize: config.llm.contextSize || 8192,
       baseUrl: config.llm.baseUrl,
       model: config.llm.model,
@@ -1565,7 +1568,7 @@ async function sharedPlan(v) {
 function notifyLlm() {
   const status=currentLlmStatus();
   sendToRenderer('pet:llm',status);
-  settingsWin?.webContents.send('pet:llm',{busy:status.busy,lastAt:status.lastAt});
+  settingsWin?.webContents.send('pet:llm',status);
 }
 function beginLlm(phase) {
   const job = (requestJob = { phase, canceled: false });
@@ -1642,7 +1645,7 @@ async function llmChatRaw(messages, opts) {
     llmCalls.push(Date.now());
     stats().requests++;
     const resp = await fetch(url, {
-      method: 'POST',
+      method: 'POST',redirect:'error',
       headers: key
         ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }
         : { 'Content-Type': 'application/json' },
@@ -1650,7 +1653,7 @@ async function llmChatRaw(messages, opts) {
       signal: controller.signal
     });
     const text = await resp.text();
-    if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + text.slice(0, 160));
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
     let data;
     try {
       data = JSON.parse(text);
@@ -1661,7 +1664,7 @@ async function llmChatRaw(messages, opts) {
     if (job?.canceled) throw new Error('superseded');
     context.usage(stats(), data?.usage);
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
-    if (!msg) throw new Error('empty response');
+    if (!msg || (!String(msg.content||'').trim()&&!msg.tool_calls?.length)) throw new Error('empty response');
     const content = typeof msg.content === 'string' ? msg.content.trim() : '';
     const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
     llmLog({
@@ -1691,7 +1694,7 @@ async function llmChatRaw(messages, opts) {
       durationMs: Date.now() - startedAt,
       error: msg
     });
-    llmStatus.lastError = msg.slice(0, 120);
+    llmStatus.lastError = /^HTTP \d{3}$/.test(msg)?msg:controller.signal.aborted?'连接超时':'无法连接或回复格式不符';
     llmStatus.lastSource = 'error';
     llmStatus.lastAt = Date.now();
     throw e;
@@ -3564,6 +3567,27 @@ function setupIpc() {
 
   ipcMain.handle('qpet:saveConfig', function (e, patch) {
     patch = patch || {};
+    if (patch.llm) {
+      const llm={...config.llm,...patch.llm};
+      const url=String(llm.baseUrl||'').trim();
+      if(llm.enabled||url&&url!==config.llm.baseUrl){
+        let dest;
+        try{dest=new URL(url);}catch{}
+        if(!dest||!['https:','http:'].includes(dest.protocol)||dest.username||dest.password||dest.hash||dest.search||url.length>300)
+          throw Error('请检查服务地址');
+      }
+      if(llm.enabled&&!String(llm.model||'').trim())throw Error('请填写模型名');
+      const moved=url.replace(/\/+$/,'')!==String(config.llm.baseUrl||'').replace(/\/+$/,'');
+      if(moved&&readSecretField('llm')&&typeof patch.modelKey!=='string')
+        throw Error('更改服务地址时，请重新输入密钥或勾选清除密钥');
+      if(typeof patch.modelKey==='string'){
+        interruptBackground(true);
+        clearConnection();
+        writeSecretField('llm',patch.modelKey);
+      }
+      if(llm.enabled||moved||llm.model!==config.llm.model||config.llm.enabled||patch.modelKey)
+        config.llm.configured=true;
+    }
     config.experience = preferences(config.experience, patch.experience);
     if (!config.experience.systemEvents) desk.reset();
     if (config.dockSide && !config.experience.snap) setDock(null);
@@ -3790,6 +3814,14 @@ function setupIpc() {
   ipcMain.on('qpet:companionMode',(e,mode)=>{
     if(e.sender!==win?.webContents)return;
     if(guestVisit)return;
+    if(mode==='cursor-end'){
+      if(companionMode==='cursor')companionMode='';
+      return;
+    }
+    if(mode==='cursor'){
+      if(!companionMode&&!llmBusy&&!state.sleeping&&!timeline?.active?.directed)companionMode=mode;
+      return;
+    }
     companionMode=mode==='purr'?mode:'';
     if(companionMode){
       interruptBackground(true);
@@ -3817,6 +3849,16 @@ function setupIpc() {
   ipcMain.handle('qpet:setClickThrough', function (e, enabled) {
     setClickThrough(!!enabled);
     return config.clickThrough;
+  });
+  ipcMain.handle('qpet:testLlm',async event=>{
+    if(event.sender!==settingsWin?.webContents||!llmReady())return {ok:false,error:'请先启用并填写模型'};
+    if(llmBusy||!llmBudgetOk())return {ok:false,error:'当前正在请求或已达次数限制，请稍后再试'};
+    const job=beginLlm('test');
+    try{
+      await llmChatRaw([{role:'user',content:'只回答 OK'}],{kind:'test',maxTokens:64,timeoutMs:15000});
+      return {ok:!job.canceled};
+    }catch{return {ok:false,error:llmStatus.lastError||'连接已取消'};}
+    finally{endLlm(job);}
   });
   ipcMain.handle('qpet:usage',()=>usageLedger.report(config.llm.model));
   ipcMain.handle('qpet:tapVersion',(event)=>{
@@ -3858,21 +3900,21 @@ function setupIpc() {
     sendToRenderer('pet:preview',cmd);
     return true;
   });
-  ipcMain.handle('qpet:openSettings', function () {
-    openSettingsWindow();
+  ipcMain.handle('qpet:openSettings', function (event,tab) {
+    openSettingsWindow(tab==='brain'?'brain':undefined);
   });
   ipcMain.handle('qpet:closeSettings', function () {
     if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close();
   });
 
-  ipcMain.on('qpet:dragStart', function () {
+  ipcMain.on('qpet:dragStart', function (e, silhouette) {
     dragMoved = false;
     if (!win || wheelBase || config.dockSide) {
       dragPos = null;
       return;
     }
     const b = win.getBounds();
-    dragPos = { ...b, side: null };
+    dragPos = { ...b, side: null, silhouette };
   });
   ipcMain.on('qpet:dragMove', function (e, d) {
     if (!win || !dragPos || !d) return;
@@ -3885,12 +3927,16 @@ function setupIpc() {
     const raw = { x: Math.round(dragPos.x+d.dx), y: Math.round(dragPos.y+d.dy), width, height };
     const display = screen.getDisplayMatching(raw);
     const area = display.workArea;
-    const side = config.experience.snap && nearestEdge(raw, area, false, d.dx, d.dy);
+    const side = config.experience.snap && nearestEdge(raw, display.bounds, false, d.dx, d.dy,{
+      from:dragPos.silhouette?.from, to:dragPos.silhouette?.to,
+      cursor:dragPos.silhouette ? screen.getCursorScreenPoint() : null,
+      neighbours:screen.getAllDisplays().filter(other=>other.id!==display.id).map(other=>other.bounds)
+    });
     if (side !== dragPos.side) {
       dragPos.side = side;
       sendToRenderer('pet:ui', {type:'edge-ready', side});
     }
-    const pos = petBounds(config.petSize, area, raw);
+    const pos = petBounds(config.petSize, {...area,x:display.bounds.x,width:display.bounds.width},raw,.67);
     win.setPosition(pos.x, pos.y);
   });
   ipcMain.on('qpet:dragEnd', function (e, cancelled) {
@@ -3966,6 +4012,7 @@ function applyDecayOnBoot() {
 }
 
 let welcomeWin = null;
+let justAdopted=false;
 function chooseFirstCompanion() {
   const area = screen.getPrimaryDisplay().workArea;
   const width = Math.min(area.width, 764),
@@ -4018,7 +4065,7 @@ function chooseFirstCompanion() {
         return info();
       } catch { return false; }
     }
-    if(action==='restore' && imported && !fs.existsSync(filePath('state.json'))) {
+    if(action==='restore' && imported && !fs.existsSync(filePath('state.json')) && !fs.existsSync(filePath('state.json.bak'))) {
       const previous=state,oldHome=home;
       state=imported.state;
       home=imported.keeper;
@@ -4054,6 +4101,7 @@ function chooseFirstCompanion() {
     if (
       welcomeWin !== panel ||
       e.sender !== panel.webContents || info?.confirmed!==true ||
+      fs.existsSync(filePath('state.json')) || fs.existsSync(filePath('state.json.bak')) ||
       !core.BREEDS.some((b) => b.id === info?.breed)
     )
       return false;
@@ -4064,6 +4112,7 @@ function chooseFirstCompanion() {
     if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
     core.pushEvent(state, state.pet.name + '来到了桌面', Date.now());
     if(!saveStateNow())return false;
+    justAdopted=true;
     welcomeWin = null;
     startCompanion();
     panel.close();
@@ -4160,6 +4209,9 @@ function startCompanion() {
       desk.signal(id,Date.now());
   });
   app.once('before-quit',stopObserving);
+  if(!SMOKE)app.once('before-quit',require('./playback').observePlayback(app,
+    ()=>!quitting && config.experience.systemEvents && config.experience.listenAlong && !envLocked && !config.dockSide && petWindowVisible(),
+    active=>sendToRenderer('pet:ui',{type:'playback',active})));
   scheduler = setInterval(schedulerTick, 10000);
   fastTimer = setInterval(fastTick, 500);
   typingTimer = setInterval(function () {
@@ -4500,10 +4552,14 @@ async function checkCompanionship(out) {
   schedulerTick();
   checks.waitsForOwner = waiting && state.sleeping;
   await fresh('醒醒');
-  await fresh('逗猫棒');
+  // A just-woken pet may decline a verbal invitation. An actual wand
+  // gesture still uses the slower waking motion and leaves time to rest.
+  const invitation=await fresh('逗猫棒');
+  checks.sleepyChoice=invitation.action==='lie'&&state.activity==='lie';
+  const offered=handleInteract('tease');
   const sleepy = timeline.active.seconds;
   checks.sleepy =
-    state.waking.end > Date.now() && state.afterNap > Date.now() && sleepy > core.ACTIONS.tease.dur / 1000;
+    offered.ok && state.waking.end > Date.now() && state.afterNap > Date.now() && sleepy > core.ACTIONS.tease.dur / 1000;
   state.waking = null;
   state.justWoke = false;
   state.afterNap = 0;

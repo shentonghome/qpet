@@ -3,6 +3,7 @@ import { PI, TAU, V, lerp, smooth, clamp } from './math.js';
 import { gate } from './moves/gestures.js';
 import { contactAt, contactWorld } from './contact.js';
 import { Bed } from './bedding.js';
+import { ComfortToy } from './comfort.js';
 import { discFlight, discRadius } from './disc.js';
 import { disposePet } from './petModel.js';
 const { sin, cos } = Math;
@@ -416,11 +417,13 @@ export class Accessories {
     this.dog = dog;
     this.root = group(scene);
     this.bed = new Bed(this.root);
+    this.comfort = new ComfortToy(this.root);
     this.items = {};
     this.current = null;
     this.contact = null;
   }
   update(a, camera) {
+    this.comfort.update(a);
     const id = a.action;
     const key =
       id === 'sharpen_claws'

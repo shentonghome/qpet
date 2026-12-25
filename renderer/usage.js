@@ -5,9 +5,9 @@ const node=(tag,content,cls='')=>{
   if(cls)el.className=cls;
   return el;
 };
-const value=(row,key)=>!row.known[key]?'未提供':(row.known[key]===row.requests?'':'≥ ')+fmt.format(row[key]);
-const ratio=(v,base)=>base>0?(100*v/base).toFixed(1)+'%':'未提供';
-const labels={chat:'聊天',compact:'记忆整理',awake:'自主陪伴',sleep:'浅睡',wake:'唤醒',reminder:'关心'};
+const value=(row,key)=>!row.known[key]?'服务商未返回':(row.known[key]===row.requests?'':'≥ ')+fmt.format(row[key]);
+const ratio=(v,base)=>base>0?(100*v/base).toFixed(1)+'%':'服务商未返回';
+const labels={test:'测试连接',chat:'聊天',compact:'记忆整理',awake:'自主陪伴',sleep:'浅睡',wake:'唤醒',reminder:'关心'};
 function meter(label,text,n){
   const row=node('div',undefined,'meter');
   row.append(node('span',label),node('b',text));
@@ -19,10 +19,62 @@ function meter(label,text,n){
   }
   return row;
 }
+// Values are the measured totals for disjoint intervals, not running sums.
+// A missing measurement breaks the line. Blank hours really had no requests.
+function history(w){
+  const buckets=w.buckets, n=buckets.length;
+  const svg=(name,attrs={})=>{
+    const el=document.createElementNS('http://www.w3.org/2000/svg',name);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+    return el;
+  };
+  const pane=node('div',undefined,'usage-plot');
+  const heading=node('div',undefined,'plot-labels');
+  const graph=svg('svg',{viewBox:'0 0 364 100','aria-hidden':'true'});
+  const top=Math.max(1,...buckets.map(b=>Math.max(b.input,b.output)));
+  const x=i=>12+340*i/(n-1), y=v=>92-v*82/top;
+  heading.append(node('span',n===24?'每小时':'每 24 小时'),node('span','输入','in-line'),node('span','输出','out-line'),
+    node('span','刻度上限 '+fmt.format(top)));
+  for(let i=0;i<=2;i++)graph.append(svg('path',{d:'M 12 '+(10+i*41)+' h 340',stroke:'#d9ded4','stroke-dasharray':i===2?'0':'3 3'}));
+  for(const [key,color] of [['input','#287c72'],['output','#b36139']]){
+    let path='',draw=false;
+    buckets.forEach((b,i)=>{
+      if(b.requests&&!b.known[key]){draw=false;return;}
+      path+=(draw?'L':'M')+x(i)+' '+y(b[key])+' ';
+      draw=true;
+      if(b.requests)graph.append(svg('circle',{cx:x(i),cy:y(b[key]),r:key==='input'?3.3:2.6,fill:color}));
+    });
+    graph.append(svg('path',{d:path,stroke:color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round',fill:'none'}));
+  }
+  const cursor=svg('path',{stroke:'#514941','stroke-width':'1.1','stroke-dasharray':'3 2'});
+  graph.append(cursor);
+  const readout=node('div',undefined,'plot-readout');
+  const slider=node('input');
+  Object.assign(slider,{type:'range',min:0,max:n-1,step:1,value:n-1});
+  slider.setAttribute('aria-label','分时段查看输入与输出');
+  const format=new Intl.DateTimeFormat('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function show(i){
+    const b=buckets[i];
+    cursor.setAttribute('d','M '+x(i)+' 2 v 96');
+    const text=format.format(b.end)+' 截止  ·  '+(b.requests?b.requests+' 次  ·  输入 '+value(b,'input')+'  ·  输出 '+value(b,'output'):'无请求');
+    slider.value=i;
+    slider.setAttribute('aria-valuetext',text);
+    readout.textContent=text;
+  }
+  slider.oninput=()=>show(Number(slider.value));
+  graph.onpointerdown=graph.onpointermove=e=>{
+    if(e.type==='pointermove'&&e.pointerType!=='mouse'&&!e.buttons)return;
+    const rect=graph.getBoundingClientRect();
+    show(Math.max(0,Math.min(n-1,Math.round(((e.clientX-rect.left)/rect.width*364-12)*(n-1)/340))));
+  };
+  show(n-1);
+  pane.append(heading,graph,slider,readout);
+  return pane;
+}
 export function setupUsage(api){
   if(!api.usage)return;
   const root=document.querySelector('#usage');
-  const panel=document.querySelector('#advancedModel');
+  const panel=document.querySelector('#brain');
   let index=0,report;
   function render(){
     if(!report)return;
@@ -34,6 +86,7 @@ export function setupUsage(api){
       b.onclick=()=>{index=i;render();};
       tabs.append(b);
     }
+    const open=root.querySelector('details')?.open;
     root.replaceChildren(tabs);
     const w=report.windows[index];
     if(!w.requests) {
@@ -47,12 +100,14 @@ export function setupUsage(api){
       fields.append(stat);
     }
     root.append(fields);
+    if(w.buckets?.length && (w.known.input||w.known.output))root.append(history(w));
     const l=report.latest;
     const fraction=l?.input!=null&&l.limit?l.input/l.limit:null;
-    const text=fraction===null?'未提供':fmt.format(l.input)+' / '+fmt.format(l.limit)+' · '+ratio(l.input,l.limit);
+    const text=fraction===null?'服务商未返回':fmt.format(l.input)+' / '+fmt.format(l.limit)+' · '+ratio(l.input,l.limit);
     root.append(meter('最近一次上下文',text,fraction),
       meter('输入缓存命中率',ratio(w.cached,w.base),w.base?w.cached/w.base:null));
     const desc=node('details');
+    desc.open=!!open;
     desc.append(node('summary','按模型和用途查看'));
     for(const g of w.groups){
       const line=node('div',undefined,'usage-row');
@@ -70,11 +125,12 @@ export function setupUsage(api){
     root.append(node('p',note.join(''),'hint'));
   }
   async function load(){
-    if(!panel.open||document.hidden)return;
+    if(panel.hidden||document.hidden||!api.usage)return;
     try{report=await api.usage();render();}
     catch{root.textContent='暂时无法读取本机统计。';}
   }
-  panel.addEventListener('toggle',load);
+  new MutationObserver(load).observe(panel,{attributeFilter:['hidden']});
+  load();
   api.onLlm?.(load);
   document.addEventListener('visibilitychange',load);
 }

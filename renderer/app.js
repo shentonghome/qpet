@@ -8,6 +8,9 @@ import { Atmosphere } from './atmosphere.js';
 import { preparePlace } from './scenery.js';
 import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
+import { dictation } from './dictation.js';
+let cancelDictation;
+import { Parcel } from './parcel.js';
 import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
 import { Handoff, greetingKind } from './handoff.js';
@@ -26,11 +29,15 @@ let props = null,
 import * as THREE from './three.js';
 import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
-import { framePet, hitsPet, stagePixelRatio } from './framing.js';
+import { framePet, hitsPet, petSpan, stagePixelRatio } from './framing.js';
 import { ScreenShadow } from './screenShadow.js';
 
 const $ = (s) => document.querySelector(s);
+import { Listening } from './listening.js';
+const listening=new Listening();
+import { CursorVisit } from './cursorVisit.js';
 const qpet = window.qpet;
+const cursorVisit=new CursorVisit(on=>qpet.companionMode?.(on?'cursor':'cursor-end'));
 const platform = window.QPetPlatform;
 const sound = new PetSound();
 let weather,playdate=null,visitingGallery=null,joining=null;
@@ -119,6 +126,36 @@ const guide = new Guide(() => {
   qpet.markHintSeen();
   refreshHover();
 });
+let parcel=null;
+function meet(skip=false){
+  if(parcel){
+    parcel.dispose();parcel=null;animator.parcel=null;
+    $('#skipParcel').hidden=true;
+    delete document.body.dataset.parcel;
+    camCur.ready=false;
+  }
+  const name=Array.from(state.pet.name).slice(0,9).join('');
+  const hello=(pet.species==='dog'?'汪！':'喵～')+'我是'+name;
+  if(!config.hintGestureSeen)guide.start(config,hello);
+  else showBubble(hello+'，初次见面！');
+  if(!skip&&!state.sleeping){
+    const actionId=pet.species==='dog'?'welcome_wag':'wave';
+    const dur=core.ACTIONS[actionId].dur;
+    animator.play(actionId,dur,hello);
+    respondWithSound({actionId,dur,source:'welcome',say:hello});
+  }
+}
+function firstMeeting(){
+  history.replaceState(null,'',location.pathname);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduced)return meet(true);
+  animator.play('sit',4500,'',{mode:'hold'});
+  parcel=new Parcel(scene,pet,true);
+  animator.parcel=parcel;
+  $('#skipParcel').hidden=false;
+  document.body.dataset.parcel='home';
+  $('#skipParcel').onclick=()=>meet(true);
+}
 let frameRequest = 0;
 let prefs = platform.preferences();
 function configureExperience() {
@@ -500,6 +537,15 @@ function loop(timestamp = 0) {
       animator.vitals[key] = climate[key] =
         last + (target - last) * (1 - Math.exp(-speed * Math.min(0.1, dt)));
     }
+    if(config.capabilities.desktop){
+      const avoid=!!parcel||!prefs.systemEvents||currentTool!=='hand'||!!(chatOpen||radialOpen||guide.open||rightPress||
+        orbit.active||dragState||previewTimer||config.docked||config.settingsOpen||config.paused||nook.opened||
+        nook.purr||nook.friend||playdate||typingTarget.active||yarn?.active||atmosphere.feature||state.sleeping||
+        state.sick||state.preferences?.quiet||llmStatus?.busy||platform.night(prefs)||core.mind.meeting(state,Date.now())||
+        document.hidden||Math.abs(camCur.orbitYaw||0)>.53||Math.abs(camCur.orbitPitch||0)>.41);
+      cursorVisit.tick(animator,state,performance.now()/1000,dt,avoid,
+        ()=>overPetModel(lastMouse.x,lastMouse.y));
+    }
     animator.setPointer(pointer.x, pointer.y);
     animator.purr = sound.purrLevel;
     animator.setPresence(presenceCtx);
@@ -518,17 +564,23 @@ function loop(timestamp = 0) {
     const place=weather.advance(animator,dt,busy||!!(previewTimer||yarn?.active||dragState||config.settingsOpen||
         guide.open||atmosphere.feature||nook.friend),night||!prefs.scenery||state.preferences?.quiet);
     const feature=atmosphere.feature;
-    sound.sample(animator,state,{...place,busy,night,purr:nook.check(),feature,
+    const along=listening.tick(animator,prefs.systemEvents&&prefs.listenAlong&&!config.paused&&!config.docked,
+      busy||night||parcel||state.sleeping||state.sick||state.preferences?.quiet||animator.vitals?.quiet||
+      previewTimer||dragState||cursorVisit.current||feature||config.settingsOpen||guide.open||playdate||nook.friend);
+    sound.sample(animator,state,{...place,busy,night,purr:nook.check(),feature,listening:along,
       elapsed:feature?atmosphere.now()-feature.start:0});
   }
   if (props && animator?.lastPose)
-    props.bed.update(animator, dt, handoff || playdate || yarn?.active ? 'off' : config?.bedding || 'auto');
+    props.bed.update(animator, dt, handoff || playdate || yarn?.active || animator.moment?.window ? 'off' : config?.bedding || 'auto');
   framePet(camera, animator, dt, camCur);
+  if(parcel&&!parcel.frame(dt,camera))meet();
   yarn?.frame(camera);
   if (handoff) handoff.frame(camera);
   playdate?.frame(camera,camCur);
   if (props && animator) {
     props.update(animator, camera);
+    if(config.capabilities.touch && prefs.fingerOnly && props.items.hand)
+      props.items.hand.g.visible=false;
     const onStage = !handoff && !!props.current?.g.visible && !dragState;
     if (onStage !== propVisible) {
       document.body.classList.toggle('has-prop', onStage);
@@ -541,15 +593,15 @@ function loop(timestamp = 0) {
   const occupied = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
     rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
   atmosphere.update(camera, animator, {
-    mood:state.stats.mood,energy:state.stats.energy,bond:state.life?.bond,hour:new Date().getHours(),
+    mood:state.stats.mood,energy:state.stats.energy,sick:state.sick,bond:state.life?.bond,hour:new Date().getHours(),
     weather:weather?.outside,personality:state.pet.personality,
-    visitors: prefs.visitors && !animator?.vitals?.quiet && !platform.night(prefs),
+    visitors: !parcel && !cursorVisit.current && prefs.visitors && !guide.open && !animator?.vitals?.quiet && !platform.night(prefs),
     scenery: prefs.scenery, busy: occupied, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState || playdate)
   });
   const flight=atmosphere.feature?.flight;
   if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
   else renderer.render(scene, camera);
-  if (pet) screenShadow.draw(animator.lastPose);
+  if (pet) screenShadow.draw(animator.lastPose,camera);
   updateCuriosity();
   invitation.frame(animator,camera,props,occupied||config?.docked||platform.night(prefs)&&
     !['command','ui'].includes(animator?.lastSource)||!$('#hud').classList.contains('hidden'));
@@ -577,6 +629,8 @@ function finishHandoff() {
 }
 
 function loadPet(breedId, changed = false) {
+  if(parcel)meet(true);
+  cursorVisit.leave(true);
   if (!renderer) return;
   try {
     sound.stop();
@@ -690,6 +744,12 @@ function previewAction(input) {
 }
 function receiveAction(payload) {
   if (!payload || config?.docked) return;
+  // A silent, autonomous idle change can wait for this short scene. User
+  // interactions, care reminders and sleep still take priority.
+  if (atmosphere?.feature?.obj?.window && payload.actionId && !payload.directed &&
+      !payload.say && !payload.touch && !payload.enterSleep && !state.sleeping &&
+      !['wake','sleep'].includes(payload.actionId) &&
+      ['local','llm','ambient','auto','resume'].includes(payload.source)) return;
   if(nook.friend&&payload.actionId){
     if (!payload.directed && !['ui','command','chat','birthday'].includes(payload.source)) return;
     finishVisit(false);
@@ -709,6 +769,10 @@ function receiveAction(payload) {
   if (animator && payload.actionId) {
     if(nook.purr && !['pat','pet','loaf','loaf_paws','lie','sleep','company','gaze','slow_blink','blanket'].includes(payload.actionId))
       nook.end();
+    if(parcel){
+      if(!payload.directed&&!['ui','command','chat'].includes(payload.source))return;
+      meet(true);
+    }
     if (core.isAffection(payload.actionId) && !payload.say) {
       $('#bubble').classList.remove('show');
       $('#emote').classList.remove('show');
@@ -748,6 +812,7 @@ function receiveAction(payload) {
     });
     animator.lastSource=payload.source;
     invitation.observe(payload,animator);
+    considerHeartbeat(payload);
   }
   if (payload.say) showBubble(payload.say, Math.max(2800, Math.min(10000, (payload.dur || 2400) + 800)));
   if (payload.emote) showEmote(payload.emote);
@@ -842,9 +907,39 @@ function updateHud() {
   updatePoopUi();
 }
 
+let heartbeatDelay;
+function considerHeartbeat(payload){
+  if(!['pet','pat','feed','water','nuzzle','nose_touch','shake_hands','rub'].includes(payload.actionId)||
+    !['ui','command','chat'].includes(payload.source)||!platform.inviteMind(config,state)||Math.random()>.17)return;
+  const owner=state.pet.breed;
+  clearTimeout(heartbeatDelay);
+  heartbeatDelay=setTimeout(()=>{
+    const now=Date.now();
+    if(!platform.inviteMind(config,state,now)||owner!==state.pet.breed||document.hidden||
+      handoff||chatOpen||radialOpen||guide.open||dragState||nook.opened||previewTimer||rightPress||
+      core.mind.meeting(state,now)||atmosphere.feature||state.intent?.type==='comfort_owner'||
+      $('#bubble.show,#toast.show,#hud:not(.hidden)'))return;
+    const star=pet.rig.S.dog?'汪星':'喵星';
+    const lines=['咚、咚……是'+star+'传来的心跳吗？','想再聪明一点，多听懂你一点。','听，'+star+'的智慧在敲门。'];
+    showBubble(lines[Math.floor(Math.random()*lines.length)],8000);
+    const bubble=$('#bubble');
+    bubble.classList.add('heartbeat');
+    const open=document.createElement('button'),stop=document.createElement('button');
+    open.innerHTML='<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path fill="#ce6b69" d="M12 21C9 18 2 14 2 8a5.35 5.35 0 0 1 10-2 5.35 5.35 0 0 1 10 2c0 6-7 10-10 13Z"/></svg> 心有灵犀';
+    stop.textContent='不再提醒';
+    open.onclick=()=>{bubble.classList.remove('show');qpet.openSettings('brain');};
+    stop.onclick=()=>{bubble.classList.remove('show');qpet.saveConfig({experience:{modelInvitation:false}});};
+    bubble.append(document.createElement('br'),open,stop);
+    animator.heartbeatAt=animator.now;
+    qpet.saveConfig({experience:{lastInvitationAt:now}});
+    refreshHover();
+  },Math.min(12000,Math.max(payload.dur||4000,4500)+1100));
+}
+
 function showBubble(text, ms) {
   if (!text) return;
   const el = $('#bubble');
+  el.classList.remove('heartbeat');
   el.textContent = String(text).slice(0, 120);
   el.classList.add('show');
   if (bubbleTimer) clearTimeout(bubbleTimer);
@@ -852,6 +947,7 @@ function showBubble(text, ms) {
   bubbleTimer = setTimeout(
     () => {
       el.classList.remove('show');
+      if(el.classList.contains('heartbeat')){el.replaceChildren();el.classList.remove('heartbeat');refreshHover();}
     },
     Math.min(8000, dur)
   );
@@ -1276,6 +1372,17 @@ async function openRadialMenu(press) {
   refreshHover();
 }
 
+function openCare(){
+  if(!qpet.takeCare||!state||config.paused||config.floating||rightPress||radialOpen||!animator)return;
+  const kind=qpet.takeCare();
+  if(!kind||!['water','feed','scoop','heal'].includes(kind))return;
+  if(kind==='scoop'&&!hasPoop()||kind==='heal'&&!state.sick)return;
+  closeChat();
+  if(guide.open)guide.finish();
+  if(state.sleeping&&kind!=='scoop')showToast('等伙伴醒来再照顾它吧');
+  const press=rightPress={touch:true,persistent:true,id:-1,x:innerWidth/2,y:innerHeight/2,request:kind};
+  openRadialMenu(press);
+}
 function mobileMenu() {
   if (rightPress || radialOpen) return cancelRightPress();
   closeChat();
@@ -1329,6 +1436,7 @@ function openChat() {
 
 function closeChat() {
   if (!chatOpen) return;
+  cancelDictation?.();
   chatOpen = false;
   animator?.setChatOpen(false);
   qpet.setChatOpen(false);
@@ -1354,6 +1462,8 @@ async function sendChat() {
     closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
     else if(visitor==='ufo' && !atmosphere.canFly(animator)) showToast('等它歇下来再叫飞碟吧');
+    else if (['dove','goldfish'].includes(visitor) && !atmosphere.canFly(animator))
+      showToast('等它忙完，再一起看窗外吧');
     else if (!handoff && !config.docked) {
       finishVisit();
       atmosphere.invite(visitor, true);
@@ -1369,6 +1479,7 @@ async function sendChat() {
   try {
     const result = await qpet.chat(text);
     if (result?.notice && result.reply) showToast(result.reply);
+    if (result?.action==='lovie') closeChat();
     if (result?.cue === 'purr') {
       closeChat();
       if (!prefs.sound || !prefs.purr || !prefs.volume)
@@ -1401,7 +1512,7 @@ function overPetModel(x, y) {
 
 function computeInteractive(target, x, y) {
   if (nook.opened || orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
-  if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#invitation')) return true;
+  if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#skipParcel,#invitation,#bubble.heartbeat')) return true;
   if (target && target.id === 'stage') return overPetModel(x, y);
   return false;
 }
@@ -1431,6 +1542,7 @@ function updateHover(e) {
 function bindUi() {
   const canvas = $('#stage');
   document.addEventListener('pointerdown', () => sound.unlock(), true);
+  document.addEventListener('pointerdown',e=>{if(parcel&&e.target.id!=='skipParcel')meet(true);},true);
   document.addEventListener('keydown', () => sound.unlock(), true);
   document.addEventListener('visibilitychange', configureExperience);
   window.addEventListener('pagehide', () => { sound.stop(); sound.music.stop(); });
@@ -1461,12 +1573,15 @@ function bindUi() {
     }
     const overCanvas = e.target && e.target.id === 'stage';
     const overPet = overCanvas && overPetModel(e.clientX, e.clientY);
+    if(e.pointerType!=='touch'&&config.capabilities.desktop)cursorVisit.move(pointer.x,pointer.y,overPet&&!e.buttons,performance.now()/1000);
     const holding = !!(rightPress && !rightPress.fired);
     // keep the system cursor hidden through click, drag and before the long-press opens the radial menu
     if (!chatOpen && !radialOpen && (overPet || dragState || holding)) showToolAt(e.clientX, e.clientY);
     else hideToolFx();
   });
+  document.addEventListener('pointerdown',()=>cursorVisit.leave(),true);
   document.addEventListener('mouseleave', () => {
+    cursorVisit.leave();
     pointer.x = pointer.y = 0;
     if (!chatOpen && !radialOpen && !rightPress && !dragState) setHover(false);
     hideToolFx();
@@ -1548,7 +1663,7 @@ function bindUi() {
     } catch (err) {}
     showToolAt(e.clientX, e.clientY);
     if(!playdate&&activeTool().id==='pom')dragState.toss=true;
-    else qpet.dragStart();
+    else qpet.dragStart(petSpan(camera,animator.rig));
   });
   canvas.addEventListener('pointermove', (e) => {
     if (rightPress && !rightPress.fired && rightPress.id === e.pointerId) {
@@ -1683,6 +1798,7 @@ function bindUi() {
   });
 
   $('#hud').addEventListener('click', () => hideHud());
+  cancelDictation=dictation(qpet,config,showToast);
   $('#chatSend').onclick = sendChat;
   $('#chatInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
@@ -1826,6 +1942,14 @@ function bindIpc() {
     if (!p.changed && !handoff) showToast(state.pet.name + ' · ' + breedOf(state.pet.breed).name);
   });
   qpet.onUi((what) => {
+    if(what?.type==='playback'){
+      if(typeof what.active==='boolean'||(!config?.settingsOpen && !sound.music.audition))listening.receive(what,sound.ctx?.state==='running');
+      return;
+    }
+    if(what?.type==='dream'&&animator&&state.sleeping){
+      animator.nextDream=animator.now;
+      return;
+    }
     if(what?.type==='audition'){
       sound.music.audition=what.on;
       sound.music.nextCheck=0;
@@ -1950,9 +2074,11 @@ async function boot() {
       hit:()=>sound.effect({clip:'paw_soft',rate:1.16,level:0.18},sound.motion)
     });
   }
-  if (!config.hintGestureSeen) guide.start(config);
+  const newlyAdopted=location.hash==='#hello';
   loadPet(state.pet.breed);
-  if (!state.sleeping) {
+  if(newlyAdopted)firstMeeting();
+  else if (!config.hintGestureSeen)guide.start(config);
+  if (!newlyAdopted&&!state.sleeping) {
     setTimeout(() => {
       const br = breedOf(state.pet.breed);
       const greet = br.species === 'dog' ? '汪！主人好呀～' : '喵～主人好呀！';
@@ -1980,6 +2106,10 @@ async function boot() {
           : greet;
       showBubble(state.pet.name + '：' + hello, 3400);
     }, 700);
+  }
+  if(qpet.takeCare){
+    setTimeout(openCare,320);
+    qpet.onConfig(c=>{if(!c.paused&&!c.floating&&!c.settingsOpen)setTimeout(openCare,280);});
   }
   window.__qpetReady = true;
 }

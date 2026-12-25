@@ -173,6 +173,24 @@
     return { action: base, seconds: 12, mode: 'hold', resumePose: true };
   }
 
+  function inviteLovie(state,host,now) {
+    const decline=reply=>({ok:false,refused:true,action:null,reply,notice:true,state});
+    if(state.sleeping)return decline(state.sleepToy==='hug'?'正搂着阿贝贝睡得香呢。':
+      state.sleepToy==='beside'?'阿贝贝就在旁边，轻一点哦。':'已经睡着啦，让它好好休息吧。');
+    if(!core.planAllowed(state,'lovie',now))return decline('这会儿想歇一歇。');
+    if(state.lovieAsked && now-state.lovieAsked<90000)return decline('等我想玩了，自己去拿呀。');
+    state.lovieAsked=now;
+    if(Math.random()>=core.mind.lovieInterest(state)){
+      host.broadcastState();
+      return decline('等我想玩了，自己去拿呀。');
+    }
+    const result=core.applyAction(state,'lovie',now,{autonomy:true});
+    if(!result.ok)return decline('这会儿想歇一歇。');
+    host.playImmediate({actionId:'lovie',dur:result.dur,source:'command'},{preApplied:true});
+    host.broadcastState();
+    return {...result,reply:'',state};
+  }
+
   // The host owns scheduling, storage and presentation. These transitions and
   // their timestamps must stay the same on a phone and on a desktop.
   function interact(state, id, part, host, now = Date.now()) {
@@ -180,6 +198,7 @@
       broadcastState, interruptBackground } = host;
     if (typeof id !== 'string' || core.INTERACTIVE_LIST.indexOf(id) === -1) return { ok: false, state: state };
     id = core.speciesCommand(state.pet.breed, id);
+    if(id==='lovie')return inviteLovie(state,host,now);
     const sleepStyle=core.sleepStyles.includes(id)?id:null;
     if (sleepStyle) id='sleep';
     if (id === 'blanket' || id === 'uncover') {
@@ -462,6 +481,7 @@
 
   function command(state, text, understood, request, host, now) {
     const { memAdd, beginSleepTimeline, playImmediate, broadcastState } = host;
+    if(request==='lovie')return inviteLovie(state,host,now);
     if (request === 'purr') {
       const dog = core.getBreed(state.pet.breed).species === 'dog';
       const reply = dog ? '想听呼噜声，可以在陪伴偏好里试听小猫的声音。' :
@@ -521,7 +541,7 @@
       if (invite) res.dur = 6400;
       let reply = res.ok
         ? requested !== cmd
-          ? '嗷？是这样吗？'
+          ? cmd==='lie'?'先让我趴一小会儿吧。':cmd==='slow_blink'?'我想安静地陪你。':'嗯？换个玩法吧。'
           : request === 'blep' && cmd === 'wink'
             ? '我给你眨眨眼吧～'
             : invite

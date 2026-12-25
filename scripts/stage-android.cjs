@@ -34,7 +34,7 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
-  const shared=['platform','catalog','companionship','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','localSession','archive','visits'];
+  const shared=['platform','catalog','companionship','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','modelLink','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
@@ -45,10 +45,13 @@ function stage() {
   for (const page of ['welcome','index','settings']) {
     const rel='renderer/'+page+'.html';
     const deps = page==='settings'?['platform']:shared;
+    // One game canvas moves between a 43dp tab, the overlay and the room.
+    // Keep one CSS pixel per dp when Chromium changes its visual viewport.
+    const scale = page==='index' ? ', minimum-scale=1, maximum-scale=1' : '';
     const html = get(rel).toString('utf8')
       .replace(/\s*<script src="\.\.\/shared\/\w+\.js"><\/script>/g,'')
       .replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
-        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">')
+        '<meta name="viewport" content="width=device-width, initial-scale=1'+scale+', viewport-fit=cover">')
       .replace('</head>', '<link rel="stylesheet" href="../mobile/touch.css">\n</head>')
       .replace('<body>', '<body class="touch '+page+'">')
       .replace('<script type="module"', deps.map(id=>'<script src="../shared/'+id+'.js"></script>').join('\n')+

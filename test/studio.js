@@ -3,9 +3,11 @@ import { buildPet, disposePet } from '../renderer/petModel.js';
 import { PetAnimator } from '../renderer/animator.js';
 import { Accessories, lightProps } from '../renderer/accessories.js';
 import { renderFlight } from '../renderer/flight.js';
+import { ScreenShadow } from '../renderer/screenShadow.js';
 import { framePet } from '../renderer/framing.js';
 import { Atmosphere } from '../renderer/atmosphere.js';
 import { preparePlace } from '../renderer/scenery.js';
+import { Parcel } from '../renderer/parcel.js';
 import { visitors } from '../renderer/visitors.js';
 
 const core = window.QPetCore;
@@ -27,6 +29,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
   camera.aspect=w/height;
   camera.updateProjectionMatrix();
   gl.setSize(Math.round(w * scale), Math.round(height * scale), false);
+  const lens=scenery ? new ScreenShadow(gl) : null;
   const canvas = document.createElement('canvas');
   canvas.width = w * columns;
   canvas.height = h * Math.ceil(cells / columns);
@@ -35,14 +38,18 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
   ctx.textAlign = 'center';
   let i = 0;
   for (const key of list) {
-    const id = visitors.includes(key) || key === 'welcome' ? 'idle' : key;
+    const hover=key.startsWith('cursor_')?key.slice(7):null;
+    const parcel=key==='parcel'?new Parcel(scene,pet,true):null;
+    const id = hover||parcel?'sit':visitors.includes(key) || key === 'welcome' ? 'idle' : key;
     const state = core.createState(breed);
     let now = 0;
     const effects = new Atmosphere(scene, () => now, () => 0.8);
     const a = new PetAnimator(pet.rig, pet, () => now);
     const d = core.ACTIONS[id];
     let ms = Math.min(12000, d?.dur || 2600);
-    if (scenery) {
+    if(hover)ms=7200;
+    if(parcel){ms=parcel.duration*1000;a.parcel=parcel;}
+    if (scenery&&!hover&&!parcel) {
       if (visitors.includes(key)) {
         effects.invite(key,true);
         ms = effects.feature.duration*1000;
@@ -64,10 +71,13 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       do {
         const dt = Math.min(0.08, end - now);
         now += dt;
+        if(hover)a.cursorVisit={kind:hover,time:now,x:-.13,y:-.27,hx:-.13,hy:-.27,eyeX:-.13,eyeY:-.27,
+          weight:Math.min(1,now*4),side:-1};
         a.flight=effects.flight(a);
         a.update(dt);
         props.bed.update(a, dt, bed);
         framePet(camera, a, dt, view);
+        if(parcel)parcel.frame(dt,camera);
         effects.update(camera,a);
       } while (now < end - 1e-6);
       if (side) {
@@ -83,16 +93,23 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
       props.update(a, camera);
       if (!camera.position.toArray().every(Number.isFinite)) throw Error('Non-finite camera ' + id);
       renderFlight(pet.rig,camera,effects.feature?.flight,()=>gl.render(scene,camera));
+      if(key==='dove')lens?.draw(a.lastPose,camera);
       const x = (i % columns) * w, y = Math.floor(i / columns) * h;
       ctx.fillStyle = (i + Math.floor(i / columns)) % 2 ? '#eef0ed' : '#e5e9ea';
       ctx.fillRect(x, y, w, h);
       ctx.drawImage(gl.domElement, x, y, w, height);
+      if(hover){
+        ctx.fillStyle='#de7673';
+        ctx.beginPath();ctx.arc(x+.435*w,y+.635*height,3,0,2*Math.PI);ctx.fill();
+      }
       ctx.fillStyle = '#385061';
       ctx.fillText(key + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
       i++;
     }
+    parcel?.dispose();
     effects.clear();
   }
+  lens?.dispose();
   props.dispose();
   disposePet(pet);
   return canvas.toDataURL();

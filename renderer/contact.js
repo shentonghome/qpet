@@ -43,11 +43,15 @@ export function contactAt(camera, rig, x, y, matricesReady = false) {
     if (leg.thigh) sample('body', leg.thigh, V(), 0.5, 0.527, 0.488);
   }
   const r = 0.31 * S.build[4];
-  for (const node of tail) sample('tail', kit, node, r, r, r, node);
+  // Root and the first short section belong to the haunches. A stroke
+  // here has a different meaning from grabbing the loose end of the tail.
+  sample('rump',kit,tail[0],r*1.42,r*1.37,r*1.31,tail[0]);
+  for (let i=1;i<tail.length;i++)sample('tail',kit,tail[i],r,r,r,tail[i]);
   return best;
 }
 export function contactWorld(contact, rig, part) {
   if (contact?.part === part) return contact.parent.localToWorld(contact.local.clone().add(contact.node || V()));
+  if (part === 'rump') return rig.kit.localToWorld(rig.tail[0].clone().add(V(0,.165,-.24)));
   if (part === 'tail') return rig.kit.localToWorld(rig.tail[6].clone().add(V(0, 0, 0.241)));
   if (part === 'paw') return rig.legs.find((l) => l.front).foot.localToWorld(V(0, 0.14, 0.25));
   if (part === 'body' || part === 'belly') return rig.torso.localToWorld(V(0.16, 0, 0.86));

@@ -149,15 +149,17 @@ body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-
   width:min(100%,140px); height:min(100%,152px); flex-direction:column; box-sizing:border-box;
 }
 .touch.floating #room .float-controls button {
-  width:100%; flex:1; border-radius:12px; font-size:clamp(12px,10vmin,16px);
+  width:100%; flex:1; min-height:0; padding:0 1px; border-radius:12px; font-size:clamp(12px,10vmin,16px);
 }
 .touch.floating #room .float-controls button:active { background:#deefde; }
 .touch.floating #room #floatClose { color:#935449; }
 .touch.floating .bubble { top: 2px; font-size:11px; padding:3px 6px; max-width:96vw; }
 .touch.floating .toast { bottom: 3px; max-width:94vw; font-size:11px; }
+.touch.floating .emote { top:6%; right:6%; font-size:clamp(14px,14vmin,22px); }
+.touch.floating .zzz { top:24%; left:45%; font-size:clamp(9px,9vmin,13px); }
 @media (max-width:120px) {
   .touch.floating .bubble { display:none; }
-  .touch.floating .toast { white-space:normal; padding:3px 6px; }
+  .touch.floating .toast { width:max-content; white-space:normal; overflow-wrap:anywhere; padding:3px 6px; }
 }
 .touch.floating .poop-btn { bottom: 6%; }
 .touch.floating #hud { top: 3px; max-height: 95vh; overflow:auto; gap: 7px; padding: 11px; }

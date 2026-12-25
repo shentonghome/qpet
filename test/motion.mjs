@@ -65,16 +65,21 @@ function checkPlanner(id, species) {
     assert.equal(plan.steps[0].mode, raw.mode);
   }
   state.stats.boredom = 90;
-  const seen = new Set();
-  let seed = 325;
+  const seen = new Map();
+  let seed;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < 600; i++) {
-    for (const step of core.localPlanSteps(state, Date.now(), 45, random).steps) {
-      assert.ok(pool.includes(step.action), id + '/' + step.action);
-      seen.add(step.action);
+  // A single 600-plan sample can miss a rare gesture on a quiet breed.
+  // Test multiple independent streams and require recurring appearances.
+  for (const initial of [325, 7301, 18616, 901]) {
+    seed = initial;
+    for (let i = 0; i < 600; i++) {
+      for (const step of core.localPlanSteps(state, Date.now(), 45, random).steps) {
+        assert.ok(pool.includes(step.action), id + '/' + step.action);
+        seen.set(step.action,(seen.get(step.action)||0)+1);
+      }
     }
   }
-  for (const key of gestures) assert.ok(seen.has(key), id + ' never scheduled ' + key);
+  for (const key of gestures) assert.ok(seen.get(key)>=2, id + ' rarely scheduled ' + key);
   state.stats.energy = 8;
   assert.equal(core.applyAction(state, 'run').action, 'refuse');
   state.sleeping = true;

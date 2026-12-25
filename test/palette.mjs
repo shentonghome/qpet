@@ -10,6 +10,10 @@ import core from '../shared/petCore.js';
 import platform from '../shared/platform.js';
 
 const prefs=platform.preferences();
+assert.equal(prefs.musicVolume,90);
+assert.equal(prefs.volume,100);
+assert.equal(platform.preferences({musicVolume:0}).musicVolume,0);
+assert.equal(platform.preferences({volume:28}).volume,28);
 assert.equal(platform.preferences({sound:false}).music,false);
 assert.equal(platform.preferences({music:true,sound:false}).music,true);
 assert.deepEqual(platform.preferences(prefs,{score:'../x', musicVolume:590}),{...prefs,musicVolume:100});
@@ -71,11 +75,13 @@ for(const {id:breed,species,family} of core.BREEDS) {
   assert.equal(chooseTrack(state,'nuzzle'),'pudding');
   assert.equal(chooseTrack({...state,sick:true},'hop'),'lake');
   assert.equal(chooseTrack(state,'idle',{hour:23}),'pillow');
-  assert.ok(tracks[chooseTrack(state,'idle',{hour:12})]);
+  const theme=chooseTrack(state,'idle',{hour:12});
+  assert.equal(theme,places[breed].music);
+  assert.notEqual(chooseTrack(state,'idle',{hour:12,recent:[theme]}),theme);
   disposePet(pet);
 }
 const s=core.createState('siamese');
-assert.equal(chooseTrack(s,'idle',{hour:12}),'court');
+assert.equal(chooseTrack(s,'idle',{hour:12}),'theme_siamese');
 s.stats.mood=20;
 assert.equal(chooseTrack(s,'idle',{hour:12}),'lake');
 s.stats.mood=92;
@@ -115,4 +121,4 @@ for(const {id} of core.BREEDS) {
   assert.equal(pending.at(-1),previewTrack);
 }
 assert.equal(new Set(Object.values(places).map(p=>p.music)).size,15);
-console.log('Audio: 119 effects, 20 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');
+console.log('Audio: 119 effects, 35 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');

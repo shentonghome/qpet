@@ -10,7 +10,7 @@ export function adoptionSheet() {
     <div class="home-invite"><img alt=""><span></span></div>
     <h2 id="adoptHeading"></h2>
     <div id="adoptBreed"></div>
-    <p id="adoptTerms">每个卡槽只能领养一位伙伴。<b>领养后不能替换或删除</b>，昵称和饰品仍可调整。</p>
+    <p id="adoptTerms"><b>一经领养，终身陪伴。</b>每个卡槽只住一位伙伴，领养后不能替换或删除。昵称和饰品仍可调整。</p>
     <div id="adoptFailure" role="alert" hidden>没能保存领养记录，请检查可用空间或重新打开小窝。</div>
     <div class="adopt-actions">
       <button type="button" id="adoptCancel" autofocus>再想想</button>

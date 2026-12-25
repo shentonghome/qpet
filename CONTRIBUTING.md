@@ -36,5 +36,5 @@
 
 1. 同步 `package.json`、锁文件和 Android 版本。在对应平台构建、核对测试与签名。保留 Android 的原应用 ID 和签名证书，递增版本号。
 2. 从同一提交制作六个发行包。文件名、顺序和大小限制见 [更新协议](main/release.js)。在只含六个包的目录里运行 `LC_ALL=C bash -c 'sha256sum QPet-* > SHA256SUMS.txt'`，保留 LF 换行。把包和清单上传到 GitHub 草稿，逐项复核来源、大小和摘要。
-3. 在原 Windows 签名账户运行 `node scripts/release-key.cjs check`，再运行 `node scripts/release-key.cjs sign 0.6.0 路径/SHA256SUMS.txt`，把示例版本换成待发版本。保管好原账户和系统备份，私钥受当前 Windows 用户保护。更换签名密钥需提前规划信任迁移。
+3. 在原 Windows 签名账户运行 `node scripts/release-key.cjs check`，再运行 `node scripts/release-key.cjs sign 0.7.0 路径/SHA256SUMS.txt`，把示例版本换成待发版本。保管好原账户和系统备份，私钥受当前 Windows 用户保护。更换签名密钥需提前规划信任迁移。
 4. 将生成的 `SHA256SUMS.txt.sig` 加入草稿。签名覆盖仓库、版本号和完整清单。核对八个附件和标签对应的提交后发布。用旧版本号试验检查更新和下载验证，测试不应启动安装程序。

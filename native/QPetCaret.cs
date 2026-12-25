@@ -164,6 +164,10 @@ sealed class ScrollWindow : System.Windows.Forms.NativeWindow {
 
     [MTAThread]
     static void Main(string[] args) {
+        if (args.Length == 1 && args[0] == "--playback") {
+            Playback.Serve();
+            return;
+        }
         // This separate invocation cannot be started by a polling request.
         if (args.Length == 1 && args[0] == "--locate") {
             Locate();

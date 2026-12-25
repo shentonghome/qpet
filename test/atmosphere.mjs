@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Atmosphere } from '../renderer/atmosphere.js';
 import { visitors, invitedVisitor } from '../renderer/visitors.js';
+import { watchWindow } from '../renderer/windowWatch.js';
 import { renderFlight, flightAt, touchdown } from '../renderer/flight.js';
 import { Scene, PerspectiveCamera, Group } from '../renderer/three.js';
 import platform from '../shared/platform.js';
@@ -80,6 +81,66 @@ assert.equal(invitedVisitor('来架纸飞机'),'plane');
 assert.equal(invitedVisitor('小鸟'),'bird');
 assert.equal(invitedVisitor('来一架飞碟'),'ufo');
 assert.equal(invitedVisitor('我看到的这只小鸟是什么品种？'),undefined);
+for(const text of ['斑鸠','来只朱颈斑鸠','图图，看看窗边的珠颈斑鸠'])assert.equal(invitedVisitor(text),'dove');
+assert.equal(invitedVisitor('猫电视'),'goldfish');
+assert.equal(invitedVisitor('我想看看斑鸠是什么品种'),undefined);
+{
+  const room=new Scene(), visitor=new Atmosphere(room,()=>now,()=>.1);
+  const tutu={...actor,breed:'siamese'};
+  const visit=conditions=>{
+    now=visitor.nextVisit+.5;
+    visitor.update(cam,tutu,{...env,...conditions});
+    const kind=visitor.feature?.kind;
+    visitor.clear();
+    assert.equal(room.children.length,0);
+    return kind;
+  };
+  assert.equal(visit({busy:true}),undefined);
+  assert.equal(visit({visitors:false}),undefined);
+  for(const c of [{energy:18},{mood:16},{sick:true}])assert.notEqual(visit(c),'dove');
+  assert.deepEqual(Array.from({length:7},()=>visit()==='dove'),[true,false,false,true,false,false,true]);
+  tutu.breed='british';
+  for(let i=0;i<9;i++)assert.notEqual(visit(),'dove');
+  tutu.breed='siamese';
+  const pose=()=>{
+    const p=new Proxy({},{get:(o,k)=>o[k]??0});
+    watchWindow(tutu,p,tutu.moment);
+    assert.ok(Object.values(p).every(Number.isFinite));
+    return p;
+  };
+  for(const [width,height] of [[390,825],[570,400]]){
+    const canvas={getBoundingClientRect:()=>({width,height,left:6,top:12})};
+    visitor.invite('dove');
+    const start=now;
+    now=start+4;
+    visitor.update(cam,tutu,env);
+    assert.ok(pose().lie>.9);
+    const [{x,y}]=visitor.feature.obj.targets;
+    const unit=Math.min(width,height)*.5;
+    const tap=()=>visitor.at(6+width*.5+x*unit,12+height*.5-y*unit,canvas,true);
+    assert.equal(visitor.at(6,12,canvas,true),false);
+    assert.equal(tap(),true);
+    assert.equal(tap(),false);
+    now+=1.84;
+    visitor.update(cam,tutu,env);
+    assert.equal(tutu.moment.startled,true);
+    assert.equal(tutu.moment.pounce,false);
+    const look=pose();
+    assert.ok(Math.abs(look.yaw+look.look)<.14&&look.eyes<.9&&!look.jump);
+    now=start+visitor.feature.duration+.01;
+    visitor.update(cam,tutu,env);
+    assert.equal(tutu.moment,null);
+    assert.equal(room.children.length,0);
+  }
+  for(const pounce of [true,false]){
+    visitor.invite('dove',false,pounce);
+    now+=visitor.feature.obj.takeoff+.31;
+    visitor.update(cam,tutu,env);
+    assert.equal(pose().jump>0,pounce);
+    assert.equal(visitor.feature.obj.targets.length,0);
+    visitor.clear();
+  }
+}
 effects.update(cam,{...actor,action:'stalk',motionU:0.41},{scenery:false});
 assert.equal(actor.rig.root.children.length,1);
 effects.update(cam,actor);

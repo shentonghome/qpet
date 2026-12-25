@@ -163,6 +163,9 @@
     };
     if (!(s.waitingPlay > t && s.waitingPlay <= t + 43200000)) s.waitingPlay = 0;
     s.sleepSeed = clamp(s.sleepSeed);
+    s.lastLovie = clamp(s.lastLovie,0,t);
+    s.lovieAsked = clamp(s.lovieAsked,0,t);
+    s.sleepToy = s.sleeping && ['hug','beside'].includes(s.sleepToy) ? s.sleepToy : 'none';
     s.waitToWake = !!(s.sleeping && s.waitToWake);
   }
   function pause(s, gap) {
@@ -284,7 +287,26 @@
               : '清醒'
     };
   }
+  // A suggestion from the owner and an unprompted play bout draw on the
+  // same preferences. Do not roll while enumerating possible actions.
+  function lovieInterest(s) {
+    const {energy,mood,boredom}=s.stats;
+    const temperament={clingy:.14,lively:.07,mischievous:.09,goofy:.1,lazy:-.08,tsundere:-.13};
+    return clamp(.4+(temperament[s.pet.personality]||0)+.003*boredom+
+      .002*(energy-50)+.003*Math.max(0,54-mood),.22,.88);
+  }
+  function bedtimeToy(s,t) {
+    const close=s.pet.personality==='clingy';
+    const justPlayed=s.lastLovie && t-s.lastLovie<12*60000;
+    const comfort=clamp((55-s.stats.mood)/44);
+    const bring=clamp(.59+.14*close+.18*comfort+.21*!!justPlayed+.09*!!s.sick,.42,.94);
+    const hold=clamp(.45+.18*close+.19*comfort+.09*!!justPlayed,.3,.84);
+    // Mix the existing sleep seed so that pose and toy aren't tied together.
+    const draw=(s.sleepSeed*97.41+.23)%1;
+    return draw>=bring?'none':draw<bring*hold?'hug':'beside';
+  }
   function exert(s, id, t) {
+    if(id==='lovie')s.lastLovie=t;
     const added = {
       run: 0.93,
       play: 0.96,
@@ -307,6 +329,7 @@
       s.waking = s.intent = s.doze = s.heat = null;
       s.justWoke = false;
       s.sleepSeed = Math.random();
+      s.sleepToy = bedtimeToy(s,t);
     }
     if (id === 'shake' && s.waking?.end > t) {
       const w = s.waking,
@@ -494,6 +517,16 @@
   }
 
   function mischief(s, id, t, rng = Math.random) {
+    // Treat energetic requests as invitations. Never reinterpret an actual
+    // care action, a promised trick, or the owner's request to stop.
+    if(!s.sleeping&&!s.sick&&['run','dance','hop','joy_turn','play','tease','pounce'].includes(id)){
+      const repeated=s.lastInvitation?.id===id&&t-s.lastInvitation.at<18000;
+      s.lastInvitation={id,at:t};
+      const withdrawn=s.stats.mood<27||s.feeling?.until>t;
+      if(s.stats.energy<24||s.waking?.end>t)return 'lie';
+      if(withdrawn)return 'slow_blink';
+      if(repeated&&rng()<(s.pet.personality==='lazy'?.74:.33))return 'head_tilt';
+    }
     if (
       s.pet.breed !== 'husky' ||
       !['sit', 'come', 'run', 'flex_paw', 'hop'].includes(id) ||
@@ -522,6 +555,6 @@
     intentTypes,
     history, startOffer, resolveOffer, answerMotion, wish, opportunity, offerSteps,
     meeting, meetingPose, preference, coach, lessons,
-    mischief
+    mischief, lovieInterest
   };
 });

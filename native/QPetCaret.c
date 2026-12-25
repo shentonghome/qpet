@@ -40,9 +40,63 @@ cleanup:
 
 #include <string.h>
 extern int qpet_locate(void);
+#include <CoreAudio/CoreAudio.h>
+#include <stdlib.h>
+#include <unistd.h>
+
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140200
+static int otherOutput(const char *line) __attribute__((availability(macos,introduced=14.2)));
+static int otherOutput(const char *line) {
+  pid_t ours[256];
+  size_t count=0;
+  while (*line && count < 256) {
+    char *end;
+    long id=strtol(line,&end,10);
+    if (id<=0 || end==line || (*end!=',' && *end!='\n')) return 0;
+    ours[count++]=(pid_t)id;
+    if (*end=='\n') {line=end;break;}
+    line=end+1;
+  }
+  if(!count || *line!='\n')return 0;
+
+  AudioObjectPropertyAddress key={kAudioHardwarePropertyProcessObjectList,
+    kAudioObjectPropertyScopeGlobal,kAudioObjectPropertyElementMain};
+  AudioObjectID processes[1024];
+  UInt32 size=sizeof processes;
+  if (AudioObjectGetPropertyData(kAudioObjectSystemObject,&key,0,NULL,&size,processes)!=noErr ||
+      size>sizeof processes) return 0;
+  for (UInt32 i=0; i<size/sizeof(AudioObjectID); ++i) {
+    UInt32 out=0,len=sizeof out;
+    key.mSelector=kAudioProcessPropertyIsRunningOutput;
+    if (AudioObjectGetPropertyData(processes[i],&key,0,NULL,&len,&out)!=noErr || !out) continue;
+    pid_t pid=0;
+    len=sizeof pid;
+    key.mSelector=kAudioProcessPropertyPID;
+    if (AudioObjectGetPropertyData(processes[i],&key,0,NULL,&len,&pid)!=noErr || pid<=0) continue;
+    size_t j=0;
+    while(j<count && pid!=ours[j])j++;
+    if(j==count)return 1;
+  }
+  return 0;
+}
+#endif
+
+static int playback(void) {
+  char line[4096];
+  while (fgets(line,sizeof line,stdin)) {
+    int active=0;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140200
+    if (__builtin_available(macOS 14.2,*))active=otherOutput(line);
+#endif
+    printf("%d\n",active);
+    fflush(stdout);
+  }
+  return 0;
+}
 
 int main(int argc, char *argv[]) {
   if (argc == 2 && strcmp(argv[1], "--locate") == 0) return qpet_locate();
+  if (argc == 2 && strcmp(argv[1], "--playback") == 0) return playback();
   AXUIElementRef system = AXUIElementCreateSystemWide();
   if (!system) return 1;
   AXUIElementSetMessagingTimeout(system, 0.12f);

@@ -120,7 +120,7 @@ async function check(win, phase) {
     assert.equal(out.signatures.length,15);
     for(const [id,reply,hungry] of out.signatures)
       assert.ok(hungry>reply, id+' should ask for food longer than a reply '+[reply,hungry]);
-    assert.equal(Object.keys(out.recordings).length, 20);
+    assert.equal(Object.keys(out.recordings).length, 35);
     assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 102), JSON.stringify(out.recordings));
     assert.ok(out.files.every(x => x > 0.1 && x < 40), JSON.stringify(out));
     assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));
@@ -133,9 +133,12 @@ async function check(win, phase) {
     await run(`qpet.dragStart(); qpet.dragMove(${dx},-72); qpet.dragEnd()`);
     const read = async () => (await api('bootstrap()')).config.docked;
     assert.equal(await read(), null, 'ordinary edge placement');
-    await run('qpet.dragStart();qpet.dragMove(-66,0);qpet.dragMove(-3,0);qpet.dragEnd()');
+    await run('qpet.dragStart();qpet.dragMove(-177,0);qpet.dragMove(-3,0);qpet.dragEnd()');
     assert.equal(await read(), null, 'pulling back cancels the hint');
-    await run('qpet.dragStart();qpet.dragMove(-68,0);qpet.dragEnd()');
+    await run('qpet.dragStart();qpet.dragMove(-53,0);qpet.dragEnd()');
+    assert.equal(await read(),null,'keep a partially visible pet in place');
+    assert.ok(win.getBounds().x<area.x);
+    await run('qpet.dragStart();qpet.dragMove(-157,0);qpet.dragEnd()');
     assert.equal(await read(), 'left');
     assert.ok(win.getBounds().width <= 45 && win.getBounds().height <= 64, JSON.stringify(win.getBounds()));
     assert.ok(await run("document.body.matches('.docked') && document.querySelector('#edgeTab svg path') !== null"));
@@ -439,10 +442,11 @@ async function check(win, phase) {
     const inside=body=>wc.executeJavaScript(body);
     await inside("new Promise(resolve=>{const ready=()=>document.getElementById('version').onclick?resolve(true):requestAnimationFrame(ready);ready()})");
     assert.equal(await inside("document.getElementById('debugLink').hidden"),false);
-    await inside("document.querySelector('[data-tab=brain]').click();document.getElementById('advancedModel').open=true");
+    await inside("document.querySelector('[data-tab=brain]').click()");
     await wait(182);
     const panel = () => inside("document.getElementById('usage').textContent");
     assert.match(await panel(),/Token 用量.*近 1 天.*近 3 天.*近 7 天/);
+    assert.equal(await inside("!document.getElementById('advancedModel').open && !!document.querySelector('#usage svg')"),true);
     assert.match(await panel(),/1,024.*12.5%.*50.0%/);
     await inside("document.querySelectorAll('.usage-tabs button')[1].click()");
     assert.match(await panel(),/72 小时/);
@@ -455,7 +459,8 @@ async function check(win, phase) {
       assert.equal(await run("document.getElementById('stage').dataset.preview"),id);
     }
     await inside("document.querySelector('#clipGroups [data-group=guest]').click()");
-    assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),21);
+    assert.equal(await inside("document.querySelectorAll('#clipList button:not([hidden])').length"),Object.keys(require('../shared/platform.js').guests).length);
+    assert.equal(await inside("!!document.querySelector('#clipList button[data-clip=dove]:not([hidden])')"),true);
     await inside("document.querySelector('[data-clip=ufo]').click()");
     await wait(190);
     assert.equal(await run("document.getElementById('stage').dataset.preview"),'ufo');

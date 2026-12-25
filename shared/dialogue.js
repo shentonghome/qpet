@@ -143,6 +143,20 @@
       return ['slow_blink','嗯，我听到啦。'];
     return reply;
   }
+  // A short-lived reading of the owner's message, separate from the
+  // companion's own mood. Neither a personality label nor a daily XP source.
+  function feeling(s,t,kind) {
+    const prev=s.ownerFeeling;
+    const repeated=prev?.kind===kind&&prev.until>t;
+    s.ownerFeeling={kind,until:t+180000};
+    if(kind!=='需要安慰'&&!repeated&&!s.sleeping&&(!s.lastSharedJoy||t-s.lastSharedJoy>90000)){
+      s.stats.mood=Math.min(100,s.stats.mood+(kind==='分享喜讯'?3:2));
+      s.lastSharedJoy=t;
+    }
+    return {repeated,quiet:s.sleeping||s.sick||s.stats.energy<32||s.stats.mood<28||
+      s.feeling?.until>t||s.preferences?.quiet||s.waking?.end>t};
+  }
+
   function read(s, text, t) {
     const breed = s.pet.breed;
     const say = (response, strict = true) => ({ response, strict });
@@ -274,7 +288,8 @@
       s.waitToWake = !!s.sleeping;
       return say(['slow_blink', '嗯……']);
     }
-    const tired = distress.test(text);
+    const tired = (distress.test(text)||/想被安慰|安慰我|需要安慰|有些失落|今天好难|想要抱抱|想要贴贴/.test(text))&&
+      !/不(?:再|那么)?(?:难过|伤心|累|难受)了|不用安慰|别安慰/.test(text);
     if (
       hard.test(text) &&
       !negated.test(text) &&
@@ -295,9 +310,20 @@
       if (/工作|开会|写|忙|专心/.test(text)) mind.learn(s, 'company', t);
       return say(['slow_blink', tired ? '好，我在这里陪你。' : '好，我会轻轻的。']);
     }
+    if(!tired&&/我.{0,6}(?:好开心|好高兴|超开心|很开心|成功了|通过了|升职了|考上了|上岸了|拿到.{0,5}(?:奖|offer)|获奖了|做到了)|有个好消息|终于.{0,6}(?:成功|完成|做完|搞定|过了)|今天真开心/i.test(text)&&
+        !/没有|没能|不太|没那么|并不|还没|如果|要是|失败/.test(text)){
+      const {quiet,repeated}=feeling(s,t,'分享喜讯');
+      mind.intent(s,t,'watch',{duration:35,emotion:'happy'});
+      if(quiet)return say(['slow_blink','听见啦，替你开心。靠在一起庆祝一下吧。'],false);
+      if(repeated)return say(['wink','这么开心，再跟我讲讲呀。'],false);
+      const celebrate=s.pet.personality==='lazy'?'head_tilt':s.stats.mood>=52?'joy_turn':'rub';
+      return say([celebrate,celebrate==='joy_turn'?'太好啦！我也开心得转圈圈。':'这份开心也分到我这儿啦。'],false);
+    }
     const personal=!tired && personalCue(s,cleaned,t);
     if(personal) return say(personal);
-    if (/真棒|好乖|好聪明|好厉害|做得好|太棒了|真能干/.test(text) && !tired) {
+    if (/真棒|好乖|好聪明|好厉害|做得好|太棒了|真能干|你好可爱|好漂亮|你最棒|喜欢你/.test(text) && !tired && !negated.test(text)) {
+      const {quiet,repeated}=feeling(s,t,'得到夸奖');
+      if(quiet||repeated)return say([quiet?'slow_blink':'wink',quiet?'听见了，心里暖暖的。':'再夸就要害羞啦。'],false);
       mind.intent(s, t, 'watch', {
         duration: 15,
         style: breed === 'golden' ? 'eager' : 'normal',
@@ -327,6 +353,11 @@
     if (tired) {
       mind.intent(s, t, 'comfort_owner', { ...explicit, duration: 180 });
       s.afterNap = 0;
+      const {quiet,repeated}=feeling(s,t,'需要安慰');
+      if(quiet)return say(['slow_blink','我在呢。我们一起歇一会儿。'],false);
+      if(repeated)return say(['company','不用急，我就在这里。'],false);
+      if(/贴贴|靠近|抱抱/.test(text)&&s.stats.mood>42)
+        return say(['nuzzle','靠过来一点。今天辛苦啦。'],false);
       return say(comfort[breed], false);
     }
     if (

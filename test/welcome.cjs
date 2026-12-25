@@ -168,6 +168,11 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(b.config.keys.length,4);
   if (phase === 'adopt') {
     assert.equal(b.config.hintGestureSeen,false);
+    if(await js("document.body.dataset.parcel==='home'")){
+      await snap(w,'unbox');
+      await js("document.getElementById('skipParcel').click()");
+    }
+    assert.ok(await js("document.getElementById('firstSteps').querySelector('b').textContent.includes("+JSON.stringify(b.state.pet.name.slice(0,9))+")"));
     await snap(w, 'guide');
     for (let i=0; i<4; i++) {
       const title = await js(`(() => {

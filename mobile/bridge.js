@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState','onProgress','onUpdate'])
+    for (const name of ['onConfig','onState','onProgress','onUpdate','onLlm'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -20,6 +20,7 @@
   let surface = JSON.parse(native.environment());
   const platform = window.QPetPlatform;
   const caps = () => ({...platform.capabilities(surface.platform,surface.tablet),
+    remoteChat:surface.platform==='android'&&typeof native.modelRequest==='function',
     tilt:!!surface.tilt && typeof native.trackGravity==='function'});
   let playing=false, incoming=null, sealed=null;
   const versionTap=platform.unlockClicks();
@@ -41,8 +42,8 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.6.0',paused:!!surface.paused,settingsOpen:!!sheet,
-    clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},llm:{enabled:false},weatherStatus:weatherStatus,
+    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.7.0',paused:!!surface.paused,settingsOpen:!!sheet,
+    clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding
   });
   const core = window.QPetCore;
@@ -50,7 +51,7 @@
   let requestId=0, weatherStatus=null, version=0, fetching, lastWeather=0;
   const callbacks = new Map();
   function askHost(key,op) {
-    if (!native[key] || surface.paused || surface.floating || !session.state) return Promise.resolve(null);
+    if (!native[key] || surface.paused || (surface.floating&&key!=='modelRequest') || !session.state) return Promise.resolve(null);
     const id=++requestId;
     return new Promise(resolve=>{
       const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},op==='download'?600000:45000);
@@ -59,7 +60,7 @@
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(key==='update'||key==='enterAdmin')native[key](id,op);
+      if(['update','enterAdmin','modelRequest','dictate','careNotices'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -117,7 +118,7 @@
       publish:send
     });
   }
-  let session;
+  let session,link=null;
   try { session=loadRoom(); }
   catch {
     const message='已保留原存档\n暂时无法读取这个小窝。请更新 QPet 后再试，伙伴和卡槽不会被覆盖。';
@@ -128,6 +129,11 @@
     window.QPetSurface={back:()=>native.background(),set:ignore,tilt:ignore,error:ignore,
       result:ignore,progress:ignore,importReady:ignore};
     return;
+  }
+  if(session.state&&caps().remoteChat){
+    link=new window.QPetModel.Link({config:JSON.parse(native.modelConfig()),send,
+      request:payload=>askHost('modelRequest',JSON.stringify(payload))});
+    session.model=link;
   }
   async function testHome(op,password) {
     const denied={ok:false,reason:'denied'},failure={ok:false,reason:'storage'};
@@ -150,6 +156,7 @@
           data,write:(data,commit)=>native.storeAdmin(JSON.stringify(data),commit),publish:send
         });
         if(!test.persist(true))return failure;
+        session.revision++;
         parked={session,at:Date.now()};
         session=test;
       } else {
@@ -160,6 +167,7 @@
         session.activate(session.state);
         parked=null;
       }
+      session.model=link;
       version++;
       playing=false;
       guestVisit=null;
@@ -175,13 +183,26 @@
       changingHome=false;
     }
   }
+  let layoutFrame=0;
+  function syncLayout() {
+    if (layoutFrame || surface.paused || surface.docked) return;
+    layoutFrame=requestAnimationFrame(()=>{
+      layoutFrame=0;
+      if (surface.paused || surface.docked || !innerWidth || !innerHeight) return;
+      if (scrollX || scrollY) scrollTo(0,0);
+      window.dispatchEvent(new Event('resize'));
+    });
+  }
   function showSurface(data) {
+    const changed=surface.floating!==data.floating || surface.large!==data.large ||
+      surface.docked!==data.docked || surface.paused!==data.paused;
     surface=data;
     document.body.classList.toggle('floating',!!surface.floating);
     document.body.classList.toggle('edge-ready',!!(surface.floating && surface.atEdge && session.config.experience.snap));
     if (!session.state) return;
     if (surface.paused) session.persist();
     send('config');
+    if (changed) syncLayout();
     if (pending && !surface.floating && !surface.paused) {
       const cb=pending;
       pending=null;
@@ -199,26 +220,34 @@
     if(lab)send('preview',{op:'close'});
     lab=false;
     if(native.update)native.update(++requestId,'cancel');
+    sheet.contentWindow?.flushPreferences?.();
     sheet.contentWindow?.detachPetSheet?.();
     sheet.remove();
     sheet=null;
     window.dispatchEvent(new Event('resize'));
     send('config');
   }
-  function openSettings() {
+  function openSettings(tab) {
     inApp(()=>{
       if (sheet) return;
       send('ui','dismiss');
       sheet=document.createElement('iframe');
       sheet.id='settingsSheet';
       sheet.title='陪伴手册';
-      sheet.src='./settings.html';
+      sheet.src='./settings.html'+(tab==='brain'?'#brain':'');
       document.body.appendChild(sheet);
       send('config');
     });
   }
+  let nextPlayback=0;
   function tick() {
     if (!session.state) return;
+    const prefs=session.config.experience;
+    if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !sheet && !surface.paused &&
+        !surface.docked && !document.hidden && performance.now()>=nextPlayback) {
+      nextPlayback=performance.now()+4000;
+      send('ui',{type:'playback',players:native.mediaPlayers()});
+    }
     const w=session.config.weather;
     if (w.enabled && !surface.paused && !surface.floating && !document.hidden && !sheet &&
         (!lastWeather || Date.now()-lastWeather>=w.refreshMinutes*60000)) refreshWeather();
@@ -288,7 +317,7 @@
       },
       adopt: async info => {
         if (info?.confirmed!==true || !session.adopt(info)) return false;
-        location.replace('./index.html');
+        location.replace('./index.html#hello');
         return true;
       },
       close: () => native.background()
@@ -299,10 +328,13 @@
     location.replace('./welcome.html');
     return;
   }
+  // Reparenting the Android view can notify JS before WindowManager has
+  // finished layout. Refit the camera and render buffer at the actual size.
+  if (window.ResizeObserver) new ResizeObserver(syncLayout).observe(document.documentElement);
   window.qpet = {
     bootstrap:async()=>({
       state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),keeper:session.progress(),
-      tools:core.toolsForBreed(session.state.pet.breed),safeStorage:false,interactive:core.INTERACTIVE_LIST
+      tools:core.toolsForBreed(session.state.pet.breed),llmStatus:clone(link?.status||{}),safeStorage:true,interactive:core.INTERACTIVE_LIST
     }),
     getState:async()=>clone(session.state),
     update:op=>{
@@ -311,10 +343,37 @@
       return askHost('update',op);
     },
     onUpdate:listen('update'),
+    carePreferences:native.carePreferences&&(()=>JSON.parse(native.carePreferences())),
+    careNotices:patch=>sheet?askHost('careNotices',JSON.stringify(patch)):null,
+    takeCare:()=>surface.floating||surface.paused||parked?'':native.takeCare?.(),
     weatherCredit:target=>{if(sheet)native.weatherCredit(target==='license');},
     locateWeather:()=>sheet?askHost('locateWeather'):null,
     weatherRefresh:async()=>({status:await refreshWeather(),config:config()}),
+    testLlm:async()=>{
+      if(!sheet||!link)return {ok:false};
+      if(!link.available('test'))return {ok:false,error:'请启用模型或稍后重试'};
+      return await link.think('test',session.state)||{ok:false,error:link.status.lastError};
+    },
+    usage:async()=>{
+      const report=await askHost('modelHistory');
+      if(!report)throw Error('读取失败');
+      return {...window.QPetUsage.aggregate(report.rows,Date.now(),link?.config.llm.model),unsaved:!!report.unsaved};
+    },
     saveConfig:async patch=>{
+      if(link&&patch.llm){
+        if(!sheet)throw Error('请在配置页保存');
+        const {llm,modelKey,autonomySeconds,sleepAutonomyMinutes,...rest}=patch;
+        const next=JSON.parse(native.saveModel(JSON.stringify({llm,modelKey,autonomySeconds,sleepAutonomyMinutes})));
+        if(next.error)throw Error(next.error);
+        const epoch=link.generation;
+        link.update(next,modelKey!==undefined);
+        if(epoch!==link.generation){
+          session.revision++;
+          session.modelDue=0;
+          session.queue=session.queue.filter(step=>!step.brain);
+        }
+        patch=rest;
+      }
       if(patch.weather){version++;weatherStatus=null;lastWeather=0;fetching=null;}
       session.saveConfig(patch);
       if(patch.weather && !patch.refreshSeparately && !surface.floating) refreshWeather();
@@ -353,6 +412,11 @@
       }
     },
     interact: async (id,part)=>session.interact(id,part),
+    dictate:op=>{
+      if(!chatOpen||surface.floating||sheet||surface.paused||!native.dictate)return null;
+      if(op==='start')return askHost('dictate','start');
+      native.dictate(0,op==='stop'?'stop':'cancel');
+    },
     chat: async text=>session.chat(text),
     invite:async id=>{
       if(guestVisit||surface.paused||surface.docked||surface.floating&&!surface.tablet)return null;
@@ -415,7 +479,7 @@
     onState:listen('state'),onAction:listen('action'),onReset:listen('reset'),onPreview:listen('preview'),
     onConfig:listen('config'),onUi:listen('ui'),onLlm:listen('llm'),
     setHover(){},setClickThrough(){},sendDebug(){},
-    dragStart(){ if(surface.floating) native.beginDrag(); },
+    dragStart(x){ if(surface.floating) Number.isFinite(x)&&native.beginDragAt?native.beginDragAt(x):native.beginDrag(); },
     dragMove(dx,dy){ if(surface.floating) native.dragBy(dx,dy); },
     dragEnd(cancelled=false){ if(surface.floating) native.endDrag(!cancelled && session.config.experience.snap); },
     log:message=>console.log(message)

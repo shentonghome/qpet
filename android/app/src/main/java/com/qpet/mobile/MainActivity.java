@@ -22,9 +22,12 @@ public final class MainActivity extends Activity {
     private FrameLayout room;
     private PetSession session;
     private WeatherLocation weather;
+    private final Dictation dictation=new Dictation(this);
     private boolean resumed;
     private boolean awaitingPermission;
-    private int fileRequest;
+    private int fileRequest, careRequest;
+    private String carePatch;
+    private boolean external;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -45,6 +48,7 @@ public final class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         session = PetSession.get(this);
+        session.care.capture(getIntent());
         weather = new WeatherLocation(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
         fileRequest = saved == null ? 0 : saved.getInt("fileRequest");
@@ -59,6 +63,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        external = false;
         session.enter(this, room);
         weather.resume();
         if (awaitingPermission) {
@@ -70,9 +75,23 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        dictation.cancel();
         weather.pause();
         session.pause(this);
         super.onPause();
+    }
+
+    @Override public void startActivityForResult(Intent intent,int request,Bundle options) {
+        // Don't reopen over the permission screen, backup picker or update installer.
+        external=true;
+        try { super.startActivityForResult(intent,request,options); }
+        catch(RuntimeException ex){ external=false; throw ex; }
+    }
+
+    @Override protected void onStop() {
+        if (!isFinishing() && !isChangingConfigurations() && !external && !awaitingPermission && fileRequest==0)
+            session.resumeFloating(this,false);
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
@@ -92,6 +111,7 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        session.care.capture(intent);
         if (resumed) session.enter(this, room);
     }
 
@@ -104,11 +124,35 @@ public final class MainActivity extends Activity {
         if (!session.back()) moveTaskToBack(true);
     }
 
+    void setCareNotices(int id,String text){
+        boolean needsPermission=false;
+        try{
+            org.json.JSONObject draft=new org.json.JSONObject(text);
+            for(String key:new String[]{"feed","water","heal","scoop"})if(draft.optBoolean(key))needsPermission=true;
+        }catch(Exception ignored){session.hostResult(id,null);return;}
+        if(needsPermission&&Build.VERSION.SDK_INT>=33&&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            if(careRequest!=0){session.hostResult(id,null);return;}
+            careRequest=id;carePatch=text;
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},CareAlerts.PERMISSION);
+        }else session.hostResult(id,session.care.configure(text));
+    }
+
+    void dictate(int id,String op){
+        if("start".equals(op))dictation.request(id);
+        else if("stop".equals(op))dictation.stop();
+        else dictation.cancel();
+    }
+
     void locateWeather(int id) { weather.request(id); }
 
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(id,permissions,result);
         if (id==WeatherLocation.PERMISSION) weather.permissionResult();
+        if(id==CareAlerts.PERMISSION&&careRequest!=0){
+            session.hostResult(careRequest,session.care.configure(carePatch));
+            careRequest=0;carePatch=null;
+        }
     }
 
     boolean isVisible() {
@@ -138,7 +182,8 @@ public final class MainActivity extends Activity {
         if (!isVisible() || awaitingPermission || !session.ready()) return;
         try {
             if (Settings.canDrawOverlays(this)) {
-                startForegroundService(new Intent(this, PetOverlayService.class));
+                if(!session.resumeFloating(this,true))
+                    startForegroundService(new Intent(this, PetOverlayService.class));
             } else {
                 awaitingPermission = true;
                 Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

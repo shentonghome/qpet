@@ -17,27 +17,27 @@ const shapes={
   tuxedo:{
     head:[.991,1.013,1.034,2.394],shape:[2.187,.038,.017,1.03,.989],
     ear:[1,1.036,.741,.241,1.014,.02],eye:[.48,-.016,.291,.286,.017,.082],
-    coat:['e4e6f4','fff9f1','777388','443f52','29273b','fba598'],
-    fur:[2.03,1.14,.939,.19,.091],iris:[0x504016,0xd3a740,0xffe896],nose:[0x53313b,0xce7179],
+    coat:['e4e6f4','fff9f1','615d69','262329','111016','fba598'],
+    fur:[2.03,1.14,.939,.19,.091],iris:[0x583011,0xe29a32,0xffe695],
+    leftIris:[0x234876,0x69bfeb,0xbafbff],nose:[0x53313b,0xce7179],
     build:[1.048,1.125,1.062,1.01,.89]
   },
   ragdoll:{
-    // Blue colourpoint. A continuous smoke mask, matching extremities and
-    // long, pale blue-ivory body hair. No bicolour blaze or white mittens.
+    // Seal bicolour. The blaze widens into the white cheeks and bib.
     head:[1.037,1.014,1.079,2.412],shape:[2.205,.013,.041,1.037,1.043],
     ear:[1.056,.948,.791,.384,1.08,.045],eye:[.502,-.034,.32,.30,.014,.047],
     earShape:[.452,3.75,.982],mane:'silk',
-    coat:['e7e1df','f7f1ec','ccc5c8','868192','565269','ecaeae'],
-    fur:[2.37,1.864,.875,.169,.072],iris:[0x203961,0x4484cf,0x97e7fa],nose:[0x292039,0x82707a],
-    build:[1.175,1.175,1.036,1.091,1.424]
+    coat:['ede8e2','fcfaf6','b3a39b','865b49','442d2b','ecaeae'],
+    fur:[2.37,1.864,.875,.169,.072],iris:[0x102e60,0x247adb,0x8fe9ff],nose:rose,
+    build:[1.175,1.175,1.036,1.091,1.53]
   },
   devon:{
-    head:[.996,.935,1.018,2.316],shape:[2.202,-.033,.037,1.027,.914],
-    ear:[1.237,1.15,.862,.427,1.112,.097],eye:[.488,-.016,.337,.323,.014,.031],
-    earShape:[.312,4,1.04],
-    coat:['f0ece4','fff8f1','b7bfcb','858a9e','50586e','ffb2a6'],
-    fur:[2.088,1.04,.994,.26,.106],iris:[0x17475b,0x5596a3,0xb9f5e3],nose:[0xc76876,0xffb4aa],
-    build:[.982,1.071,1.083,.976,.827]
+    head:[.911,.906,.963,2.473],shape:[1.963,.023,.093,1.024,1.002],
+    ear:[1.192,1.315,.701,.235,1.082,.016],eye:[.44,-.064,.274,.282,.001,.021],
+    earShape:[.387,2.91,1.11],
+    coat:['eae3de','fcf6ef','433d42','393336','1d1c21','fc9785'],
+    fur:[2.248,1.337,1.021,.206,.098],iris:[0x43282a,0x8f5538,0xeeb782],nose:[0xc87575,0xffc6b2],
+    build:[.914,1.042,1.04,.997,.799]
   },
   bichon:{
     head:[1.043,1.061,1.069,2.413],shape:[2.295,.011,.061,1.046,.139],
@@ -106,22 +106,24 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
       c=mix(c,ivory,max(max(cheek,blaze,jaw)*front,smooth(-.62,-.863,y)));
       if(border)c=mix(c,cream,.414*front*gauss((a-.512)/.19,(y-.344)/.103));
     } else if(doll) {
-      const distance=hypot(x/.937,(y+.063)/.959);
-      const fade=front*smooth(1.247,.364,distance);
-      const bridge=gauss(x/.235,(y+.041)/.616);
-      const points=gauss((a-.482)/.422,(y-.017)/.324);
-      c=mix(cream,sand,.476*smooth(.519,-.357,z));
-      const slate=mix(cocoa,seal,clamp(.141+.56*points+.429*bridge-.114*smooth(-.234,-.477,y)));
-      c=mix(c,slate,clamp(fade*1.18+front*.41*points));
-      c=mix(c,cream,.19*front*gauss((a-.256)/.21,(y+.427)/.199));
-      c=mix(c,cream,.54*front*gauss(a/.482,(y+.839)/.169));
+      const point=hypot((u-.498)/.557,(y+.013)/.658);
+      const mask=mix(cocoa,seal,.19+.81*smooth(1.02,.46,point));
+      const width=.063+.27*smooth(.612,-.24,y)+.26*smooth(-.157,-.492,y);
+      const bridge=smooth(width+.052,width-.041,abs(x+.46*edge))*smooth(.694,.46,y);
+      const cheek=smooth(-.264,-.508,y+.091*cos(5.85*a)+edge);
+      c=mix(cream,sand,.53*smooth(.486,-.675,z));
+      c=mix(c,mask,front*max(smooth(1.28,.793,point),.62*gauss(u/.459,(y-.24)/.62)));
+      c=mix(c,ivory,max(bridge,cheek)*front);
     } else if(id==='devon') {
-      const cap=x+.425*y-.257+edge;
-      const brow=smooth(.036,.312,y+.437-.139*sin(4.5*x));
-      const blaze=smooth(.209,.138,abs(x-.096+.274*y)-.195*smooth(.17,-.38,y));
-      const spot=mix(cocoa,seal,.452*smooth(.76,.286,y));
-      c=mix(ivory,spot,brow*(1-front*blaze)*max(smooth(-.097,.06,cap),.435*smooth(.47,.899,y+.051*x)));
-      c=mix(c,sand,front*.32*ellipse(x+.166,y+.963,.239,.207));
+      // A continuous blaze from the crown to the nose, pinched between
+      // the two dark eye patches. The white cheek feathers flare below it.
+      const width=.151+.173*smooth(.064,.89,y)+.273*smooth(-.131,-.391,y);
+      const blaze=smooth(width+.032,width-.022,abs(x+.023*sin(6*y)+.58*edge));
+      const cheek=smooth(-.234,-.34,y+.097*(a-.6)+.69*edge);
+      const eyes=smooth(.98,1.19,hypot((a-.44)/.296,(y+.064)/.29));
+      const white=max(blaze*smooth(-.235,.1,z),cheek*smooth(-.57,.3,z))*eyes;
+      c=mix(seal,cocoa,(.206+.398*smooth(.048,.924,y)+.104*edge)*(.102+.898*eyes));
+      c=mix(c,ivory,max(white,smooth(-.718,-.967,y)));
     } else if(snow) {
       c=mix(ivory,sand,.562*smooth(.51,1.221,u));
       c=mix(c,cocoa,(id==='samoyed'?.514:.256)*front*gauss((a-.512)/.303,y/.251));
@@ -157,30 +159,50 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
     }
     if(tux||border)return mix(seal,cocoa,smooth(-.812,.635,p.z));
     if(id==='yorkie')return mix(steel,rgb(0x858994),.311+.24*sin(p.x*34+p.z*4));
-    if(id==='devon')return mix(cocoa,seal,.431*smooth(.412,-.716,p.z));
+    if(id==='devon')return mix(seal,cocoa,.18+.26*smooth(-.731,.418,p.z));
     if(doll)return mix(cream,sand,.527*smooth(.421,-.822,p.z));
     return mix(cream,sand,(snow?.487:.96)*smooth(.747,-.322,p.z));
   };
   return {
     face,
-    neck(p) { return mix(mantle(p),id==='yorkie'?cream:ivory,smooth(-.448,.177,p.z)); },
+    neck(p) {
+      if(id==='devon')return mix(mantle(p),cream,smooth(-.188,.276,p.z-.142*abs(p.x)));
+      if(tux)return mix(mantle(p),ivory,smooth(-.41,.17,p.z+.25*p.y));
+      return mix(mantle(p),id==='yorkie'?cream:ivory,smooth(-.448,.177,p.z));
+    },
     torso(p,bib) {
+      if(tux||id==='devon'){
+        // Carry the bib across the upper pole of the torso. During a nod
+        // the ribcage, throat and bib overlap at the front of the neck.
+        const shoulder=smooth(.591,.82,p.y)*smooth(-.354,-.089,p.z);
+        const belly=smooth(.274,.531,p.z-.1*p.y+dapple(p.x,p.y,p.z));
+        return mix(mantle(p),ivory,max(shoulder,belly,bib));
+      }
       const white=smooth(.151,.47,p.z-.12*p.y+dapple(p.x,p.y,p.z));
       return mix(mantle(p),id==='yorkie'?cream:ivory,max(white,bib));
     },
     leg(t,a,front,s) {
-      if(doll)return mix(cream,mix(cocoa,seal,.477),smooth(.238,.783,t+.019*cos(a)));
-      if(id==='devon')return mix(cocoa,ivory,smooth(.239,.512,t+.035*sin(a)));
+      if(doll)return mix(cream,ivory,front?.961:smooth(.09,.58,t));
+      if(tux&&front) {
+        // Let the white bib flow into the front socks. A small, asymmetric
+        // black patch continues from the outside of one shoulder.
+        const cap=(s>0?.137:.093)-.038*cos(a)+.021*sin(a*3);
+        return mix(mix(seal,cocoa,.43),ivory,smooth(cap-.137,cap+.119,t));
+      }
+      if(id==='devon'){
+        if(front&&s>0)return mix(cream,ivory,.79+.17*t);
+        return mix(mix(seal,cocoa,.29),ivory,smooth(.755,.838,t+.032*sin(a)));
+      }
       if(id==='yorkie')return mix(sand,ivory,.561+.35*smooth(.249,.675,t)+.076*sin(a*6));
-      const base=border||tux?seal:tri?(s>0?sand:ivory):snow?cream:doll?cocoa:sand;
+      const base=border||tux?seal:tri?(s>0?sand:ivory):snow?cream:sand;
       return mix(base,id==='yorkie'?cream:ivory,smooth(.455,.671,t+.06*cos(a)+.09*(front?1:0)));
     },
-    paw(p) {if(doll)return mix(cocoa,seal,.492+.244*smooth(.12,-.071,p.y));return mix(cream,ivory,.821+.158*smooth(.23,0,p.y));},
+    paw(p) {return mix(cream,ivory,.821+.158*smooth(.23,0,p.y));},
     tail(t,a) {
       if(tri)return mix(mix(sand,seal,smooth(.56,.62,t)),ivory,smooth(.872,.93,t));
       if(tux||border)return mix(seal,ivory,border?smooth(.655,.721,t):0);
       if(doll)return mix(cocoa,seal,.25+.478*smooth(.138,.791,t));
-      if(id==='devon')return mix(seal,cocoa,.468+.337*sin(t*21));
+      if(id==='devon')return mix(seal,cocoa,.377-.246*smooth(.19,.952,t));
       if(id==='yorkie')return mix(steel,sand,smooth(.74,.921,t));
       return mix(snow?cream:sand,ivory,.622*smooth(-.762,.93,cos(a))+.322*t);
     }

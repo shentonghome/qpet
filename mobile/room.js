@@ -51,10 +51,15 @@ export function attachRoom(api, state, ui) {
       dismiss();
     }
   });
+  // The menu appears under the finger. A synthetic tap after a long press
+  // would activate whichever button just replaced that part of the grip.
+  grip.addEventListener('touchend',e=>{
+    if (controls.classList.contains('open')) e.preventDefault();
+  },{passive:false});
   grip.onpointerdown = e => {
     if (drag || !e.isPrimary) return;
     if (controls.classList.contains('open')) return dismiss();
-    drag = {id:e.pointerId,x:e.screenX,y:e.screenY};
+    drag = {id:e.pointerId,x:e.screenX,y:e.screenY,localX:e.clientX};
     grip.setPointerCapture(e.pointerId);
     drag.press = setTimeout(()=>{
       drag.held=true;
@@ -69,7 +74,7 @@ export function attachRoom(api, state, ui) {
       if (Math.hypot(dx,dy)<6) return;
       clearTimeout(drag.press);
       drag.moving=true;
-      api.dragStart();
+      api.dragStart(drag.localX);
     }
     api.dragMove(dx,dy);
   };

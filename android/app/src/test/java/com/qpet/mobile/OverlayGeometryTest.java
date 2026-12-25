@@ -63,14 +63,16 @@ public final class OverlayGeometryTest {
             assertNull(g.side());
         }
         g.start();
-        g.drag(-36,0);
+        g.drag(-24,0);
+        assertNull(g.pending());
+        g.drag(-56,0);
         assertEquals("left",g.pending());
         g.drag(-12,0);
         assertNull(g.pending());
         g.end(true);
         assertNull(g.side());
         g.start();
-        g.drag(-36,0);
+        g.drag(-56,0);
         g.end(true);
         assertEquals("left", g.side());
     }

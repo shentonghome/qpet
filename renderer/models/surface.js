@@ -2,6 +2,15 @@ import * as T from '../three.js';
 import { V, TAU, PI, clamp, lerp } from '../math.js';
 const { sin, cos, abs, sqrt, max, pow, min } = Math;
 
+// The Devon's skin and curled fibres share a field in bind space. The
+// direction of each small ripple is (x,y) and z is its height.
+export function devonCurl({x,y,z}, out) {
+  const u=x*23-z*9+1.58*sin(y*12+x*6);
+  const v=y*24+z*12+1.11*cos(x*18-z*5);
+  const s=u+.72*sin(v), t=v-.67*sin(u);
+  return out.set(sin(s)*cos(t),sin(t)*cos(s),cos(s)*cos(t));
+}
+
 // Local, seeded coat generation. Colors in these shaders are authored in display space.
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
 export function makeStudio(S, transfer) {
@@ -168,6 +177,8 @@ float occlusion(vec3 p){
  occ+=.0*blob(p-gleam+vec3(-.07,.056,.04),vec3(.266,.261,.24));
  #ifndef MUZZLE
  vec3 h=p-throat;
+ // Falloff beneath the chin, centred on the current collar pivot.
+ occ+=.11*blob(h-vec3(0.,.121,.39),vec3(.638,.259,.657));
  float dist=length(h/vec3(1.224,1.053,1.059));
  occ+=.267*(1.-smoothstep(.995,1.294,dist))*smoothstep(.272,.847,-h.y);
  #endif
@@ -184,7 +195,16 @@ void main(){
  c+=vec3(.069,.035,.021)*max(0.,-n.y)*(.75+.25*col);
  float shine=max(0.,dot(normalize(key+v),n));
  #ifdef HAIR
-  c+=vec3(.027,.023,.02)*pow(shine,11.)+vec3(.162,.11,.081)*rim+vec3(.142,.115,.079)*glow;
+  #ifdef DEVON_COAT
+   // A broad soft sheen on the dark curls, with headroom for the white bib.
+   float darkFur=1.-smoothstep(.18,.82,col.g);
+   c*=.947+.031*darkFur;
+   float sheen=pow(shine,6.);
+   c+=vec3(.077,.066,.054)*sheen*(.21+.94*darkFur);
+   c+=(vec3(.173,.144,.106)*rim+vec3(.145,.127,.097)*glow)*(.34+.88*darkFur);
+  #else
+   c+=vec3(.027,.023,.02)*pow(shine,11.)+vec3(.162,.11,.081)*rim+vec3(.142,.115,.079)*glow;
+  #endif
   #ifdef GROVE
    float band=.72+.19*smoothstep(-.22,-.17,a)+.085*smoothstep(.38,.45,a);
    c=mix(c,col*band+vec3(.044,.032,.029)+vec3(.099,.069,.035)*smoothstep(.58,.64,glow),.32);
@@ -241,8 +261,8 @@ void main(){
  c=mix(c,c*vec3(.885,.872,.99)+vec3(.02,.01,.036),night*.75);
  gl_FragColor=vec4(c,1.);
 }`,
-      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : 1) } },
-      { defines: { [style]: 1, GROVE: 1 }, side: T.DoubleSide }
+      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : S.breed==='devon' ? .795 : 1) } },
+      { defines: { [style]: 1, GROVE: 1, DEVON_COAT: S.breed==='devon' }, side: T.DoubleSide }
     );
   }
   const velvet = surfaceMat('HAIR'),
@@ -313,8 +333,12 @@ void main(){
   // Sample each surface by area, then groom tapered fibers in the local tangent plane.
   function fur(o, count, len, flow, width = 0.007, tuftStrength = null) {
     const [amount, length, girth, ruffle, variation] = S.fur;
-    const soft=count>40000;
-    count = Math.round(count * density * amount * (soft?1.17:1));
+    const devon=S.breed==='devon';
+    const fleece=devon&&o.userData.fleece;
+    const soft=count>40000||fleece;
+    // The bib uses five triangles per lock instead of three. Redistribute
+    // its existing triangle budget rather than increasing mobile overdraw.
+    count = Math.round(count * density * amount * (soft?1.17:1)*(fleece?.6:1));
     if(transfer?.read)return attachCoat(o,receive('fur',count,len));
     len *= length;
     width *= girth * 1.33;
@@ -339,12 +363,12 @@ void main(){
       sum += b.cross(d).length();
       sums.push(sum);
     }
-    const size=soft?5:3;
+    const size=fleece?7:soft?5:3;
     const P = new Float32Array(count * size*3),
       N = new Float32Array(P.length),
       C = new Float32Array(P.length);
-    const ids=soft?new Uint32Array(count*9):null;
-    const mid=V(), comb=V(), bow=V();
+    const ids=soft?new Uint32Array(count*(size-2)*3):null;
+    const mid=V(), comb=V(), bow=V(), curlAxis=V();
     function bary(out, at, k, r, t) {
       return out
         .fromBufferAttribute(at, i[k])
@@ -367,7 +391,7 @@ void main(){
       bary(tc, c, j * 3, r, t);
       dir.set(0, -1, 0);
       let scale = flow ? flow(rt, nm, dir) : 1;
-      if(soft){
+      if(soft&&!devon){
         // Adjacent roots follow the same wave, with loose guard hairs above the undercoat.
         const weight = tuftStrength ? tuftStrength(rt) : 1;
         const phase=rt.z*16+rt.y*25+rt.x*11;
@@ -380,7 +404,18 @@ void main(){
       }
       const guard=soft&&rand()<.177;
       let l = len * (guard?.94+rand()*.416:.42+rand()*.589) * (scale ?? 1);
-      if(S.breed==='devon'||S.breed==='bichon'){
+      if(devon){
+        // Two warped fields in bind space. Adjacent fibres turn together
+        // into a lock, even when the animal rolls or the neck is stroked.
+        const {x:dx,y:dy,z:ridge}=devonCurl(rt,curlAxis);
+        const strength=fleece?1:soft?.84:.6;
+        curlAxis.set(-dy-.643*dx,.87*dx-.63*dy,.43*dx-.57*dy);
+        curlAxis.addScaledVector(nm,-curlAxis.dot(nm)).multiplyScalar(strength);
+        dir.addScaledVector(curlAxis,fleece?1.62:1.13);
+        l*=(fleece?.94:1.21)*(1+strength*(.386*ridge+.083*dy));
+        tc.multiplyScalar(1+strength*((fleece?.135:.095)*ridge+.041*dy));
+        if(soft)comb.copy(curlAxis).multiplyScalar(1.04);
+      }else if(S.breed==='bichon'){
         const wave=rt.y*38+sin(rt.x*15)*1.64+rt.z*11;
         const curl=cos(33*rt.x+23*rt.z+1.4*sin(wave*.64));
         dir.x+=.613*sin(wave);dir.z+=.62*curl;
@@ -390,7 +425,7 @@ void main(){
       dir.addScaledVector(nm, -dir.dot(nm)).normalize();
       side.set(rnd(), rnd(), rnd()).normalize();
       dir
-        .addScaledVector(side, ruffle)
+        .addScaledVector(side, devon ? .53*ruffle : ruffle)
         .addScaledVector(nm, (soft?.516:.432) + rand() * 0.391)
         .normalize();
       side
@@ -399,17 +434,35 @@ void main(){
         .multiplyScalar(width * (0.322 + 0.458 * rand()) * (soft?Math.pow(scale,.65)*(guard?.674:1.286):scale));
       tip.copy(rt).addScaledVector(dir, l);
       rt.addScaledVector(nm, -0.0025);
-      const val=1+rnd()*variation;
+      const val=1+rnd()*variation*(devon?.56:1);
       let k=3*size*h;
       a.copy(rt).sub(side).toArray(P,k);
       a.copy(rt).add(side).toArray(P,k+3);
       nm.toArray(N,k); nm.toArray(N,k+3);
       a.copy(tc).multiplyScalar(val*(soft?.939:.975)).toArray(C,k);
       a.toArray(C,k+3);
-      if(soft){
+      if(fleece){
+        // Three short spans taper into a soft hook. The root stays on the
+        // skin while the upper section rolls back over its neighbour.
+        bow.copy(nm).multiplyScalar(.214).addScaledVector(curlAxis,.348);
+        for(let span=1;span<=2;span++){
+          const t=span/3, w=span===1?1.01:.576;
+          mid.lerpVectors(rt,tip,t).addScaledVector(bow,l*.889);
+          a.copy(mid).addScaledVector(side,-w).toArray(P,k+6*span);
+          a.copy(mid).addScaledVector(side,w).toArray(P,k+6*span+3);
+          a.copy(nm).addScaledVector(curlAxis,span===1?.35:.405).normalize().toArray(N,k+6*span);
+          a.toArray(N,k+6*span+3);
+          a.copy(tc).multiplyScalar(val*(span===1?.965:1.027)).toArray(C,k+6*span);
+          a.toArray(C,k+6*span+3);
+        }
+        const j=7*h;
+        ids.set([j,j+1,j+2,j+2,j+1,j+3,j+2,j+3,j+4,j+4,j+3,j+5,j+4,j+5,j+6],h*15);
+        k+=12;
+      }else if(soft){
         // Raised middle, tapered tip that falls back along the natural direction of the fur.
         bow.copy(nm).multiplyScalar(.115).addScaledVector(comb,.098);
-        if(S.breed==='devon'||S.breed==='bichon')bow.addScaledVector(nm,.29);
+        if(devon)bow.addScaledVector(nm,.073).addScaledVector(curlAxis,.151);
+        if(S.breed==='bichon')bow.addScaledVector(nm,.29);
         mid.lerpVectors(rt,tip,.47).addScaledVector(bow,l);
         a.copy(mid).addScaledVector(side,-.649).toArray(P,k+6);
         a.copy(mid).addScaledVector(side,.649).toArray(P,k+9);
@@ -429,7 +482,10 @@ void main(){
     if(soft) fg.setIndex(new T.BufferAttribute(ids,1));
     const weights=new Uint8Array(count*size);
     for(let i=0;i<weights.length;i+=size){
-      if(soft)weights[i+2]=weights[i+3]=119;
+      if(fleece){
+        weights[i+2]=weights[i+3]=85;
+        weights[i+4]=weights[i+5]=170;
+      }else if(soft)weights[i+2]=weights[i+3]=119;
       weights[i+size-1]=255;
     }
     fg.setAttribute('fibre',new T.BufferAttribute(weights,1,true));

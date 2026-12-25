@@ -1,6 +1,6 @@
 import * as T from '../three.js';
 import { V, PI, TAU, sq, gauss, smooth, spow } from '../math.js';
-import { makeStudio } from './surface.js';
+import { makeStudio, devonCurl } from './surface.js';
 import { makeFace } from './face.js';
 import { makeBack } from './back.js';
 import { catalog } from '../catalog.js';
@@ -324,36 +324,49 @@ export function createCompanion({geometry, ...S}) {
     siamese:[.799,.593,.79,.083], british:[.808,.57,.756,.049],
     american:[.721,.556,.699,.038], orange:[.755,.523,.699,.043],
     husky:[.777,.613,.739,.066], golden:[.754,.622,.727,.091],
-    calico:[.768,.53,.736,.044],tuxedo:[.717,.572,.694,.036],devon:[.69,.526,.692,.03],
+    calico:[.768,.53,.736,.044],tuxedo:[.717,.572,.694,.036],devon:[.683,.642,.674,.074],
     ragdoll:[.913,.68,.79,.162],bichon:[.769,.63,.756,.077],yorkie:[.699,.605,.69,.115],
     shiba:[.764,.59,.745,.059],samoyed:[.875,.693,.784,.142],collie:[.741,.67,.731,.088]
   }[S.breed];
+  const devon = S.breed==='devon';
+  const ripple=devon ? V() : null;
+  // Shape the undercoat as well as the guard hairs. A low, irregular relief
+  // keeps the white curls readable even at the lower touch-screen density.
+  function wool(p){
+    devonCurl(p,ripple);
+    p.multiplyScalar(1+smooth(-.2,.48,p.z)*(.058*ripple.z+.019*ripple.y));
+  }
   // Clearance for the folded wrist at the front of this pet's bib.
   const cuffReach = depth + .255 + tuft * 1.23;
+  const bibTone=p=>mix(mix(sand,cream,.668),ivory,smooth(-.193,.459,p.z)*smooth(.987,.36,abs(p.x)));
   const chest = oval(
     body,
     0,
     0,
     0,
     bib,drop,depth,
-    (p) => paint.neck(p, mix(mix(sand,cream,.668), ivory, smooth(-.193,.459,p.z)*smooth(.987,.36,abs(p.x)))),
+    (p) => mul(paint.neck(p,bibTone(p)),1-.111*smooth(.07,.49,p.y)),
     velvet,
     70,
     42,
     (p) => {
       p.x *= 1 + 0.069 * p.y;
       p.z += 0.078 * gauss(p.x / 0.486, (p.y + 0.14) / 0.398);
+      if(devon)wool(p);
     }
   );
+  if(devon)chest.userData.fleece=true;
   fur(chest, 47800, tuft, (p, n, d) => {
     d.set(-.121*p.x+.305*sin(p.x*17+p.z*12+p.y*4),-1, .03+.164*cos(p.x*12+p.y*9));
+    if(devon)return (.501+.631*smooth(.069,.565,p.z))*(1-.44*smooth(.06,-.218,p.y)*smooth(.24,.61,abs(p.x)));
     if(S.mane){
       const side=smooth(.186,.673,abs(p.x));
       d.x=1.176*p.x+.139*sin(p.y*17.2-p.x*8);
       d.y=-1.23+.096*cos(p.x*18);
       if(S.mane==='silk'){
+        d.y-=.63*side+.22*p.z;
         const feather=side*smooth(.432,-.028,p.y);
-        d.x+=p.x*(.364+.294*side);
+        d.x+=p.x*(.121+.186*side);
         return .754+.702*side+.562*feather+.217*smooth(-.085,-.52,p.y);
       }
       return .72+.562*side+.424*smooth(-.085,-.52,p.y);
@@ -373,27 +386,37 @@ export function createCompanion({geometry, ...S}) {
     S.mane?38200:21800,
     S.mane==='silk'?.174:S.mane?.136:.075
   );
-  // A fitted neck fills the collar even when the shoulders rotate in a gallop.
+  // The throat sits inside the bib. Without a band it follows the same
+  // colouring and outward comb as the chest, including when looking up.
+  const bare=!wear.visible;
+  const throatFur=devon?.064:bare?Math.min(tuft*1.09,.121):.033;
   const ruff = oval(
     ribbon,
     0,
     0.035,
     0,
-    0.818,
-    0.611,
-    0.789,
-    (p) => paint.neck(p, mix(cream, ivory, 0.35 + 0.316 * p.z), true),
+    bare ? Math.min(.72,bib*.86) : .818,
+    devon ? .663 : .611,
+    bare ? depth*.866 : .789,
+    (p) => mul(paint.neck(p,bibTone(p),!bare),1-.1*smooth(-.09,.41,p.y)),
     velvet,
     66,
     38,
-    p=>{p.x*=1+(S.mane?.298:.164)*smooth(.087,.342,p.y);}
+    p=>{
+      p.x*=1+(S.mane?.298:.164)*smooth(.087,.342,p.y);
+      if(devon)wool(p);
+    }
   );
-  fur(ruff, 8900, 0.021, (p,n,d) => {
+  if(devon)ruff.userData.fleece=true;
+  fur(ruff, devon ? 26800 : bare ? 19200 : 11200, throatFur, (p,n,d) => {
     const back = smooth(-.065,-.6,p.z);
     d.x = p.x * .32 * back;
     d.z = -.36 * back;
-    if(p.y>.105)return 1+3.79*smooth(.105,.425,p.y);
-    return 1 + 2.63 * back;
+    if(devon)return .73+.416*smooth(.02,.534,p.z);
+    const side=smooth(.17,.626,abs(p.x));
+    d.set((S.mane?1.24:.34)*p.x+.17*sin(17*p.x+12*p.z+4*p.y),-1,.075+.155*cos(p.x*12+p.y*9)-.42*back);
+    if(bare)return (.79+.439*smooth(-.09,.489,p.z)+(S.mane?.48:.052)*side)*(1-.25*smooth(.28,.614,p.y));
+    return 1+1.66*back+1.56*smooth(.099,.407,p.y);
   });
   // Only surfaces that touch the collar share its transform. Its local
   // matrix remains correct during a camera move, a handoff or a visit.
@@ -414,6 +437,12 @@ export function createCompanion({geometry, ...S}) {
       for(const layer of source.children)layer.onBeforeRender=project;
     }
   }
+  const [palm,toePad] = {
+    siamese:[0x5b383c,0x795058],british:[0xd87b79,0xf79b94],orange:[0xda7875,0xf69b94],
+    american:[0x954f58,0xd17a80],calico:[0xf4879b,0xffadb9],tuxedo:[0x322328,0x533940],
+    devon:[0x964f5c,0xe78e93],ragdoll:[0xe18890,0xf8a7ae],bichon:[0x51393a,0x704b47],
+    yorkie:[0x6f4f50,0x845658],golden:[0x5b3930,0x7b5147],shiba:[0x443239,0x574046]
+  }[S.breed] || [0x392e36,0x53404a];
   const legs = [];
   for (const front of [true, false])
     for (const s of [-1, 1]) {
@@ -474,7 +503,7 @@ export function createCompanion({geometry, ...S}) {
         },
         0.0068
       );
-      oval(pads, 0, -0.158, -0.046, 0.139, 0.037, 0.118, 0xe68b86, velvet, 32, 16, (p) => {
+      oval(pads, 0, -0.158, -0.046, 0.139, 0.037, 0.118, palm, velvet, 32, 16, (p) => {
         p.z -= 0.022 * cos(p.x * 31) * smooth(0.0, 0.091, -p.z);
       });
       for (let i = -1.5; i <= 1.5; i++)
@@ -486,7 +515,7 @@ export function createCompanion({geometry, ...S}) {
           0.053,
           0.039,
           0.066,
-          0xffb0a0,
+          S.breed==='tuxedo' && s>0 && i===.5 ? 0xf29ba1 : toePad,
           velvet,
           20,
           12

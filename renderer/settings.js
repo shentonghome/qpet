@@ -1,3 +1,5 @@
+import {connection,autoSave} from './connection.js';
+let modelDraft;
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
 import {setupHome} from './home.js';
@@ -423,12 +425,6 @@ async function save({ floatAfterSave = false } = {}) {
   }
   const patch = {
     experience: prefsFromForm(),
-    llm: {
-      enabled: $('#inLlmEnabled').checked,
-      baseUrl: $('#inBaseUrl').value.trim(),
-      model: $('#inModel').value.trim(),
-      contextSize: Number($('#inContext').value) || 8192
-    },
     roomMode: $('#inRoomMode').value,
     roomTemp: Number($('#inRoomTemp').value) || 23,
     petSize: $('#inPetSize input:checked').value,
@@ -464,12 +460,11 @@ async function save({ floatAfterSave = false } = {}) {
   if (!Number.isFinite(patch.sleepAutonomyMinutes)) patch.sleepAutonomyMinutes = 45;
   if (config.capabilities.passthrough) patch.clickThrough = $('#inClickThrough').checked;
   try {
+    await window.flushPreferences();
+    Object.assign(patch,modelDraft());
     config = await qpet.saveConfig(patch);
-    const key = $('#inApiKey').value.trim();
-    if (key) {
-      config = await qpet.setApiKey(key);
-      $('#inApiKey').value = '';
-    }
+    $('#inApiKey').value='';
+    $('#eraseModelKey').checked=false;
     const wkey = $('#inWeatherKey').value.trim();
     if (wkey) {
       config = await qpet.setWeatherApiKey(wkey);
@@ -678,16 +673,35 @@ async function boot() {
     };
   }
   if (config.capabilities.touch) {
+    $('#fingerRow').hidden = false;
+    if(qpet.carePreferences){
+      const inputs=[...document.querySelectorAll('[data-care]')];
+      $('#careAlerts').hidden=false;
+      const refreshCare=c=>{
+        for(const el of inputs){el.checked=!!c[el.dataset.care];el.disabled=false;}
+        $('#careHint').textContent=c.allowed?'点通知后可以选择照顾方式。':'开启时需要系统通知权限。';
+      };
+      refreshCare(qpet.carePreferences());
+      for(const el of inputs)el.onchange=async()=>{
+        const key=el.dataset.care,checked=el.checked;
+        for(const field of inputs)field.disabled=true;
+        const saved=await qpet.careNotices({[key]:checked});
+        refreshCare(saved||qpet.carePreferences());
+        if(checked&&!el.checked)$('#careHint').textContent='未能开启。请在系统设置中允许 QPet 发送通知。';
+      };
+    }
     $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
     $('#tabletMode').hidden = !config.capabilities.overlay;
     $('#startFloating').onclick = () => save({ floatAfterSave: true });
+    $('#stopFloating').hidden=!config.keepFloating;
+    $('#stopFloating').onclick=()=>{ qpet.closeFloat(); $('#stopFloating').hidden=true; toast('已关闭悬浮陪伴'); };
     $('#inWeatherMode option[value=custom]').remove();
     $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球一起接球。散步时轻倾设备，或直接点地面带路。';
   }
-  for (const el of preferenceFields) el.addEventListener('input', updateSoundControls);
+  autoSave(qpet,preferenceFields,prefsFromForm,updateSoundControls,toast);
   $('#hearVoice').onclick = listen;
   $('#voiceMood').onchange=()=>{ $('#hearVoice').textContent='听叫声'; };
   $('#hearMusic').onclick = listenMusic;
@@ -727,11 +741,13 @@ async function boot() {
           updatePage();
         });
     };
+  modelDraft=connection(qpet,b);
   $('#btnSaveSettings').onclick = () => save();
   $('#showGuide').onclick = () => qpet.showGuide();
-  $('#btnClose').onclick = () => qpet.closeSettings();
+  const close=async()=>{await window.flushPreferences();qpet.closeSettings();};
+  $('#btnClose').onclick=close;
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('dialog[open]')) qpet.closeSettings();
+    if (e.key === 'Escape' && !$('dialog[open]')) close();
   });
   $('#inApiKey').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') save();

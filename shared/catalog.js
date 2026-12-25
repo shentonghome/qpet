@@ -15,7 +15,7 @@
     ['golden','golden','金毛寻回犬','布丁','lively','聪明热情 · 垂耳 · 长毛 · 温柔','#b04d35','bone','蜂蜜小雏菊','bring_gift'],
     ['calico','siamese','三花猫','花花','clingy','爱美黏人 · 斜刘海 · 美人痣 · 会摆好角度等你夸','#d45a71','bell','樱桃小花','twice_rub'],
     ['tuxedo','american','奶牛猫','墨点','mischievous','聪明搞怪 · 白焰脸 · 戏多，连自己的爪子都要查一查','#c0454b','star','黑白棋盘','pretend'],
-    ['ragdoll','british','布偶猫','云朵','lazy','安静慢热 · 蓝重点 · 蓬松围脖 · 爱把下巴搁在身边','#9976c4','moon','暮云星河','pillow_chin'],
+    ['ragdoll','british','布偶猫','云朵','lazy','安静慢热 · 海豹双色 · 蓬松围脖 · 爱把下巴搁在身边','#9976c4','moon','暮云星河','pillow_chin'],
     ['devon','american','德文卷毛猫','卷耳','mischievous','好奇敏捷 · 大耳朵 · 卷毛 · 听到动静就探头','#9258a8','fish','紫藤涟漪','ear_scout'],
     ['bichon','golden','比熊犬','糖霜','clingy','爱撒娇 · 棉花糖卷毛 · 开心就原地踏小碎步','#e17585','bell','粉糖圆点','dance_steps'],
     ['collie','husky','边境牧羊犬','小牧','lively','专注体贴 · 半立耳 · 总会观察主人在看哪里','#394e91','bone','山谷羊群','herd_watch'],

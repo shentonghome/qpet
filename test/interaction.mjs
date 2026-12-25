@@ -6,6 +6,7 @@ import { PerspectiveCamera, Scene, Vector3 } from '../renderer/three.js';
 import { buildPet, disposePet } from '../renderer/petModel.js';
 import { PetAnimator } from '../renderer/animator.js';
 import { Accessories } from '../renderer/accessories.js';
+import { lovieNames } from '../renderer/lovies.js';
 import { framePet } from '../renderer/framing.js';
 
 const bounds = { x: -970, y: 35, width: 240, height: 350 };
@@ -28,6 +29,8 @@ const now = new Date(2026, 6, 1, 23, 15).getTime();
 const dogIds = core.BREEDS.filter(b=>b.species==='dog').map(b=>b.id);
 const timings = new Set();
 const choices = new Set();
+assert.equal(new Set(Object.values(lovieNames)).size,core.BREEDS.length);
+for(const text of ['阿贝贝','抱抱阿贝贝','叼来你的阿贝贝'])assert.equal(core.parseCommand(text),'lovie');
 const thirsty = core.createState('golden');
 thirsty.stats.fullness = 36;
 thirsty.stats.hydration = 13;
@@ -36,6 +39,7 @@ for (const { id } of core.BREEDS) {
   const state = core.createState(id);
   const pace = core.rhythmOf(state);
   const possible = core.getBreedPlanActions(id);
+  assert.ok(possible.includes('lovie'));
   choices.add(possible.sort().join(','));
   for (const action of pace.favorites) assert.ok(possible.includes(action), id + ': ' + action);
   const rest = core.settlePlan(
@@ -159,14 +163,30 @@ function faceIdentity(id,{S,face,legs,chest}) {
     return sum/(3*n);
   }
   const mask=brightness(face.skull,(x,y,z)=>Math.abs(x)<.65&&Math.abs(y)<.43&&z>.6);
-  if(id==='devon'){
+  const eyes=face.skull.parent.children.filter(m=>m.material?.uniforms?.mid).map(m=>m.material.uniforms);
+  assert.equal(eyes.length,2);
+  if(id==='tuxedo'){
+    const [right,left]=eyes.map(u=>u.mid.value);
+    assert.ok(left[2]>left[0] && right[0]>right[2],'ice blue left iris, honey right iris');
+    assert.ok(eyes[0].curious && eyes[0].curious===eyes[1].curious && eyes[0].aperture===eyes[1].aperture);
+    assert.ok(brightness(legs[0].pads.children[0])<.22,'dark beans');
+  }else if(id==='calico'){
+    const pink=legs[0].pads.children[0].geometry.attributes.tint;
+    assert.ok(pink.getX(0)>.9 && pink.getZ(0)>pink.getY(0),'pink beans');
+  }else if(id==='devon'){
     const attr=face.skull.geometry.attributes.position;
     let jaw=0;
     for(let k=0;k<attr.count;k++)if(Math.abs(attr.getY(k)+.54)<.025)jaw=Math.max(jaw,attr.getX(k));
-    assert.ok(jaw>1&&S.ear[0]>1.1&&mask>.72,'Devon rounded cheeks, broad ears and light mask');
+    assert.ok(jaw>1&&S.ear[0]>1.1,'Devon rounded cheeks and broad ears');
+    const blaze=brightness(face.skull,(x,y,z)=>Math.abs(x)<.105&&y>-.31&&y<.66&&z>.59);
+    const dark=brightness(face.skull,(x,y,z)=>Math.abs(Math.abs(x)-.44)<.18&&Math.abs(y)<.19&&z>.62);
+    const white=brightness(face.skull,(x,y,z)=>Math.abs(x)<.72&&y<-.46&&z>.54);
+    assert.ok(Math.min(blaze,white)>.72&&dark<.13,'white blaze and cheeks surrounded by a dark cap');
   }else if(id==='ragdoll'){
-    assert.ok(mask<.59&&brightness(chest)-mask>.31,'blue point mask and ivory bib');
-    for(const {foot} of legs)assert.ok(brightness(foot.children.find(c=>c.isMesh))<.55,'no white mittens on the blue point');
+    const bridge=brightness(face.skull,(x,y,z)=>Math.abs(x)<.104&&y>-.31&&y<.45&&z>.59);
+    const point=brightness(face.skull,(x,y,z)=>Math.abs(Math.abs(x)-.5)<.13&&Math.abs(y)<.17&&z>.62);
+    assert.ok(bridge>.87&&point<.29&&brightness(chest)>.81,'seal bicolour, white blaze and bib');
+    for(const {foot} of legs)assert.ok(brightness(foot.children.find(c=>c.isMesh))>.8,'white mittens on the bicolour');
     assert.ok(bounds(face.skull.children.find(m=>m.userData.fur).geometry).min.y<-1.24,'long, falling cheek hair');
   }else if(id==='yorkie'){
     assert.ok(mask>.8&&S.outfit.head==='bow','pale Yorkie and tied fringe');
@@ -227,7 +247,9 @@ for (const { id } of core.BREEDS) {
     clip('loaf', { mode: 'hold' });
     advance(60);
     const tip = rig.tail.at(-1);
-    assert.ok(tip.z > 0.6 && tip.x < 0.7 && tip.y < 0.36, id + ' wrapped tail');
+    // A thick tail needs a higher centreline to keep its fur above the floor.
+    const clearance=tip.y-.244*rig.S.build[4];
+    assert.ok(tip.z>.6 && tip.x<.7 && clearance>=-1e-5 && clearance<.13,id+' wrapped tail');
     for (const leg of rig.legs) {
       assert.ok(leg.tucked, id + ' folded paw should not be a touch target');
       const foot = leg.foot.position;
@@ -478,6 +500,50 @@ for (const { id } of core.BREEDS) {
   a.play('flex_paw', 6400);
   advance(77);
   assert.ok(Math.cos(a.lastPose.yaw) > 0.85, id + ' offered paw faces owner');
+  clip('lovie');
+  advance(24);
+  props.update(a,camera);
+  const toy=props.comfort.toy;
+  assert.equal(toy.name,lovieNames[id]);
+  assert.ok(toy.visible&&a.lastPose.carryToy>.95);
+  const mouth=rig.head.localToWorld(rig.face.lip.clone());
+  assert.ok(mouth.distanceTo(toy.position)<.34,id+' carrying toy');
+  advance(71);
+  props.update(a,camera);
+  assert.ok(toy.visible&&a.lastPose.cradle>.95);
+  assert.ok(toy.position.y<.36&&toy.position.y>.09,id+' toy on the mat');
+  for(const leg of rig.legs.filter(l=>l.front)){
+    assert.ok(leg.foot.getWorldPosition(v).distanceTo(toy.position)<.81,id+' cradling toy');
+  }
+  for(const sleepToy of ['none','beside','hug']){
+    a.setModifiers({sleeping:true,sleepToy,stats:{energy:56}});
+    a.vitals.seed=.10;
+    a.play('sleep',600000);
+    let spot;
+    for(const seconds of [12,42,90,200]){
+      time=a.sleepStart+seconds;
+      advance();
+      props.update(a,camera);
+      assert.equal(toy.visible,sleepToy!=='none',id+' '+sleepToy);
+      assert.ok(toy.position.toArray().every(Number.isFinite));
+      assert.ok(Object.values(a.lastPose).every(Number.isFinite));
+      if(sleepToy==='beside'){
+        spot??=toy.position.clone();
+        assert.ok(toy.position.equals(spot)&&!a.lastPose.cradle,id+' toy stays at bedside');
+      }
+    }
+    a.covered=true;
+    a.play('pet',2100,'',{touch:{part:'chin',style:'asleep'}});
+    advance(17);
+    props.update(a,camera);
+    assert.equal(toy.visible,sleepToy!=='none');
+    if(spot)assert.ok(toy.position.equals(spot));
+    a.setModifiers({sleeping:false});
+    a.play('wake',2000);
+    advance();
+    props.update(a,camera);
+    assert.equal(toy.visible,false);
+  }
   props.dispose();
   disposePet(pet);
   assert.equal(scene.children.length, 0);

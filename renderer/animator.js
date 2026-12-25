@@ -16,6 +16,9 @@ import { progress, character, dogMouth } from './vitality.js';
 import {dailyLocks,startDaily,sampleDaily,prepareRig,finishDaily} from './daily.js';
 import {startledPose} from './flight.js';
 import {brushShake,settleStroke} from './strokes.js';
+import { visitPose } from './cursorVisit.js';
+import { listeningPose } from './listening.js';
+import { HappyTail } from './happyTail.js';
 import { facePhrase, dreamPose } from './expressions/fragments.js';
 import { liftPose } from './moves/littleThings.js';
 import { attentionPose } from './attention.js';
@@ -140,9 +143,11 @@ export class PetAnimator {
     this.fatigue = 0;
     this.ambientTime = 0;
     this.sleepStart = null;
+    this.sleepToy = 'none';
     this.hour = null;
     this.nextLight = -1;
     this.touch = null;
+    this.happyTail=new HappyTail();
     this.mood = {};
     this.blinkStart = -1;
     this.nextBlink = clock() + 1.8;
@@ -241,6 +246,7 @@ export class PetAnimator {
     if ((action === 'wander' || action === 'run') && prior !== 'wander' && prior !== 'run')
       this.wanderDir = Math.random() < 0.5 ? -1 : 1;
     this.touch = opts.touch || null;
+    this.happyTail.stroke(this.touch,this.mods.sleeping||action==='sleep');
     this.tone = opts.tone || null;
     this.shot = opts.shot || null;
     if (opts.vitals) this.vitals = opts.vitals;
@@ -281,6 +287,7 @@ export class PetAnimator {
     const s = state.stats || {};
     this.mods.sick = !!state.sick;
     this.mods.sleeping = !!state.sleeping;
+    this.sleepToy = state.sleepToy || 'none';
     this.covered = !!(state.sleeping && state.blanket);
     this.sleepStyle=state.sleepStyle||null;
     if (state.sleeping && this.sleepSince !== state.sleepSince && state.sleepSince) {
@@ -576,6 +583,20 @@ export class PetAnimator {
       }
       if (f >= 1) this.blendFrom = null;
     }
+    if(this.parcel){
+      const u=this.parcel.age/this.parcel.duration;
+      const peek=smooth(.26,.43,u)*(1-smooth(.62,.83,u));
+      p.nod-=.17*peek;p.tilt+=.084*peek;
+      p.pupil+=.19*peek;
+      if(this.rig.S.dog){
+        p.headZ+=.151*peek;p.wag+=.72*Math.sin(u*28)*peek;
+        p.nod+=.054*peek*Math.sin(48*u);
+      }else{
+        p.pawL+=.34*peek;
+        p.sway+=.057*peek;
+      }
+    }
+    if(awake&&this.cursorVisit)visitPose(this.cursorVisit,p,this.rig.S.dog);
     if (this.stroll && awake) {
       const nav=this.stroll;
       p.x=nav.x;
@@ -619,6 +640,31 @@ export class PetAnimator {
     react(this,p);
     facePhrase(this,p,ctx,speaking);
     dreamPose(this,p,ctx);
+    listeningPose(this,p);
+    const heartTime=this.now-this.heartbeatAt;
+    if(heartTime>=0&&heartTime<2.2&&!this.touch&&!p.sleep){
+      const ear=Math.sin(Math.PI*heartTime/2.2)**2;
+      p.earL-=.19*ear;
+      p.earR+=.08*ear;
+      p.tilt+=.066*ear;
+    }
+    // A nap owns its toy, independently of eyelids, paws or blankets.
+    // The lab can still show a hug without changing the real sleep choice.
+    const cuddle=anim==='lovie';
+    const nap=this.mods.sleeping?this.sleepToy:
+      ['sleep','paws_sleep','nod_off'].includes(anim)?'hug':'none';
+    const napAge=this.now-(this.sleepStart??this.start);
+    const down=cuddle?smooth(.52,.66,u):1;
+    p.lovie=cuddle?gateTouch(u,0,1,.071):nap!=='none'?smooth(.14,1.48,napAge):0;
+    p.besideToy=Number(nap==='beside');
+    if(this.carried>.01||this.encounter||this.stroll||this.yarn)p.lovie=0;
+    p.carryToy=cuddle?1-down:0;
+    if(p.lovie>0){
+      const hug=cuddle?down:nap==='hug'?smooth(.54,.98,p.sleep):0;
+      p.cradle=p.lovie*hug*(1-smooth(.03,.56,Math.max(p.nest,p.sideRest,Math.abs(p.flip))));
+      p.headY+=.093*p.cradle;
+      if(cuddle){p.jaw=.145*p.carryToy;p.tongue=p.lick=0;}
+    }
     if (t >= this.nextLight) {
       const date = new Date();
       this.hour = date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
@@ -667,6 +713,8 @@ export class PetAnimator {
       (1 - 0.82 * p.sleep) *
       (1 - 0.62 * this.fatigue) *
       (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
+    this.happyTail.update(p,dt,this.rig.S.dog,this.mods.mood??70,
+      this.mods.sleeping||this.mods.sick||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;

@@ -32,7 +32,7 @@ function build(ctx) {
     execFileSync('xcrun', [
       'clang', '-O2', '-Wall', '-arch', 'arm64', '-arch', 'x86_64',
       '-mmacosx-version-min=11.0', source, climate, '-framework', 'ApplicationServices',
-      '-framework', 'Foundation', '-framework', 'CoreLocation',
+      '-framework', 'Foundation', '-framework', 'CoreLocation', '-framework', 'CoreAudio',
       '-framework', 'CoreFoundation', '-Xlinker', '-sectcreate', '-Xlinker', '__TEXT',
       '-Xlinker', '__info_plist', '-Xlinker', info, '-o', file
     ], { stdio: 'inherit' });
@@ -42,11 +42,12 @@ function build(ctx) {
   if (ctx) require('./pack-windows.cjs')();
   const file = path.join(dir, 'QPetCaret.exe');
   const source = path.join(home, 'native', 'QPetCaret.cs');
+  const playback = path.join(home, 'native', 'Playback.cs');
   const framework = ['Framework64', 'Framework']
     .map((name) => path.join(process.env.SystemRoot, 'Microsoft.NET', name, 'v4.0.30319'))
     .find((x) => fs.existsSync(path.join(x, 'csc.exe')));
   if (!framework) throw new Error('Windows .NET Framework 4.x compiler not found');
-  if (!ctx && fs.existsSync(file) && fs.statSync(file).mtimeMs > fs.statSync(source).mtimeMs) return;
+  if (!ctx && fs.existsSync(file) && [source,playback,__filename].every(s=>fs.statSync(file).mtimeMs>fs.statSync(s).mtimeMs)) return;
   fs.mkdirSync(dir, { recursive: true });
   const refs = [
     'Accessibility.dll','System.Windows.Forms.dll','System.Device.dll',
@@ -62,7 +63,7 @@ function build(ctx) {
       '/target:exe',
       '/out:' + file,
       ...refs.map((r) => '/reference:' + path.join(framework, r)),
-      source
+      source, playback
     ],
     { stdio: 'inherit', windowsHide: true }
   );

@@ -20,14 +20,48 @@ const url='https://appassets.androidplatform.net/';
 fs.mkdirSync(dir,{recursive:true});
 app.setPath('userData',path.join(dir,'test-profile'));
 app.commandLine.appendSwitch('force-device-scale-factor','1');
-let save='', backup='', imported='', picker, floatingRequested=0;
+let save='', backup='', imported='', picker, floatingRequested=0, roomRequested=0;
 let qa='',authorized=false;
 const surface={platform:'android',tablet:false,floating:false,paused:false,docked:null,tilt:true};
 let sensing=false,weatherCalls=0,locateCalls=0;
 const errors=[];
-let requestPermission=true;
+let requestPermission=true, dictateId=0;
+const careConfig={private:true,allowed:false};
+let incomingCare='';
+let link={llm:{baseUrl:'https://test.invalid',model:'mock',enabled:false,contextSize:8192},autonomySeconds:45,sleepAutonomyMinutes:45};
 ipcMain.on('test:mobile',(e,method,value,operation)=>{
   let reply=null;
+  if(method==='mediaPlayers') reply=1;
+  if(method==='takeCare'){reply=incomingCare;incomingCare='';}
+  if(method==='carePreferences')reply=JSON.stringify(careConfig);
+  if(method==='careNotices'){
+    if(careConfig.allowed)Object.assign(careConfig,JSON.parse(operation));
+    const sender=e.sender;
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
+      JSON.stringify(JSON.stringify(careConfig))+')'),30);
+  }
+  if(method==='dictate'){
+    if(operation==='start')dictateId=value;
+    else if(dictateId){
+      const id=dictateId,sender=e.sender;
+      const data={text:operation==='stop'?'窗边的朋友':''};
+      setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+id+','+JSON.stringify(JSON.stringify(data))+')'),40);
+      dictateId=0;
+    }
+  }
+  if(method==='modelConfig')reply=JSON.stringify(link);
+  if(method==='saveModel'){
+    const patch=JSON.parse(value);
+    if(patch.modelKey)link.hasKey=true;
+    link.llm={...patch.llm,configured:true};
+    reply=JSON.stringify(link);
+  }
+  if(method==='modelRequest'||method==='modelHistory'){
+    const sender=e.sender;
+    const data=method==='modelRequest'?{ok:true,content:'OK'}:
+        {rows:[{at:Date.now()-20,model:'mock',kind:'test',input:1024,output:8,total:1032,cached:128,limit:8192}]};
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+JSON.stringify(JSON.stringify(data))+')'),30);
+  }
   if(method==='update'){
     const sender=e.sender;
     const payload=operation==='check'?{version:'0.5.1',latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
@@ -68,6 +102,7 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     if (reply) save=value;
   }
   if (method==='floatPet') floatingRequested++;
+  if (method==='openApp') roomRequested++;
   if (method==='trackGravity') sensing=value;
   e.returnValue=reply;
 });
@@ -142,6 +177,12 @@ app.whenReady().then(async()=>{
   await loaded;
   await until("window.__qpetReady");
   assert.equal((await api('getState()')).pet.name,'柚子');
+  if(await js("document.body.dataset.parcel==='home'")){
+    await wait(735);
+    await snap('home-parcel');
+    await click('#skipParcel');
+  }
+  assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('柚子')"));
   await snap('guide');
   await click('[data-skip]');
   await snap('room');
@@ -230,8 +271,18 @@ app.whenReady().then(async()=>{
   await inside("$('#releaseAction').click()");
   await until(frame+".querySelector('#updateText').textContent.includes('已打开')");
   await inside("$('#closeAbout').click()");
-  assert.ok(await inside("!$('#tabletMode').hidden && $('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
+  assert.ok(await inside("!$('#tabletMode').hidden && !$('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
   await snap('family');
+  await inside("$('[data-tab=brain]').click()");
+  await until(frame+".querySelector('#usage svg')");
+  await inside("$('#editModel').click()");
+  await inside("($('#inApiKey').value='test-only', $('#inLlmEnabled').checked=true, $('#testModel').click())");
+  await until(frame+".querySelector('#modelLamp').dataset.status==='online'");
+  assert.ok(!save.includes('test-only'));
+  assert.equal(await inside("$('#inApiKey').value"),'');
+  await inside("($('#editModel').click(),$('#usage').scrollIntoView())");
+  await snap('brain');
+  await inside("($('#inLlmEnabled').checked=false,$('[data-tab=family]').click())");
   assert.equal(await inside("d.querySelectorAll('[data-slot]').length"),3);
   await inside("$('#keeperCard').click()");
   await snap('ranks');
@@ -264,6 +315,15 @@ app.whenReady().then(async()=>{
   assert.equal(await inside("$('#inWeatherLon').value"),'');
   await inside("$('[data-tab=comfort]').click()");
   assert.ok(await inside("!$('#tiltRow').hidden && !$('#eventsRow') && !$('#score') && !$('#hearPurr')"));
+  assert.ok(await inside("!$('#careAlerts').hidden && $('[data-care=private]').checked && !$('[data-care=water]').checked"));
+  await inside("$('[data-care=water]').click()");
+  await until(frame+".getElementById('careHint').textContent.includes('未能开启')");
+  assert.ok(!await inside("$('[data-care=water]').checked"));
+  careConfig.allowed=true;
+  await inside("$('[data-care=water]').click()");
+  await until("!"+frame+".querySelector('[data-care=water]').disabled");
+  assert.ok(careConfig.water);
+  assert.equal(JSON.parse(save).config.careNotices,undefined);
   await snap('comfort');
   await inside("$('[data-pref=voice]').click()");
   await inside("$('#btnSaveSettings').click()");
@@ -279,6 +339,14 @@ app.whenReady().then(async()=>{
   await until('window.__qpetReady');
   assert.ok((await api('getState()')).blanket);
   await api("chat('起床')");
+  const lastDrink=(await api('getState()')).life.lastCare.water;
+  await change({paused:true});
+  incomingCare='water';
+  await change({paused:false});
+  await until("document.querySelector('.radial:not(.hidden) .requested[data-func=water]')");
+  assert.equal((await api('getState()')).life.lastCare.water,lastDrink);
+  await js("QPetSurface.back()");
+  await until("!document.querySelector('.radial:not(.hidden)')");
   await api("chat('猫面包')");
   await api("chat('看着我')");
   assert.equal((await api('getState()')).behavior.restingOn,'loaf');
@@ -335,6 +403,11 @@ app.whenReady().then(async()=>{
   assert.deepEqual((await api('getState()')).life.lastCare,beforeLab);
   assert.equal(JSON.parse(save).config.debugUnlocked,true);
   await click('#roomChat');
+  await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
+  await until("!document.getElementById('voiceState').hidden");
+  await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
+  await until("document.getElementById('chatInput').value==='窗边的朋友'");
+  assert.ok(!save.includes('窗边的朋友'));
   await js("document.querySelector('#chatInput').value='来只蝴蝶'");
   await click('#chatSend');
   assert.equal(await js("document.querySelector('#chatbar').classList.contains('hidden')"),true);
@@ -423,6 +496,52 @@ app.whenReady().then(async()=>{
   await change({docked:'left'});
   await snap('edge');
   assert.equal(await js("getComputedStyle(document.querySelector('#stage')).display"),'none');
+  // Exercise Chromium's mobile visual viewport, not just a desktop window
+  // resized to phone dimensions. Native surface and layout notifications
+  // can arrive in either order when the same WebView changes parents.
+  const layout = (width,height) => wc.debugger.sendCommand('Emulation.setDeviceMetricsOverride',
+    {width,height,mobile:true,deviceScaleFactor:3});
+  const checkSurface = async (width,height) => {
+    await until(`document.documentElement.clientWidth===${width} &&
+      document.documentElement.clientHeight===${height}`);
+    const view=await js(`(()=>{
+      const {width,height,scale}=visualViewport, canvas=document.querySelector('#stage');
+      return {width,height,scale,stage:[canvas.clientWidth,canvas.clientHeight],
+        buffer:[canvas.width,canvas.height],offset:[scrollX,scrollY]};
+    })()`);
+    assert.equal(view.scale,1);
+    assert.deepEqual([view.width,view.height],[width,height]);
+    assert.deepEqual(view.offset,[0,0]);
+    assert.deepEqual(view.stage,[width,height]);
+    assert.ok(Math.abs(view.buffer[0]/width-view.buffer[1]/height)<.02,JSON.stringify(view));
+  };
+  for (const [width,height,large] of [[88,112,false],[148,192,true],[88,112,false]]) {
+    await layout(width,height);
+    await change({floating:true,docked:null,tablet:false,large});
+    await checkSurface(width,height);
+    await js("document.querySelector('#emote').textContent='🐾';document.querySelector('#emote').classList.add('show')");
+    await wait(260);
+    assert.ok(await js("document.querySelector('#emote').getBoundingClientRect().bottom<=innerHeight"));
+    await touch('Start',[44,50]);
+    await until("document.querySelector('.float-controls').classList.contains('open')");
+    await touch('End');
+    assert.ok(await js("document.querySelector('.float-controls').classList.contains('open')"),
+      'releasing the grip must not choose a menu action');
+    await touch('Start',[Math.floor(width/2),Math.floor(height/2)]);
+    await touch('End');
+    await change({floating:false,large:false});
+    await layout(390,825);
+    // Model a page-scale adjustment retained from the small window.
+    await wc.debugger.sendCommand('Emulation.setPageScaleFactor',{pageScaleFactor:390/width});
+    await wait(180);
+    await checkSurface(390,825);
+    assert.ok(await js(`['#roomProfile','#roomPreferences','.room-actions'].every(sel=>{
+      const box=document.querySelector(sel).getBoundingClientRect();
+      return box.width>0 && box.left>=0 && box.top>=0 && box.bottom<=visualViewport.height && box.right<=visualViewport.width;
+    })`));
+  }
+  assert.equal(roomRequested,3);
+  await wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
   await resize(780,372);
   await change({floating:false,docked:null,tablet:false});
   await snap('landscape');

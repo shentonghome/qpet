@@ -12,6 +12,9 @@ Add-Type -AssemblyName System.Drawing
 # Some build environments refuse foreground activation. In that case query
 # only our own UI thread, never the unrelated foreground application.
 $source = Get-Content -Raw "$PSScriptRoot\..\native\QPetCaret.cs"
+$playback = Get-Content -Raw "$PSScriptRoot\..\native\Playback.cs"
+$source += "`n" + ($playback -replace '(?m)^using [^;]+;', '')
+$source = "using System.Collections.Generic;`n" + $source
 $source += @'
 public static class CaretTest {
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -20,7 +23,7 @@ public static class CaretTest {
 }
 '@
 $wpf = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'WPF'
-Add-Type -TypeDefinition $source -ReferencedAssemblies @("Accessibility.dll","System.Windows.Forms.dll","System.Device.dll","$wpf\UIAutomationTypes.dll","$wpf\UIAutomationClient.dll","$wpf\WindowsBase.dll")
+Add-Type -TypeDefinition $source -ReferencedAssemblies @("System.Core.dll","Accessibility.dll","System.Windows.Forms.dll","System.Device.dll","$wpf\UIAutomationTypes.dll","$wpf\UIAutomationClient.dll","$wpf\WindowsBase.dll")
 
 $window = New-Object Windows.Forms.Form
 $edit = New-Object Windows.Forms.TextBox

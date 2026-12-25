@@ -101,6 +101,9 @@ export class Atmosphere {
     this.nextVisit = clock() + 170 + 240*random();
     this.nextDetail = this.nextScene = 0;
     this.remaining = [];
+    // Count actual, eligible visits rather than wall-clock time. Switching
+    // pets, sleeping or spending the day in quiet mode cannot stack visits.
+    this.beforeDove = random() < .55 ? 0 : 1;
   }
   clear() {
     discard(this.layer);
@@ -148,15 +151,37 @@ export class Atmosphere {
   canFly(actor) {
     return calm.has(actor?.action) && !actor.layer && !actor.stroll && !actor.yarn && !actor.mods?.sleeping;
   }
-  invite(kind, preview=false) {
+  invite(kind, preview=false, pounce=true) {
     if (!visitors.includes(kind)) return false;
     this.clear();
     this.layer = group(this.scene);
     const direction = this.random()<0.5 ? 1 : -1;
-    const obj=makeVisitor(this.layer,kind,direction);
+    const obj=makeVisitor(this.layer,kind,direction,pounce);
     this.feature={kind,visitor:true,preview,start:this.now(),duration:obj.duration,obj,tick:obj.update.bind(obj),depth:3};
     this.nextVisit=this.now()+310+this.random()*410;
     return true;
+  }
+  nextGuest(actor,conditions) {
+    const breed=actor.breed, favorite=personal[breed];
+    const windowOpen=breed==='siamese' && !conditions.sick && !(conditions.energy<32 || conditions.mood<31);
+    if(windowOpen && this.beforeDove===0) {
+      this.beforeDove=2+Math.floor(this.random()*3);
+      const urge=clamp(.69+((conditions.energy??65)-65)*.006,.42,.88);
+      this.last='dove';
+      this.invite('dove',false,this.random()<urge);
+      return;
+    }
+    if(!this.remaining.length)this.remaining=favorite?[...sharedVisitors,favorite]:visitors.slice();
+    const desire=rollVisitor(breed,conditions,this.random);
+    const allowed=id=>id!=='ufo'||!(conditions.energy<38);
+    let pool=this.remaining.filter(id=>id!==this.last&&allowed(id));
+    if(!pool.length)pool=this.remaining.filter(allowed);
+    if(!pool.length){this.nextVisit=this.now()+150;return;}
+    const pick=pool.includes(desire)?desire:pool[Math.floor(this.random()*pool.length)];
+    this.last=pick;
+    this.remaining.splice(this.remaining.indexOf(pick),1);
+    if(windowOpen)this.beforeDove--;
+    this.invite(pick);
   }
   at(clientX,clientY,canvas,tap=false) {
     const f=this.feature;
@@ -164,7 +189,11 @@ export class Atmosphere {
     const {width,height,left,top}=canvas.getBoundingClientRect();
     const unit=Math.min(width,height)*.5;
     const x=(clientX-left-width*.5)/unit,y=(height*.5+top-clientY)/unit;
-    if(tap)return f.obj.tap(this.now()-f.start,x,y);
+    if(tap){
+      const hit=f.obj.tap(this.now()-f.start,x,y);
+      if(hit)f.duration=f.obj.duration;
+      return hit;
+    }
     return f.obj.targets.some(a=>Math.hypot(x-a.x,y-a.y)<a.r);
   }
   update(camera, actor, conditions={}) {
@@ -173,19 +202,7 @@ export class Atmosphere {
     if(actor)actor.moment=null;
     const breed=actor?.breed;
     if(breed!==this.breed){this.remaining=[];this.breed=breed;}
-    if (now >= this.nextVisit && canVisit && !this.feature && now > this.nextDetail) {
-      const favorite=personal[breed];
-      if (!this.remaining.length)this.remaining=favorite?[...sharedVisitors,favorite]:visitors.slice();
-      const desire=rollVisitor(breed,conditions,this.random);
-      let pool=this.remaining.filter(id=>id!==this.last&&!(id==='ufo'&&conditions.energy<38));
-      if(!pool.length)pool=this.remaining.filter(id=>id!=='ufo'||!(conditions.energy<38));
-      if(pool.length){
-        const pick=pool.includes(desire)?desire:pool[Math.floor(this.random()*pool.length)];
-        this.last=pick;
-        this.remaining.splice(this.remaining.indexOf(pick),1);
-        this.invite(pick);
-      }else this.nextVisit=now+150;
-    }
+    if (now >= this.nextVisit && canVisit && !this.feature && now > this.nextDetail) this.nextGuest(actor,conditions);
     this.updateLight(actor);
     const f=this.feature;
     if (!f) return;
@@ -197,15 +214,17 @@ export class Atmosphere {
       this.layer = this.feature = null;
       return;
     }
-    mount(this.layer,camera,f.depth);
+    if(!f.obj?.world)mount(this.layer,camera,f.depth);
     if(f.obj?.tap)camera.updateMatrixWorld();
     const target=f.visitor?f.tick(t,camera.aspect,actor,camera):f.tick(t);
     if(actor&&target?.moment)actor.moment=target.moment;
     if(f.kind==='ufo') f.flight=target.flight;
-    if (f.visitor && (!conditions.busy || conditions.previewing) && (f.kind!=='ufo' || t<2.52) && t < f.duration-0.74 && t>0.19)
+    if (f.visitor && (!conditions.busy || conditions.previewing) && (f.kind!=='ufo' || t<2.52) &&
+        (f.kind!=='dove'||t<f.obj.takeoff+.76) && t < f.duration-0.74 && t>0.19)
       actor?.triggerNotice(target.moment?.held?0:target.x,target.moment?.held?0:target.y,true);
     const w = selection ? 1 : smooth(0,0.47,t)*smooth(0,0.64,f.duration-t);
-    fade(this.layer,w);
+    const fadeWindow=f.obj?.world?smooth(.07,1.03,t)*smooth(2.09,.67,target.moment.dt):1;
+    fade(this.layer,w*fadeWindow);
   }
   updateLight(actor) {
     // The little dot is the target of a specific movement. Keep it on the

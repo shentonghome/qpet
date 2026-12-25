@@ -222,7 +222,8 @@ export function makeFace(head, studio) {
     const shell = grid(ear, 68, 53, (u, v) => {
       const a = (u - 0.5) * TAU,
         tip = sqrt(max(0, 1 - pow(v,tipPower)));
-      const w = (0.581 - (S.mane?.337:.447) * pow(v, 1.21)) * earSpan * tip * smooth(0.01, 0.33, v);
+      const taper = S.mane ? .337 : S.breed==='devon' ? .389 : .447;
+      const w = (0.581 - taper * pow(v, 1.21)) * earSpan * tip * smooth(0.01, 0.33, v);
       const dx = sin(a),
         front = cos(a),
         x = sign * (lean * v - 0.083 * (1 - v) + 0.025 * sin(PI * v)) + dx * w;
@@ -236,13 +237,13 @@ export function makeFace(head, studio) {
       let color = mix(cocoa, seal, smooth(0.0, 0.69, v) * 0.79 + 0.184);
       if(S.breed==='calico' && sign<0)color=mix(sand,rgb(0xc9642f),.41*v);
       if(S.breed==='samoyed')color=mix(ivory,sand,.45*v);
-      if(S.breed==='devon')color=sign<0?mix(cream,ivory,.542):mix(cocoa,seal,.732*v);
+      if(S.breed==='devon')color=mix(cocoa,seal,.591+.357*v);
       if(S.breed==='yorkie')color=mix(sand,cocoa,.289*v);
       if(S.breed==='shiba')color=mix(sand,cocoa,.636*v);
       color = mul(color, 1 - 0.108 * smooth(0.31, 0.7, v));
       let lining = mix(mul(cocoa, 0.766), pink, 0.818 * smooth(0.34, 0.858, front) * smooth(0.347, 0.679, v));
       if(S.mane==='snow')lining=mix(lining,ivory,.607);
-      if(S.breed==='devon' && sign<0)lining=mix(lining,pink,.58);
+      if(S.breed==='devon')lining=mix(lining,pink,.49);
       lining = mix(lining, ivory, 0.298 * gauss((dx + sign * 0.32) / 0.4, (v - 0.59) / 0.196));
       color = mix(
         color,
@@ -344,6 +345,11 @@ void main(){
   for (const s of [-1, 1]) {
     const material = s < 0 ? eyeMat : eyeMat.clone();
     material.uniforms = { ...eyeMat.uniforms, opened: { value: 1 } };
+    // Local +X is the pet's left. Keep gaze and pupil response linked.
+    if(s>0 && S.leftIris){
+      for (const [i,key] of ['deep','mid','tip'].entries())
+        material.uniforms[key]={value:rgb(S.leftIris[i])};
+    }
     const eye = grid(head, 57, 15, (u, v) => [cos(TAU * u) * v, sin(TAU * u) * v, 0, seal], material, true);
     eye.frustumCulled = false;
     const { position: pos, uv } = eye.geometry.attributes;
@@ -450,6 +456,15 @@ void main(){
   }
   if (!S.dog)
     for (const s of [-1, 1]) {
+      if(S.breed==='devon'){
+        // A pair of fine silver whiskers catch the light over the dark brow.
+        for(const i of [0,1]){
+          const y=.357+i*.054, x=.359+i*.026, z=faceZ(x,y);
+          tube(head,[[s*x,y,z],[s*.469,y+.077,z+.027],
+            [s*.651,y+.144+.023*i,z-.049],[s*(.819-.058*i),y+.122+.053*i,z-.137]],
+            u=>.0038*(1-.94*u),0xb2a696,velvet,24,5);
+        }
+      }
       for (let i = 0; i < 3; i++) {
         const x = 0.788 + 0.054 * i;
         inkPath(
@@ -507,8 +522,9 @@ void main(){
   });
   function express(p) {
     look.value.set(p.gazeX, p.gazeY);
-    pupilSize.value = p.pupil;
-    aperture.value = p.aperture ?? 1;
+    pupilSize.value = p.pupil + (S.breed==='devon' ? .51 : 0);
+    const apertureTarget = p.aperture ?? 1;
+    aperture.value = S.breed==='devon' ? .728 + .354*apertureTarget : apertureTarget;
     joy.value = p.smile;
     setEyes(clamp(p.eyes), p.smile, clamp(p.wink));
     moodCurve.value = p.corners;

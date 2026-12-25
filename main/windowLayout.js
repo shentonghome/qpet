@@ -5,7 +5,7 @@
 const SIZES = Object.freeze({ small: 0.5, medium: 0.8, large: 1 });
 const clamp = (n, low, high) => Math.round(Math.max(low, Math.min(n, high)));
 
-function petBounds(size, area, old) {
+function petBounds(size, area, old, overhang=0) {
   const fit = Math.min(1, Math.max(1, area.width - 16) / 240, Math.max(1, area.height - 16) / 350);
   const scale = (Object.hasOwn(SIZES, size) ? SIZES[size] : SIZES.medium) * fit;
   const width = Math.max(1, Math.round(240 * scale));
@@ -19,7 +19,7 @@ function petBounds(size, area, old) {
   const x = Number.isFinite(old?.x) ? old.x + (Math.abs(dx) > 1 ? dx / 2 : 0) : right - width - 24;
   const y = Number.isFinite(old?.y) ? old.y + (Math.abs(dy) > 1 ? dy : 0) : bottom - height - 16;
   return {
-    x: clamp(x, area.x, right - width),
+    x: clamp(x, area.x-width*overhang, right-width+width*overhang),
     y: clamp(y, area.y, bottom - height),
     width,
     height
@@ -78,6 +78,6 @@ function wheelBounds(pet, area, point) {
     Math.max(area.y, pet.y + pet.height - height),
     Math.min(pet.y, area.y + area.height - height)
   );
-  return { x, y, width, height };
+  return { x:clamp(x,area.x,area.x+area.width-width), y, width, height };
 }
 module.exports = { SIZES, petBounds, debugBounds, wheelBounds };

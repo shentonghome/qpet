@@ -69,7 +69,8 @@ export function dreamAt(seconds,seed=.5) {
 export function dreamPose(actor,p,ctx){
   actor.dream=null;
   if(ctx.action!=='sleep'||actor.touch||actor.drag.active||actor.chatOpen||actor.encounter)return;
-  const dream=dreamAt(actor.now-(actor.sleepStart??actor.now),actor.vitals.seed);
+  const since=actor.now-actor.nextDream;
+  const dream=since>=0&&since<4.88?{t:since,kind:'owner',slot:actor.nextDream}:dreamAt(actor.now-(actor.sleepStart??actor.now),actor.vitals.seed);
   if(!dream || p.sleep<.62 || (p.flip && Math.abs(Math.sin(p.flip*2))>.89))return;
   const {t,kind}=dream;
   actor.dream=dream;

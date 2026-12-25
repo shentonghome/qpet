@@ -7,6 +7,7 @@ import { Atmosphere, welcomeTint } from './atmosphere.js';
 import { places } from './scenery.js';
 import { PetSound } from './sound.js';
 import { tracks } from './music.js';
+import { Parcel } from './parcel.js';
 import { adoptionSheet } from './adoption.js';
 
 const core = window.QPetCore;
@@ -16,7 +17,7 @@ const touch = document.body.classList.contains('touch');
 const options = core.BREEDS;
 const confirmAdoption=adoptionSheet();
 const capacity=window.QPetKeeper.initial;
-$('slotTerms').textContent='初始 '+capacity+' 个卡槽，领养后不能替换或删除。';
+$('slotTerms').textContent='一经领养，终身陪伴。初始 '+capacity+' 个卡槽，领养后不能替换或删除。';
 const drafts = new Map();
 const bio = {
   siamese: ['我喜欢挨着你的手坐。要是我慢慢眨眼，你也可以轻轻点一下我的脸。', 'wave', 'nose_touch', 'gaze'],
@@ -48,7 +49,7 @@ try{ listen=localStorage.getItem('qpet.intro.music')!=='mute'; }catch{}
 const musicButton = $('audition');
 function updateMusic() {
   const id = places[demo.pet.breed].music;
-  soundtrack.configure({ sound:false, music:listen&&!document.hidden, musicVolume:25 });
+  soundtrack.configure({ sound:false, music:listen&&!document.hidden, musicVolume:window.QPetPlatform.defaults.musicVolume });
   musicButton.setAttribute('aria-pressed',String(listen));
   musicButton.title = (listen ? '停止试听' : '试听') + '《' + tracks[id] + '》';
   musicButton.setAttribute('aria-label',musicButton.title);
@@ -84,7 +85,15 @@ let index = -1,
   gesture,
   next,
   locked = false;
+let parcel;
+function unwrap(){
+  if(!parcel)return;
+  parcel.dispose();parcel=null;
+  $('unwrap').hidden=true;
+  canvas.removeAttribute('data-parcel');
+}
 function greet() {
+  unwrap();
   if(!pet||!isReady)return;
   passerby.clear();
   const sequence = bio[pet.breed];
@@ -214,10 +223,16 @@ function reveal(nextPet) {
   $('stageBox').setAttribute('aria-busy','false');
   gesture=0;
   greet();
+  if(first&&selection===1&&!reduced){
+    parcel=new Parcel(scene,pet);
+    canvas.dataset.parcel='welcome';
+    $('unwrap').hidden=false;
+  }
   if(!staged)arrive(canvas,first);
 }
 function select(i) {
   if(locked)return;
+  unwrap();
   const b=at(i);
   if(index!==-1&&b.id===options[index].id){ if(isReady)greet();return; }
   if(index!==-1)drafts.set(options[index].id,$('name').value);
@@ -244,7 +259,7 @@ function select(i) {
   $('stageBox').setAttribute('aria-busy','true');
   demo=core.createState(b.id);
   updateMusic();
-  if(!gallery.cache.has(b.id))introduce(b.id,selection);
+  if((reduced||selection>1)&&!gallery.cache.has(b.id))introduce(b.id,selection);
   if(pet?.breed===b.id)reveal(pet);
   gallery.select(choices,reveal);
 }
@@ -319,6 +334,7 @@ if (window.intro.chooseBackup) {
   window.QPetSurface?.importReady();
 }
 canvas.onclick = greet;
+$('unwrap').onclick = greet;
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.isComposing || e.repeat || e.target === $('name')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -366,8 +382,10 @@ function tick(timestamp = 0) {
       next=performance.now()+duration+1020;
     } else greet();
   }
+  actor.parcel=parcel;
   actor.update(dt);
   framePet(camera, actor, dt, view);
+  if(parcel&&!parcel.frame(dt,camera))unwrap();
   atmosphere.update(camera, actor);
   if(passerby.feature)passerby.update(camera,actor,{previewing:true});
   renderer.render(scene, camera);
@@ -376,6 +394,7 @@ tick();
 window.addEventListener(
   'pagehide',
   () => {
+    unwrap();
     gallery.close();
     warmArt.clear();
     arrival?.remove();

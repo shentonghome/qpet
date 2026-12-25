@@ -250,7 +250,7 @@ export function poseRig(rig, p, t, phase, motion) {
   );
   // Round the shoulders, leaving the paws planted during a wary greeting.
   front.y += 0.135 * p.arch + 0.45 * p.bellyUp;
-  rear.y += 0.151 * p.arch + 0.55 * p.bellyUp;
+  rear.y += 0.151 * p.arch + 0.55 * p.bellyUp + (p.rumpLift||0)*.219;
   // Weight shift during a stalk stays behind the planted forepaws.
   rear.x += p.nest * 0.323 + (p.hipShift || 0);
   front.x -= p.nest * 0.12;
@@ -603,6 +603,18 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.x *= 1 - 0.138 * settle;
       foot.z += (isFront ? -0.14 : 0.127) * settle;
     }
+    if(isFront && p.cradle) {
+      // Bring the wrists around the sides of the stuffed toy, preserving
+      // contact at the elbow. Keep this upstream of the normal IK solve.
+      foot.lerp(V(s*.477,.205,1.609+s*.036),p.cradle);
+      if(p.lovieTap){
+        const push=Math.max(0,-s*p.lovieTap);
+        foot.x+=.088*p.lovieTap;
+        foot.z+=.125*push;
+        foot.y+=.076*push;
+      }
+      orient.slerp(angles(-.013,-s*.36,-s*.287),p.cradle);
+    }
     if (isFront && p.dine > 0) {
       // Bring the stationary bowl into the pet's frame before projecting
       // the paw outside its rim. This also covers a turn away from typing.
@@ -666,6 +678,16 @@ export function poseRig(rig, p, t, phase, motion) {
   // An attentive Shiba curls loosely above the hip. A Samoyed carries
   // a broad plume along the flank. Retract to the normal floor path to rest.
   const curly=S.breed==='shiba', plume=S.breed==='samoyed';
+  if(S.breed==='devon'){
+    // An upright, slightly hooked tip when perched. The existing blends
+    // replace this curve during sleep, a loaf, a roll or a walk.
+    const alert=1-clamp(max(sleep,p.sideRest,p.nest,p.bellyUp,abs(p.flip)));
+    const tips=[[1.311,.279,-.594],[1.597,.541,-.381],[1.687,.934,-.317],
+      [1.623,1.344,-.29],[1.49,1.546,-.254]];
+    tips.forEach(([x,y,z],j)=>cradle[j+3].lerp(
+      V(x+swish*.126*j,y-.046*cos(tailSpeed),z+.034*j*sin(t*1.51)),alert
+    ));
+  }
   if(curly||plume){
     const tips=curly
       ? [[1.315,.423,-.655],[1.673,.834,-.639],[1.54,1.242,-.682],[1.153,1.228,-.663],[1.121,.839,-.504]]
@@ -746,6 +768,19 @@ export function poseRig(rig, p, t, phase, motion) {
     }
     tail[i].y = max((S.dog?.277:.244) * S.build[4], tail[i].y + p.tailLift * u * u);
     tail[i].z += p.tailFan * u * u;
+    if(!S.dog&&p.tipCurl>.001){
+      // Grow the curve from the socket. The tip curls first, and straightens
+      // slightly when the whole tail is carried higher. Keep its length.
+      const hook=smooth(.64,1,u)*p.tipCurl;
+      const raised=p.happyLift||0;
+      const angle=1.85*u;
+      const proud=V(socket.x+(1.43-.81*st)*sin(angle)+.091*swish*u,
+        socket.y+(2.18-.24*st)*u-.29*sin(PI*u),socket.z-.92*sin(PI*u*.91)-.17*u);
+      tail[i].lerp(proud,.84*raised);
+      tail[i].x-=.19*hook;
+      tail[i].z+=.172*hook;
+      tail[i].y+=hook*(.157-.22*raised);
+    }
     if(p.lifted){
       // Weight pulls down at the base. Only the free end curves back up,
       // trailing the drag with the tip still moving after the body stops.

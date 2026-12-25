@@ -15,17 +15,22 @@
       tracking: desktop,
       caret: platform === 'win32' || platform === 'darwin',
       passthrough: platform === 'win32' || platform === 'darwin',
-      tray: desktop, shortcuts: desktop, remoteChat: desktop
+      tray: desktop, shortcuts: desktop, remoteChat: desktop || platform === 'android'
     };
   }
 
   const scores = Object.freeze(['auto', 'court', 'lake', 'meadow', 'pudding', 'pillow', 'veranda', 'windpath', 'lantern',
-    'tea','clover','ripple','kite','socks','rainbloom','mist','ember','snowglass','drift','moonmilk','candle']);
+    'tea','clover','ripple','kite','socks','rainbloom','mist','ember','snowglass','drift','moonmilk','candle',
+  'theme_siamese','theme_british','theme_orange',
+  'theme_american','theme_calico','theme_tuxedo',
+  'theme_ragdoll','theme_devon','theme_husky',
+  'theme_golden','theme_bichon','theme_collie',
+  'theme_samoyed','theme_shiba','theme_yorkie']);
   const defaults = Object.freeze({
     voice:true, quietStart:'22:00',quietEnd:'08:00', standMinutes:30,waterMinutes:60,
-    sound: true, purr: true, purrVolume:46, ambiance:true, ambianceVolume:24, volume: 28, autoVoice: true, quietNight: true,
-    music: true, musicVolume: 14, score: 'auto', chimes: true, replies: true,
-    systemEvents: true, tilt: true,
+    sound: true, purr: true, purrVolume:46, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
+    music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
+    systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
     scenery: true, visitors: true, snap: true,
     remindStand: true, remindWater: true, remindCare: true
   });
@@ -39,7 +44,9 @@
       if (!source || typeof source !== 'object') continue;
       for (const k of Object.keys(defaults)) {
         const value = source[k];
-        if (k==='standMinutes'||k==='waterMinutes'){
+        if (k==='lastInvitationAt'){
+          if(Number.isSafeInteger(value)&&value>=0)next[k]=value;
+        }else if (k==='standMinutes'||k==='waterMinutes'){
           if(Number.isFinite(value))next[k]=Math.max(5,Math.min(240,Math.round(value)));
         }else if(k==='quietStart'||k==='quietEnd'){
           if(typeof value==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))next[k]=value;
@@ -49,6 +56,16 @@
       }
     }
     return next;
+  }
+
+  function inviteMind(config,state,now=Date.now()){
+    const pref=config.experience||defaults;
+    return !!(config.capabilities?.remoteChat&&pref.modelInvitation&&!config.llm?.enabled&&
+      !config.llm?.configured&&!config.hasKey&&!config.debug?.admin&&!config.debug?.enabled&&
+      !config.settingsOpen&&!config.floating&&!config.docked&&!config.paused&&
+      !state.preferences?.quiet&&!state.sick&&!state.sleeping&&state.stats.energy>26&&state.stats.mood>=55&&
+      now-state.life?.met>=15*60000&&(!pref.lastInvitationAt||now-pref.lastInvitationAt>=5*86400000)&&
+      !night(pref,now));
   }
 
   function night(prefs, time = Date.now()) {
@@ -75,7 +92,7 @@
   // offered to a planner or counted as care, actions or commands.
   const guests=Object.freeze({
     ufo:'飞碟奇遇',plane:'纸飞机',feather:'飘落的羽毛',butterfly:'蝴蝶',bird:'小鸟',ladybug:'小瓢虫',
-    goldfish:'窗外小金鱼',napkin:'餐巾一角',prism:'跳动的小光斑',citrus:'一颗小橘子',snowball:'鼻尖的雪团',stick:'捡到树枝',
+    dove:'窗边的珠颈斑鸠',goldfish:'猫电视 · 小鱼缸',napkin:'餐巾一角',prism:'跳动的小光斑',citrus:'一颗小橘子',snowball:'鼻尖的雪团',stick:'捡到树枝',
     petal:'落花',cups:'猜猜小球',beam:'午后的暖光',page:'纸角捉迷藏',bubble:'吹泡泡',flock:'两颗毛球',crystal:'一片雪花',maple:'追枫叶',ribbon:'丝带和风'
   });
   const faces=Object.freeze({
@@ -101,5 +118,5 @@
       loop:input.loop===true,offline:input.offline===true,bones:input.bones===true,
       side:[1,-1].includes(input.side)?input.side:0};
   }
-  return { capabilities, preferences, defaults, scores, night,unlockClicks,clips,guests,faces,fragments,previewControl };
+  return { capabilities, preferences, defaults, scores, night,inviteMind,unlockClicks,clips,guests,faces,fragments,previewControl };
 });

@@ -112,6 +112,23 @@ for (const { id, species } of core.BREEDS) {
       assert.ok(Math.hypot(x - pos.x, y - pos.y) < 1e-5, id + ' contact offset');
       found.add(hit.part);
     }
+  // The body must occlude the base of the tail from the front. Verify
+  // a real rear view instead of punching a hit region through the chest.
+  const rearCamera=camera.clone();
+  const origin=rig.kit.localToWorld(rig.tail[0].clone());
+  rearCamera.position.copy(origin).add(new Vector3(-3,4,-8));
+  rearCamera.lookAt(origin);
+  rearCamera.updateMatrixWorld(true);
+  let base=false;
+  for(let x=-.22;x<=.22;x+=.035)for(let y=-.19;y<=.19;y+=.035){
+    const hit=contactAt(rearCamera,rig,x,y,true);
+    if(hit?.part!=='rump')continue;
+    const at=contactWorld(hit,rig,'rump').project(rearCamera);
+    assert.ok(Math.hypot(x-at.x,y-at.y)<1e-5);
+    base=true;
+    found.add('rump');
+  }
+  assert.ok(base,id+' tail base must be reachable from behind');
   for (const part of Object.keys(core.PARTS)) assert.ok(found.has(part), id + ' ' + part);
   assert.equal(contactAt(camera, rig, -0.98, 0.98), null);
   a.play('flex_paw', 6400);

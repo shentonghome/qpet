@@ -213,6 +213,11 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+#unwrap {
+  position:absolute;bottom:15px;z-index:7;padding:7px 14px;border:1px solid #fff8e6;
+  border-radius:18px;background:#fff9ede8;color:#704740;font-size:12px;cursor:pointer
+}
+#stageBox:has(#preview[data-parcel]) p {visibility:hidden}
 #stageBox p {
   position: absolute;
   bottom: 15px;

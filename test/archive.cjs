@@ -55,6 +55,20 @@ const legacy=JSON.stringify({...old,companions:slots});
   ranks.reward(keeper,'chat');
   ranks.reward(keeper,'water');
   const room={state:old,companions:slots,config:prefs,keeper};
+  // Old snapshot and a valid but reordered roster are both refused at the
+  // disk boundary. A crash right after confirming cannot erase the new pet.
+  const path2=path.join(store,'life'), second=openStore(path2,vault,known);
+  const write=x=>second.write('state.json',x);
+  assert.ok(write(old));
+  assert.ok(fs.existsSync(path.join(path2,'state.json.bak')));
+  assert.ok(write({...old,companions:slots,keeper}));
+  assert.equal(write(old),false);
+  assert.equal(write({...old,companions:slots,keeper:{...keeper,slots:keeper.slots.slice().reverse()}}),false);
+  assert.equal(openStore(path2,vault,known).write('state.json',guest),false);
+  atomic(path.join(path2,'state.json'),'{');
+  const recovered=openStore(path2,vault,known).read('state.json');
+  assert.deepEqual(recovered.keeper.slots,keeper.slots);
+  assert.equal(recovered.companions.golden.petState.pet.name,guest.pet.name);
   const plain=await archive.pack(room);
   assert.doesNotMatch(plain,/秘密|私人记忆|不导出/);
   assert.equal((await archive.unpack(plain)).state.life.met,old.life.met);

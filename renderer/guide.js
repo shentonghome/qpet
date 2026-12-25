@@ -19,11 +19,11 @@ export class Guide {
     };
   }
   get open() { return !this.card.hidden; }
-  start(config) {
+  start(config,hello='') {
     const touch = config.capabilities.touch;
     const overlay = config.capabilities.overlay;
     this.steps = [
-      ['先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
+      [hello||'先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
         : '左键拍拍，右键顺毛。双击说「贴贴」。'],
       ['和我一起玩', touch ? '长按再滑动选道具。睡着后，可以盖毯子。'
         : '按住右键滑选道具。睡着后，可以盖毯子。'],

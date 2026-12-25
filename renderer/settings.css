@@ -638,3 +638,27 @@ dialog form {
 .studio-box select{margin:0;max-width:100%;padding:6px}
 .studio-box .mini-btn{padding:5px 8px}
 .dates {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mind-heading,.mind-summary,.plot-labels {display:flex;align-items:center;gap:10px}
+.mind-heading span,#modelName,.plot-labels,.plot-readout{font-size:12px;color:var(--muted)}
+.mind-heading h3{margin:0}
+.mind-card{border:1px solid #e1dfd2;background:linear-gradient(110deg,#f1f7f1,#fffcf5);border-radius:17px;padding:15px;margin-top:14px}
+.mind-card details{margin:11px 0 0}
+.mind-card summary{cursor:pointer;color:#356656;font-size:13px}
+#modelFeedback:empty{display:none}
+.mind-summary div{min-width:0;overflow-wrap:anywhere}
+.mind-summary button{margin-left:auto;flex-shrink:0}
+#modelLamp{width:10px;height:10px;border-radius:50%;background:#9baba1;box-shadow:0 0 0 5px #a6bdb333;flex:none;margin-left:5px}
+#modelLamp[data-status=online]{background:#278261;box-shadow:0 0 0 5px #87d9af4f}
+#modelLamp[data-status=error]{background:#bf6737;box-shadow:0 0 0 5px #fea8553b}
+#modelLamp[data-status=waiting]{background:#d5a343}
+#testModel{margin-top:12px}
+.usage-plot{padding:11px 13px;border-radius:14px;background:#fffdf8;border:1px solid #e6e2d7}
+.plot-labels{flex-wrap:wrap;gap:7px}
+.plot-labels span:last-child{margin-left:auto;font-size:11px}
+.plot-labels .in-line{color:#21675e}
+.plot-labels .out-line{color:#9a4a27}
+.plot-labels .in-line:before,.plot-labels .out-line:before{content:'';display:inline-block;background:currentColor;height:3px;width:11px;margin:0 4px 3px 0;border-radius:2px}
+.usage-plot svg{width:100%;display:block;cursor:crosshair;touch-action:pan-y}
+.usage-plot input[type=range]{display:block;width:100%;height:12px;margin:1px 0 7px;accent-color:var(--sage)}
+.plot-readout {color:#435848;line-height:1.6}
+@media(max-width:465px){.usage-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.usage-tabs button{padding-inline:5px}}

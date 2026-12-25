@@ -1,5 +1,6 @@
 import { touchdown } from './flight.js';
 import { hold } from './music.js';
+import { TAU, smooth } from './math.js';
 
 // The mixer pre-schedules the next breath. Each source has a short overlap
 // with its predecessor, so even a slightly irregular recording can rest.
@@ -98,6 +99,64 @@ export function weatherKind(config,now=Date.now()){
 }
 
 export const restful=new Set(['loaf','loaf_paws','sleep','curl','lie','company','chin_rest','belly_sun','sunbathe','doze']);
+
+// One small mono buffer per cue. A single source lets the mixer fade the
+// entire call immediately if the bird is startled between syllables.
+export function doveBuffer(ctx, kind) {
+  const rate = 24000;
+  const buffer = ctx.createBuffer(1, rate * (kind === 'coo' ? 1.22 : 1), rate);
+  const out = buffer.getChannelData(0);
+  if (kind === 'coo') {
+    // Short pickup, full rolling middle coo, softer descending answer.
+    for (const [at, length, hz, dip, strength] of [
+      [0, .235, 433, 19, .69], [.27, .407, 477, 29, 1], [.74, .347, 432, 46, .75]
+    ]) {
+      let phase = 0, breath = 0;
+      const start = Math.round(at * rate);
+      for (let i = 0; i < length * rate; i++) {
+        const t = i / rate, u = t / length;
+        const attack = smooth(0, .03, t);
+        const envelope = attack * smooth(1, .47, u);
+        const roll = Math.sin(TAU * (24 * t - 8 * t * t));
+        breath += .13 * (Math.random() * 2 - 1 - breath);
+        const pitch = hz - 68 * (1 - attack) - dip * u * u + (12 - 8 * u) * roll + 15 * breath;
+        phase += TAU * pitch / rate;
+        const throat = Math.sin(phase) + (.27 - .19 * u) * Math.sin(2 * phase + .6)
+          + .19 * (1 - u) * Math.sin(.5 * phase);
+        out[start + i] = strength * envelope * ((1 + .22 * roll) * throat + .24 * breath);
+      }
+    }
+  } else {
+    // A low rush of air on each downstroke and a lighter feather rustle
+    // on the return. The strokes lose both brightness and level in flight.
+    const strokes = [1, .76, .58, .35, .16];
+    for (const [index, strength] of strokes.entries()) {
+      let air = 0, body = 0, feather = 0;
+      const start = Math.round(index * rate / 5.75); // Match the wing cycle in dove.js.
+      for (let i = 0; i < .17 * rate; i++) {
+        const t = i / rate;
+        const down = smooth(0, .021, t) * smooth(.12, .036, t);
+        const up = smooth(.077, .108, t) * smooth(.17, .113, t);
+        const noise = Math.random() * 2 - 1;
+        feather += .29 * (noise - feather);
+        const cutoff = .095 - .061 * smooth(.012, .064, t);
+        body += cutoff * (noise - air - .68 * body);
+        air += cutoff * body;
+        out[start + i] += strength * (down * (air + .32 * body) +
+          (.09 + .1 * strength) * (down + 1.18 * up) * feather);
+      }
+    }
+  }
+  // Quiet early reflections soften the dry pulses, without a live reverb node.
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (i >= 419) out[i] += .185 * out[i - 419];
+    if (i >= 1011) out[i] += .128 * out[i - 1011];
+    if (i >= 1743) out[i] += .087 * out[i - 1743];
+    if (i >= 2783) out[i] += .044 * out[i - 2783];
+  }
+  return buffer;
+}
+
 export function eventCue(kind,t,dog) {
   if(kind==='ufo'){
     // The pop in the recording meets the instant the pet disappears.

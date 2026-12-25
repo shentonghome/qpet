@@ -5,7 +5,12 @@ export const tracks = Object.freeze({
   veranda: '檐下的午后', windpath: '追风的小路', lantern: '窗边的流萤',
   tea:'花园早茶', clover:'三叶草小径', ripple:'鱼游过的午后', kite:'风车跑起来', socks:'趿拉小袜子',
   rainbloom:'雨落花开', mist:'夜雨敲窗', ember:'炉火正暖', snowglass:'雪落玻璃窗',
-  drift:'星星漂流记', moonmilk:'月亮牛奶', candle:'吹熄小蜡烛'
+  drift:'星星漂流记', moonmilk:'月亮牛奶', candle:'吹熄小蜡烛',
+  theme_siamese:'宫檐落珠',theme_british:'端端的花园舞步',theme_orange:'稻田里的晚风',
+  theme_american:'牧场小马靴',theme_calico:'花窗小铃铛',theme_tuxedo:'少了半拍的脚印',
+  theme_ragdoll:'枕边云',theme_devon:'卷耳捉迷藏',theme_husky:'雪谷回音',
+  theme_golden:'金色山坡',theme_bichon:'奶油小圆舞曲',theme_collie:'风过羊群',
+  theme_samoyed:'第一片雪',theme_shiba:'枫叶庭院',theme_yorkie:'茶会上的蝴蝶结'
 });
 const home = {
   siamese: ['court','pudding','lake'], british: ['lake','court','pillow'],
@@ -42,6 +47,8 @@ export function chooseTrack(state, action, options={}) {
   const playfulMood = stats.mood > 84 && stats.energy > 50;
   const first = playfulMood ? (['lively','goofy','mischievous'].includes(pet.personality)
     ? 'meadow' : 'pudding') : choices[0];
+  const own='theme_'+pet.breed;
+  if(Object.hasOwn(tracks,own)&&!recent.includes(own)&&own!==previous)return own;
   return pick(first,...choices,hour<11?'tea':'clover','ripple');
 }
 
@@ -66,14 +73,18 @@ export class MusicDirector {
     this.recent = [];
     this.docked=false;
   }
-  attach(ctx) {
+  attach(ctx,output=ctx.destination) {
     if (this.ctx === ctx) return;
     this.ctx = ctx;
     this.mix = ctx.createGain();
     this.mix.gain.value = 0;
     this.gate=ctx.createGain();
     this.gate.gain.value=this.docked?0:1;
-    this.mix.connect(this.gate).connect(ctx.destination);
+    this.colour=ctx.createBiquadFilter();
+    this.colour.type='lowpass';
+    this.colour.Q.value=-2;
+    this.colour.frequency.value=19000;
+    this.mix.connect(this.colour).connect(this.gate).connect(output);
   }
   configure(prefs, quiet, docked=false) {
     this.prefs = prefs;
@@ -206,7 +217,12 @@ export class MusicDirector {
       return;
     }
     const focus = this.audition ? 0 : options.duck ? 0.2 : options.busy ? 0.4 : sleep ? 0.53 : 1;
-    this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus);
+    const cutoff=sleep?2150:options.weather==='rain'?4200:options.welcome?17500:14000;
+    if(this.colour && this.cutoff!==cutoff){
+      this.colour.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,1.35);
+      this.cutoff=cutoff;
+    }
+    this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus * (options.listening ? .14 : 1));
     if (now < this.retryAt) return;
     if(this.parked){
       const clip=this.parked;

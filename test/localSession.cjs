@@ -155,7 +155,37 @@ try {
     const info=room.companions()[id];
     assert.ok(info.ritual && info.familiarity>0 && info.journal.length>0);
   }
-  console.log('Offline session: independent companion saves, memory, commands, touch layers, blanket, growth, autonomy and docked breaks passed.');
+  // A suggestion must not force play or reroll a refusal on the next tap.
+  for(const breed of ['siamese','golden']){
+    room=make();
+    room.adopt({breed});
+    Math.random=()=>.99;
+    const activity=room.state.activity;
+    assert.equal(room.chat('阿贝贝').refused,true);
+    assert.equal(room.state.activity,activity);
+    Math.random=()=>.01;
+    assert.equal(room.interact('lovie').refused,true);
+    now+=91000;
+    assert.equal(room.chat('阿贝贝').action,'lovie');
+    assert.equal(core.planAllowed(room.state,'lovie',now),false);
+    now+=600000;
+    assert.equal(core.planAllowed(room.state,'lovie',now),true);
+    const choices=new Set();
+    Math.random=rng;
+    for(let i=0;i<36;i++){
+      const s=core.createState(breed);
+      assert.ok(core.applyAction(s,'sleep',now).ok);
+      const selected=s.sleepToy;
+      choices.add(selected);
+      const restored=core.sanitizeState(JSON.parse(JSON.stringify(s)));
+      core.tuckIn(restored,now+3000,true);
+      assert.equal(restored.sleepToy,selected);
+      assert.ok(core.applyAction(restored,'wake',now+10000).ok);
+      assert.equal(restored.sleepToy,'none');
+    }
+    assert.deepEqual(choices,new Set(['none','hug','beside']));
+  }
+  console.log('Offline session: independent companion saves, memory, commands, touch layers, blanket, sleep toys, growth, autonomy and docked breaks passed.');
 } finally {
   Date.now=realNow;
   Math.random=realRandom;

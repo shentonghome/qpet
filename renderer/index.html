@@ -9,6 +9,7 @@
 </head>
 <body>
 <canvas id="stage"></canvas>
+<button id="skipParcel" hidden>跳过开箱</button>
 
 <div class="bubble" id="bubble"></div>
 <div class="zzz">Z z z</div>
@@ -35,6 +36,12 @@
 
 <div class="chatbar hidden" id="chatbar">
   <input id="chatInput" type="text" maxlength="300" autocomplete="off" placeholder="和我说说话…">
+  <span id="voiceState" hidden role="status"></span>
+  <button type="button" id="dictate" aria-label="听写">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
+      <rect x="8.5" y="2" width="7" height="13" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-3 0h6"/>
+    </svg>
+  </button>
   <button id="chatSend">发送</button>
 </div>
 

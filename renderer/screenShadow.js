@@ -48,6 +48,35 @@ const project = `
    gl_FragColor=vec4(vec3(.103,.086,.144)*alpha,alpha);
  }`;
 
+// Use the depth buffer that already contains the pet and the balcony.
+// Leave the focal plane (bird, feet, corn) untouched. A single colour copy
+// feeds both defocus passes, even on a small transparent Android surface.
+function defocus(depthFunc) {
+  return new T.ShaderMaterial({
+    uniforms:{image:{value:null},offset:{value:new T.Vector2()},z:{value:0}},
+    vertexShader:`varying vec2 vUv;
+      uniform float z;
+      void main(){vUv=uv;gl_Position=vec4(position.xy,z,1.);}`,
+    fragmentShader:`varying vec2 vUv;
+      uniform sampler2D image;
+      uniform vec2 offset;
+      void main(){
+        vec4 col=texture2D(image,vUv);
+        float mass=1.;
+        vec2 ray=vec2(.911,.412);
+        for(int i=1;i<23;i++){
+          float r=float(i)/23.;
+          float weight=1.-.73*r;
+          ray=mat2(-.7374,.6755,-.6755,-.7374)*ray;
+          col+=weight*texture2D(image,vUv+ray*sqrt(r)*offset);
+          mass+=weight;
+        }
+        gl_FragColor=col/mass;
+      }`,
+    depthFunc,depthTest:true,depthWrite:false,toneMapped:false
+  });
+}
+
 export class ScreenShadow {
   constructor(renderer) {
     this.renderer = renderer;
@@ -66,6 +95,7 @@ export class ScreenShadow {
         depthWrite: false,
         uniforms: { image: { value: image }, stepUV: { value: new T.Vector2() } }
       });
+    this.lens=[defocus(T.GreaterDepth),defocus(T.LessDepth)];
     this.across = pass(null, { SILHOUETTE: 1 });
     this.down = pass(this.horizontal.texture);
     this.under = new T.ShaderMaterial({
@@ -104,13 +134,26 @@ export class ScreenShadow {
     this.down.uniforms.stepUV.value.set(0, 8.8 / this.size.y);
   }
 
-  draw(pose) {
+  draw(pose,camera) {
     const r = this.renderer;
     r.copyFramebufferToTexture(this.origin, this.frame);
     this.under.uniforms.strength.value = 0.325 * (1 - 0.74 * (pose?.closeUp || 0));
     const auto = r.autoClear;
     r.autoClear = false;
     try {
+      const focus=camera?.userData.focus;
+      if(focus?.amount>.003){
+        const proj=camera.projectionMatrix.elements;
+        for(const [i,mat] of this.lens.entries()){
+          const d=i===0?focus.near:focus.far;
+          const radius=(i===0?.021:.012)*focus.amount*Math.min(this.size.x,this.size.y);
+          mat.uniforms.image.value=this.frame;
+          mat.uniforms.z.value=-proj[10]+proj[14]/d;
+          mat.uniforms.offset.value.set(radius/this.size.x,radius/this.size.y);
+          this.quad.material=mat;
+          r.render(this.quad,this.camera);
+        }
+      }
       this.quad.material = this.across;
       r.setRenderTarget(this.horizontal);
       r.render(this.quad, this.camera);
@@ -130,6 +173,7 @@ export class ScreenShadow {
     this.frame.dispose();
     this.horizontal.dispose();
     this.vertical.dispose();
+    for(const mat of this.lens)mat.dispose();
     this.across.dispose();
     this.down.dispose();
     this.under.dispose();
