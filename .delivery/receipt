@@ -5,3 +5,12 @@ check success
 windows success
 mac success
 linux success
+publish=success
+{"assets":[{"digest":"sha256:7999d2f5b2026a348242e8ee44ec6f1e65fba43806d244276d093bab37832fa2","name":"QPet-0.9.0-android.apk","size":50753390,"state":"uploaded"},{"digest":"sha256:f92e8dd46bc1dddf879284a0a3a7c41a3c8f6c254b58e61fce4c8dceb638c46f","name":"QPet-0.9.0-linux-x64.AppImage","size":158767312,"state":"uploaded"},{"digest":"sha256:c5e17a55614715699e4d7e0e5ca3419c9ac4722d5487380a6b3ee911ac5ca75e","name":"QPet-0.9.0-mac-arm64.dmg","size":161483400,"state":"uploaded"},{"digest":"sha256:958cfdd01995ab50dea3e5ca3e4152ca25599c20bd7a5ab5f87943190ded4e9b","name":"QPet-0.9.0-mac-x64.dmg","size":168617938,"state":"uploaded"},{"digest":"sha256:9408c5e6cdbe1a691d11e37bfcf800cc21beabcc79da083f427f4a31209f219c","name":"QPet-0.9.0-win-x64-setup.exe","size":132381945,"state":"uploaded"},{"digest":"sha256:0e85eb3b98c19de9676c31c23394c348cded671dae171ac032113a50f3340b94","name":"QPet-0.9.0-win-x64.zip","size":165562188,"state":"uploaded"},{"digest":"sha256:b7aff62f021e61b293a35990fffc4397b46beb7206038eb1c9021fd4fc53d8cf","name":"SHA256SUMS.txt","size":549,"state":"uploaded"},{"digest":"sha256:f04283d1ca0f707b68958c008a316d0d1f085e8900f086ba565a79bbc41c9aa6","name":"SHA256SUMS.txt.sig","size":384,"state":"uploaded"}],"draft":false,"html_url":"https://github.com/shentonghome/qpet/releases/tag/v0.9.0","prerelease":false,"tag_name":"v0.9.0","target_commitish":"cafef07d9fd152f0921bf5045c332f03119adaf8"}
+7999d2f5b2026a348242e8ee44ec6f1e65fba43806d244276d093bab37832fa2  QPet-0.9.0-android.apk
+f92e8dd46bc1dddf879284a0a3a7c41a3c8f6c254b58e61fce4c8dceb638c46f  QPet-0.9.0-linux-x64.AppImage
+c5e17a55614715699e4d7e0e5ca3419c9ac4722d5487380a6b3ee911ac5ca75e  QPet-0.9.0-mac-arm64.dmg
+958cfdd01995ab50dea3e5ca3e4152ca25599c20bd7a5ab5f87943190ded4e9b  QPet-0.9.0-mac-x64.dmg
+9408c5e6cdbe1a691d11e37bfcf800cc21beabcc79da083f427f4a31209f219c  QPet-0.9.0-win-x64-setup.exe
+0e85eb3b98c19de9676c31c23394c348cded671dae171ac032113a50f3340b94  QPet-0.9.0-win-x64.zip
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":null,"failed":[],"name":"publish"}]
