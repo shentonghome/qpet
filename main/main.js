@@ -3199,8 +3199,10 @@ async function handleChat(text) {
         reply = content || sayFromCall;
         lastAction = null;
         memAdd('chat_pet', reply, 3);
+        const actionId=understood.response?.[0] || 'idle';
+        const dur=core.ACTIONS[actionId]?.daily ? core.ACTIONS[actionId].dur : 3000;
         playImmediate(
-          { actionId: understood.response?.[0] || 'idle', dur: 3000, say: reply, source: 'llm', emote: '💬' },
+          { actionId, dur, say: reply, source: 'llm', emote: '💬' },
           { preApplied: true }
         );
         handled = true;

@@ -15,6 +15,34 @@ let seed = 43;
 const rng = () => (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
 const files = (folder,ext) => fs.readdirSync(path.join(__dirname,'..',folder)).filter(f=>f.endsWith(ext));
 assert.equal(files('assets/music','.mp3').length>=20,true);
+assert.equal(core.NAMES.calico,'花花');
+for(const name of ['花卷','胭脂']){
+  const existing=core.createState('calico');
+  existing.pet.name=name;
+  assert.equal(new LocalSession({data:{state:existing}}).state.pet.name,name);
+}
+const acts={
+  calico:['pretty_pose','cheek_fluff'], tuxedo:['air_catch','paw_mystery']
+};
+for(const [id,phrases] of Object.entries({
+  calico:['花花大美女','臭美一下','拍个照','理理脸颊','别臭美了'],
+  tuxedo:['墨点搞个怪','整点活','扑空气','谁动了你的爪子','不要搞怪']
+})){
+  const home=new LocalSession({data:{state:core.createState(id)}});
+  const expected=acts[id];
+  assert.deepEqual(phrases.map(t=>home.chat(t).action),[...expected,...expected,'slow_blink']);
+  assert.equal(home.chat(phrases[0]+'，先喝水').action,'water');
+  const s=home.state;
+  assert.equal(core.sanitizeState(s).lastPersonalMove,stamp);
+  for(const action of expected){
+    assert.ok(!core.planAllowed(s,action,stamp+119999));
+    assert.ok(core.planAllowed(s,action,stamp+120001));
+    for(const key of ['energy','mood','fullness','hydration']){
+      assert.ok(!core.planAllowed({...s, stats:{...s.stats,[key]:8}},action,stamp+121000));
+    }
+    assert.ok(!core.planAllowed({...s,sleeping:true},action,stamp+130000));
+  }
+}
 assert.equal(core.NAMES.british,'端端');
 assert.equal(core.NAMES.siamese,'图图');
 assert.equal(new Set(catalog.breeds.map(b=>b.signature)).size,catalog.breeds.length);
@@ -57,6 +85,16 @@ for(const breed of catalog.breeds){
   const llm = raw=>core.normalizePlanSteps(raw.map(action=>({action})),{
     breed:id,state,now:stamp,autonomous:true,windowSec:60
   }).steps.map(s=>s.action);
+  const clips=require('../shared/platform').clips(core,id).map(x=>x.id);
+  for(const [owner,pair] of Object.entries(acts)){
+    for(const action of pair){
+      assert.equal(pool.includes(action),id===owner);
+      assert.equal(clips.includes(action),id===owner);
+      assert.equal(llm([action]).includes(action),id===owner);
+      if(id!==owner)assert.equal(core.applyAction(state,action,stamp).ok,false);
+    }
+    assert.equal(llm(pair).length,id===owner?1:0);
+  }
   assert.equal(llm([...userOnly,'water','heal','feed',cat?'bark':'meow']).length,0);
   for(const action of userOnly){
     assert.equal(pool.includes(action),false,id+' '+action);
@@ -70,6 +108,7 @@ for(const breed of catalog.breeds){
     const when=stamp+i*60000;
     const plan=core.localPlanSteps(state,when,90,rng);
     assert.ok(plan.steps.length);
+    if(acts[id])assert.ok(plan.steps.filter(x=>acts[id].includes(x.action)).length<=1);
     for(const {action} of plan.steps){
       assert.ok(!userOnly.includes(action),id+' '+action);
       assert.equal(core.speciesCommand(id,action),action,id+' '+action);
@@ -78,6 +117,7 @@ for(const breed of catalog.breeds){
     state.recentActions.push(...plan.steps.map(x=>x.action));
     state.recentActions=state.recentActions.slice(-10);
   }
+  for(const action of acts[id]||[])assert.ok(observed.has(action),id+' never chose '+action);
   assert.ok(observed.size>=9,id+' only '+observed.size+' distinct actions');
   const pose=cat?'loaf':'lie';
   read(state,'假如我在开会时请安静',stamp);

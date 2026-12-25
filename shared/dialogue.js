@@ -112,6 +112,37 @@
     /(?:我在|我要|正在|我去|等我|工作时|开会时|现在).{0,16}(?:开会|忙|工作|专心|休息|写(?:程序|代码|报告|论文))|开会了|开会中|别闹|安静|别打扰|别吵|不要吵|不想玩|不要玩|不玩了|别陪|别玩|别动|等一下|先别陪|不想.{0,5}玩|先不玩/;
   const negated = /别|不要|不用|不想|不许|不能|不准|别再|先不|下次|不喜欢|不需要|暂时不|停止|以后再/;
   const appointments = /面试|考试|比赛|答辩|汇报|会议/;
+  // Let an explicit invitation go through immediately, including a repeat.
+  // An open-ended invitation alternates the two little routines.
+  function personalCue(s, text, t) {
+    const breed=s.pet.breed;
+    if (breed!=='calico' && breed!=='tuxedo') return;
+    const moves=core.getBreed(breed).personalMoves;
+    const previous=s.recentActions?.findLast(id=>Object.hasOwn(moves,id));
+    let reply;
+    if(breed==='calico'){
+      const pose=['pretty_pose','这边有颗美人痣，拍到了吗？'];
+      const tidy=['cheek_fluff','等一下，这边还有一撮毛没理好。'];
+      if(/理理?脸|洗洗?脸|理理毛|整理.*毛|补个?妆/.test(text)) reply=tidy;
+      else if(/美人痣|摆个?美人姿|摆个?造型|拍[张个]?照|摆个?pose/i.test(text)) reply=pose;
+      else if(/大美女|臭美|真漂亮|好漂亮|最漂亮|真美|好美|真好看|美美哒/.test(text))
+        reply=previous==='pretty_pose'?tidy:pose;
+    }else{
+      const catchAir=['air_catch','这次一定能逮住……咦？'];
+      const inspect=['paw_mystery','嘘。刚才它自己动了一下。'];
+      if(/谁动.*爪|查查.*爪|检查.*爪|爪子.*秘密/.test(text)) reply=inspect;
+      else if(/扑空气|扑小?虫|抓小?虫|抓空气/.test(text)) reply=catchAir;
+      else if(/搞个?怪|整[个点]?活|耍个?宝|逗我笑|发个?神经/.test(text))
+        reply=previous==='air_catch'?inspect:catchAir;
+    }
+    if(!reply) return;
+    const cmd=core.parseCommand(text);
+    if(cmd && !(cmd==='groom' && reply[0]==='cheek_fluff')) return; // “大美女，先喝水” is a care request.
+    if(negated.test(text)||noAction.test(text)||s.sleeping||s.sick||s.doze||
+       s.waking?.end>t||mind.senses(s,t).quiet)
+      return ['slow_blink','嗯，我听到啦。'];
+    return reply;
+  }
   function read(s, text, t) {
     const breed = s.pet.breed;
     const say = (response, strict = true) => ({ response, strict });
@@ -264,6 +295,8 @@
       if (/工作|开会|写|忙|专心/.test(text)) mind.learn(s, 'company', t);
       return say(['slow_blink', tired ? '好，我在这里陪你。' : '好，我会轻轻的。']);
     }
+    const personal=!tired && personalCue(s,cleaned,t);
+    if(personal) return say(personal);
     if (/真棒|好乖|好聪明|好厉害|做得好|太棒了|真能干/.test(text) && !tired) {
       mind.intent(s, t, 'watch', {
         duration: 15,

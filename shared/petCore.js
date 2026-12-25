@@ -190,7 +190,7 @@
   const individual=catalog.map(b=>{
     if(!b.habits)return null;
     const [rest,gap,pace,active,,favorites,reply]=b.habits;
-    return {...RHYTHMS[b.temper],rest,gap,pace,active,favorites,reply,line:b.desc.replaceAll(' · ','，')+'。'};
+    return {...RHYTHMS[b.temper],rest,gap,pace,active,favorites,reply,line:b.character||b.desc.replaceAll(' · ','，')+'。'};
   });
   function rhythmOf(state) {
     return individual[state?.pet?.breed] || RHYTHMS[personalityOf(state).id];
@@ -279,6 +279,14 @@
     if (activeGames.includes(id) && (state.sleeping || state.doze || state.sick ||
         state.stats.energy<28 || state.preferences?.quiet || state.waking?.end>now ||
         mind.senses(state,now).quiet || now-(state.lastGame||0)<150000)) return false;
+    if (personalActions.has(id)) {
+      const needs=needLevels(state,now);
+      if(!supports(state.pet.breed,id) || state.sleeping || state.doze || state.sick ||
+        state.waking?.end>now || state.shyUntil>now || state.feeling?.until>now ||
+        state.stats.energy<30 || state.stats.mood<45 || needs.hunger || needs.thirst ||
+        state.preferences?.quiet || mind.senses(state,now).quiet ||
+        (state.lastPersonalMove && now-state.lastPersonalMove<120000))return false;
+    }
     if (id==='hide_box' && (now-(state.lastBox||0)<900000 || state.missedBox>=2)) return false;
     if (tricks.includes(id) && (state.stats.energy < 36 || state.stats.mood < 42 ||
         state.preferences?.quiet || state.sick || now - (state.lastTrick || 0) < 240000)) return false;
@@ -947,6 +955,11 @@
     shake_hands:['握握手',7400], fortune:['拜年作揖',5800],
     keyboard:['假装打字',5400],carried:['被抱起来',4600], sulk:['生闷气',8400], shy:['有点胆怯',5800]
   };
+  const personalActions=new Set();
+  for(const b of BREEDS)for(const [id,[name,dur]] of Object.entries(b.personalMoves)) {
+    daily[id]=[name,dur,b.id];
+    personalActions.add(id);
+  }
   const sleepStyles = ['paws_sleep','nod_off'];
   const toyActions = ['pom','duck','bat_ball','hide_box'];
   const activeGames = [...toyActions,'glass_single','glass_pair','glass_high','reach_out','talk_back','shake_hands'];
@@ -2140,7 +2153,14 @@
     if (h.morning?.familiar) addAct('wave', 7);
     if (history.stage === '成熟' || h.company?.familiar) addAct('slow_blink', 6);
     addAct('sharpen_claws', now - state.awakeSince < 360000 || lastActs.includes('stretch') ? 7 : 2.2);
-    for (const id of rhythm.favorites) addAct(id, 1.35);
+    for (const id of rhythm.favorites) {
+      if (!personalActions.has(id)) addAct(id,1.35);
+      else if (!quietNight) {
+        const lively=state.pet.breed==='tuxedo';
+        const spark=lively ? state.stats.boredom>42 : state.stats.mood>=76;
+        addAct(id,(lively?9:7)+(spark?4:0)+history.familiarity*2);
+      }
+    }
     if (state.pet.personality === 'tsundere' && state.stats.mood > 58 && rng() < 0.27) addAct('rub', 28);
     if (!state.sick && state.stats.energy > 25) {
       if (hour >= 22 || hour < 6) {
@@ -2195,7 +2215,8 @@
         return lastActs.indexOf(p[0]) === -1;
       });
       if (!filtered.length) filtered = activePool;
-      filtered=filtered.filter(([id])=>ACTIONS[id].range[0]<=remain-1);
+      filtered=filtered.filter(([id])=>ACTIONS[id].range[0]<=remain-1 &&
+        (!personalActions.has(id)||!steps.some(step=>personalActions.has(step.action))));
       if(!filtered.length)break;
       const id = weightedPick(filtered, rng);
       const act = ACTIONS[id];
@@ -2287,6 +2308,10 @@
       if (opts.autonomous&&!getBreedPlanToolActions(breed).includes(id) ||
           opts.state && !planAllowed(opts.state,id,opts.now)){
         errors.push('当前状态或权限不允许:'+id);
+        dropped++;
+        continue;
+      }
+      if(opts.autonomous && personalActions.has(id) && steps.some(s=>personalActions.has(s.action))) {
         dropped++;
         continue;
       }
@@ -2893,6 +2918,7 @@
     if (opts.autonomy && ((last === 'slow_blink' && id === 'nuzzle') ||
         (last === 'welcome_wag' && id === 'flex_paw'))) state.ritualDay = dayKey(now);
     if (id==='sulk'||id==='shy') state.feeling={mood:id,at:now,until:now+(id==='sulk'?52000:29000)};
+    if (personalActions.has(id))state.lastPersonalMove=now;
     if (activeGames.includes(id)) state.lastGame=now;
     if (!opts.autonomy && ['pom','duck','tease','play','bat_ball'].includes(id)) state.missedBox=0;
     if (id==='hide_box') {
@@ -3547,6 +3573,7 @@
       {mood:state.feeling.mood,at:Number(state.feeling.at),until:Number(state.feeling.until)}:null;
     out.missedBox=clamp(Number(state.missedBox)||0,0,2);
     out.pendingOffer = out.answeredOffer = null;
+    out.lastPersonalMove=clamp(Number(state.lastPersonalMove)||0,0,nowS);
     out.lastTrick = clamp(Number(state.lastTrick?.time ?? state.lastTrick) || 0, 0, nowS);
     out.lastReplyTrick=null;
     const remembered=state.lastReplyTrick || state.lastTrick;

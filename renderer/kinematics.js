@@ -547,11 +547,20 @@ export function poseRig(rig, p, t, phase, motion) {
         foot.lerp(V(s*p.ballAim,0.364+0.162*(1-swat),1.356),swat);
         orient.slerp(angles(-0.45,s*0.128,s*0.082),swat);
       } else {
-        foot.lerp(V(s * 0.923, 1.232 + 0.096 * p.wrist, 1.462), swat);
+        foot.lerp(V(s * 0.923, 1.232 + 0.096 * p.wrist + (p.airTap||0), 1.462), swat);
         orient.slerp(angles(-1.23 + 0.302 * p.ripple, s * 0.288, 0.114 * s), swat);
       }
-      foot.lerp(contactPoint.clone().add(V(-0.048, -0.338 + 0.031 * lick, 0.094 - 0.059 * lick)), groom);
-      orient.slerp(angles(-1.475 + 0.416 * lick, 2.623, 0.215), groom);
+      if(groom) {
+        const brush=p.cheekBrush||0;
+        const path=V(-.048,-.338+.031*lick,.094-.059*lick);
+        if(brush) {
+          // Travel outside the muzzle, then back down as the head leans in.
+          path.add(V(-.66*brush,.50*brush,.105*sin(PI*brush)-.06*brush)
+            .applyQuaternion(head.quaternion));
+        }
+        foot.lerp(path.add(contactPoint),groom);
+        orient.slerp(angles(-1.475+.416*lick+.21*brush,2.623-.26*brush,.215+.305*brush),groom);
+      }
       foot.lerp(V(-0.601, 1.974 + 0.116 * p.press, 1.376 + 0.163 * p.press + 0.48 * st), knock);
       orient.slerp(angles(-1.53 - 0.065 * p.press, -0.057, 0.15), knock);
     } else {

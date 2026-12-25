@@ -100,7 +100,7 @@ const faceLocks = new Set([
   'play'
 ]);
 const bodyLocks = new Set([...faceLocks, 'hop', 'come', 'tailplay', 'play_bow', 'wave']);
-const channels = `tapKeys joinPaws prayerDip handshake offerSide offerHeight lifted suspendedSwing cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
+const channels = `cheekBrush airTap tapKeys joinPaws prayerDip handshake offerSide offerHeight lifted suspendedSwing cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
  headX headY headZ look nod tilt pawL pawR digReach digLift swatL swatR give wash lick scratch itch wave waveShift waveReach wrist ripple
  eyes smile jaw tongue brow corners pupil wink ears earBack earL earR ask gazeX gazeY wag tailLift tailFan breath`;
 const neutral = Object.fromEntries(channels.split(/\s+/).map((k) => [k, 0]));
@@ -629,7 +629,8 @@ export class PetAnimator {
     p.aperture = clamp(this.aperture*(p.aperture||1),.12,1.4);
     // One shared clock owns both eyelids. Purge residual wink weights
     // immediately on interruption, including during a slow gaze blink.
-    if(anim!=='wink'||!awake||this.mods.sleeping)p.wink=0;
+    const posing=anim==='pretty_pose'&&u>=.56&&u<=.69;
+    if(!awake||(!posing&&anim!=='wink'))p.wink=0;
     if(!Number.isFinite(p.wink))p.wink=0;
     // Limit the head relative to the chest after adding reactions. Keep
     // full roll freedom for reclining poses supported by the floor.

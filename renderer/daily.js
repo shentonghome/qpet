@@ -4,6 +4,7 @@ import {rest,gate} from './moves/gestures.js';
 import {signature as dinner} from './models/orange.js';
 import {signature as reply} from './models/husky.js';
 import {gestures,littleThings} from './moves/littleThings.js';
+import {personalMoves} from './moves/personal.js';
 import {groom} from './groom.js';
 import {action as swipes,glassPose} from './glass.js';
 import {toyFor,positionToy} from './toys.js';
@@ -19,7 +20,7 @@ const paws={glass_single:'single',glass_pair:'pair',glass_high:'high',reach_out:
 const seated=()=>({});
 const laying=()=>rest();
 export const dailyLocks=['company','look_up','look_back','belly_sun','paws_sleep','nod_off','tidy','sulk','shy',
-  'hide_box','pom','duck','shake_hands','fortune','keyboard','carried',...Object.keys(paws),...Object.values(signatures)];
+  'hide_box','pom','duck','shake_hands','fortune','keyboard','carried',...Object.keys(paws),...Object.values(signatures),...Object.keys(personalMoves)];
 
 export function dailyMoves(breed){
   const dog=isDog(breed);
@@ -35,6 +36,7 @@ export function dailyMoves(breed){
     glass_single:seated,glass_pair:seated,glass_high:seated,reach_out:seated,pom:seated
   });
   if(signatures[breed])moves[signatures[breed]]=seated;
+  for(const id of Object.keys(catalog.byId[breed]?.personalMoves||{}))moves[id]=seated;
   return moves;
 }
 
@@ -176,6 +178,8 @@ export function sampleDaily(a,p,ctx){
     p.yaw=PI*rear;
     a.sceneShot=[0,hit.high?2.218:1.978,0,0,.064,hit.high?5.38:4.84,4.115];
     return glassPose(rig,clock,hit,time,{x:0,y:0,rear},p);
+  }else if(Object.hasOwn(personalMoves,id)){
+    a.sceneShot=personalMoves[id](p,u,round.side);
   }else if(gestures.includes(id)){
     a.sceneShot=littleThings(a,p,ctx);
   }else if(movement[id]){

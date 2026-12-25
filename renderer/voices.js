@@ -90,7 +90,7 @@ export const voices={
 };
 
 const cuddles=new Set(['nuzzle','nose_touch','twice_rub','rub','knead','pat','pet']);
-const playful=new Set(['giggle','play_bow','dance','welcome_wag','wave','hop','tailplay']);
+const playful=new Set(['giggle','play_bow','dance','welcome_wag','wave','hop','tailplay','pretty_pose']);
 export function voiceEmotion(event,state) {
   const id=event.actionId,pose=event.pose||id;
   if(id==='howl'||id==='talk_back')return 'howl';
@@ -105,7 +105,7 @@ export function voiceEmotion(event,state) {
   if(state.sick||stats.mood<42||pose==='sulk'||pose==='shy'||state.feeling?.until>Date.now() ||
      ['pleading','sad'].includes(event.expression))return 'sad';
   if(event.expression==='laugh'||stats.mood>88)return 'happy';
-  if(['stalk','look','head_tilt'].includes(pose))return 'curious';
+  if(['stalk','look','head_tilt','air_catch','paw_mystery'].includes(pose))return 'curious';
   return 'reply';
 }
 

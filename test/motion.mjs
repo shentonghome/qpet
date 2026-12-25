@@ -93,12 +93,16 @@ function checkModel(pet) {
   const view = { tx: 0, ty: 0, tz: 0, phi: 0, theta: 0, dist: 0 };
   let time = 1;
   const a = new PetAnimator(rig, pet, () => time);
+  const accents={pretty_pose:'wink',cheek_fluff:'cheekBrush',air_catch:'airTap',paw_mystery:'give'};
+  let accent=0;
   const step = (dt) => {
     time += dt;
     a.update(dt);
     // Inspect every simulated frame, including interruptions, before the
     // slower mesh and camera checks at the per-clip sampling points.
     const p = a.lastPose;
+    if(accents[a.action])accent=Math.max(accent,p[accents[a.action]]);
+    if(a.action!=='wink' && a.action!=='pretty_pose')assert.equal(p.wink,0,id+' stray wink during '+a.action);
     for (const leg of rig.legs) {
       const { front, base, joint, wrist, foot } = leg;
       if (!front || p.loaf > 0.005 || p.lie > 0.2 || p.bow > 0.3 || Math.cos(p.flip) < 0.9) continue;
@@ -179,12 +183,17 @@ function checkModel(pet) {
     play(action, ms, def?.kind || 'once');
     a.wanderDir = 1;
     const samples = action === 'roll' ? 64 : 8;
+    accent=0;
     for (let n = 0; n < samples; n++) {
       const target = a.start + ((n + 0.5) * ms) / 1000 / samples;
       while (target - time > 1 / 30) step(1 / 30);
       step(target - time);
       assert.equal(a.action, action);
       verify(action + '@' + n);
+    }
+    if(Object.hasOwn(core.getBreed(id).personalMoves,action)){
+      assert.ok(accent>(action==='air_catch'?.4:.9),id+' missing motion in '+action);
+      assert.equal(a.lastPose.wink,0,id+' held a wink after the pose');
     }
   }
   // Interrupt a gesture, even in the middle of another transition. Confirm

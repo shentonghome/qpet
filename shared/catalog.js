@@ -13,8 +13,8 @@
     ['american','american','美国短毛猫','银豆','mischievous','机灵调皮 · 银色经典虎斑 · 黄绿眼','#557298','clover','薄荷星星','bat_ball'],
     ['husky','husky','哈士奇','雪球','goofy','帅气又憨憨 · 面罩 · 立耳 · 蓬尾','#ca4952','star','北极雪花','talk_back'],
     ['golden','golden','金毛寻回犬','布丁','lively','聪明热情 · 垂耳 · 长毛 · 温柔','#b04d35','bone','蜂蜜小雏菊','bring_gift'],
-    ['calico','siamese','三花猫','花卷','clingy','热情话多 · 斜刘海 · 左颊一颗美人痣 · 喜欢再蹭一次','#d45a71','bell','樱桃小花','twice_rub'],
-    ['tuxedo','american','奶牛猫','墨点','mischievous','聪明沉着 · 白焰脸 · 爱假装没看见玩具再偷袭','#c0454b','star','黑白棋盘','pretend'],
+    ['calico','siamese','三花猫','花花','clingy','爱美黏人 · 斜刘海 · 美人痣 · 会摆好角度等你夸','#d45a71','bell','樱桃小花','twice_rub'],
+    ['tuxedo','american','奶牛猫','墨点','mischievous','聪明搞怪 · 白焰脸 · 戏多，连自己的爪子都要查一查','#c0454b','star','黑白棋盘','pretend'],
     ['ragdoll','british','布偶猫','云朵','lazy','安静慢热 · 蓝重点 · 蓬松围脖 · 爱把下巴搁在身边','#9976c4','moon','暮云星河','pillow_chin'],
     ['devon','american','德文卷毛猫','卷耳','mischievous','好奇敏捷 · 大耳朵 · 卷毛 · 听到动静就探头','#9258a8','fish','紫藤涟漪','ear_scout'],
     ['bichon','golden','比熊犬','糖霜','clingy','爱撒娇 · 棉花糖卷毛 · 开心就原地踏小碎步','#e17585','bell','粉糖圆点','dance_steps'],
@@ -26,8 +26,8 @@
   // Seconds of calm between games, cadence, relative activity, ease of
   // waking and four positive choices. These are tendencies, not scripts.
   const habits={
-    calico:[[74,125],26,1.04,1.02,.904,['twice_rub','meow','nuzzle','rub'],'刚才没说完，还想蹭蹭你。'],
-    tuxedo:[[79,129],32,.934,.942,.857,['pretend','pounce','look','tailplay'],'我听到了。你猜我把小球藏在哪儿？'],
+    calico:[[74,125],26,1.04,1.04,.904,['twice_rub','pretty_pose','cheek_fluff','meow','nuzzle'],'再看我一眼嘛，我把这边的毛也理好啦。'],
+    tuxedo:[[62,114],24,.958,1.11,.857,['pretend','air_catch','paw_mystery','pounce','tailplay'],'嘘，我在等它露出破绽……哪只爪子？'],
     ragdoll:[[126,181],56,1.154,.651,1.167,['pillow_chin','slow_blink','groom','company'],'慢一点也没关系。我在这儿呢。'],
     devon:[[55,92],22,.872,1.149,.716,['ear_scout','pounce','wave','listen'],'耳朵已经竖好啦！'],
     bichon:[[72,114],25,.934,1.087,.862,['dance_steps','wave','come','play_bow'],'一听见你说话，我就忍不住摇尾巴。'],
@@ -36,8 +36,19 @@
     shiba:[[103,175],47,1.105,.794,1.063,['secret_look','sniff','look','head_tilt'],'我才没偷看。你继续说。'],
     yorkie:[[66,113],28,.99,1.02,.794,['parade','head_tilt','come','wink'],'你看，今天的蝴蝶结也很漂亮。']
   };
+  // Each entry is a full clip in addition to the original signature move.
+  // Descriptions go to the behaviour planner, not into the pet's save.
+  const characters={
+    calico:'自认是小窝里的大美女，有点臭美，爱撒娇也爱聊天。喜欢把脸颊的毛理齐，把有美人痣的一侧给你看，再等你夸。得到夸奖会更得意，也会凑近蹭你。',
+    tuxedo:'脑子转得很快，偏爱一本正经地搞怪。会装作没发现玩具，突然追一只看不见的小虫，或怀疑自己的前爪有秘密，停住偷看你的反应。有时完全没有理由，逗你笑就够了。'
+  };
+  const personalMoves={
+    calico:{pretty_pose:['摆个美人姿',6600],cheek_fluff:['理理脸颊',7200]},
+    tuxedo:{air_catch:['扑空气',5900],paw_mystery:['谁动了我的爪',6700]}
+  };
   const breeds=rows.map(([id,family,name,nick,temper,desc,color,charm,blanket,signature])=>Object.freeze({
     id,family,name,nick,temper,desc,color,charm,blanket,signature,
+    character:characters[id]||'',personalMoves:personalMoves[id]||{},
     species:['golden','husky'].includes(family)?'dog':'cat',
     habits:habits[id],rig:1, slots:['neck','head'], coat:['ragdoll','samoyed','yorkie','golden'].includes(id)?'long':
       ['bichon','devon'].includes(id)?'curl':'short'
