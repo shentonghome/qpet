@@ -226,6 +226,7 @@ let state = null;
 let config = null;
 let breeds = [];
 let renderer = null;
+let firstFrame = true;
 let screenShadow = null;
 let scene = null;
 let yarn = null;
@@ -622,6 +623,10 @@ function loop(timestamp = 0) {
   const flight=atmosphere.feature?.flight;
   if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
   else renderer.render(scene, camera);
+  if (pet && firstFrame) {
+    firstFrame = false;
+    qpet.firstFrame?.();
+  }
   if (pet) screenShadow.draw(animator.lastPose,camera);
   updateCuriosity();
   invitation.frame(animator,camera,props,occupied||config?.docked||platform.night(prefs)&&

@@ -72,7 +72,7 @@ Three.js 负责绘制宠物、毛发和场景，并驱动关节与表情。桌�
 
 **Windows 打包后该打开哪个文件？**
 
-运行 `dist/win-unpacked/QPet.exe`。安装版的初始目录通常是 `%LOCALAPPDATA%\Programs\QPet`。`build/native/QPetCaret.exe` 是感知光标、播放状态和按需定位的辅助程序。
+运行 `dist/win-unpacked/QPet.exe`。使用安装包时，直接点「安装」即可。首次安装默认放在 `%LOCALAPPDATA%\Programs\QPet`，也可以选其他可写目录。升级时会沿用原位置。
 
 **必须配置大模型吗？**
 

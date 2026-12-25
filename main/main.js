@@ -238,7 +238,7 @@ function migrateLegacyData() {
     for (const n of names) {
       const oldP = path.join(legacy, n);
       const newP = filePath(n);
-      if (fs.existsSync(oldP) && !fs.existsSync(newP)) {
+      if (fs.existsSync(oldP) && !fs.existsSync(newP) && !fs.existsSync(newP+'.bak')) {
         fs.mkdirSync(dataDir(), { recursive: true });
         fs.copyFileSync(oldP, newP);
       }
@@ -262,10 +262,10 @@ function deepWeather(dst, src) {
 }
 
 function loadStore() {
-  usageLedger=new UsageLedger(filePath('usage.jsonl'));
   migrateLegacyData();
   disk = require('./disk').openStore(dataDir(),safeStorage,id=>core.BREEDS.some(b=>b.id===id),
     message=>{ if(!SMOKE) dialog.showMessageBox({type:'warning', title:'QPet · 存档', message}); });
+  const rawState = readJson('state.json', null);
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
   config.experience = preferences(rawCfg.experience);
@@ -296,7 +296,6 @@ function loadStore() {
   );
   delete config.autonomyMinutes;
 
-  const rawState = readJson('state.json', null);
   const saved = rawState && rawState.companions;
   const ledger = rawState?.keeper;
   if(rawState) delete rawState.keeper;
@@ -317,6 +316,7 @@ function loadStore() {
   ensureMemory();
   if (!state.counters) state.counters = { date: todayStr(), drags: 0, pats: 0 };
   secret = readJson('secret.json', null);
+  usageLedger=new UsageLedger(filePath('usage.jsonl'));
   if (secret && secret.mode && secret.data && !secret.llm) {
     secret = { llm: { mode: secret.mode, data: secret.data } };
   }
@@ -3894,6 +3894,14 @@ function setupIpc() {
   ipcMain.on('qpet:debug', function (e, text) {
     if (e.sender !== win?.webContents || !debugWin?.isVisible() || typeof text !== 'string') return;
     debugWin.webContents.send('debug:text', text.slice(0, 2048));
+  });
+  ipcMain.on('qpet:first-frame', event => {
+    if (process.platform !== 'win32' || event.sender !== win?.webContents || config.dockSide || quitting) return;
+    // ready-to-show may present a transparent frame before WebGL is ready.
+    // Repaint the first actual pet frame without taking keyboard focus.
+    win.showInactive();
+    if (config.alwaysOnTop) win.moveTop();
+    win.webContents.invalidate();
   });
   ipcMain.on('qpet:hover', function (e, interactive) {
     if (!win || !config.clickThrough || config.dockSide) return;

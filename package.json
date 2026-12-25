@@ -1,6 +1,6 @@
 {
   "name": "qpet",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "QPet - 3D companion pets for desktop and Android",
   "main": "main/main.js",
   "author": "QPet",
@@ -25,6 +25,7 @@
     "prestart": "node scripts/build-caret.cjs",
     "test:caret": "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File test/caret.ps1",
     "test:smoke": "node test/smoke.cjs",
+    "test:installer": "node test/installer-path.cjs",
     "test:packed": "node test/smoke.cjs --packed"
   },
   "dependencies": {
@@ -51,7 +52,8 @@
     ],
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "include": "build/qpet-setup.nsh",
+      "artifactName": "${productName}-${version}-win-${arch}-setup.${ext}",
       "perMachine": false,
       "deleteAppDataOnUninstall": false
     },

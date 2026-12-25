@@ -13,6 +13,7 @@ function on(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('qpet', {
+  firstFrame: () => ipcRenderer.send('qpet:first-frame'),
   bootstrap: function () {
     return ipcRenderer.invoke('qpet:bootstrap');
   },

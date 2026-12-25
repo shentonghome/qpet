@@ -28,6 +28,29 @@ const disk=()=>openStore(store,vault,known);
 const file=path.join(store,'state.json');
 const legacy=JSON.stringify({...old,companions:slots});
 (async()=>{
+  // A legacy crash left these files at their previous lengths but all NUL.
+  const crash=path.join(store,'outage'), cfg=path.join(crash,'config.json');
+  const restart=()=>openStore(crash,vault,known);
+  const broken=path.join(crash,'state.json');
+  atomic(broken,'\0'.repeat(15710));
+  atomic(cfg,'\0'.repeat(1838));
+  atomic(path.join(crash,'secret.json'),'{"llm":{"data":"test"}}');
+  const fresh=restart();
+  assert.equal(fresh.read('state.json',null),null);
+  assert.deepEqual(fresh.read('config.json',{}),{});
+  assert.equal(fresh.read('secret.json',null),null);
+  assert.equal(fs.readdirSync(crash).filter(n=>n.includes('.damaged-')).length,3);
+  assert.ok(fresh.write('state.json',guest));
+  assert.ok(fresh.write('config.json',{tool:'hand'}));
+  atomic(broken,'\0');
+  atomic(cfg,'');
+  assert.equal(restart().read('state.json').pet.name,'球球');
+  assert.equal(restart().read('config.json').tool,'hand');
+  atomic(broken,'{"pet":');
+  atomic(broken+'.bak','\0');
+  assert.throws(()=>restart().read('state.json',null),SyntaxError);
+  assert.equal(fs.readFileSync(broken,'utf8'),'{"pet":');
+
   atomic(file,legacy);
   const a=disk();
   const s=a.read('state.json',null);

@@ -115,11 +115,19 @@ function openStore(dir, vault, known, warn) {
   }
   function read(name, fallback) {
     const file=path.join(dir,name);
+    const blank=[];
+    let invalid;
     for (const candidate of [file,file+'.bak']) {
       if (!fs.existsSync(candidate)) continue;
       let raw;
       try {
         raw=fs.readFileSync(candidate,'utf8');
+        // An interrupted legacy write can leave a file of the right size
+        // filled entirely with NULs. Always try the backup before starting over.
+        if (['state.json','config.json','secret.json'].includes(name) && /^\0*$/.test(raw)) {
+          blank.push(candidate);
+          continue;
+        }
         const value=decode(name,raw);
         previous.set(name,raw);
         if(candidate!==file) {
@@ -130,7 +138,21 @@ function openStore(dir, vault, known, warn) {
         return value;
       } catch (e) {
         if (e.code || candidate!==file || !fs.existsSync(file+'.bak')) throw e;
+        invalid=e;
       }
+    }
+    if (invalid) throw invalid;
+    if (blank.length) {
+      const suffix='.damaged-'+randomUUID();
+      // Never send an existing key to the default provider if the saved
+      // provider settings are gone.
+      if (name==='config.json') {
+        for(const key of ['secret.json','secret.json.bak']) {
+          const source=path.join(dir,key);
+          if(fs.existsSync(source)) fs.renameSync(source,source+suffix);
+        }
+      }
+      for(const source of blank) fs.renameSync(source,source+suffix);
     }
     return fallback;
   }
@@ -154,9 +176,9 @@ function openStore(dir, vault, known, warn) {
       previous.set(name,text);
       // The primary rename is the commit point. From here on the adoption
       // succeeded. Refresh recovery immediately, even on the first adoption.
-      if(added) {
+      if(added || (name==='config.json' && !before)) {
         try { atomic(file+'.bak',text); }
-        catch { notify('roster-backup','已保存新伙伴，但自动备份未更新，请检查磁盘空间并导出小窝备份。'); }
+        catch { notify(name+'-backup','已保存 '+name+'，但自动备份未更新，请检查磁盘空间。'); }
       }
       return true;
     } catch (err) {

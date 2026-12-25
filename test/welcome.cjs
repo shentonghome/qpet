@@ -21,6 +21,12 @@ async function snap(w, name) {
 function run() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qpet-onboarding-'));
   try {
+    if(process.argv.includes('--outage')) {
+      const base=path.join(dir,'home','.qpet');
+      fs.mkdirSync(base,{recursive:true});
+      fs.writeFileSync(path.join(base,'state.json'),Buffer.alloc(15710));
+      fs.writeFileSync(path.join(base,'config.json'),Buffer.alloc(1838));
+    }
     for (const phase of ['cancel', 'adopt', 'restart']) {
       const p = spawnSync(require('electron'), [__filename], {
         windowsHide: true,
