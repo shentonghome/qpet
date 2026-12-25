@@ -34,7 +34,7 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css)$/);
-  const shared=['platform','catalog','companionship','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','modelLink','localSession','archive','visits'];
+  const shared=['platform','catalog','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
@@ -44,7 +44,7 @@ function stage() {
   copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');
   for (const page of ['welcome','index','settings']) {
     const rel='renderer/'+page+'.html';
-    const deps = page==='settings'?['platform']:shared;
+    const deps = page==='settings'?['platform','calendar','resonance']:shared;
     // One game canvas moves between a 43dp tab, the overlay and the room.
     // Keep one CSS pixel per dp when Chromium changes its visual viewport.
     const scale = page==='index' ? ', minimum-scale=1, maximum-scale=1' : '';

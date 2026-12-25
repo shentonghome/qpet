@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState','onProgress','onUpdate','onLlm'])
+    for (const name of ['onConfig','onState','onProgress','onUpdate','onLlm','onPresence'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -42,7 +42,7 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.7.0',paused:!!surface.paused,settingsOpen:!!sheet,
+    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.8.0',paused:!!surface.paused,settingsOpen:!!sheet,
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding
   });
@@ -156,11 +156,12 @@
           data,write:(data,commit)=>native.storeAdmin(JSON.stringify(data),commit),publish:send
         });
         if(!test.persist(true))return failure;
-        session.revision++;
+        session.invalidateMind();
         parked={session,at:Date.now()};
         session=test;
       } else {
         if(!session.persist(true))return failure;
+        session.invalidateMind();
         native.leaveAdmin();
         session=parked.session;
         core.resumeCare(session.state,parked.at);
@@ -183,6 +184,30 @@
       changingHome=false;
     }
   }
+  // Android overlays have no access to touches in other apps. Give a reader
+  // a grace period from the last real interaction with our own surface.
+  const contacts=new Set();
+  let lastContact=Date.now(),lastMovement=0;
+  const presence=()=>({away:session.presence.away,surprisesReady:session.presence.surprisesReady});
+  function attention(){
+    const now=Date.now();
+    return {
+      visible:!surface.paused&&!document.hidden,locked:!!surface.locked,docked:!!surface.docked,
+      idleSec:Math.max(0,(now-lastContact)/1000),
+      typing:chatOpen,engaged:contacts.size>0||!!sheet||playing,
+      moving:contacts.size>0||now-lastMovement<300,
+      busy:!!(contacts.size||companionMode||sheet||chatOpen||playing||(!surface.floating&&surface.focused===false)||
+        $('.radial:not(.hidden),.hud:not(.hidden),dialog[open],#firstSteps:not([hidden]),#stage.orbiting,#holdRing:not(.hidden)'))
+    };
+  }
+  function contact(){
+    lastContact=Date.now();
+    session.updatePresence(attention());
+  }
+  function pauseContacts(){
+    contacts.clear();
+    session.updatePresence(attention());
+  }
   let layoutFrame=0;
   function syncLayout() {
     if (layoutFrame || surface.paused || surface.docked) return;
@@ -195,20 +220,28 @@
   }
   function showSurface(data) {
     const changed=surface.floating!==data.floating || surface.large!==data.large ||
-      surface.docked!==data.docked || surface.paused!==data.paused;
+      surface.docked!==data.docked || surface.paused!==data.paused || surface.locked!==data.locked ||
+      surface.focused!==data.focused;
     surface=data;
     document.body.classList.toggle('floating',!!surface.floating);
     document.body.classList.toggle('edge-ready',!!(surface.floating && surface.atEdge && session.config.experience.snap));
     if (!session.state) return;
-    if (surface.paused) session.persist();
+    if (surface.paused||surface.locked) {
+      pauseContacts();
+      if(changed)session.invalidateMind();
+      session.persist();
+    }else if(changed){
+      contacts.clear();
+      lastMovement=lastContact=Date.now();
+    }
     send('config');
     if (changed) syncLayout();
-    if (pending && !surface.floating && !surface.paused) {
+    if (pending && !surface.floating && !surface.paused && !surface.locked) {
       const cb=pending;
       pending=null;
       cb();
     }
-    if (!surface.paused) tick();
+    if (!surface.paused&&!surface.locked) tick();
   }
   function inApp(cb) {
     if (!surface.floating) return cb();
@@ -224,6 +257,7 @@
     sheet.contentWindow?.detachPetSheet?.();
     sheet.remove();
     sheet=null;
+    contact();
     window.dispatchEvent(new Event('resize'));
     send('config');
   }
@@ -236,6 +270,7 @@
       sheet.title='陪伴手册';
       sheet.src='./settings.html'+(tab==='brain'?'#brain':'');
       document.body.appendChild(sheet);
+      contact();
       send('config');
     });
   }
@@ -243,20 +278,15 @@
   function tick() {
     if (!session.state) return;
     const prefs=session.config.experience;
-    if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !sheet && !surface.paused &&
+    if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !sheet && !surface.paused && !surface.locked &&
         !surface.docked && !document.hidden && performance.now()>=nextPlayback) {
       nextPlayback=performance.now()+4000;
       send('ui',{type:'playback',players:native.mediaPlayers()});
     }
     const w=session.config.weather;
-    if (w.enabled && !surface.paused && !surface.floating && !document.hidden && !sheet &&
+    if (w.enabled && !surface.paused && !surface.locked && !surface.floating && !document.hidden && !sheet &&
         (!lastWeather || Date.now()-lastWeather>=w.refreshMinutes*60000)) refreshWeather();
-    session.tick({
-      visible:!surface.paused && !document.hidden, docked:!!surface.docked,
-      busy:!!(companionMode || sheet || chatOpen || playing || $('.radial:not(.hidden)') || $('#firstSteps:not([hidden])') ||
-        $('#stage.orbiting') || $('#holdRing:not(.hidden)')),
-      ownerActive:!surface.paused && !document.hidden
-    });
+    session.tick(attention());
   }
   window.QPetSurface = {
     set:showSurface,
@@ -331,8 +361,17 @@
   // Reparenting the Android view can notify JS before WindowManager has
   // finished layout. Refit the camera and render buffer at the actual size.
   if (window.ResizeObserver) new ResizeObserver(syncLayout).observe(document.documentElement);
+  const capture={capture:true,passive:true};
+  window.addEventListener('pointerdown',e=>{contacts.add(e.pointerId);contact();},capture);
+  for(const type of ['pointerup','pointercancel'])
+    window.addEventListener(type,e=>{contacts.delete(e.pointerId);contact();},capture);
+  window.addEventListener('pointermove',e=>{
+    if(e.isTrusted)lastContact=lastMovement=Date.now();
+  },capture);
+  window.addEventListener('keydown',contact,capture);
   window.qpet = {
     bootstrap:async()=>({
+      presence:presence(),
       state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),keeper:session.progress(),
       tools:core.toolsForBreed(session.state.pet.breed),llmStatus:clone(link?.status||{}),safeStorage:true,interactive:core.INTERACTIVE_LIST
     }),
@@ -368,9 +407,7 @@
         const epoch=link.generation;
         link.update(next,modelKey!==undefined);
         if(epoch!==link.generation){
-          session.revision++;
-          session.modelDue=0;
-          session.queue=session.queue.filter(step=>!step.brain);
+          session.invalidateMind();
         }
         patch=rest;
       }
@@ -439,7 +476,7 @@
     },
     companionMode:mode=>{if(!guestVisit)companionMode=mode;},
     auditioning:on=>send('ui',{type:'audition',on:!!on}),
-    setChatOpen: value=>{ chatOpen=value; },
+    setChatOpen: value=>{ chatOpen=value;contact(); },
     onTilt:listen('gravity'),
     playYarn(enabled,hits=0,mode='yarn') {
       if (enabled && (surface.paused || surface.floating || sheet || session.state.sleeping ||
@@ -477,7 +514,7 @@
     }),
     restoreWheel(){},
     onState:listen('state'),onAction:listen('action'),onReset:listen('reset'),onPreview:listen('preview'),
-    onConfig:listen('config'),onUi:listen('ui'),onLlm:listen('llm'),
+    onConfig:listen('config'),onUi:listen('ui'),onLlm:listen('llm'),onPresence:listen('presence'),
     setHover(){},setClickThrough(){},sendDebug(){},
     dragStart(x){ if(surface.floating) Number.isFinite(x)&&native.beginDragAt?native.beginDragAt(x):native.beginDrag(); },
     dragMove(dx,dy){ if(surface.floating) native.dragBy(dx,dy); },
@@ -490,5 +527,8 @@
     session.persist(true);
     if(parked)native.leaveAdmin();
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)session.persist();else tick();});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden){pauseContacts();session.invalidateMind();session.persist();}
+    else {lastContact=Date.now();tick();}
+  });
 })();

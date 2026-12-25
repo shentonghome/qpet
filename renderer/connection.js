@@ -1,5 +1,36 @@
 const $=selector=>document.querySelector(selector);
 
+const levels = {
+  light: '平时多些安静陪伴，遇到重要的事再请模型帮忙。',
+  natural: '顺着你们的互动节奏，有时凑近撒个娇，有时陪你安静地忙。',
+  deep: '更常回想你们最近的相处，留意你对上次邀请的回应。'
+};
+
+function describeLevel() {
+  $('#resonanceHint').textContent = levels[$('#resonance :checked').value];
+}
+
+function describeEffort() {
+  const effort = $('#inEffort').value;
+  const hint = $('#effortHint');
+  if (effort === 'default') hint.textContent = '由服务商决定推理强度。';
+  else if (effort === 'auto') hint.textContent = '优先及时回应，遇到复杂情况再多想一想。无法识别的服务沿用其默认设置。';
+  else {
+    const llm = { effort, baseUrl: $('#inBaseUrl').value.trim(), model: $('#inModel').value.trim() };
+    const mapped = window.QPetResonance.options(llm,'chat').reasoning_effort;
+    const note = effort === 'medium' && mapped === 'high' ? '此模型会按高强度处理。' : '';
+    hint.textContent = note+'较高的强度可能增加等待时间和用量。模型明确不支持所选强度时，会改用服务默认设置。';
+  }
+}
+
+export function fillResonance(llm) {
+  const selected = window.QPetResonance.profile(llm).id;
+  for (const input of document.querySelectorAll('#resonance input')) input.checked = input.value === selected;
+  $('#inEffort').value = window.QPetResonance.effort(llm);
+  describeLevel();
+  describeEffort();
+}
+
 // Keep the model and its credential as one explicitly saved edit, separate
 // from ordinary settings. Never echo the saved credential into the WebView.
 export function connection(api,boot) {
@@ -20,6 +51,7 @@ export function connection(api,boot) {
     if(!config.capabilities.remoteChat)return {};
     const patch={llm:{
       enabled:$('#inLlmEnabled').checked,baseUrl:$('#inBaseUrl').value.trim(),
+      resonance:$('#resonance :checked').value,effort:$('#inEffort').value,
       model:$('#inModel').value.trim(),contextSize:Number($('#inContext').value)||8192},
       autonomySeconds:Number($('#inAutoSec').value)||45,sleepAutonomyMinutes:Number($('#inSleepAuto').value)
     };
@@ -33,8 +65,14 @@ export function connection(api,boot) {
   api.onLlm?.(s=>{status=s||{};view();});
   api.onConfig(c=>{config=c;view();});
   if(config.capabilities.touch)$('#inBaseUrl').placeholder='https://服务地址/v1';
+  $('#resonance').onchange=describeLevel;
+  $('#inEffort').onchange=describeEffort;
+  $('#inBaseUrl').oninput=$('#inModel').oninput=describeEffort;
   $('#editModel').onclick=()=>{form.open=!form.open;};
-  form.ontoggle=()=>{$('#editModel').textContent=form.open?'收起':'配置模型';};
+  form.ontoggle=()=>{
+    $('#editModel').textContent=form.open?'收起':'配置模型';
+    $('#editModel').setAttribute('aria-expanded',String(form.open));
+  };
   $('#inApiKey').oninput=()=>{if($('#inApiKey').value)$('#eraseModelKey').checked=false;};
   $('#eraseModelKey').onchange=()=>{if($('#eraseModelKey').checked)$('#inApiKey').value='';};
   test.onclick=async()=>{
@@ -50,7 +88,11 @@ export function connection(api,boot) {
       const result=await api.testLlm();
       feedback.textContent=result?.ok?'连接成功，伙伴可以回应你了。':(result?.error||'暂时无法连接，已切回本地陪伴。');
     }catch(error){feedback.textContent=error.message||'保存失败，请检查服务地址和模型名';}
-    finally{test.disabled=false;view();}
+    finally{
+      test.disabled=false;
+      view();
+      if(form.open&&!$('#brain').hidden)feedback.scrollIntoView({block:'nearest'});
+    }
   };
   function goToBrain(){if(config.capabilities.remoteChat)$('[data-tab=brain]').click();}
   if(location.hash==='#brain')goToBrain();

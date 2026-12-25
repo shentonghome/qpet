@@ -81,6 +81,11 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (session != null) session.roomFocusChanged(this);
+    }
+
     @Override public void startActivityForResult(Intent intent,int request,Bundle options) {
         // Don't reopen over the permission screen, backup picker or update installer.
         external=true;

@@ -1,4 +1,4 @@
-import {connection,autoSave} from './connection.js';
+import {connection,autoSave,fillResonance} from './connection.js';
 let modelDraft;
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
@@ -71,6 +71,16 @@ function showCareTimes(times = {}) {
     list.append(title, value);
   }
 }
+function birthdayText(day, year) {
+  if (!day) return '';
+  return Number.isInteger(year) && year > 0 ? String(year).padStart(4,'0')+'-'+day : day;
+}
+function petDay(info) {
+  return birthdayText(info.birthday, info.birthYear);
+}
+function ownerDay() {
+  return birthdayText(state.ownerDay?.date, state.ownerDay?.year);
+}
 function updatePage() {
   const b = breeds.find((item) => item.id === selectedBreed);
   const info = companions[b.id];
@@ -84,7 +94,7 @@ function updatePage() {
   $('#diaryPicture').src = './portraits/' + b.id + '.webp';
   $('#diary .cover').classList.toggle('anniversary',!!info.festive);
   $('#diaryAge').textContent = info.days
-    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天${info.birthday?' · 生日 '+info.birthday:''}`
+    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天${info.birthday?' · 生日 '+petDay(info):''}`
     : '保存选择后，就从今天开始记吧。';
   $('#diaryBody').hidden = !info.days;
   if (!info.days) return;
@@ -147,9 +157,10 @@ function fillLook() {
     select.value=outfit[slot];
   }
   $('#wearColor').value=outfit.color;
-  $('#petBirthday').value=draft?.birthday??info.birthday??'';
+  $('#petBirthday').value=draft?.birthday??petDay(info);
   $('#dayNote').textContent=(info.estimated?'已按旧档相识时间推算，可以校正。':'')+
-     '填写月日，例如 02-14。按设备当地日期庆祝。' + (info.birthZone?' 初遇时区 '+info.birthZone:'');
+     '输入年月日（如 2000-02-14）或只填月日（02-14），也可以连续输入数字。按设备当地日期庆祝。' +
+     (info.birthZone?' 初遇时区 '+info.birthZone:'');
   previewLook();
 }
 function previewLook() {
@@ -167,10 +178,14 @@ $('#closet').ontoggle=()=>{
   else fitting?.clear();
 };
 for(const el of document.querySelectorAll('#closet input,#closet select'))el.oninput=previewLook;
-for(const id of ['#ownerBirthday','#petBirthday'])$(id).oninput=e=>{
-  const n=e.target.value.replace(/\D/g,'').slice(0,4);
-  e.target.value=n.length>2?n.slice(0,2)+'-'+n.slice(2):n;
-};
+// A four-digit entry can still be the start of a year. Format it only on blur.
+function formatBirthday(input) {
+  input.value = input.value.trim()
+    .replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')
+    .replace(/^(\d{2})(\d{2})$/, '$1-$2');
+  return input.value;
+}
+for(const id of ['#ownerBirthday','#petBirthday'])$(id).onblur=e=>formatBirthday(e.target);
 $('#wearUndo').onclick=()=>{
   wardrobeDrafts.set(selectedBreed,{birthday:$('#petBirthday').value});
   fillLook();
@@ -285,10 +300,11 @@ function fill() {
   }
   updateSoundControls();
   selectedBreed = state.pet.breed;
-  $('#ownerBirthday').value=state.ownerDay?.date||'';
+  $('#ownerBirthday').value=ownerDay();
   fillLook();
   $('#inName').value = state.pet.name || '';
   buildBreedGrid();
+  fillResonance(config.llm);
   $('#inLlmEnabled').checked = !!(config.llm && config.llm.enabled);
   $('#inBaseUrl').value = (config.llm && config.llm.baseUrl) || '';
   $('#inModel').value = (config.llm && config.llm.model) || '';
@@ -296,6 +312,7 @@ function fill() {
   $('#inAutoSec').value = config.autonomySeconds || 45;
   $('#inSleepAuto').value = config.sleepAutonomyMinutes === undefined ? 45 : config.sleepAutonomyMinutes;
   $('#inApiKey').value = '';
+  $('#eraseModelKey').checked = false;
   $('#inApiKey').placeholder = config.hasKey ? '已保存（留空保持不变）' : '可选（本地/内网模型可留空）';
   $('#keyHint').textContent = !secureStorage
     ? '安全存储不可用。新填写的密钥仅在本次启动有效，本机进度与对话未加密。'
@@ -408,15 +425,17 @@ function renderWeatherStatus(st) {
 }
 
 async function save({ floatAfterSave = false } = {}) {
-  for(const input of [$('#ownerBirthday'),$('#petBirthday')]) {
-    const key=input.value.trim();
-    if(!key)continue;
-    const [m,d]=key.split('-').map(Number);
-    if(!/^\d\d-\d\d$/.test(key)||m<1||m>12||d<1||new Date(2000,m-1,d).getDate()!==d) {
+  const dates={};
+  for(const [field,previous] of [['ownerBirthday',ownerDay()],['petBirthday',petDay(companions[selectedBreed])]]) {
+    const input=$('#'+field);
+    const value=formatBirthday(input);
+    if(value===previous || (!value && field==='petBirthday'))continue;
+    if(value && !window.QPetCalendar.parseBirthday(value)) {
       $('[data-tab=family]').click();
       $('#anniversary').open=true;
-      input.focus(); toast('请填写有效月日，例如 02-14'); return;
+      input.focus(); toast('请填写有效生日，不能晚于今天'); return;
     }
+    dates[field==='petBirthday'?'birthday':field]=value;
   }
   for(const el of preferenceFields) if(!el.disabled && !el.checkValidity()){
     $('[data-tab=comfort]').click();
@@ -471,14 +490,13 @@ async function save({ floatAfterSave = false } = {}) {
       $('#inWeatherKey').value = '';
     }
     const name = $('#inName').value.trim();
-    const ownerBirthday=$('#ownerBirthday').value.trim();
-    const birthday=$('#petBirthday').value.trim(),outfit=currentLook();
+    const outfit=currentLook();
     const coaching=coachingDrafts.get(selectedBreed);
     if (coaching || (name && name !== state.pet.name) || selectedBreed !== state.pet.breed ||
-        (birthday && birthday!==state.life.birthday) || ownerBirthday!==(state.ownerDay?.date||'') ||
+        Object.keys(dates).length ||
         JSON.stringify(outfit)!==JSON.stringify(catalog.outfit(state.pet.breed,state.outfit))) {
-      const saved=await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed,ownerBirthday,
-        birthday:birthday!==companions[selectedBreed].birthday?birthday:undefined,outfit,coaching });
+      const saved=await qpet.updatePet({ name: name || companions[selectedBreed].name, breed: selectedBreed,
+        ...dates,outfit,coaching });
       if(!saved)return toast('只能切换到已领养的伙伴');
     }
     if (floatAfterSave && config.capabilities.overlay) qpet.requestFloat();

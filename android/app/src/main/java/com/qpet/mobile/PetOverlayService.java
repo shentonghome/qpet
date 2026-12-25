@@ -20,7 +20,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Display;
 import android.view.Gravity;
@@ -122,9 +121,7 @@ public final class PetOverlayService extends Service {
 
     void syncScreen() {
         if (closing) return;
-        boolean off = !getSystemService(PowerManager.class).isInteractive() ||
-                getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
-        session.screenOff(this, off);
+        session.screenOff(this, PetSession.screenLocked(this));
     }
 
     // WindowManager positions use physical display coordinates, including in RTL.

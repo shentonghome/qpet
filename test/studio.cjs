@@ -32,8 +32,10 @@ app.whenReady().then(async () => {
       offset: Number(process.env.STUDIO_OFFSET) || 0, bed: process.argv.includes('--bed') ? 'always' : process.argv.includes('--auto')?'auto':'off',
       portrait:process.argv.includes('--portrait'), cover: process.argv.includes('--cover')
     };
+    if(options.moves?.some(key=>key.startsWith('occasion_')))options.events=require('./celebrations.cjs')(breed);
     const url = await page.executeJavaScript("import('./studio.js').then(m=>m.sheet(" + JSON.stringify(options) + '))');
-    const file = path.join(dir, breed + (side ? '-side' : options.portrait ? '-desk':'') + '.png');
+    const suffix=options.events?'-occasions':side?'-side':options.portrait?'-desk':'';
+    const file = path.join(dir, breed + suffix + '.png');
     fs.writeFileSync(file, Buffer.from(url.split(',')[1], 'base64'));
     console.log(file);
   }

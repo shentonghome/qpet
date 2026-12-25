@@ -7,6 +7,7 @@ import { makeVisitor, visitors, sharedVisitors } from './visitors.js';
 
 import { flightAt } from './flight.js';
 import { places, scenery } from './scenery.js';
+import { keepsake } from './occasion.js';
 export const welcomeTint = breed => places[breed].tint;
 const {sin,cos,PI} = Math;
 const calm = new Set(['idle','daze','loaf','loaf_paws','stand','sit','lie','look','chin_rest','listen','company','sunbathe']);
@@ -92,13 +93,14 @@ function stage(layer, breed) {
   return t => { scene(t); spotlights(t); };
 }
 
-const durations = {love:3.55, spark:2.55, moon:5.2, grove:4.7, stage:6.25};
+const durations = {love:3.55, spark:2.55, moon:5.2, grove:4.7, stage:6.25, occasion:6.4};
 export class Atmosphere {
   constructor(scene, clock = () => performance.now()/1000, random = Math.random) {
     this.scene = scene;
     this.now = clock;
     this.random = random;
     this.nextVisit = clock() + 170 + 240*random();
+    this.waitingForOwner = false;
     this.nextDetail = this.nextScene = 0;
     this.remaining = [];
     // Count actual, eligible visits rather than wall-clock time. Switching
@@ -110,6 +112,12 @@ export class Atmosphere {
     discard(this.point);
     this.layer = this.point = this.feature = null;
   }
+  suspend() {
+    // No update frames while hidden, so remember to honour the return
+    // interval even if both presence changes happened in the background.
+    this.waitingForOwner = true;
+    this.clear();
+  }
   welcome(breed) {
     this.clear();
     this.layer = group(this.scene);
@@ -117,29 +125,31 @@ export class Atmosphere {
   }
   play(event, breed, prefs, preview = false) {
     const id = event.actionId;
+    const special=!!event.occasion?.id;
     if (this.point && id !== 'stalk') {
       discard(this.point);
       this.point=null;
     }
     if (this.feature?.visitor) {
-      if (calm.has(id) && !event.directed && !preview) return false;
+      if (calm.has(id) && !event.directed && !preview && !special) return false;
       this.clear();
     }
     if (this.feature?.kind === 'moon' && id === 'wake') this.clear();
     const now=this.now();
-    const kind=event.source==='birthday'?'love':moments[id];
+    const kind=special?'occasion':event.source==='birthday'?'love':moments[id];
     if (!prefs.scenery || !kind || (id === 'sleep' && !event.enterSleep && !preview)) return false;
     const direct=event.directed || ['ui','command'].includes(event.source);
     const background = kind==='stage' || kind==='grove';
-    if (!preview && event.source!=='birthday' && (now < this.nextDetail || (background && now < this.nextScene))) return false;
-    if (!preview && event.source!=='birthday' && !direct && id !== 'sleep' && this.random() > (background ? 0.29 : 0.44)) return false;
+    if (!preview && !special && event.source!=='birthday' && (now < this.nextDetail || (background && now < this.nextScene))) return false;
+    if (!preview && !special && event.source!=='birthday' && !direct && id !== 'sleep' && this.random() > (background ? 0.29 : 0.44)) return false;
     if (id==='pet' && !event.touch?.favorite && !preview) return false;
     this.clear();
     this.layer = group(this.scene);
-    const tick = kind==='stage' ? stage(this.layer,breed) : kind==='grove' ? scenery(this.layer,breed)
+    const tick = special ? keepsake(this.layer,event.occasion,breed)
+      : kind==='stage' ? stage(this.layer,breed) : kind==='grove' ? scenery(this.layer,breed)
       : kind==='love' ? hearts(this.layer) : kind==='moon' ? night(this.layer) : sparkle(this.layer);
     const duration = Math.min(durations[kind], (event.dur || 6000)/1000 + 0.38);
-    this.feature = {kind,tick,depth:background ? 28 : 3, start:now, duration};
+    this.feature = {kind,tick,preview,depth:background ? 28 : 3, start:now, duration};
     if (!preview) this.nextDetail = now + (direct ? 16 : 45);
     if (!preview && background) this.nextScene = now + 210 + this.random()*180;
     return true;
@@ -198,18 +208,28 @@ export class Atmosphere {
   }
   update(camera, actor, conditions={}) {
     const now = this.now();
-    const canVisit = conditions.visitors && this.canFly(actor) && !conditions.busy;
+    // Readiness gates the entrance only. A few keystrokes or a moving
+    // pointer must not tear down a scene the owner is already watching.
+    const ready = conditions.surprisesReady !== false && !conditions.away;
+    if (ready && this.waitingForOwner) {
+      // Allow a birthday or festival greeting to take the stage first.
+      // Keep the pending visitor and the original cooldown if still longer.
+      this.nextVisit = Math.max(this.nextVisit,now+4);
+    }
+    this.waitingForOwner = !ready;
+    const canVisit = conditions.visitors && this.canFly(actor) && !conditions.busy && !conditions.away && !conditions.hidden;
     if(actor)actor.moment=null;
     const breed=actor?.breed;
     if(breed!==this.breed){this.remaining=[];this.breed=breed;}
-    if (now >= this.nextVisit && canVisit && !this.feature && now > this.nextDetail) this.nextGuest(actor,conditions);
+    if (ready && now >= this.nextVisit && canVisit && !this.feature && now > this.nextDetail) this.nextGuest(actor,conditions);
     this.updateLight(actor);
     const f=this.feature;
     if (!f) return;
     const t = now - f.start;
     const selection = f.kind === 'welcome';
     if (!selection && (t >= f.duration || (f.kind==='ufo' && !this.canFly(actor)) || (f.visitor && !f.preview && !canVisit) ||
-        (!f.visitor && conditions.scenery === false) || conditions.hidden)) {
+        (!f.visitor && conditions.scenery === false) || conditions.hidden ||
+        (f.kind==='occasion' && (actor?.mods?.sleeping || actor?.vitals?.quiet || (!f.preview && conditions.away))))) {
       discard(this.layer);
       this.layer = this.feature = null;
       return;

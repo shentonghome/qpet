@@ -68,8 +68,8 @@
     <details id="anniversary">
       <summary>我们的小纪念日</summary>
       <div class="dates">
-        <label>我的生日（选填）<input id="ownerBirthday" inputmode="numeric" type="text" maxlength="5" placeholder="月-日"></label>
-        <label>伙伴生日<input id="petBirthday" inputmode="numeric" type="text" maxlength="5" placeholder="首次领养当天"></label>
+        <label>我的生日（选填）<input id="ownerBirthday" inputmode="numeric" type="text" maxlength="10" placeholder="年-月-日" aria-describedby="dayNote"></label>
+        <label>伙伴生日<input id="petBirthday" inputmode="numeric" type="text" maxlength="10" placeholder="首次领养当天" aria-describedby="dayNote"></label>
       </div>
       <p class="hint" id="dayNote"></p>
     </details>
@@ -189,15 +189,41 @@
     </div>
   </section>
   <section id="brain" hidden>
-    <div class="mind-heading"><h3>心有灵犀</h3><span>大模型 · 对话与自主陪伴</span></div>
+    <div class="mind-heading"><h3>心灵共鸣</h3><span>大模型 · 对话与自主陪伴</span></div>
+    <fieldset id="resonance" aria-describedby="resonanceHint">
+      <legend>选择陪伴方式</legend>
+      <div class="resonance-options">
+        <label>
+          <input type="radio" name="resonance" value="light">
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16C-1 4 16 7 20 3c1 11-4 19-13 15M3 21c2-5 7-9 12-11"/></svg>
+            <b>轻盈</b><small>用量较少</small>
+          </span>
+        </label>
+        <label>
+          <input type="radio" name="resonance" value="natural" checked>
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C8 18 2 14 2 8.5 2 3 8 1 12 6c4-5 10-3 10 2.5C22 14 16 18 12 21Z"/><path d="M5 12h4l2-3 2 6 2-3h4"/></svg>
+            <b>自然</b><small>用量适中</small>
+          </span>
+        </label>
+        <label>
+          <input type="radio" name="resonance" value="deep">
+          <span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v6m-3-3h6"/></svg>
+            <b>灵犀</b><small>用量较多</small>
+          </span>
+        </label>
+      </div>
+      <p id="resonanceHint" aria-live="polite"></p>
+    </fieldset>
     <div class="mind-card">
       <div class="mind-summary"><i id="modelLamp" aria-hidden="true"></i><div><b id="modelState" role="status">本地陪伴</b>
-        <div id="modelName"></div></div><button class="mini-btn" id="editModel">配置模型</button></div>
-      <div id="modelFeedback" role="status" class="hint"></div>
+        <div id="modelName"></div></div><button class="mini-btn" id="editModel" aria-expanded="false" aria-controls="modelForm">配置模型</button></div>
       <details id="modelForm">
-        <summary>OpenAI 兼容接口</summary>
+        <summary hidden>OpenAI 兼容接口</summary>
   <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
-  <label for="inBaseUrl">服务地址（Base URL）</label>
+  <label for="inBaseUrl">服务地址（兼容 OpenAI 接口）</label>
   <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
   <label for="inModel">模型名</label>
   <input id="inModel" type="text" placeholder="模型提供方给出的名称">
@@ -207,15 +233,26 @@
   <div class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
   <details class="advanced" id="advancedModel">
     <summary>高级配置</summary>
+    <label for="inEffort">推理强度</label>
+    <select id="inEffort" aria-describedby="effortHint">
+      <option value="auto">自动（推荐）</option>
+      <option value="default">服务默认</option>
+      <option value="none">关闭额外推理</option>
+      <option value="low">低</option>
+      <option value="medium">中</option>
+      <option value="high">高</option>
+    </select>
+    <div class="hint" id="effortHint" aria-live="polite"></div>
     <div class="row2">
-      <label>清醒思考间隔（秒）<input id="inAutoSec" type="number" min="15" max="300" step="1" value="45"></label>
+      <label>清醒基准间隔（秒）<input id="inAutoSec" type="number" min="15" max="600" step="1" value="45"></label>
       <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
     </div>
-    <div class="hint">浅睡间隔设为 0 即关闭浅睡思考。间隔越短，可能产生的用量越大。</div>
+    <div class="hint">清醒时按陪伴方式和互动情况调整间隔，缩短间隔可能增加用量。浅睡间隔设为 0 可关闭浅睡思考。</div>
     <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
   </details>
   <label class="check" id="eraseKeyRow" hidden><input type="checkbox" id="eraseModelKey">清除已保存的密钥</label>
   <button class="mini-btn" id="testModel" type="button">保存并测试连接</button>
+  <div id="modelFeedback" role="status" class="hint"></div>
   <div class="hint">测试会发送一条简短请求，可能产生少量费用。请先确认服务地址。</div>
   </details>
   </div>
@@ -459,6 +496,8 @@
 <div class="toast" id="toast"></div>
 <div id="err"></div>
 <script src="../shared/platform.js"></script>
+<script src="../shared/calendar.js"></script>
+<script src="../shared/resonance.js"></script>
 <script type="module" src="./settings.js"></script>
 </body>
 </html>

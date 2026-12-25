@@ -54,9 +54,14 @@ export function dailyMoves(breed){
 // A round owns its direction and timing. Timeline refreshes do not randomise
 // it, so paws, props and the camera still agree when a frame is skipped.
 export function startDaily(a,id,opts){
-  const side=[-1,1].includes(opts.side)?opts.side:(a.round?.side===1?-1:1);
+  // A glass swipe turns the pet away from the viewer. Mirror the hinted
+  // screen side, while retaining the local side of an actual user toss.
+  const hint=opts.tone?.paw??Math.sign(opts.tone?.direction||0);
+  const preferred=opts.side??(paws[id] && id!=='reach_out'?-hint:hint);
+  const side=[-1,1].includes(preferred)?preferred:(a.round?.side===1?-1:1);
+  const force=opts.strength??opts.tone?.strength;
   a.round={side:opts.touch?.style==='handshake'?(a.round?.side||-1):side,
-    strength:clamp(Number.isFinite(opts.strength)?opts.strength:.54,.15,.93),found:Infinity,tipped:-10,push:1,pace:opts.pace||1,
+    strength:clamp(Number.isFinite(force)?force:.54,.15,.93),found:Infinity,tipped:-10,push:1,pace:opts.pace||1,
     gentle:!!opts.gentle,sleepy:!!opts.sleepy};
   if(paws[id])a.round.swipe=swipes(paws[id],side,null,id!=='reach_out');
   if(opts.sleepStyle)a.sleepStyle=opts.sleepStyle;

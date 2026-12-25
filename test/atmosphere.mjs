@@ -3,9 +3,11 @@ import { Atmosphere } from '../renderer/atmosphere.js';
 import { visitors, invitedVisitor } from '../renderer/visitors.js';
 import { watchWindow } from '../renderer/windowWatch.js';
 import { renderFlight, flightAt, touchdown } from '../renderer/flight.js';
-import { Scene, PerspectiveCamera, Group } from '../renderer/three.js';
+import { Scene, PerspectiveCamera, Group, Vector3 } from '../renderer/three.js';
 import platform from '../shared/platform.js';
 import core from '../shared/petCore.js';
+import calendar from '../shared/calendar.js';
+import celebrations from './celebrations.cjs';
 
 assert.deepEqual(new Set(visitors),new Set(Object.keys(platform.guests)));
 const scene = new Scene();
@@ -33,6 +35,53 @@ for (const {id} of core.BREEDS) {
   assert.ok(e.children.length >= 12);
 }
 effects.clear();
+{
+  const events=['petBirthday','ownerBirthday','togetherBirthday',...Object.keys(calendar.festivals)];
+  const screen=new Vector3(), room=new Scene();
+  const display=new Atmosphere(room,()=>now,()=>.99);
+  const camera=cam.clone();
+  camera.updateMatrixWorld();
+  let count=0;
+  // Exercise every breed and theme while alternating between phone, desktop
+  // and tablet layouts. Contextual keepsakes may bypass random scene cooldowns.
+  for(const {id:breed} of core.BREEDS){
+    const cues=celebrations(breed);
+    for(const id of events){
+      const payload=cues[id],info=breed+' '+id;
+      assert.equal(payload?.occasion.id,id,info);
+      assert.ok(core.ACTIONS[payload.actionId],info);
+      assert.equal(display.play(payload,breed,{scenery:false}),false,info);
+      assert.ok(display.play(payload,breed,env),info);
+      const {kind,start,duration}=display.feature;
+      assert.equal(kind,'occasion',info);
+      assert.ok(duration<=6.4,info);
+      camera.aspect=[.48,.7,1,1.73][count++%4];
+      camera.updateProjectionMatrix();
+      for(const u of [.1,.36,.81]){
+        now=start+u*duration;
+        display.update(camera,actor,env);
+        const layer=display.layer;
+        assert.ok(layer.visible && layer.children.length>=3,info);
+        layer.updateMatrixWorld(true);
+        layer.traverse(o=>{
+          if(!o.isMesh)return;
+          assert.ok(o.matrixWorld.elements.every(Number.isFinite),info);
+          screen.setFromMatrixPosition(o.matrixWorld).project(camera);
+          assert.ok(Math.max(Math.abs(screen.x),Math.abs(screen.y),Math.abs(screen.z))<=1,info+' outside frame');
+        });
+      }
+      now=start+duration+.01;
+      display.update(camera,actor,env);
+      assert.equal(room.children.length,0,info);
+    }
+  }
+  for(const extra of [{mods:{sleeping:true}},{vitals:{quiet:true}}]){
+    display.play(celebrations('siamese').petBirthday,'siamese',env);
+    display.update(camera,{...actor,...extra},env);
+    assert.equal(room.children.length,0);
+  }
+  console.log('Celebration staging and cleanup:',count,'breed/occasion pairs.');
+}
 for (const id of ['idle','daze','loaf','lie','chin_rest','sit','sleep']) {
   assert.ok(!effects.play({actionId:id},'orange',env));
   assert.equal(scene.children.length,0);
@@ -84,6 +133,52 @@ assert.equal(invitedVisitor('我看到的这只小鸟是什么品种？'),undefi
 for(const text of ['斑鸠','来只朱颈斑鸠','图图，看看窗边的珠颈斑鸠'])assert.equal(invitedVisitor(text),'dove');
 assert.equal(invitedVisitor('猫电视'),'goldfish');
 assert.equal(invitedVisitor('我想看看斑鸠是什么品种'),undefined);
+{
+  const room=new Scene(), visitor=new Atmosphere(room,()=>now,()=>.1);
+  const tutu={...actor,breed:'siamese'};
+  const advance=(seconds,ready,away=false)=>{
+    now+=seconds;
+    visitor.update(cam,tutu,{...env,surprisesReady:ready,away});
+    return visitor.feature?.kind;
+  };
+  const first=visitor.nextVisit;
+  assert.equal(advance(.5,false,true),undefined);
+  assert.equal(advance(.5,true),undefined);
+  assert.equal(visitor.nextVisit,first,'a short absence did not reset the cooldown');
+  now=first;
+  assert.equal(advance(2,false),undefined);
+  assert.equal(advance(600,true,true),undefined);
+  assert.equal(visitor.nextVisit,first);
+  assert.equal(visitor.beforeDove,0,'did not spend a visit while away');
+  assert.equal(advance(.1,true),undefined);
+  assert.equal(advance(3.9,true),undefined);
+  visitor.play(celebrations('siamese').petBirthday,'siamese',env);
+  assert.equal(advance(.2,true),'occasion');
+  assert.equal(advance(8,true),undefined);
+  assert.equal(advance(12,true),undefined);
+  assert.equal(advance(26,true),'dove','pending guest came after greeting cooldown');
+  const original=visitor.feature;
+  assert.equal(advance(1,false),'dove','typing does not remove a guest');
+  assert.equal(advance(.1,true),'dove');
+  assert.equal(visitor.feature,original,'activity did not replay the scene');
+  assert.equal(advance(.1,false,true),undefined);
+  assert.equal(room.children.length,0);
+  assert.equal(tutu.moment,null);
+  assert.ok(visitor.invite('dove',true));
+  assert.equal(advance(1,false,true),'dove','explicit invitation bypasses passive presence');
+  visitor.clear();
+  assert.ok(visitor.play(celebrations('siamese').spring,'siamese',env,true));
+  assert.equal(advance(1,false,true),'occasion','debug preview bypasses passive presence');
+  visitor.clear();
+  assert.ok(visitor.play(celebrations('siamese').moon,'siamese',env));
+  assert.equal(advance(.5,false),'occasion');
+  assert.equal(advance(.1,false,true),undefined);
+  assert.equal(room.children.length,0);
+  advance(.1,true);
+  visitor.suspend();
+  assert.equal(advance(900,true),undefined);
+  assert.equal(visitor.nextVisit,now+4,'returning from a hidden tab leaves time for a greeting');
+}
 {
   const room=new Scene(), visitor=new Atmosphere(room,()=>now,()=>.1);
   const tutu={...actor,breed:'siamese'};

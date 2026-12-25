@@ -185,7 +185,47 @@ try {
     }
     assert.deepEqual(choices,new Set(['none','hug','beside']));
   }
-  console.log('Offline session: independent companion saves, memory, commands, touch layers, blanket, sleep toys, growth, autonomy and docked breaks passed.');
+  // Both ordinary and floating rooms use this path. A holiday greeting must
+  // carry the same visual tag as a birthday, including after a saved restart.
+  now=new Date(2026,11,25,12,0).getTime();
+  for(const birthday of [false,true]){
+    const home=make();
+    home.adopt({breed:birthday?'siamese':'golden'});
+    if(birthday)home.updatePet({birthday:'2022-12-25'});
+    now+=120000;
+    events.length=0;
+    for(const mode of [{locked:true},{visible:false},{docked:true},{busy:true},{idleSec:100}]){
+      home.tick(mode);
+      now+=6000;
+      assert.ok(core.pendingOccasion(home.state,now));
+      assert.equal(home.presence.surprisesReady,false);
+    }
+    home.queue=[];
+    home.start({action:'sit',seconds:155,mode:'hold'},'auto',now,true);
+    home.tick({idleSec:0});
+    assert.equal(home.presence.phase,'settling');
+    now+=4100;
+    home.tick({busy:true,typing:true,idleSec:0});
+    now+=2900;
+    home.tick({idleSec:3});
+    assert.equal(home.presence.surprisesReady,false);
+    assert.ok(core.pendingOccasion(home.state,now));
+    now+=1100;
+    home.tick({idleSec:4});
+    assert.equal(home.presence.phase,'returned');
+    assert.equal(home.presence.surprisesReady,true);
+    const tag=events.find(e=>e.value.occasion).value;
+    assert.equal(tag.source,birthday?'birthday':'festival');
+    assert.equal(tag.occasion.id,birthday?'petBirthday':'christmas');
+    assert.equal(tag.occasion.year,2026);
+    if(birthday)assert.equal(tag.occasion.years,4);
+    const reopened=make(JSON.parse(saved));
+    now+=65000;
+    reopened.tick({idleSec:65});
+    assert.equal(reopened.presence.surprisesReady,true);
+    assert.equal(events.filter(e=>e.value.occasion).length,1);
+  }
+  console.log('Offline session: independent companion saves, memory, commands, touch layers, blanket, sleep toys, growth, birthdays, festivals, autonomy and docked breaks passed.');
 } finally {
   Date.now=realNow;
   Math.random=realRandom;

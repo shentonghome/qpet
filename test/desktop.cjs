@@ -23,7 +23,8 @@ function launch() {
       record,
       JSON.stringify({
         version: 1,
-        life:{daysTogether:10,met:now-9*86400000},
+        life:{daysTogether:10,met:now-9*86400000,birthday:'02-29'},
+        ownerDay:{date:'03-08',greeted:0},
         pet: { breed: 'siamese', name: '小贝' },
         lastTick: now,
         recentEvents: [{ t: now - 9 * 86400000, text: '旧日记' }]
@@ -250,6 +251,21 @@ async function check(win, phase) {
     await wc.executeJavaScript("document.getElementById('version').click()");
     await delay(240);
     assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),false);
+    const dates = await wc.executeJavaScript(`(() => {
+      const $ = selector => document.querySelector(selector);
+      const owner = $('#ownerBirthday'), pet = $('#petBirthday');
+      const old = [owner.value, pet.value];
+      owner.value = '20010229';
+      $('#btnSaveSettings').click();
+      const leap = $('#anniversary').open && document.activeElement === owner;
+      owner.value = '20000229';
+      pet.value = '9999-01-01';
+      $('#btnSaveSettings').click();
+      const future = document.activeElement === pet;
+      pet.value = '2020-12-02';
+      return [...old, leap, future, owner.value];
+    })()`);
+    assert.deepEqual(dates,['03-08','02-29',true,true,'2000-02-29']);
     const selected = await wc.executeJavaScript(`(()=>{
       document.querySelector('[data-tab="desktop"]').click();
       const options=[...document.querySelectorAll('#inPetSize input')];
@@ -261,6 +277,9 @@ async function check(win, phase) {
     assert.equal(selected, 'medium');
     await closed;
     assert.equal((await api('bootstrap()')).config.petSize, 'small');
+    const profile=await api('getState()');
+    assert.deepEqual([profile.ownerDay.date,profile.ownerDay.year,profile.life.birthday,profile.life.birthYear],
+      ['02-29',2000,'12-02',2020]);
     await checkSize('small');
     await ring('sleep');
     const config = await api(`saveConfig({petSize:'__proto__'})`);
@@ -447,6 +466,17 @@ async function check(win, phase) {
     const panel = () => inside("document.getElementById('usage').textContent");
     assert.match(await panel(),/Token 用量.*近 1 天.*近 3 天.*近 7 天/);
     assert.equal(await inside("!document.getElementById('advancedModel').open && !!document.querySelector('#usage svg')"),true);
+    assert.deepEqual(await inside(`(() => {
+      const $ = selector => document.querySelector(selector);
+      const original = [$('#resonance :checked').value, $('#inEffort').value];
+      const levels = [...document.querySelectorAll('#resonance input')].map(r => {
+        r.click();
+        return [r.value, $('#resonanceHint').textContent];
+      });
+      $('#resonance [value=natural]').click();
+      return [...original,levels.map(x=>x[0]),new Set(levels.map(x=>x[1])).size,
+        $('#brain').scrollWidth <= $('#brain').clientWidth + 1];
+    })()`),['natural','auto',['light','natural','deep'],3,true]);
     assert.match(await panel(),/1,024.*12.5%.*50.0%/);
     await inside("document.querySelectorAll('.usage-tabs button')[1].click()");
     assert.match(await panel(),/72 小时/);
@@ -720,6 +750,7 @@ async function check(win, phase) {
   } else {
     const core = require('../shared/petCore.js');
     assert.equal(seed.state.pet.name, '小晴');
+    assert.deepEqual([seed.state.ownerDay.year,seed.companions.siamese.birthYear],[2000,2020]);
     assert.equal(seed.config.petSize, 'large');
     assert.equal(seed.config.debug.unlocked,true);
     assert.ok(seed.config.docked);
@@ -733,6 +764,17 @@ async function check(win, phase) {
     await checkTyping(true);
     await checkChat();
     await checkShadow();
+    const monitor=require('electron').powerMonitor;
+    monitor.emit('lock-screen');
+    monitor.emit('suspend');
+    monitor.emit('resume');
+    await require('node:timers/promises').setTimeout(420);
+    assert.equal((await api('bootstrap()')).presence.away,true);
+    monitor.emit('unlock-screen');
+    await require('node:timers/promises').setTimeout(470);
+    const presence=(await api('bootstrap()')).presence;
+    assert.equal(presence.away,false);
+    assert.equal(presence.surprisesReady,false,'give the owner a moment after unlocking');
     const restored = await api(`updatePet({breed:'american'})`);
     assert.equal(restored.pet.name, '小麦');
     assert.ok(restored.sleeping);
@@ -758,7 +800,13 @@ async function check(win, phase) {
 
 if (!process.versions.electron) launch();
 else {
-  const { app } = require('electron');
+  const { app, powerMonitor } = require('electron');
+  // These are synthetic foreground interactions. Do not inherit CI's locked
+  // screen or its idle counter. Exercise a real lock transition below.
+  Object.defineProperties(powerMonitor,{
+    getSystemIdleState:{value:()=> 'active'},
+    getSystemIdleTime:{value:()=>3}
+  });
   const root = process.env.QPET_TEST_ROOT,
     phase = process.env.QPET_TEST_PHASE;
   assert.ok(root && ['save', 'restore'].includes(phase));

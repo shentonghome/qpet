@@ -161,7 +161,10 @@ async function check(app,win,phase) {
 }
 if(!process.versions.electron)run().catch(e=>{console.error(e);process.exitCode=1;});
 else {
-  const {app}=require('electron');
+  const {app,powerMonitor}=require('electron');
+  // Only this isolated UI fixture has an active test operator. Lock handling
+  // is exercised separately by the desktop and presence tests.
+  Object.defineProperty(powerMonitor,'getSystemIdleState',{value:()=> 'active'});
   const tmp=process.env.QPET_ROOT,phase=process.env.QPET_PHASE;
   assert.ok(tmp && ['login','reopen'].includes(phase));
   for(const k of ['home','userData','appData','sessionData']) {

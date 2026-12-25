@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'),require('./catalog.js'));
-  else root.QPetCore = factory(root.QPetLife,root.QPetCatalog);
-})(typeof self !== 'undefined' ? self : this, function (mind,catalog) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'),require('./catalog.js'),require('./calendar.js'));
+  else root.QPetCore = factory(root.QPetLife,root.QPetCatalog,root.QPetCalendar);
+})(typeof self !== 'undefined' ? self : this, function (mind,catalog,calendar) {
   'use strict';
 
   const BREEDS = catalog.breeds;
@@ -536,30 +536,57 @@
   function specialDay(s,now=Date.now()) {
     const d=new Date(now), year=d.getFullYear(), today=monthDay(d);
     const match=key=>key===today || (key==='02-29'&&today==='02-28'&&new Date(year,1,29).getMonth()===2);
-    const pet=!!s.life && match(s.life.birthday) && year>s.life.birthYear;
+    const pet=!!s.life && match(s.life.birthday) && (!s.life.birthYear||year>s.life.birthYear);
     const owner=match(s.ownerDay?.date);
     return {year,pet,owner,festive:pet||owner};
   }
-  function celebrate(s,now=Date.now()) {
+  function pendingOccasion(s,now=Date.now()) {
     if(!s.life || s.sleeping || s.waking || s.doze || s.preferences?.quiet || s.sick)return null;
     const day=specialDay(s,now);
     const owner=day.owner && s.ownerDay.greeted!==day.year;
     const pet=day.pet && s.life.greeted!==day.year;
-    if(!owner && !pet)return null;
-    if(owner)s.ownerDay.greeted=day.year;
-    if(pet)s.life.greeted=day.year;
-    const say=pet && owner?'今天我们一起过生日！':owner?'生日快乐！今年也陪你一起许愿。':'今天是我来你家的纪念日，抱抱我吧！';
-    remember(s,'cake-'+day.year+'-'+monthDay(now),say,now);
+    const event=calendar?.today(now);
+    const date=calendarDay(now);
+    if(!owner && !pet){
+      if(day.festive||!event||s.life.festivalDay>=date||now-s.life.met<90000)return null;
+      return {id:event.id,label:event.label,year:day.year,festival:true};
+    }
+    const id=pet&&owner?'togetherBirthday':owner?'ownerBirthday':'petBirthday';
+    const label=pet&&owner?'一起过生日':owner?'生日快乐':s.pet.name+'的生日';
+    return {id,label,year:day.year,owner,pet};
+  }
+  function celebrate(s,now=Date.now()) {
+    const pending=pendingOccasion(s,now);
+    if(!pending)return null;
+    const {id,label,owner,pet,year}=pending;
+    if(pending.festival){
+      const event=calendar.today(now);
+      s.life.festivalDay=calendarDay(now);
+      const dog=getBreed(s.pet.breed).species==='dog';
+      const actionId=event.id==='qingming'?'slow_blink':['spring','eve'].includes(event.id)?'fortune':
+        dog?'welcome_wag':event.id==='moon'?'look_up':'wave';
+      return {actionId,source:'festival',say:event.id==='spring'&&!dog?'给你拜年啦，好运喵喵来！':event.say,
+        emote:event.emote,dur:5200,occasion:{id,label,year}};
+    }
+    if(owner)s.ownerDay.greeted=year;
+    if(pet)s.life.greeted=year;
+    const years=pet&&s.life.birthYear?year-s.life.birthYear:undefined;
+    const say=pet && owner?'今天我们一起过生日！':owner?'生日快乐！今年也陪你一起许愿。':
+      years?'我满'+years+'岁啦！陪我一起吹蜡烛吧。':'今天我过生日，抱抱我吧！';
+    remember(s,'cake-'+year+'-'+monthDay(now),say,now);
     s.stats.mood=Math.max(s.stats.mood,88);
-    return {actionId:owner?'nuzzle':'gaze',dur:5200,say,emote:'🎂',source:'birthday'};
+    return {actionId:owner?'nuzzle':'gaze',dur:5200,say,emote:'🎂',source:'birthday',occasion:{id,label,year,years}};
   }
   function personalize(s,info) {
     if(info.coaching)mind.coach(s,info.coaching);
-    if(Object.hasOwn(info,'ownerBirthday')&&(info.ownerBirthday==='' || validDay(info.ownerBirthday))) {
-      if(s.ownerDay?.date!==info.ownerBirthday) s.ownerDay={date:info.ownerBirthday,greeted:0};
-    }
-    if(validDay(info.birthday) && s.life) {
-      s.life.birthday=info.birthday;
+    if(info.ownerBirthday==='')delete s.ownerDay;
+    const owner=calendar.parseBirthday(info.ownerBirthday);
+    if(owner)s.ownerDay={...owner,greeted:s.ownerDay?.date===owner.date?s.ownerDay.greeted:0};
+    const pet=calendar.parseBirthday(info.birthday);
+    if(pet&&s.life){
+      if(s.life.birthday!==pet.date)s.life.greeted=0;
+      s.life.birthday=pet.date;
+      s.life.birthYear=pet.year||null;
       s.life.estimated=false;
     }
     if(info.outfit) s.outfit=catalog.outfit(s.pet.breed,info.outfit);
@@ -598,7 +625,8 @@
     life.estimated=!validDay(old?.birthday)||old.estimated===true;
     if (old && typeof old === 'object') {
       if(validDay(old.birthday))life.birthday=old.birthday;
-      if(Number.isInteger(old.birthYear))life.birthYear=old.birthYear;
+      if(validDay(old.birthday))life.birthYear=Number.isInteger(old.birthYear)&&old.birthYear>0&&old.birthYear<=new Date(now).getFullYear()?old.birthYear:null;
+      if(Number.isInteger(old.festivalDay))life.festivalDay=old.festivalDay;
       if(typeof old.birthZone==='string')life.birthZone=old.birthZone.slice(0,60);
       if(Number.isInteger(old.greeted))life.greeted=old.greeted;
       life.daysTogether = Math.max(1, Math.floor(Number(old.daysTogether) || 1));
@@ -663,7 +691,7 @@
       level: 1 + Math.floor(bond / 10),
       lastCare: { ...l.lastCare },
       visits: l.daysTogether,
-      birthday:l.birthday,estimated:l.estimated,birthZone:l.birthZone,festive:specialDay(state,now).festive,
+      birthday:l.birthday,birthYear:l.estimated?null:l.birthYear,estimated:l.estimated,birthZone:l.birthZone,festive:specialDay(state,now).festive,
       outfit: catalog.outfit(state.pet.breed,state.outfit),
       // Familiarity takes shared days as well as trust. It never gates an explicit request.
       familiarity: clamp(Math.min(l.daysTogether / 14, bond / 35), 0, 1),
@@ -2279,14 +2307,21 @@
       };
     // Rate limits keep LLM plans calm: mostly quiet baseline, few active beats, no repetitive loops.
     const cadence = opts.state ? rhythmOf(opts.state) : null;
-    const activeCap = cadence
+    let activeCap = cadence
       ? Math.min(maxSteps, Math.ceil(budget / cadence.gap))
       : budget >= 120
         ? Math.max(8, Math.min(maxSteps, Math.ceil(budget / 12)))
         : Math.max(2, Math.min(6, Math.ceil(budget / 12)));
-    const activeSecCap = cadence
+    let activeSecCap = cadence
       ? Math.min(budget, Math.max(6, Math.round(budget * 0.29 * cadence.active)))
       : Math.round(budget * 0.6 * 10) / 10;
+    // Short related gestures form one interaction. A shorter planning interval
+    // must not cut a reach or the following blink off after the approach.
+    if(opts.adaptive&&cadence){
+      const calm=opts.state.sleeping||opts.state.sick||opts.state.preferences?.quiet||opts.state.stats.energy<22;
+      activeCap=calm?1:Math.min(maxSteps,Math.max(3,Math.ceil(budget/12)));
+      activeSecCap=Math.min(budget,calm?5:Math.max(9,Math.round(budget*.38*cadence.active)));
+    }
     let dropped = 0,
       total = 0,
       activeCount = 0,
@@ -3567,7 +3602,11 @@
     out.pet.personality = DEFAULT_PERSONALITY[out.pet.breed] || 'clingy';
     out.outfit=catalog.outfit(out.pet.breed,state.outfit);
     if(!validDay(state.ownerDay?.date))delete out.ownerDay;
-    else out.ownerDay={date:state.ownerDay.date,greeted:Number(state.ownerDay.greeted)||0};
+    else {
+      out.ownerDay={date:state.ownerDay.date,greeted:Number(state.ownerDay.greeted)||0};
+      const y=state.ownerDay.year;
+      if(Number.isInteger(y)&&calendar.parseBirthday(String(y).padStart(4,'0')+'-'+out.ownerDay.date))out.ownerDay.year=y;
+    }
     out.petStreak = { count: 0, lastAt: 0 };
     if (!out.behavior || typeof out.behavior !== 'object') out.behavior = null;
     out.stats = Object.assign({}, base.stats, state.stats || {});
@@ -3655,7 +3694,7 @@
     pacedSeconds,
     resumeCare,
     GREETING_MS: 6400,
-    catalog,monthDay,validDay,specialDay,celebrate,personalize,
+    catalog,monthDay,validDay,specialDay,pendingOccasion,celebrate,personalize,
     PARTS,
     NAMES,
     lifeSummary,

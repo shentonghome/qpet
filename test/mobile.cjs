@@ -177,6 +177,7 @@ app.whenReady().then(async()=>{
   await loaded;
   await until("window.__qpetReady");
   assert.equal((await api('getState()')).pet.name,'柚子');
+  assert.equal((await api('bootstrap()')).presence.surprisesReady,false);
   if(await js("document.body.dataset.parcel==='home'")){
     await wait(735);
     await snap('home-parcel');
@@ -272,14 +273,37 @@ app.whenReady().then(async()=>{
   await until(frame+".querySelector('#updateText').textContent.includes('已打开')");
   await inside("$('#closeAbout').click()");
   assert.ok(await inside("!$('#tabletMode').hidden && !$('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
+  const adopted=(await api('getState()')).life;
+  const petDate=adopted.birthYear+'-'+adopted.birthday;
+  assert.equal(await inside("$('#petBirthday').value"),petDate);
+  assert.ok((await inside("$('#diaryAge').textContent")).includes(petDate));
   await snap('family');
   await inside("$('[data-tab=brain]').click()");
   await until(frame+".querySelector('#usage svg')");
-  await inside("$('#editModel').click()");
+  assert.deepEqual(await inside("[$('#resonance :checked').value,$('#inEffort').value,$('#advancedModel').open]"),['natural','auto',false]);
+  await inside("$('#resonance [value=deep]').click()");
+  assert.ok(await inside("$('#resonanceHint').textContent.includes('回应') && $('#brain').scrollWidth<=$('#brain').clientWidth+1"));
+  await snap('resonance');
+  await inside("($('#editModel').click(), $('#advancedModel').open=true)");
+  await inside("($('#inEffort').value='low', $('#inEffort').dispatchEvent(new Event('change')), $('#inEffort').scrollIntoView({block:'center'}))");
+  assert.ok(await inside("$('#effortHint').textContent.includes('服务默认') && $('#brain').scrollWidth<=$('#brain').clientWidth+1"));
+  await snap('resonance-advanced');
   await inside("($('#inApiKey').value='test-only', $('#inLlmEnabled').checked=true, $('#testModel').click())");
   await until(frame+".querySelector('#modelLamp').dataset.status==='online'");
+  assert.equal(link.llm.resonance,'deep');
+  assert.equal(link.llm.effort,'low');
+  assert.equal(link.hasKey,true);
   assert.ok(!save.includes('test-only'));
   assert.equal(await inside("$('#inApiKey').value"),'');
+  // Saving a profile again must neither erase the stored key nor forward it to a new endpoint.
+  await inside("($('#resonance [value=light]').click(), $('#inBaseUrl').value='https://other.invalid', $('#testModel').click())");
+  assert.ok(await inside("$('#modelFeedback').textContent.includes('服务地址已更改')"));
+  assert.equal(link.llm.resonance,'deep');
+  await inside("($('#inBaseUrl').value='https://test.invalid', $('#inEffort').value='auto', $('#testModel').click())");
+  await until(frame+".querySelector('#modelFeedback').textContent.includes('连接成功')");
+  assert.equal(link.llm.resonance,'light');
+  assert.equal(link.llm.effort,'auto');
+  assert.equal(link.hasKey,true);
   await inside("($('#editModel').click(),$('#usage').scrollIntoView())");
   await snap('brain');
   await inside("($('#inLlmEnabled').checked=false,$('[data-tab=family]').click())");
@@ -479,6 +503,14 @@ app.whenReady().then(async()=>{
   assert.equal(prefs.voice,false);
   await resize(168,224);
   await change({floating:true});
+  await js("window.presenceEvents=[]; window.stopPresence=qpet.onPresence(v=>presenceEvents.push(v)); true");
+  await change({locked:true,paused:true});
+  assert.deepEqual(await js("presenceEvents.at(-1)"),{away:true,surprisesReady:false});
+  await change({locked:true,paused:false});
+  assert.equal((await api('bootstrap()')).presence.away,true);
+  await change({locked:false});
+  assert.deepEqual(await js("presenceEvents.at(-1)"),{away:false,surprisesReady:false});
+  await js("stopPresence()");
   assert.equal(await js("getComputedStyle(document.querySelector('.float-controls')).display"),'none');
   await snap('floating');
   await resize(88,112);
@@ -494,6 +526,7 @@ app.whenReady().then(async()=>{
   assert.equal(await js("document.querySelector('#floatResize').textContent"),'缩小');
   await resize(43,62);
   await change({docked:'left'});
+  assert.deepEqual((await api('bootstrap()')).presence,{away:true,surprisesReady:false});
   await snap('edge');
   assert.equal(await js("getComputedStyle(document.querySelector('#stage')).display"),'none');
   // Exercise Chromium's mobile visual viewport, not just a desktop window

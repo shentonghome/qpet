@@ -113,6 +113,38 @@ function add(p, extra) {
 function shortArc(a, b) {
   return a + Math.atan2(Math.sin(b - a), Math.cos(b - a));
 }
+
+// The scheduler owns duration. A one-shot may start briskly and take more
+// time settling, but its final frame (including a landing) must always fit.
+const moving = new Set(['wander','run']);
+function directGesture(p, ctx, tone) {
+  if (!tone) return;
+  const k = Number.isFinite(tone.strength) ? clamp(tone.strength,.2,1) : 1;
+  if (ctx.action==='wave') {
+    // Keep the planted limb and the load transfer at full strength. Only
+    // the wrist arc and the reach soften for a more tentative greeting.
+    p.ripple*=k;
+    p.wrist*=k;
+    p.waveReach*=.75+.25*k;
+    if(tone.paw===1){
+      for(const key of ['wave','waveShift','waveReach','look','tilt','headX']) p[key]*=-1;
+      [p.earL,p.earR]=[p.earR,p.earL];
+    }
+  } else if (ctx.action==='knead') {
+    p.pawL*=k;
+    p.pawR*=k;
+    p.sway*=k;
+    if(tone.paw===1){
+      [p.pawL,p.pawR]=[p.pawR,p.pawL];
+      p.sway*=-1;
+    }
+  } else if (ctx.action==='come' && Number.isFinite(tone.direction)) {
+    const side=clamp(tone.direction,-1,1), turn=gateTouch(ctx.u,0,1,.31);
+    p.x+=.37*side*smooth(0,1,ctx.u);
+    p.yaw+=.34*side*turn;
+    p.look-=.21*side*turn;
+  }
+}
 export class PetAnimator {
   constructor(rig, def, clock = () => performance.now() / 1000) {
     this.rig = rig;
@@ -137,6 +169,7 @@ export class PetAnimator {
     this.clock = clock;
     this.phase = 0;
     this.phaseOffset = 0;
+    this.rate = 1;
     this.habits = new Habits(this.moves.habits);
     this.ptrX = this.ptrY = 0;
     this.respiration = 0;
@@ -208,10 +241,16 @@ export class PetAnimator {
     action = Object.hasOwn(this.moves.actions, action) ? action : 'idle';
     this.layer = startLayer(this, action, opts);
     // Hold and loop refreshes retain phase. A new one-shot gets a fresh attack.
+    const heading=moving.has(action)&&Number.isFinite(opts.tone?.direction)
+      ? clamp(opts.tone.direction,-1,1) : null;
     const resume =
-      prior === action && (this.hold || this.loop) && (opts.mode === this.mode || opts.hold || opts.loop);
+      prior === action && (this.hold || this.loop) && (opts.mode === this.mode || opts.hold || opts.loop) &&
+      (heading===null || heading===this.wanderDir);
     if(!resume) startDaily(this,action,opts);
-    this.phaseOffset = resume ? this.phaseOffset + Math.max(0, now - this.start) : 0;
+    // Count elapsed cycles at their original rate when a loop gets extended.
+    this.phaseOffset = resume ? this.phaseOffset + Math.max(0, now - this.start)*this.rate : 0;
+    this.rate = Number.isFinite(opts.tone?.speed) && !opts.touch && !this.mods.sleeping && !this.mods.sick
+      ? clamp(opts.tone.speed,.75,1.25) : 1;
     if (this.lastPose && !resume) {
       this.blendFrom = this.lastPose;
       this.blendStart = now;
@@ -243,7 +282,8 @@ export class PetAnimator {
       const turn = facingOwner ? Math.acos(Math.cos(this.lastPose.yaw)) : 0;
       this.blendDur = Math.min(Math.max(span, 0.31 * turn), Math.max(0.225, (durMs || 2400) * 0.0004));
     }
-    if ((action === 'wander' || action === 'run') && prior !== 'wander' && prior !== 'run')
+    if (heading!==null) this.wanderDir=heading;
+    else if (moving.has(action) && !moving.has(prior))
       this.wanderDir = Math.random() < 0.5 ? -1 : 1;
     this.touch = opts.touch || null;
     this.happyTail.stroke(this.touch,this.mods.sleeping||action==='sleep');
@@ -363,10 +403,12 @@ export class PetAnimator {
     }
     const anim = this.action;
     const age = Math.max(0, t - this.start),
-      elapsed = age + this.phaseOffset;
+      elapsed = age*this.rate + this.phaseOffset;
+    const fraction=clamp(age/this.dur);
+    const attack=fraction+(this.rate-1)*fraction*(1-fraction);
     const u = (this.motionU = this.loop
       ? (elapsed % this.cycleDur) / this.cycleDur
-      : easeArrival(this, progress(this, clamp(age / this.dur)), age));
+      : easeArrival(this, progress(this, attack), age));
     const lockFace =
       !!this.shot || !!this.layer || !!this.touch || faceLocks.has(anim) || this.mods.sleeping || !!this.encounter;
     const canBody = !lockFace && !bodyLocks.has(anim);
@@ -392,7 +434,8 @@ export class PetAnimator {
       familiarity: this.familiarity,
       dir: this.wanderDir
     };
-    const p = { ...neutral, ...sampleLayer(this, ctx) };
+    const p = { ...neutral, ...sampleLayer(this, moving.has(anim) ? {...ctx,t:elapsed} : ctx) };
+    directGesture(p,ctx,this.tone);
     if (anim === 'rub') p.closeUp = 0.74 * gateTouch(u, 0, 1, 0.32);
     // Crossfade the actual paw travel. Interpolating an ever-increasing
     // digging angle would play many strokes backwards on interruption.
@@ -568,7 +611,8 @@ export class PetAnimator {
       p.yaw *= factor;
       p.look *= factor;
     }
-    attentionPose(this,p,dt,ctx);
+    // A fresh cue can arrive while the same resting pose keeps its phase.
+    attentionPose(this,p,dt,ctx,age);
     brushShake(this,p,ctx);
     startledPose(p,this.flight);
     const b = this.blendFrom;
@@ -718,7 +762,8 @@ export class PetAnimator {
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;
-    this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
+    const strideRate=moving.has(anim)||this.loop ? this.rate : 1+(this.rate-1)*(1-2*fraction);
+    this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * strideRate * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
     prepareRig(this);
     poseRig(this.rig, p, this.ambientTime, this.phase, { ...gait, tailRate: amb.tailRate });
     finishDaily(this,p,this.carried>.016?null:post);

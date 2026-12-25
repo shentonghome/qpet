@@ -3,10 +3,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./petCore'),require('./interaction'),require('./dialogue'),
-      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'),require('./agency'));
+      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'),require('./agency'),require('./availability'));
   else root.QPetLocal = factory(root.QPetCore,root.QPetInteraction,root.QPetDialogue,
-    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper,root.QPetAgency);
-})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper,agency) {
+    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper,root.QPetAgency,root.QPetAvailability);
+})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper,agency,availability) {
   'use strict';
   const known = id => core.BREEDS.some(b => b.id === id);
   const copy = data => JSON.parse(JSON.stringify(data));
@@ -35,6 +35,7 @@
       this.otherPets={};
       this.config=configFor(data?.config);
       this.breaks=new reminders.BreakClock();
+      this.gifts=new availability.Timing();
       this.docked=false;
       this.queue=[];
       const stamp=now();
@@ -50,7 +51,7 @@
     activate(s) {
       this.state=s;
       this.revision=(this.revision||0)+1;
-      this.modelDue=0;
+      this.moment=null;
       const now=this.now();
       s.memory=memory.sanitizeMemory(s.memory || memory.createMemory());
       s.behavior=null;
@@ -61,6 +62,8 @@
       if (!core.toolAllowedForBreed(this.config.tool,s.pet.breed)) this.config.tool='hand';
       this.active=null;
       this.queue=[];
+      this.tracker=new availability.Tracker();
+      this.updatePresence();
       this.nextAction=now+core.GREETING_MS;
       this.lastNudge=now;
       this.lastDecay=now;
@@ -194,6 +197,34 @@
         broadcastState
       };
     }
+    // Only carry a short, local gesture summary to the next eligible thought.
+    // No touch coordinates or raw input are collected or written to a save.
+    notice(label,now){
+      if(!this.model?.status.ready||this.state.sleeping||this.state.preferences?.quiet||
+          platform.night(this.config.experience,now))return;
+      const again=this.moment?.label===label&&now-this.moment.at<12000;
+      this.moment={label,at:now,count:again?Math.min(99,this.moment.count+1):1};
+      this.model.notice(now);
+    }
+    invalidateMind(){
+      this.revision++;
+      this.moment=null;
+      this.queue=this.queue.filter(step=>!step.brain);
+      if(this.state)agency.observe(this.state,'quiet',this.now());
+    }
+    // Keep the transient activity estimate outside the save. The renderer
+    // only needs two flags and never receives contact times or sensor data.
+    updatePresence({visible=true,locked=false,docked=false,busy=false,ownerActive=true,
+      moving=false,typing=false,engaged=false,idleSec}={}){
+      const now=this.now(), previous=this.presence;
+      const presence=this.presence=this.tracker.update(now,{locked,hidden:!visible||docked||!ownerActive,
+        busy:busy||!!(this.active?.directed&&this.active.endsAt>now),moving,typing,engaged,idleSec});
+      if(this.state&&previous?.phase!==presence.phase&&['returned','present'].includes(presence.phase))
+        agency.sensed(this.state,presence.phase,now);
+      if(previous?.away!==presence.away||previous?.surprisesReady!==presence.surprisesReady)
+        this.publish('presence',{away:presence.away,surprisesReady:presence.surprisesReady});
+      return presence;
+    }
     interact(id,part) {
       // Commit pet, memories and household XP together, once per gesture.
       let changed=false;
@@ -202,6 +233,8 @@
       if(res.ok){
         this.revision++;
         agency.interacted(this.state,id,part,res,now);
+        if(['pet','pat','play','tease','feed','water','heal','bathe','wake',...core.toyActions].includes(id))
+          this.notice(res.touch?.style==='highfive'?'和主人击了掌':'主人刚刚互动了'+actions.actionName(id),now);
       }
       this.credit(keeper.interaction(id,res),now);
       if(changed||res.ok)this.broadcast();
@@ -211,6 +244,7 @@
       this.revision++;
       const now=this.now(), s=this.state;
       core.mind.resolveOffer(s,now,'play');
+      agency.observe(s,'play',now);
       core.noteInteraction(s,now);
       this.queue=[];
       this.start({action:mode==='stroll'?'stand':'sit',seconds:100,mode:'hold'},'toy',now,false);
@@ -219,7 +253,10 @@
     endToy(hits,mode) {
       const now=this.now(), s=this.state;
       const played=hits>=(mode==='stroll'?5:1) && !s.sleeping && !s.sick;
-      if (played) this.credit('play',now);
+      if (played) {
+        this.credit('play',now);
+        this.notice(mode==='stroll'?'一起散步结束了':'和主人玩完了毛球',now);
+      }
       if (played && now-(s.life.lastCare.play||0)>90000) {
         core.recordCare(s,'play',now);
         s.stats.boredom=Math.max(0,s.stats.boredom-9);
@@ -258,7 +295,8 @@
         this.playImmediate({actionId:'listen',dur:2100,source:'chat'},{preApplied:true});
         this.broadcast();
         const version=this.revision, link=this.model, generation=link.generation;
-        return link.think('chat',s,text).then(plan=>{
+        const event=this.takeMoment(now);
+        return link.think('chat',s,text,event,{phase:this.presence.phase}).then(plan=>{
           if(this.revision!==version||link!==this.model||generation!==link.generation||s.sleeping)
             return {reply:'',action:null,state:this.state};
           if(!plan){
@@ -290,6 +328,7 @@
       }));
     }
     beginSleep(now,say,source) {
+      this.invalidateMind();
       this.queue=[];
       this.start({action:'sleep',seconds:8*3600,mode:'hold',say,emote:'💤'},source,now,false);
     }
@@ -313,13 +352,13 @@
       const directed=['ui','command','local','chat'].includes(source);
       if(step.brain)agency.performed(s,step.brain,step,now);
       this.nextAction=now+dur;
-      this.active={action:id,endsAt:this.nextAction,directed,startedAt:now,apply};
+      this.active={action:id,endsAt:this.nextAction,directed,startedAt:now,apply,autoQuiet:step.autoQuiet};
       if (step.offer) core.mind.startOffer(s,now,step.offer,step.wait);
       s.activity=id;
       s.activityUntil=this.nextAction;
       s.behavior={actionId:id,mode,restingOn:step.restingOn,source,startedAt:now,endsAt:this.nextAction};
       this.emit({actionId:id,dur:step.payloadDur||dur,source,mode,directed,shot:step.shot,
-        touch:step.touch,say:step.say,emote:step.emote,need:step.need,tone:step.tone,
+        touch:step.touch,say:step.say,emote:step.emote,occasion:step.occasion,need:step.need,tone:step.tone,
         score:step.score&&{id:step.score,until:Math.min(now+120000,step.brain?.windowEnd||now+45000)}});
       return true;
     }
@@ -331,6 +370,7 @@
       this.lastDecay=now;
       if (s.sleeping && s.stats.energy>=97 && now-s.sleepSince>60000 && !s.waitToWake) {
         const wake=core.applyAction(s,'wake',now,{silent:true,natural:true});
+        if(wake.ok)this.notice('刚刚自然醒来',now);
         this.queue=[];
         if (this.docked) this.nextAction=now+2400;
         else this.playImmediate({actionId:'wake',dur:wake.dur||2600,source:'system'});
@@ -353,21 +393,31 @@
       }
       return false;
     }
+    takeMoment(now){
+      const event=this.moment;
+      this.moment=null;
+      return event&&now-event.at<60000?event.label+(event.count>1?'，共'+event.count+'次':''):'';
+    }
     // Never block the room clock on a service. If the user has moved on, discard
     // the late plan instead of interrupting their new gesture or a sleeping pet.
     planAhead(now,kind) {
       const link=this.model,s=this.state;
-      if(!link?.available(kind)||now<this.modelDue||platform.night(this.config.experience,now)||
+      if(!link?.available(kind)||platform.night(this.config.experience,now)||
         s.preferences?.quiet||this.pausedMind)return;
       const sleep=kind==='sleep';
-      const secs=sleep?link.config.sleepAutonomyMinutes*60:link.config.autonomySeconds;
-      if(!secs||sleep&&now-s.sleepSince<secs*1000)return;
-      this.modelDue=now+secs*1000;
+      if(sleep&&(!link.config.sleepAutonomyMinutes||now-s.sleepSince<link.config.sleepAutonomyMinutes*60000||
+          core.mind.senses(s,now).depth>=.75))return;
       const version=this.revision,generation=link.generation;
-      link.think(kind,s).then(plan=>{
+      const pending=sleep?null:core.pendingOccasion(s,now);
+      const context={phase:this.presence.phase,occasion:!!pending};
+      link.think(kind,s,'',sleep?'':this.takeMoment(now),context).then(plan=>{
         if(!plan||link!==this.model||link.generation!==generation||this.revision!==version||
            this.pausedMind||this.docked||s.sleeping!==sleep||(!sleep&&this.active?.directed)||
            platform.night(this.config.experience,this.now())||s.preferences?.quiet)return;
+        const received=this.now();
+        if(pending&&plan.occasionTiming&&core.mind.day(now)===core.mind.day(received)&&
+            core.pendingOccasion(s,received)?.id===pending.id)
+          this.gifts.suggest(s,received,pending,plan.occasionTiming);
         if(sleep){
           if(plan.dream)this.publish('ui',{type:'dream'});
         }else if(plan.steps.length){
@@ -380,14 +430,24 @@
             const end=Math.max(current.startedAt+3300,this.now()+550);
             if(end<this.nextAction)this.nextAction=current.endsAt=s.activityUntil=s.behavior.endsAt=end;
           }
+        }else if(this.active?.apply&&s.behavior?.mode==='hold'&&s.behavior.source==='auto'){
+          // Silence is a successful decision too. Keep the chosen posture.
+          this.queue=[];
+          this.nextAction=this.active.endsAt=s.activityUntil=s.behavior.endsAt=Math.max(this.nextAction,link.next);
         }
       });
     }
-    tick({visible=true,docked=false,busy=false,ownerActive=true}={}) {
+    tick(input={}) {
       const now=this.now();
       const s=this.state;
       if (!s) return;
-      this.pausedMind=!visible||busy||docked||!ownerActive;
+      const {docked=false,busy=false}=input;
+      const visible=input.visible!==false&&!input.locked;
+      const presence=this.updatePresence(input);
+      const ownerActive=input.ownerActive!==false&&visible&&(docked||!presence.away);
+      if((docked||!visible)&&!this.suspended)this.invalidateMind();
+      this.suspended=docked||!visible;
+      this.pausedMind=this.suspended||busy||!ownerActive;
       if(s.pendingOffer) core.mind.resolveOffer(s,now,null,!visible || docked);
       if (docked!==this.docked) {
         this.docked=docked;
@@ -423,16 +483,46 @@
           }
         }
       }
+      if(this.model?.status.ready&&ownerActive&&!engaged&&!s.waking&&!s.doze&&
+          !platform.night(this.config.experience,now)){
+        // A real high-five or timeout can trigger one conditional gesture. It
+        // waits for ongoing motion and never preempts a directed interaction.
+        if(now>=this.nextAction||this.active?.autoQuiet){
+          const follow=agency.followUp(s,now);
+          if(follow&&this.start(follow,'llm',now,true)){
+            // The selected follow-up replaces the generic local celebration.
+            this.queue=this.queue.filter(step=>step.resumePose);
+            this.revision++;
+            this.broadcast();
+            return;
+          }
+        }
+        if(now<this.nextAction&&this.moment&&s.behavior?.source==='auto'&&
+           s.behavior.mode==='hold'&&!this.queue.some(step=>step.brain))this.planAhead(now,'awake');
+      }
+      // A long quiet pose may outlast the idle grace period. Use a settled
+      // hold as a natural opening, never interrupt a moving or directed step.
+      const settled=this.active?.apply&&!this.active.directed&&s.behavior?.mode==='hold'&&
+        now-this.active.startedAt>=4000;
+      if(presence.surprisesReady&&!s.pendingOffer&&!this.queue.some(step=>step.brain&&!step.autoQuiet)&&
+          (now>=this.nextAction||settled)&&!platform.night(this.config.experience,now)){
+        const pending=core.pendingOccasion(s,now);
+        if(this.gifts.ready(s,now,pending)){
+          const greeting=core.celebrate(s,now);
+          if(greeting){
+            this.revision++;
+            this.playImmediate(greeting);
+            this.broadcast();
+            return;
+          }
+        }
+      }
       if (now<this.nextAction) return;
       if (this.active?.apply) {
         const seconds=Math.min(60,(this.active.endsAt-this.active.startedAt)/1000);
         core.applySustainEffects(s,this.active.action,seconds);
       }
       this.active=null;
-      if (ownerActive && !platform.night(this.config.experience,now)) {
-        const birthday=core.celebrate(s,now);
-        if(birthday) { this.playImmediate(birthday); this.broadcast(); return; }
-      }
       if (ownerActive && !this.queue.length && this.brief(now)) return;
       if (now-this.lastNudge>360000 && now-s.lastOwnerAt>12000 &&
           !core.mind.senses(s,now).quiet && !platform.night(this.config.experience,now)) {

@@ -381,7 +381,7 @@
     return {};
   }
   function petLine(line, breed) {
-    const s = String(line || '').trim();
+    const s = String(line || '').replace(/[（(][^（）()\n]{1,80}[）)]/g,'').trim();
     if (!s) return '';
     if (
       s.length > 90 ||

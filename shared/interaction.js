@@ -456,6 +456,7 @@
       seconds: Math.max(0.3, Math.round(durMs / 100) / 10),
       mode: resting ? 'hold' : payload.mode || 'once',
       shot: payload.shot,
+      occasion:payload.occasion,
       touch: payload.touch,
       say: payload.say || '',
       emote: payload.emote || null,

@@ -169,7 +169,7 @@ function configureExperience() {
   if(nook.friend&&(config?.floating&&!config.capabilities.tablet||state.sleeping||state.sick||state.preferences?.quiet))
     finishVisit();
   if (config?.docked || config?.paused || document.hidden) {
-    atmosphere?.clear();
+    atmosphere?.suspend();
     weather?.clear();
     nook.close();nook.end();
     finishVisit();
@@ -252,7 +252,24 @@ let radialOpen = false;
 let toolAnimTimer = null;
 let rightPress = null;
 const typingTarget = { active: false, tx: 0, ty: 0 };
-const presenceCtx = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0 };
+const presenceCtx = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0,
+  surprisesReady: !qpet.onPresence, away: false };
+function updatePresence(p) {
+  if (!p) return;
+  // Wait for the first report on a live bridge. Older hosts report only
+  // the cursor and resting orientation and have no explicit away signal.
+  presenceCtx.surprisesReady = p.surprisesReady !== false;
+  presenceCtx.away = p.away === true;
+  if (p.rest) {
+    presenceCtx.rest.yaw = Number(p.rest.yaw) || 0;
+    presenceCtx.rest.pitch = Number(p.rest.pitch) || 0;
+  }
+  if (p.cursor) {
+    presenceCtx.cursor.tx = Number(p.cursor.tx) || 0;
+    presenceCtx.cursor.ty = Number(p.cursor.ty) || 0;
+  }
+  presenceCtx.speed = Number(p.speed) || 0;
+}
 const dragFacing = { active: false, tx: 0, ty: 0 };
 const camCur = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
 
@@ -590,13 +607,15 @@ function loop(timestamp = 0) {
   updateDebug(dt);
   if(slotNotice)revealSlot();
   weather?.draw(camera);
-  const occupied = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || typingTarget.active || dragState || handoff ||
+  const busyScene = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || dragState || handoff ||
     rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
+  const occupied = busyScene || typingTarget.active;
   atmosphere.update(camera, animator, {
     mood:state.stats.mood,energy:state.stats.energy,sick:state.sick,bond:state.life?.bond,hour:new Date().getHours(),
     weather:weather?.outside,personality:state.pet.personality,
     visitors: !parcel && !cursorVisit.current && prefs.visitors && !guide.open && !animator?.vitals?.quiet && !platform.night(prefs),
-    scenery: prefs.scenery, busy: occupied, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState || playdate)
+    surprisesReady: presenceCtx.surprisesReady && !typingTarget.active, away: presenceCtx.away,
+    scenery: prefs.scenery, busy: busyScene, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState || playdate)
   });
   const flight=atmosphere.feature?.flight;
   if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
@@ -744,6 +763,8 @@ function previewAction(input) {
 }
 function receiveAction(payload) {
   if (!payload || config?.docked) return;
+  // Imitating keystrokes is optional. Let a visiting animal finish first.
+  if (payload.source==='system' && payload.actionId==='keyboard' && atmosphere?.feature?.visitor) return;
   // A silent, autonomous idle change can wait for this short scene. User
   // interactions, care reminders and sleep still take priority.
   if (atmosphere?.feature?.obj?.window && payload.actionId && !payload.directed &&
@@ -751,7 +772,7 @@ function receiveAction(payload) {
       !['wake','sleep'].includes(payload.actionId) &&
       ['local','llm','ambient','auto','resume'].includes(payload.source)) return;
   if(nook.friend&&payload.actionId){
-    if (!payload.directed && !['ui','command','chat','birthday'].includes(payload.source)) return;
+    if (!payload.directed && !['ui','command','chat','birthday','festival'].includes(payload.source)) return;
     finishVisit(false);
   }
   if (previewTimer) {
@@ -805,7 +826,7 @@ function receiveAction(payload) {
       shot: payload.shot,
       vitals: payload.vitals,
       enterSleep: payload.enterSleep, sleepStyle:payload.sleepStyle, tone:payload.tone,
-      side:toss?.side??payload.tone?.paw, pace:toss?.pace,strength:payload.tone?.strength,
+      side:toss?.side, pace:toss?.pace,
       gentle:ball && (state.stats.energy<31 || animator.vitals?.inertia>.35 ||
         (core.resting(animator.layer?.base||animator.action)&&state.pet.breed==='british'&&(!toss||toss.pace<1))),
       sleepy:ball && animator.vitals?.inertia>.61
@@ -2005,16 +2026,8 @@ function bindIpc() {
   if (qpet.onPresence) {
     qpet.onPresence((p) => {
       if (!p) return;
-      if (p.rest) {
-        presenceCtx.rest.yaw = Number(p.rest.yaw) || 0;
-        presenceCtx.rest.pitch = Number(p.rest.pitch) || 0;
-      }
-      if (p.cursor) {
-        presenceCtx.cursor.tx = Number(p.cursor.tx) || 0;
-        presenceCtx.cursor.ty = Number(p.cursor.ty) || 0;
-      }
-      presenceCtx.speed = Number(p.speed) || 0;
-      if (!chatOpen && p.notice && animator && animator.triggerNotice) {
+      updatePresence(p);
+      if (!chatOpen && p.notice && !atmosphere?.feature?.visitor && animator && animator.triggerNotice) {
         animator.triggerNotice(p.cursor ? p.cursor.tx : 0, p.cursor ? p.cursor.ty : 0);
       }
     });
@@ -2043,16 +2056,7 @@ async function boot() {
     typingTarget.tx = Number(b.typing.tx) || 0;
     typingTarget.ty = Number(b.typing.ty) || 0;
   }
-  if (b.presence) {
-    if (b.presence.rest) {
-      presenceCtx.rest.yaw = Number(b.presence.rest.yaw) || 0;
-      presenceCtx.rest.pitch = Number(b.presence.rest.pitch) || 0;
-    }
-    if (b.presence.cursor) {
-      presenceCtx.cursor.tx = Number(b.presence.cursor.tx) || 0;
-      presenceCtx.cursor.ty = Number(b.presence.cursor.ty) || 0;
-    }
-  }
+  updatePresence(b.presence);
   ignoreMouseAllowed = !!(config.capabilities?.passthrough && config.clickThrough && !config.docked);
   buildHud();
   bindUi();

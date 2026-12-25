@@ -33,8 +33,9 @@ function middleJoint(a, b, pole, upper, lower) {
 
 // Swing the seated limb about its joints. Moving the paw and elbow to
 // separate targets would shorten the forearm midway through a wave.
-function wavePaw(base, elbow, wrist, paw, orientation, pose) {
-  const { wave, waveReach: reach, ripple, wrist: follow } = pose;
+function wavePaw(base, elbow, wrist, paw, orientation, pose, side) {
+  const { ripple, wrist: follow } = pose;
+  const wave = abs(pose.wave), reach = abs(pose.waveReach);
   const upper = elbow.clone().sub(base);
   const lower = wrist.clone().sub(elbow);
   const heel = paw.clone().sub(wrist).applyQuaternion(orientation.clone().invert());
@@ -43,12 +44,12 @@ function wavePaw(base, elbow, wrist, paw, orientation, pose) {
     return segment.applyQuaternion(new T.Quaternion().slerp(turn, wave));
   }
   const arc = 0.34 + 0.34 * ripple;
-  base.addScaledVector(V(-0.15, 0.14, 0.065), wave);
-  elbow.copy(base).add(swing(upper, V(-0.8, -0.56, 0.23 + 0.21 * reach)));
-  wrist.copy(elbow).add(swing(lower, V(-sin(arc), cos(arc), 0.78 + 0.61 * reach)));
+  base.addScaledVector(V(side*0.15, 0.14, 0.065), wave);
+  elbow.copy(base).add(swing(upper, V(side*0.8, -0.56, 0.23 + 0.21 * reach)));
+  wrist.copy(elbow).add(swing(lower, V(side*sin(arc), cos(arc), 0.78 + 0.61 * reach)));
   // Roll about the screen-facing axis so the toes follow the forearm
   // while the pads still face the viewer.
-  const raised = new T.Euler(-1.3 + 0.28 * reach, 0.06, arc + 0.12 * follow, 'ZYX');
+  const raised = new T.Euler(-1.3 + 0.28 * reach, -side*0.06, -side*(arc + 0.12 * follow), 'ZYX');
   orientation.slerp(new T.Quaternion().setFromEuler(raised), wave);
   paw.copy(wrist).add(heel.applyQuaternion(orientation));
 }
@@ -155,8 +156,8 @@ function placeLeg(
     joint.lerp(V(s*lerp(.409,.566,cuffs), lerp(.432,.296,cuffs), lerp(.285,.478+.61*reach,cuffs)), tuckPaw);
     wrist.lerp(V(s*lerp(.32,.46,cuffs), lerp(.372,.244,cuffs), lerp(.462,target.z+.115,cuffs)), tuckPaw);
   }
-  if (greeting?.wave && s < 0) {
-    wavePaw(base, joint, wrist, target, orientation, greeting);
+  if (greeting && s * greeting.wave < 0) {
+    wavePaw(base, joint, wrist, target, orientation, greeting, s);
   }
   // A rolling animal is solving in its own frame. Its elbow still needs
   // clearance along the *world* up axis, particularly in long-legged dogs.
@@ -260,14 +261,14 @@ export function poseRig(rig, p, t, phase, motion) {
   front.x -= 0.176 * scratch + 0.089 * wash;
   front.y -= 0.104 * scratch + 0.044 * wash;
   front.z -= 0.087 * scratch;
-  // The greeting raises the -X paw. Keep the feet and root in place;
-  // carry the ribs over the +X paw and let the haunches move less.
+  // Signed channels carry the ribs over the support paw. Opposite waves
+  // blend through zero so the first paw lands before its partner lifts.
   rear.x += 0.035 * waveShift;
   front.x += 0.181 * waveShift + 0.073 * transfer;
   rear.x += 0.027 * transfer;
   front.y -= 0.028 * Math.abs(transfer);
-  front.y -= 0.038 * waveShift + 0.017 * waveReach;
-  front.z += 0.087 * waveReach;
+  front.y -= 0.038 * abs(waveShift) + 0.017 * abs(waveReach);
+  front.z += 0.087 * abs(waveReach);
   const lean = -0.147 * waveShift - 0.079 * transfer;
   const turn = 0.112 * waveReach;
   front.z -= 0.169 * p.loaf;
@@ -320,7 +321,7 @@ export function poseRig(rig, p, t, phase, motion) {
       liftFront * 0.913 +
       0.077 * liftOff +
       rise +
-      0.028 * wave -
+      0.028 * abs(wave) -
       0.066 * wash -
       0.064 * lick -
       0.063 * fast -
@@ -655,7 +656,7 @@ export function poseRig(rig, p, t, phase, motion) {
       itch,
       legLength,
       tuckPaw,
-      isFront && (waveShift > 0 || wave > 0) ? p : null,
+      isFront && wave ? p : null,
       floor,
       riseOnHinds, p.cuffs||0, p.joinPaws||0, p.lifted||0
     );

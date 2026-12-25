@@ -29,6 +29,9 @@ final class ModelGateway {
     private JSONObject settings;
     private int generation;
     private boolean busy;
+    // Learned capabilities apply only to this provider/model configuration.
+    private boolean plainReasoning;
+    private String learnedLimit;
     private final ArrayDeque<Long> sent = new ArrayDeque<>();
 
     ModelGateway(Context context,RoomVault vault,Transport transport) {
@@ -45,6 +48,11 @@ final class ModelGateway {
 
     private static int number(JSONObject data,String name,int fallback,int min,int max) {
         return Math.max(min,Math.min(max,data.optInt(name,fallback)));
+    }
+
+    private static String choice(String value,String fallback,String... choices) {
+        for(String item:choices)if(item.equals(value))return item;
+        return fallback;
     }
 
     private static URI endpoint(String base) throws Exception {
@@ -68,6 +76,8 @@ final class ModelGateway {
                     .put("configured",settings.optBoolean("configured")||prefs.contains("connection")&&settings.length()==0)
                     .put("model",settings.optString("model","gpt-4o-mini"))
                     .put("baseUrl",settings.optString("baseUrl","https://api.openai.com/v1"))
+                    .put("resonance",settings.optString("resonance","natural"))
+                    .put("effort",settings.optString("effort","auto"))
                     .put("contextSize",settings.optInt("contextSize",8192)))
                 .put("hasKey",!settings.optString("key").isEmpty())
                 .put("autonomySeconds",settings.optInt("autonomySeconds",45))
@@ -94,6 +104,8 @@ final class ModelGateway {
                     !name.equals(settings.optString("model","gpt-4o-mini"));
             JSONObject next=new JSONObject().put("enabled",enabled).put("baseUrl",base).put("key",key)
                 .put("model",name).put("configured",configured)
+                .put("resonance",choice(l.optString("resonance",settings.optString("resonance")),"natural","light","deep"))
+                .put("effort",choice(l.optString("effort",settings.optString("effort")),"auto","default","none","low","medium","high"))
                 .put("contextSize",number(l,"contextSize",8192,2048,128000))
                 .put("autonomySeconds",number(patch,"autonomySeconds",45,15,600))
                 .put("sleepAutonomyMinutes",number(patch,"sleepAutonomyMinutes",45,0,480));
@@ -102,6 +114,8 @@ final class ModelGateway {
                     return failed("无法保存模型配置").toString();
                 settings=next;
                 generation++;
+                plainReasoning=false;
+                learnedLimit=null;
             }
             return config();
         } catch(IllegalArgumentException|java.net.URISyntaxException badAddress){
@@ -113,9 +127,34 @@ final class ModelGateway {
         return usage.read();
     }
 
+    // A page can suggest generation controls, never headers, URLs, model IDs
+    // or arbitrary API fields. Old WebViews keep the original token limits.
+    private static JSONObject payload(JSONObject req,JSONObject cfg,String kind,JSONArray messages,
+                                      String limitName,boolean plain) throws Exception {
+        int max=Math.min(4096,cfg.optInt("contextSize",8192)/2);
+        int limit=number(req,"limit","test".equals(kind)?64:384,32,max);
+        JSONObject body=new JSONObject().put("model",cfg.getString("model")).put("messages",messages)
+                .put(limitName,limit).put("stream",false);
+        if(!plain) {
+            JSONObject options=req.optJSONObject("options");
+            if(options!=null) {
+                String effort=choice(options.optString("reasoning_effort"),"", "none","low","medium","high");
+                if(!effort.isEmpty())body.put("reasoning_effort",effort);
+                JSONObject thinking=options.optJSONObject("thinking");
+                if(thinking!=null) {
+                    String mode=choice(thinking.optString("type"),"","disabled","enabled");
+                    if(!mode.isEmpty())body.put("thinking",new JSONObject().put("type",mode));
+                }
+            }
+        }
+        return body;
+    }
+
     JSONObject call(String text) {
         JSONObject cfg;
         int version;
+        boolean plain;
+        String limitName;
         long time=System.currentTimeMillis();
         synchronized(this) {
             if(!settings.optBoolean("enabled")||text==null||text.length()>40000)return failed("未连接");
@@ -123,40 +162,94 @@ final class ModelGateway {
             if(busy||sent.size()>=120||!sent.isEmpty()&&time-sent.peekLast()<1200)return failed("请稍后再试");
             cfg=settings;
             version=generation;
+            plain=plainReasoning;
+            limitName=learnedLimit;
             busy=true;
         }
         String kind="awake";
-        JSONObject measured=null;
-        boolean started=false;
         try {
             JSONObject req=new JSONObject(text);
             kind=req.optString("kind");
             if(!"chat".equals(kind)&&!"awake".equals(kind)&&!"sleep".equals(kind)&&!"test".equals(kind))return failed("请求无效");
             JSONArray messages=req.getJSONArray("messages");
             if(messages.length()==0||messages.length()>12)return failed("消息数量无效");
-            JSONObject json=new JSONObject().put("model",cfg.getString("model")).put("messages",messages)
-                .put("max_tokens","test".equals(kind)?64:384).put("stream",false);
+            if(limitName==null)limitName=req.optBoolean("modern")?"max_completion_tokens":"max_tokens";
             URI dest=endpoint(cfg.getString("baseUrl"));
-            synchronized(this){
-                if(version!=generation)return failed("设置已更改");
-                sent.add(time);
-                started=true;
+            for(int pass=0;pass<2;pass++){
+                JSONObject json=payload(req,cfg,kind,messages,limitName,plain);
+                long stamp=System.currentTimeMillis();
+                synchronized(this){
+                    if(version!=generation)return failed("设置已更改");
+                    if(sent.size()>=120)return failed("请稍后再试");
+                    sent.add(stamp);
+                }
+                JSONObject answer=null;
+                try {
+                    answer=transport.post(dest,cfg.optString("key",""),json.toString().getBytes(StandardCharsets.UTF_8));
+                } finally {
+                    usage.record(stamp,cfg,kind,answer==null?null:answer.optJSONObject("usage"));
+                }
+                synchronized(this) {
+                    if(version!=generation)return failed("设置已更改");
+                }
+                if(answer.has("http")){
+                    int status=answer.getInt("http");
+                    // Retry only a named unsupported generation parameter. A
+                    // timeout, auth failure or rate limit must never be replayed.
+                    if(pass==0&&(status==400||status==422)) {
+                        String rejected=answer.optString("unsupported");
+                        if(limitName.equals(rejected)){
+                            limitName="max_tokens".equals(limitName)?"max_completion_tokens":"max_tokens";
+                            continue;
+                        }
+                        if(("reasoning_effort".equals(rejected)||"thinking".equals(rejected))&&json.has(rejected)) {
+                            plain=true;
+                            continue;
+                        }
+                    }
+                    return failed("HTTP "+status);
+                }
+                String content=answer.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
+                if(content.isEmpty()||"null".equals(content)||content.length()>12000)return failed("回复不可用");
+                synchronized(this) {
+                    if(version!=generation)return failed("设置已更改");
+                    if(pass>0){ plainReasoning=plain; learnedLimit=limitName; }
+                }
+                return new JSONObject().put("ok",true).put("content",content);
             }
-            JSONObject answer=transport.post(dest,cfg.optString("key",""),json.toString().getBytes(StandardCharsets.UTF_8));
-            measured=answer.optJSONObject("usage");
-            if(answer.has("http"))return failed("HTTP "+answer.getInt("http"));
-            String content=answer.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
-            synchronized(this) {
-                if(version!=generation)return failed("设置已更改");
-            }
-            if(content.isEmpty()||"null".equals(content)||content.length()>12000)return failed("回复不可用");
-            return new JSONObject().put("ok",true).put("content",content);
+            return failed("回复不可用");
         }catch(SocketTimeoutException timeout){return failed("连接超时");}
         catch(Exception ignored){return failed("连接失败或回复格式不符");}
         finally{
-            if(started)usage.record(time,cfg,kind,measured);
             synchronized(this){busy=false;}
         }
+    }
+
+    // Do not forward raw endpoint errors to the WebView or usage history.
+    static String rejectedOption(InputStream stream) {
+        if(stream==null)return "";
+        try(InputStream in=stream; ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[1024];
+            for(int n;(n=in.read(buffer))!=-1;) {
+                if(bytes.size()+n>8192)return "";
+                bytes.write(buffer,0,n);
+            }
+            JSONObject error=new JSONObject(bytes.toString("UTF-8")).optJSONObject("error");
+            if(error==null)return "";
+            String param=error.optString("param");
+            String reason=(error.optString("code")+" "+error.optString("message")).toLowerCase(java.util.Locale.ROOT);
+            if(!(reason.contains("unsupported")||reason.contains("not support")||reason.contains("unknown parameter")||
+                    reason.contains("unrecognized")||reason.contains("not allowed")||reason.contains("不支持")))return "";
+            for(String field:new String[]{"reasoning_effort","thinking","max_completion_tokens","max_tokens"}){
+                if(field.equals(param)||param.startsWith(field+"."))return field;
+            }
+            if(reason.contains("reasoning_effort"))return "reasoning_effort";
+            if(reason.contains("thinking"))return "thinking";
+            int legacy=reason.indexOf("max_tokens"), modern=reason.indexOf("max_completion_tokens");
+            if(legacy>=0&&(modern<0||legacy<modern))return "max_tokens";
+            if(modern>=0)return "max_completion_tokens";
+        }catch(Exception ignored){ /* Preserve the original HTTP status. */ }
+        return "";
     }
 
     static JSONObject post(URI destination,String key,byte[] body) throws Exception {
@@ -173,7 +266,11 @@ final class ModelGateway {
             http.setFixedLengthStreamingMode(body.length);
             try(OutputStream stream=http.getOutputStream()){stream.write(body);}
             int code=http.getResponseCode();
-            if(code<200||code>=300)return new JSONObject().put("http",code);
+            if(code<200||code>=300){
+                JSONObject failure=new JSONObject().put("http",code);
+                if(code==400||code==422)failure.put("unsupported",rejectedOption(http.getErrorStream()));
+                return failure;
+            }
             try(InputStream input=http.getInputStream();ByteArrayOutputStream buffer=new ByteArrayOutputStream()){
                 byte[] block=new byte[8192];
                 for(int n;(n=input.read(block))!=-1;){

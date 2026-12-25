@@ -267,6 +267,19 @@ final class PetSession {
         if (overlay == service) setPaused(off);
     }
 
+    static boolean screenLocked(Context context) {
+        try {
+            return !context.getSystemService(android.os.PowerManager.class).isInteractive() ||
+                context.getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+        } catch (RuntimeException unavailable) {
+            return true;
+        }
+    }
+
+    void roomFocusChanged(MainActivity owner) {
+        if (activity == owner && overlay == null) refresh();
+    }
+
     void checkCare(int jobId){
         if(paused&&overlay==null&&!locked&&!"null".equals(snapshot))care.check(snapshot,System.currentTimeMillis(),true,jobId);
     }
@@ -290,6 +303,8 @@ final class PetSession {
                 + ",\"large\":" + (overlay != null && overlay.large())
                 + ",\"atEdge\":" + (overlay != null && overlay.atEdge())
                 + ",\"tilt\":" + tilt.available()
+                + ",\"locked\":" + screenLocked(app)
+                + ",\"focused\":" + (overlay != null || (activity != null && activity.hasWindowFocus()))
                 + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
                 + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
         if (web != null)

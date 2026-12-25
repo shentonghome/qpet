@@ -35,7 +35,6 @@ const weather = require('./weather.js');
 
 const APP_ROOT = path.join(__dirname, '..');
 const { SIZES, petBounds, debugBounds, wheelBounds } = require('./windowLayout.js');
-const MAX_STEPS = 24;
 const MAX_PLAN_SEC = 300;
 const PREFETCH_MS = 2500;
 const FILLER_SEC = 12;
@@ -64,9 +63,41 @@ const llmStatus = { phase: '', lastSource: '', lastAt: 0, lastError: '' };
 let llmLogSeq = 1,usageLedger;
 const {UsageLedger}=require('./usage');
 const agency = require('./agency');
+const R=require('../shared/resonance');
+const modelRequest=require('./modelRequest');
+const attentionClock=new WeakMap();
+let serviceLatency=0;
+function tempoFor(s){
+  if(!attentionClock.has(s))attentionClock.set(s,{last:'',count:0,due:0,until:0,signal:''});
+  return attentionClock.get(s);
+}
+function thoughtWindow(s,now,requested){
+  const clock=tempoFor(s);
+  return R.interval(config,{requested,latencyMs:serviceLatency,
+    quiet:s.preferences?.quiet||typingInfo.active||night(config.experience,now)||core.mind.meeting(s,now),
+    engaged:now-s.lastOwnerAt<32000||!!s.pendingOffer||!!clock.signal,
+    unchanged:clock.last===s.lastOwnerAt&&now-s.lastOwnerAt>90000});
+}
+function noteContact(s,now,id){
+  if(!llmReady()||s.sleeping||s.sick||s.preferences?.quiet)return;
+  const clock=tempoFor(s);
+  clock.count=clock.until>now?Math.min(20,clock.count+1):1;
+  const profile=R.profile(config.llm);
+  const important=['play','tease','hide_box','pom','duck','highfive'].includes(id);
+  if(profile.id==='light'&&!important)return;
+  clock.signal=important?'主人刚和你玩过':id==='pat'?'主人轻拍了你':'主人摸了摸你';
+  clock.due=now+Math.max(3000,serviceLatency,profile.id==='deep'?3800:6700);
+  clock.until=now+28000;
+}
 let autoCompactDisabled = false;
 let carePaused = false;
 let envLocked = false;
+const availability = require('../shared/availability');
+const presenceGate = new (require('./presenceGate').PresenceGate)();
+const gifts = new availability.Timing();
+function awayFromPet() {
+  return !SMOKE && (presenceGate.snapshot.away || !petWindowVisible() || settingsWin?.isVisible());
+}
 let timeline = null;
 let pendingPlan = null;
 const { createCaretProbe, typingAimAt } = require('./caret.js');
@@ -81,7 +112,7 @@ let guestVisit=null, visitSequence=0, lastJointPlan=0;
 let typingInfo = { active: false, tx: 0, ty: 0, at: 0 };
 let typingAim = null;
 let presenceState = { hasCursor: false, lastX: 0, lastY: 0, lastAt: 0, lastNoticeAt: 0 };
-let presenceInfo = { rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0, notice: false, at: 0 };
+let presenceInfo = { surprisesReady:false, away:true, rest: { yaw: 0, pitch: 0 }, cursor: { tx: 0, ty: 0 }, speed: 0, notice: false, at: 0 };
 let trayHoverInterval = null;
 let trayHoverState = { inside: false, peekShown: false };
 let ownerActivity = { activeSince: 0 };
@@ -111,7 +142,7 @@ const DEFAULT_CONFIG = {
   experience: preferences(),
   window: { x: null, y: null },
   petSize: 'medium',
-  llm: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', enabled: false },
+  llm: { resonance:'natural', effort:'auto', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', enabled: false },
   roomMode: 'auto',
   roomTemp: 23,
   bedding: 'auto',
@@ -1090,6 +1121,7 @@ function publicConfig() {
     experience: preferences(config.experience),
     llm: {
       configured: !!(config.llm.configured || config.llm.enabled || readSecretField('llm') || config.llm.model!==DEFAULT_CONFIG.llm.model || config.llm.baseUrl!==DEFAULT_CONFIG.llm.baseUrl),
+      resonance:R.profile(config.llm).id, effort:R.effort(config.llm),
       contextSize: config.llm.contextSize || 8192,
       baseUrl: config.llm.baseUrl,
       model: config.llm.model,
@@ -1245,6 +1277,7 @@ function getEnv() {
     ownerTyping: !!typingInfo.active,
     night: night(config.experience),
     moment: config.experience.systemEvents ? desk.context(Date.now()) : '',
+    availability: config.experience.systemEvents ? availability.cues[presenceGate.snapshot.phase] : '',
     ownerActiveMin: ownerActiveMin,
     experience: config.experience
   };
@@ -1370,8 +1403,15 @@ function computeRestOrientation(bounds, workArea) {
     pitch: Math.round(-oy * REST_MAX_PITCH * 1000) / 1000
   };
 }
+function pausePresence(source) {
+  envLocked=true;
+  presenceGate.pause(Date.now(),source);
+  interruptBackground();
+  pendingPlan=null;
+  presenceInfo={...presenceInfo,away:true,surprisesReady:false};
+  sendToRenderer('pet:presence',presenceInfo);
+}
 function presenceWatcherTick(force) {
-  if (config.dockSide) return;
   const now = Date.now();
   let cursor = null;
   try {
@@ -1414,10 +1454,36 @@ function presenceWatcherTick(force) {
     presenceState.lastY = cursor.y;
     presenceState.lastAt = now;
   }
-  const next = { rest: rest, cursor: cursorTarget, speed: speed, notice: notice, at: now };
+  const idleSec=desktopIdleSeconds(NaN);
+  let systemState;
+  if(!SMOKE)try{systemState=powerMonitor.getSystemIdleState?.(90);}catch{}
+  const hidden=!petWindowVisible() || !!settingsWin?.isVisible() || win?.webContents.isLoadingMainFrame();
+  const gate=presenceGate.sample(now,{
+    systemState,idleSec,hidden,
+    typing:typingInfo.active||now-typingState?.lastKeyboardAt<1000,
+    // The idle counter catches keyboard activity on platforms without a caret
+    // probe. It resets on scrolling too. Wait briefly after the last input.
+    moving:speed>12||(!SMOKE&&idleSec===0),
+    busy:!!(dragPos||wheelBase||chatOpen||carePaused||companionMode||now<handoffUntil)
+  });
+  envLocked=gate.locked;
+  if(state&&gate.surprisesReady&&!presenceInfo.surprisesReady)
+    agency.sensed(state,gate.phase,now);
+  if(gate.away&&!presenceInfo.away&&!SMOKE){
+    if(requestJob?.phase==='awake'||requestJob?.phase==='sleep')interruptBackground();
+    pendingPlan=null;
+    if(timeline?.source==='llm' && timeline.planKind!=='chat' && !state?.sleeping){
+      if(timeline.observation)agency.observe(state,'blocked',now);
+      clearTimeline();
+    }
+  }
+  if(gate.welcome&&!SMOKE&&!night(config.experience,now))handleOwnerReturn(gate.welcome);
+  const next = { rest, cursor: cursorTarget, speed, notice, at: now,
+    away:gate.away, surprisesReady:gate.surprisesReady };
   const changed =
     force ||
     notice ||
+    next.away!==presenceInfo.away || next.surprisesReady!==presenceInfo.surprisesReady ||
     Math.abs(next.rest.yaw - presenceInfo.rest.yaw) >= 0.012 ||
     Math.abs(next.rest.pitch - presenceInfo.rest.pitch) >= 0.008 ||
     Math.abs(next.cursor.tx - presenceInfo.cursor.tx) >= 0.05 ||
@@ -1509,6 +1575,18 @@ function stats() {
   return config.llmDay;
 }
 function clearConnection(){
+  serviceLatency=0;
+  modelRequest.reset();
+  if(timeline?.source==='llm'){
+    timeline.steps.length=timeline.i;
+    delete timeline.attempt;
+    timeline.nextThinkAt=timeline.windowEnd=timeline.active?.endsAt||Date.now();
+  }
+  if(state){
+    attentionClock.delete(state);agency.observe(state,'quiet',Date.now());
+    if(timeline?.source==='llm')state.pendingOffer=null;
+  }
+  if(pendingPlan?.source==='llm')pendingPlan=null;
   Object.assign(llmStatus,{connectedUntil:0,lastSource:'',lastError:'',lastAt:0});
 }
 function fallback(reason) {
@@ -1608,24 +1686,12 @@ async function llmChatRaw(messages, opts) {
   if (job) job.controller = controller;
   const timeout = setTimeout(function () {
     controller.abort();
-  }, opts.timeoutMs || 22000);
+  }, opts.timeoutMs || R.staleAfter(opts.kind));
   const kind = opts.kind || 'llm';
   const reqId = llmLogSeq++;
   const startedAt = Date.now();
-  const body = {
-    model: config.llm.model,
-    messages: messages,
-    temperature: opts.temperature === undefined ? 0.85 : opts.temperature,
-    max_tokens: opts.maxTokens || 180
-  };
-  let toolNames = [];
-  if (opts.tools && opts.tools.length) {
-    body.tools = opts.tools;
-    body.tool_choice = 'auto';
-    toolNames = opts.tools.map(function (t) {
-      return (t.function && t.function.name) || t.name || '';
-    });
-  }
+  const body=modelRequest.prepare(config.llm,messages,opts,serviceLatency);
+  const toolNames=(opts.tools||[]).map(t=>t.function?.name||t.name||'');
   llmLog({
     type: 'request',
     id: reqId,
@@ -1634,7 +1700,7 @@ async function llmChatRaw(messages, opts) {
     model: body.model,
     url: url,
     temperature: body.temperature,
-    max_tokens: body.max_tokens,
+    max_tokens: body.max_tokens??body.max_completion_tokens,
     tool_choice: body.tool_choice || null,
     tools: toolNames,
     messages: messages
@@ -1642,27 +1708,19 @@ async function llmChatRaw(messages, opts) {
   const request=usageLedger.start({at:startedAt,kind,model:body.model,limit:config.llm.contextSize||8192});
   let measured;
   try {
-    llmCalls.push(Date.now());
-    stats().requests++;
-    const resp = await fetch(url, {
-      method: 'POST',redirect:'error',
-      headers: key
-        ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }
-        : { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal
+    const headers={'Content-Type':'application/json'};
+    if(key)headers.Authorization='Bearer '+key;
+    const data=await modelRequest.send(url,body,headers,controller.signal,()=>{
+      if(llmCalls.length>=120)throw Error('rate limit');
+      llmCalls.push(Date.now());stats().requests++;
     });
-    const text = await resp.text();
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
-    let data;
-    try {
-      data = JSON.parse(text);
-    } catch (e) {
-      throw new Error('bad response');
-    }
     measured=data?.usage;
     if (job?.canceled) throw new Error('superseded');
     context.usage(stats(), data?.usage);
+    const took=Date.now()-startedAt;
+    if(kind!=='compact'&&kind!=='test')
+      serviceLatency=serviceLatency?serviceLatency*.62+took*.38:took;
+    if(controller.signal.aborted||took>R.staleAfter(kind))throw Error('stale response');
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
     if (!msg || (!String(msg.content||'').trim()&&!msg.tool_calls?.length)) throw new Error('empty response');
     const content = typeof msg.content === 'string' ? msg.content.trim() : '';
@@ -1684,6 +1742,7 @@ async function llmChatRaw(messages, opts) {
     return { content: content, toolCalls: toolCalls };
   } catch (e) {
     if (job?.canceled) throw e;
+    if(controller.signal.aborted)serviceLatency=Math.max(serviceLatency,7500);
     const msg = String((e && e.message) || e);
     fallback(controller.signal.aborted ? '超时' : '请求错误');
     llmLog({
@@ -1728,98 +1787,10 @@ function parseCommand(text) {
   return core.parseCommand(text);
 }
 
-function awakeActionIds() {
-  return core.getBreedPlanToolActions(state.pet.breed);
-}
-function chatActionIds() {
-  return core
-    .getBreedToolActions(state.pet.breed)
-    .filter(
-      (id) =>
-        ![
-          'daze',
-          'giggle','shake_hands','keyboard','fortune',
-          ...core.sleepStyles,
-          'sleep',
-          'wake',
-          'feed',
-          'water',
-          'bathe',
-          'heal',
-          'play',
-          'tease',
-          'pet',
-          'pat'
-        ].includes(id)
-    );
-}
-// Stable schema per task and breed. Temporary bans are checked again both at
-// normalization and when entering a step, even for a prefetched plan.
-const intention = {
-  intent: { type: 'string', enum: core.mind.intentTypes },
-  ...agency.expressionSchema,
-  ...agency.schema,
-  style: { type: 'string', enum: ['gentle', 'slow', 'normal', 'eager'] },
-  duration: { type: 'number', description: '意图持续秒数，8～300' },
-  initiative: { type: 'string', enum: ['normal', 'quiet'] },
-  silent: { type: 'boolean', description: '只用身体回应' }
-};
-function stepSchema(ids) {
-  return {
-    ...agency.expressionSchema,
-    action: { type: 'string', enum: ids },
-    seconds: { type: 'number' },
-    mode: { type: 'string', enum: ['once', 'hold', 'loop'] },
-    say: { type: 'string', description: '可省略，30字内' }
-  };
-}
-function planActionsSchema(ids) {
-  return {
-    type: 'function',
-    function: {
-      name: 'plan_actions',
-      description: '选择接下来的目标、动作与情绪。最多三步，允许安静留白。',
-      parameters: {
-        type: 'object',
-        properties: {
-          ...intention,
-          next_think_seconds: { type: 'number' },
-          steps: {
-            type: 'array',
-            items: { type: 'object', properties: stepSchema(ids), required: ['action'] }
-          }
-        },
-        required: ['steps']
-      }
-    }
-  };
-}
-function doActionSchema(ids) {
-  return {
-    type: 'function',
-    function: {
-      name: 'do_action',
-      description: '用宠物动作表达意图，安静陪伴可以不说话。',
-      parameters: { type: 'object', properties: { ...stepSchema(ids), ...intention }, required: ['action'] }
-    }
-  };
-}
-function modelTools(kind) {
-  const tools = kind === 'sleep'
-    ? []
-    : kind === 'chat'
-      ? [doActionSchema(chatActionIds())]
-      : [planActionsSchema(awakeActionIds())];
-  if (tools.length && config.llm.contextSize < 3500) {
-    const fields = tools[0].function.parameters.properties;
-    for (const key of ['style','duration','score','initiative']) delete fields[key];
-    if (fields.steps) {
-      delete fields.steps.items.properties.emotion;
-      delete fields.steps.items.properties.attention;
-    }
-  }
-  return tools;
-}
+const toolsFor=require('./modelTools');
+const awakeActionIds=()=>toolsFor.awakeActionIds(state);
+const chatActionIds=()=>toolsFor.chatActionIds(state);
+const modelTools=kind=>toolsFor.modelTools(kind,state,config);
 function interpretIntent(calls, now) {
   const choice = calls.find(
     (c) =>
@@ -1895,7 +1866,7 @@ async function buildLLMMessages(kind, trigger, now = Date.now(), opts = {}) {
   const win = opts.windowSec || defaultWindowSec();
   // No network call or summary on the chat path. An oversized history is
   // sliced for this request and consolidated by the idle task afterwards.
-  return context.makeMessages(state, kind, trigger, now, getEnv(), win, defaultWindowSec(), tools, size);
+  return context.makeMessages(state, kind, trigger, now, getEnv(), win, defaultWindowSec(), tools, size,config.llm);
 }
 // ---------- behavior timeline (model-directed, variable cadence) ----------
 function finalizePlan(rawSteps, opts) {
@@ -1932,9 +1903,11 @@ function finalizePlan(rawSteps, opts) {
   }
   steps = kept;
   const left = Math.round((windowSec - total) * 10) / 10;
+  const held=state.behavior?.actionId;
   if (left >= 0.5) {
     steps.push({
-      action: core.pickQuietAction(state, Math.random, true),
+      action: opts.holdCurrent&&state.behavior?.mode==='hold'&&
+        (core.resting(held)||['sit','stand','daze'].includes(held))?held:core.pickQuietAction(state, Math.random, true),
       seconds: left,
       mode: 'hold',
       say: '',
@@ -2036,15 +2009,20 @@ function buildLLMPlanFromResponse(kind, r, now, baseWindow) {
       });
   }
   const win = nextThink
-    ? Math.max(8, Math.min(MAX_PLAN_SEC, Math.round(nextThink * 10) / 10))
+    ? Math.max(8,thoughtWindow(state,now,nextThink))
     : Math.max(8, Math.min(MAX_PLAN_SEC, baseWindow));
-  const n = core.normalizePlanSteps(rawSteps, {
+  // Give the animal enough time to finish a short gesture even when it
+  // requested an early check-in. A long rest can still postpone planning.
+  const horizon=Math.max(15,win);
+  const passive=core.mind.senses(state,now).quiet||state.preferences?.quiet||core.mind.meeting(state,now);
+  const n = core.normalizePlanSteps(passive?rawSteps.filter(s=>
+    ['loaf_paws','loaf','lie','sit','slow_blink','stand','sleep','curl','look','daze'].includes(s.action)):rawSteps, {
     state,
     now,
     autonomous: true,
     breed: state.pet.breed,
-    windowSec: win,
-    maxSteps: MAX_STEPS
+    windowSec: horizon,
+    adaptive:true, maxSteps: R.profile(config.llm).maxSteps
   });
   if (n.errors && n.errors.length)
     memAdd('tool', 'plan_actions 忽略不合法步骤：' + n.errors.join('、'), 2, { ok: false });
@@ -2060,8 +2038,9 @@ function buildLLMPlanFromResponse(kind, r, now, baseWindow) {
         ' 个）',
       2
     );
+  const idleRequest=!rawSteps.length&&calls.some(c=>c.name==='plan_actions'&&c.args?.steps?.length===0);
   const silence =
-    calls.some((c) => c.args?.silent === true) ||
+    idleRequest||passive||calls.some((c) => c.args?.silent === true) ||
     core.mind.senses(state, now).quiet ||
     state.preferences?.quiet ||
     typingInfo.active ||
@@ -2069,12 +2048,13 @@ function buildLLMPlanFromResponse(kind, r, now, baseWindow) {
     envLocked;
   for (const s of n.steps) s.say = silence ? '' : dialogue.petLine(s.say, state.pet.breed);
   const plan = finalizePlan(n.steps, {
-    windowSec: win,
+    windowSec: horizon,
     source: 'llm',
     planKind: kind,
-    say: silence ? '' : content
+    say: silence ? '' : content,
+    holdCurrent:idleRequest||passive
   });
-  plan.nextThinkSeconds = plan.windowSec;
+  plan.nextThinkSeconds = Math.min(win,plan.windowSec);
   plan.total = n.total;
   plan.errors = n.errors || [];
   plan.dropped = n.dropped || 0;
@@ -2083,11 +2063,11 @@ function buildLLMPlanFromResponse(kind, r, now, baseWindow) {
   plan.activeSec = n.activeSec || 0;
   plan.limits = { activeCap: n.activeCap, activeSecCap: n.activeSecCap };
   plan.say = silence ? '' : content;
-  agency.arrange(plan, calls);
+  if(!passive)agency.arrange(plan, calls);
   // Applying a prefetched intent now would alter the current interaction.
   const request = calls.find(c => c.name === 'plan_actions' && Array.isArray(c.args?.steps) &&
     (!c.args.steps.length || c.args.steps.some(raw => plan.steps.some(s => !s.autoQuiet && s.action === raw?.action))));
-  if (request) {
+  if (request&&!idleRequest&&!passive) {
     const { intent, emotion, attention, initiative, style, duration } = request.args;
     plan.request = { name:'plan_actions', args:{ intent, emotion, attention, initiative, style, duration } };
   }
@@ -2128,6 +2108,10 @@ function startCurrentStep(now) {
   while (tl.i < tl.steps.length) {
     const step = tl.steps[tl.i++];
     if (!step || !step.action) continue;
+    if(tl.source==='llm'&&tl.planKind!=='chat'&&!step.autoQuiet&&!core.planAllowed(state,step.action,now)){
+      if(tl.observation)agency.observe(state,'blocked',now);
+      continue;
+    }
     if (
       step.action === 'sleep' &&
       !tl.skipApply &&
@@ -2207,7 +2191,7 @@ function startCurrentStep(now) {
     const active = {
       action: step.action,
       label: actionName(step.action),
-      touch:step.touch, directed:tl.planKind==='chat'||tl.planKind==='reaction',
+      touch:step.touch, directed:!step.autoQuiet&&(tl.planKind==='chat'||tl.planKind==='reaction'),
       seconds: step.seconds,
       mode: step.mode || 'once',
       say: step.say || '',
@@ -2240,11 +2224,12 @@ function startCurrentStep(now) {
     }
     emitAction({
       shot: step.shot,
+      occasion:step.occasion,
       touch: step.touch,
       tone: step.tone,
       need: step.need,
       score: step.score && {id:step.score, until:Math.min(now+120000,tl.windowEnd)},
-      directed: tl.planKind === 'chat' || tl.planKind === 'reaction',
+      directed: active.directed,
       actionId: step.action,
       dur: active.payloadDur,
       mode: active.mode,
@@ -2283,6 +2268,9 @@ function beginTimeline(plan, now, opts) {
   }
   const windowSec = Math.max(1, Number(plan.windowSec) || defaultWindowSec());
   const prefetchLead = Math.min(PREFETCH_MS, windowSec * 1000 * 0.25);
+  // A foreground intervention must invalidate every precomputed continuation.
+  const predicted=plan.source==='llm'&&plan.planKind!=='chat'&&plan.nextThinkSeconds<windowSec&&
+    !plan.steps.some(s=>core.resting(s.action))?Math.max(plan.nextThinkSeconds,plan.total||0):windowSec;
   timeline = {
     steps: plan.steps,
     attempt: plan.attempt,
@@ -2295,7 +2283,7 @@ function beginTimeline(plan, now, opts) {
         ? opts.nextThinkAt
         : opts.nextThinkMs !== undefined
           ? now + opts.nextThinkMs
-          : now + windowSec * 1000 - prefetchLead,
+          : now + predicted * 1000 - prefetchLead,
     source: plan.source || 'local',
     planKind: plan.planKind || '',
     arousal: plan.arousal,
@@ -2439,7 +2427,7 @@ function followIntent(now) {
 }
 function beginGap(now) {
   if (!state || state.sleeping) return;
-  if (requestJob?.phase === 'chat') {
+  if (awayFromPet() || requestJob?.phase === 'chat') {
     startFiller(now, 5, 'sit');
     return;
   }
@@ -2473,7 +2461,7 @@ function beginGap(now) {
 
 function requestNextWindow(now) {
   if (
-    !state ||
+    !state || awayFromPet() ||
     state.sleeping ||
     pendingPlan ||
     llmBusy ||
@@ -2506,14 +2494,39 @@ function deliverPlan(plan, now) {
     return;
   }
   if (timeline && timeline.active && now < timeline.windowEnd - 250) {
+    plan.queuedAt=now;
     pendingPlan = plan;
     return;
   }
   beginTimeline(plan, now);
 }
 
+function attendToFeedback(now){
+  if(!llmReady()||state.sleeping||state.sick||state.doze||envLocked||carePaused||awayFromPet()||
+    typingInfo.active||chatOpen||config.dockSide||state.preferences?.quiet||
+    !win?.isVisible()||settingsWin?.isVisible()||wheelBase||dragPos||
+    night(config.experience,now)||core.mind.meeting(state,now))return false;
+  const active=timeline?.active;
+  if(active&&active.endsAt>now&&
+    (active.mode!=='hold'||active.directed||active.say||timeline.i<timeline.steps.length))return false;
+  const next=agency.followUp(state,now);
+  if(next){
+    if(requestJob?.phase==='awake')interruptBackground();
+    beginTimeline({source:'llm',planKind:'feedback',steps:[next],windowSec:next.seconds},now,{quietLog:true});
+    return true;
+  }
+  const c=tempoFor(state);
+  if(c.signal&&c.until<=now)c.signal='';
+  if(!c.signal||now<c.due||pendingPlan||llmBusy||state.pendingOffer||
+     now-state.lastAutoThink<Math.max(5500,serviceLatency*3)||!llmBudgetOk())return false;
+  runAutonomy('awake',{feedback:true});
+  return false;
+}
 function tickTimeline(now) {
   if (!state || state.sleeping) return;
+  if(attendToFeedback(now))return;
+  if(pendingPlan?.source==='llm'&&pendingPlan.queuedAt&&now-pendingPlan.queuedAt>R.staleAfter('awake'))
+    pendingPlan=null;
   if (!timeline) {
     beginGap(now);
     return;
@@ -2532,7 +2545,8 @@ function tickTimeline(now) {
       return;
     }
   }
-  if (timeline && !pendingPlan && !llmBusy && now >= timeline.nextThinkAt) requestNextWindow(now);
+  if (timeline && !pendingPlan && !llmBusy && now >= timeline.nextThinkAt &&
+      !state.pendingOffer&&timeline.planKind!=='feedback')requestNextWindow(now);
 }
 
 function beginSleepTimeline(now, say, source) {
@@ -2613,7 +2627,7 @@ function playImmediate(payload, opts) {
 }
 
 function handleAutonomyResponse(kind, r, now, opts) {
-  const plan = buildLLMPlanFromResponse(kind, r, now, defaultWindowSec());
+  const plan = buildLLMPlanFromResponse(kind, r, now, opts?.windowSec||defaultWindowSec());
   if (
     opts?.reminder &&
     plan.steps.length &&
@@ -2662,7 +2676,7 @@ function handleAutonomyResponse(kind, r, now, opts) {
 }
 
 async function runAutonomy(kind, opts) {
-  if(companionMode)return null;
+  if(companionMode||awayFromPet())return null;
   kind = kind || 'awake';
   opts = opts || {};
   if (!state) return null;
@@ -2671,7 +2685,7 @@ async function runAutonomy(kind, opts) {
   if (kind === 'sleep' && !state.sleeping) return null;
   if (llmBusy) return null;
   if (!llmReady() || !llmBudgetOk()) return null;
-  const win = defaultWindowSec();
+  const win = thoughtWindow(state,now);
   const owner = state;
   const lastOwnerAt = state.lastOwnerAt;
   const job = beginLlm(kind);
@@ -2692,6 +2706,13 @@ async function runAutonomy(kind, opts) {
       state.greetOnWake = false;
     }
     if (typeof opts.trigger === 'string' && opts.trigger.trim()) trigger = opts.trigger.trim();
+    const clock=tempoFor(state);
+    if(kind==='awake'&&clock.signal&&clock.until>now)
+      trigger+=' '+clock.signal+'，最近共互动'+clock.count+'次。';
+    clock.signal='';clock.last=state.lastOwnerAt;
+    const gift=kind==='awake'&&!opts.reminder&&!night(config.experience,now)&&core.pendingOccasion(state,now);
+    if(gift && config.llm.contextSize>=4096)
+      trigger+=' 有一份未送出的节日或生日惊喜。看主人是否有空，可建议 occasionTiming 为 now 或 later（稍等一会儿），不要提前说破。';
     const messages = await buildLLMMessages(kind, trigger, now, { windowSec: win });
     if (owner !== state || job.canceled) return { superseded: true };
     if (kind === 'sleep') {
@@ -2735,19 +2756,25 @@ async function runAutonomy(kind, opts) {
       maxTokens: context.responseLimit(kind,config.llm.contextSize),
       temperature: 0.85
     });
-    if (owner !== state || state.sleeping || config.dockSide ||
+    if (owner !== state || state.sleeping || config.dockSide || awayFromPet() ||
         (opts.reminder && night(config.experience))) return { superseded: true };
     if (
       envLocked ||
-      (opts.trigger && (typingInfo.active || chatOpen)) ||
+      ((opts.trigger||opts.feedback) && (typingInfo.active || chatOpen)) ||
+      (opts.feedback&&(settingsWin?.isVisible()||state.preferences?.quiet||timeline?.active?.mode==='once')) ||
       state.lastOwnerAt !== lastOwnerAt ||
       state.doze ||
       state.waking?.end > Date.now()
     )
       return { superseded: true };
     if (job.canceled) return { superseded: true };
+    if(gift){
+      const proposed=(r.toolCalls||[]).map(parseToolCall).find(c=>c.name==='plan_actions'&&!c.badArgs);
+      if(core.pendingOccasion(state,Date.now())?.id===gift.id)
+        gifts.suggest(state,Date.now(),gift,proposed?.args?.occasionTiming);
+    }
     const out = handleAutonomyResponse(kind, r, Date.now(), {
-      immediate: !!opts.trigger,
+      windowSec:win,immediate: !!opts.trigger||!!opts.feedback,
       reminder: opts.reminder
     });
     state.justWoke = state.waking?.end > Date.now();
@@ -3046,6 +3073,8 @@ function handleOwnerReturn(source) {
   }
   if (state.waking?.end > now || state.preferences?.quiet || core.mind.senses(state, now).quiet) return;
   const R = state.reminders || (state.reminders = {});
+  // One welcome is enough. A birthday or holiday can be the greeting.
+  if(!SMOKE && core.pendingOccasion(state,now))return;
   if (now - (R.lastUnlockGreetAt || 0) < core.CARE.UNLOCK_GREET_COOLDOWN_MS) {
     broadcastState();
     return;
@@ -3058,7 +3087,7 @@ function handleOwnerReturn(source) {
     runAutonomy('awake', { trigger: ownerGreetLLMTrigger(now) })
       .catch(() => null)
       .then(function (r) {
-        if (owner === state && (!r || r.error || r.fallback)) deliverLocalGreeting(now);
+        if (owner === state && !envLocked && !awayFromPet() && (!r || r.error || r.fallback)) deliverLocalGreeting(now);
       });
   } else {
     deliverLocalGreeting(now);
@@ -3171,12 +3200,13 @@ async function handleChat(text) {
           now: Date.now(),
           breed: state.pet.breed,
           windowSec: win,
-          maxSteps: MAX_STEPS,
+          adaptive:true,maxSteps: R.profile(config.llm).maxSteps,
           filterBreed: false
         });
         const steps = n.steps || [];
         if (steps.length) {
           const plan = finalizePlan(steps, { windowSec: win, source: 'llm', planKind: 'chat' });
+          agency.arrange(plan, calls);
           const kept = plan.steps.filter((s) => !s.autoQuiet);
           lastAction = kept.at(-1)?.action || null;
           if (silent) for (const step of plan.steps) step.say = '';
@@ -3184,7 +3214,6 @@ async function handleChat(text) {
             ? ''
             : content || kept.find((s) => s.say)?.say || (lastAction && localReplyFor(lastAction)) || '唔…';
           plan.steps[0].say = reply;
-          agency.arrange(plan, calls);
           completeIntent(plan, Date.now());
           if (reply) memAdd('chat_pet', reply, 3);
           beginTimeline(plan, Date.now(), { planEffects: true, quietLog: true });
@@ -3247,6 +3276,8 @@ function interactionHost() {
 function handleInteract(id, part) {
   const res = interact(state, id, part, interactionHost());
   agency.interacted(state, id, part, res, Date.now());
+  if(res?.ok&&['pet','pat','play','tease','hide_box','pom','duck'].includes(id))
+    noteContact(state,Date.now(),res.touch?.style==='highfive'?'highfive':id);
   credit(keeper.interaction(id,res));
   return res;
 }
@@ -3458,9 +3489,29 @@ function respondToDesk(now) {
   return true;
 }
 
+function presentGift(now) {
+  if(!presenceInfo.surprisesReady || envLocked || carePaused || !petWindowVisible() ||
+    settingsWin?.isVisible() || dragPos || wheelBase || chatOpen || typingInfo.active ||
+    state.pendingOffer || state.intent || llmBusy || state.preferences?.quiet ||
+    now-state.lastOwnerAt<5500 || night(config.experience,now) || core.mind.senses(state,now).quiet)return false;
+  const active=timeline?.active;
+  if(active?.endsAt>now && (active.directed||active.touch||active.say||active.mode==='once'||
+      ['reaction','intent','feedback'].includes(timeline.planKind)))return false;
+  const due=core.pendingOccasion(state,now);
+  if(!gifts.ready(state,now,due))return false;
+  const greeting=core.celebrate(state,now);
+  if(!greeting)return false;
+  playImmediate(greeting);
+  saveStateNow();
+  broadcastState();
+  return true;
+}
 function fastTickInner(now) {
-  if (state?.pendingOffer) core.mind.resolveOffer(state,now,null,
-    !!(config.dockSide || envLocked || typingInfo.active || !petWindowVisible() || settingsWin?.isVisible()));
+  if(state?.pendingOffer){
+    const unavailable=!!(config.dockSide||envLocked||typingInfo.active||!petWindowVisible()||settingsWin?.isVisible()||awayFromPet());
+    if(unavailable)agency.observe(state,'quiet',now);
+    core.mind.resolveOffer(state,now,null,unavailable);
+  }
   if (!state || config.dockSide || now < handoffUntil) return;
   if (state.appointment?.day < core.mind.day(now)) state.appointment = null;
   if (state.sleeping) {
@@ -3489,6 +3540,13 @@ function fastTickInner(now) {
     if(timeline?.active&&timeline.active.endsAt<=now)clearTimeline();
     return;
   }
+  if(awayFromPet()){
+    // Finish an ongoing interaction, including settling back onto a cushion.
+    // A background window is not a reason to freeze the animal mid-motion.
+    tickTimeline(now);
+    return;
+  }
+  if(presentGift(now))return;
   if (respondToDesk(now)) return;
   tickTimeline(now);
   // Let a direct interaction finish before replacing it with another request.
@@ -3499,15 +3557,6 @@ function fastTickInner(now) {
     return;
   if (now - state.lastOwnerAt < 5500 || envLocked || carePaused) return;
   if (!attentionFree(now)) return;
-  if (!night(config.experience,now) && !state.pendingOffer && !state.intent && !llmBusy) {
-    const birthday=core.celebrate(state,now);
-    if (birthday) {
-      playImmediate(birthday);
-      saveStateNow();
-      broadcastState();
-      return;
-    }
-  }
   if (dailyBrief(now)) return;
   // Ordinary requests can wait for a nap-like rest to finish. Severe
   // hunger or thirst can still interrupt; don't consume other reminders.
@@ -3594,7 +3643,7 @@ function setupIpc() {
     if (patch.experience) refreshTrayMenu();
     if (patch.llm) {
       if (
-        ['enabled', 'baseUrl', 'model'].some(
+        ['enabled', 'baseUrl', 'model','resonance','effort'].some(
           (k) => patch.llm[k] !== undefined && patch.llm[k] !== config.llm[k]
         )
       ) {
@@ -3606,6 +3655,8 @@ function setupIpc() {
         config.llm.contextSize = Math.max(2048, Math.min(128000, Math.round(patch.llm.contextSize)));
       if (typeof patch.llm.model === 'string') config.llm.model = patch.llm.model.trim().slice(0, 120);
       if (typeof patch.llm.enabled === 'boolean') config.llm.enabled = patch.llm.enabled;
+      if (patch.llm.resonance!==undefined) config.llm.resonance=R.profile(patch.llm).id;
+      if (patch.llm.effort!==undefined) config.llm.effort=R.effort(patch.llm);
     }
     if (patch.autonomySeconds !== undefined) {
       const s = Number(patch.autonomySeconds);
@@ -4188,20 +4239,10 @@ function startCompanion() {
   setupIpc();
   applyDecayOnBoot();
   try {
-    powerMonitor.on('lock-screen', function () {
-      envLocked = true;
-      interruptBackground();
-    });
-    powerMonitor.on('unlock-screen', function () {
-      handleOwnerReturn('unlock');
-    });
-    powerMonitor.on('suspend', function () {
-      envLocked = true;
-      interruptBackground();
-    });
-    powerMonitor.on('resume', function () {
-      handleOwnerReturn('resume');
-    });
+    powerMonitor.on('lock-screen', () => pausePresence('lock'));
+    powerMonitor.on('unlock-screen', () => presenceGate.resume('unlock'));
+    powerMonitor.on('suspend', () => pausePresence('suspend'));
+    powerMonitor.on('resume', () => presenceGate.resume('resume'));
   } catch (e) {}
   if (config.weather.enabled) refreshWeather(true);
   const stopObserving=observeDesktop({powerMonitor,screen,nativeTheme},id=>{

@@ -326,6 +326,24 @@ public final class PetSessionTest {
                     .create().startCommand(0,1);
             c.pause();
             assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
+            // A visible overlay still belongs to the locked phone. Waking
+            // the display before unlocking must not resume surprises.
+            android.os.PowerManager power=activity.getSystemService(android.os.PowerManager.class);
+            android.app.KeyguardManager guard=activity.getSystemService(android.app.KeyguardManager.class);
+            shadowOf(power).setIsInteractive(false);
+            service.get().syncScreen();
+            assertTrue(new JSONObject(host.environment()).getBoolean("locked"));
+            assertTrue(new JSONObject(host.environment()).getBoolean("paused"));
+            shadowOf(guard).setKeyguardLocked(true);
+            shadowOf(power).setIsInteractive(true);
+            service.get().syncScreen();
+            assertTrue(new JSONObject(host.environment()).getBoolean("locked"));
+            assertTrue(new JSONObject(host.environment()).getBoolean("paused"));
+            shadowOf(guard).setKeyguardLocked(false);
+            service.get().syncScreen();
+            assertFalse(new JSONObject(host.environment()).getBoolean("locked"));
+            assertFalse(new JSONObject(host.environment()).getBoolean("paused"));
+            assertTrue(new JSONObject(host.environment()).getBoolean("focused"));
             assertNull(web(content));
             assertTrue(view.getParent() instanceof ViewGroup);
             assertFalse(new JSONObject(host.environment()).getBoolean("large"));

@@ -3,6 +3,7 @@ const core = require('../shared/petCore.js');
 const memory = require('../shared/memory.js');
 const { mind } = core;
 const agency = require('./agency');
+const R=require('../shared/resonance');
 function responseLimit(kind, size = 8192) {
   return kind === 'sleep' ? 70 : size < 3500 ? 280 : kind === 'chat' ? 420 : 900;
 }
@@ -41,26 +42,30 @@ const priorities = [
   '网络：',
   '供电：'
 ];
-function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, contextSize = 8192) {
+function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, contextSize = 8192,llm={}) {
+  const profile=R.profile(llm);
   const chat = kind === 'chat',
     sleep = kind === 'sleep';
   const info = core.lifeSummary(s, t);
   const senses = mind.senses(s, t),
     breed = core.getBreed(s.pet.breed);
-  const maxOut = responseLimit(kind, contextSize);
+  const maxOut = R.outputLimit({...llm,contextSize},kind,responseLimit(kind,contextSize),R.options(llm,kind,trigger));
   const important = /累|难过|焦虑|紧张|安慰|伤心|压力|陪陪|担心|想哭|委屈|难受|孤独/.test(trigger);
   const input = Math.min(
     contextSize - maxOut - 160,
-    sleep ? 800 : chat ? (important ? 6000 : 5000) : tools.length ? 3200 : 2000
+    sleep ? 800 : chat ? (important||R.complex(trigger) ? 6000 : profile.id==='light'?3400:5000) : tools.length ? (profile.id==='deep'?4000:profile.id==='light'?2850:3300) : 2000
   );
   const system = [
     `你是桌面上的${breed.name}「${s.pet.name}」。性格与节奏：${core.rhythmOf(s).line}`,
     sleep
       ? '你现在正在睡觉。可沉默或说20字以内的梦话，不调用工具，不醒来。'
       : '你是宠物，靠动作、表情和一句40字内的中文陪伴主人，可以沉默。不会编程、证明或专业咨询。只相信实际感知，不猜天气、不假定主人答应。记忆与目标仅为回忆，称呼、约定、日程以有效清单为准。尊重否定、条件、休息和触摸偏好。关心主人，但照顾和定时提醒（含久坐、喝水）由本地管理，不擅自催促或执行。',
+    sleep||contextSize<2500?'':'只写宠物想说的短句，不输出括号旁白。动作都通过工具表达。工具参数要用完整合法的 JSON，数字须写前导零。',
+    sleep || chat || contextSize<2500 ? '' : R.hint(llm),
+    sleep||contextSize<4096?'':'想等合适的时机再做一件小事时，可以留下 wish 和 revisit。心愿不等于已经发生。',
     sleep ? '' : chat
       ? '用 do_action 回应主人，结合之前的尝试与真实反馈。'
-      : '用 plan_actions 自主选择想做的小事，结合真实回应决定继续、改变或结束。可指定每步的注意对象与表情。等待反馈时不要虚构后续。保持姿势用 hold，如 ' +
+      : contextSize<2500?'选一个合适的动作，允许安静留白。':'用 plan_actions 自主选择想做的小事，结合真实回应决定继续、改变或结束。可指定每步的注意对象与表情。等待反馈时不要虚构后续。保持姿势用 hold，如 ' +
         core.describeActionPlan('lie') + '。'
   ]
     .filter(Boolean)
@@ -117,6 +122,7 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
   if (!sleep && !chat) {
     const next = mind.opportunity(s,t,info,env);
     if (cost()+estimate(next)<input-96) dynamic.content += '\n' + next;
+    if(env.availability && cost()+estimate(env.availability)<input-96) dynamic.content+='\n'+env.availability;
     if (env.moment && cost()+estimate(env.moment)<input-96) dynamic.content += '\n' + env.moment;
   }
   if (!sleep)
@@ -132,22 +138,13 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
     const prev = mem.items.filter(
       (x) => !(chat && x.kind === 'chat_user' && x.id === mem.items.at(-1)?.id && trigger.includes(x.text))
     );
-    const wanted = new Set(Array.from(trigger.match(/[\u4e00-\u9fa5]{2,}/g)?.join('') || ''));
-    const score = (it) =>
-      Math.min(9, Array.from(new Set(it.text)).filter((c) => wanted.has(c)).length) * 2 + it.importance;
-    const relevant = chat
-      ? prev
-          .slice(0, -8)
-          .filter((x) => x.importance >= 2 && score(x) > 6)
-          .sort((a, b) => score(b) - score(a))
-          .slice(0, 3)
-      : [];
+    const relevant=R.recall(prev.slice(0,-3),chat?trigger:trigger+' '+agency.summary(s,t),profile.recall);
     const selected = [];
     let room = input - cost() - 22;
     for (const item of [
-      ...prev.slice(chat ? -8 : -4).reverse(),
+      ...prev.slice(-3).reverse(),
       ...relevant,
-      ...prev.slice(chat ? -22 : -6).reverse()
+      ...prev.slice(chat ? -profile.recent : -Math.ceil(profile.recent/2)).reverse()
     ]) {
       if (selected.includes(item)) continue;
       const line = memory.renderItem(item);

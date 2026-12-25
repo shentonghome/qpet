@@ -18,7 +18,7 @@ const scene = new T.Scene();
 lightProps(scene);
 const camera = new T.PerspectiveCamera(26, 1, 0.1, 80);
 
-export async function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false, orbit = false, portrait=false }) {
+export async function sheet({ breed, moves, samples, size = 181, columns = 6, side = false, bed = 'off', cover = false, offset = 0, scenery = false, orbit = false, portrait=false, events }) {
   if (scenery) await preparePlace(breed);
   const pet = buildPet(breed);
   scene.add(pet.group);
@@ -38,9 +38,12 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
   ctx.textAlign = 'center';
   let i = 0;
   for (const key of list) {
+    // node test/studio.cjs siamese occasion_petBirthday,occasion_spring .27,.62
+    const event=key.startsWith('occasion_')?events[key.slice('occasion_'.length)]:null;
+    if(key.startsWith('occasion_')&&!event)throw Error('Missing calendar entry for '+key);
     const hover=key.startsWith('cursor_')?key.slice(7):null;
     const parcel=key==='parcel'?new Parcel(scene,pet,true):null;
-    const id = hover||parcel?'sit':visitors.includes(key) || key === 'welcome' ? 'idle' : key;
+    const id = event ? event.actionId : hover||parcel?'sit':visitors.includes(key) || key === 'welcome' ? 'idle' : key;
     const state = core.createState(breed);
     let now = 0;
     const effects = new Atmosphere(scene, () => now, () => 0.8);
@@ -49,7 +52,10 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
     let ms = Math.min(12000, d?.dur || 2600);
     if(hover)ms=7200;
     if(parcel){ms=parcel.duration*1000;a.parcel=parcel;}
-    if (scenery&&!hover&&!parcel) {
+    if (event) {
+      ms=event.dur;
+      effects.play(event,breed,{scenery:true},true);
+    } else if (scenery&&!hover&&!parcel) {
       if (visitors.includes(key)) {
         effects.invite(key,true);
         ms = effects.feature.duration*1000;
@@ -103,7 +109,7 @@ export async function sheet({ breed, moves, samples, size = 181, columns = 6, si
         ctx.beginPath();ctx.arc(x+.435*w,y+.635*height,3,0,2*Math.PI);ctx.fill();
       }
       ctx.fillStyle = '#385061';
-      ctx.fillText(key + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
+      ctx.fillText((event?.occasion.label||key) + (samples.length === 1 ? '' : ' ' + u), x + w / 2, y + height + 9);
       i++;
     }
     parcel?.dispose();

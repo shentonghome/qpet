@@ -1,6 +1,6 @@
 {
   "name": "qpet",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "QPet - 3D companion pets for desktop and Android",
   "main": "main/main.js",
   "author": "QPet",
@@ -9,7 +9,7 @@
     "start": "electron .",
     "admin:password": "node scripts/admin-password.cjs show",
     "portraits": "electron scripts/portraits.cjs",
-    "test": "node test/keeper.cjs && node test/voices.mjs && node test/motion.mjs && node test/layers.mjs && node test/experience.mjs && node test/palette.mjs && node test/social.cjs && node test/atmosphere.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/presence.mjs && node test/windowLayout.cjs && node test/localSession.cjs && node test/modelLink.cjs && node test/stories.mjs && node test/companions.cjs && node test/wardrobe.mjs && node test/archive.cjs && node test/gallery.mjs && node test/playdate.mjs && node test/updates.cjs && node test/pack-windows.cjs",
+    "test": "node test/resonance.cjs && node test/calendar.cjs && node test/availability.cjs && node test/gestureHints.mjs && node test/keeper.cjs && node test/voices.mjs && node test/motion.mjs && node test/layers.mjs && node test/experience.mjs && node test/palette.mjs && node test/social.cjs && node test/atmosphere.mjs && node test/life.mjs && node test/interaction.mjs && node test/companionship.mjs && node test/affection.mjs && node test/presence.mjs && node test/windowLayout.cjs && node test/localSession.cjs && node test/modelLink.cjs && node test/stories.mjs && node test/companions.cjs && node test/wardrobe.mjs && node test/archive.cjs && node test/gallery.mjs && node test/playdate.mjs && node test/updates.cjs && node test/pack-windows.cjs",
     "test:angles": "node test/angles.mjs",
     "inspect:motion": "node test/studio.cjs",
     "test:desktop": "node test/desktop.cjs && node test/single.cjs && node test/admin.cjs",
