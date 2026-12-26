@@ -5,3 +5,12 @@ check success
 windows success
 mac success
 linux success
+publish=success
+{"assets":[{"digest":"sha256:42691d590efe58e9fedfe32194b8e938a165f424bcb9b20bfe1214aa518a3c7c","name":"QPet-0.10.0-android.apk","size":109422071,"state":"uploaded"},{"digest":"sha256:dd15432c1b1699827b31f0ebd15c0bee99f4064e39b72458e8e8858005d15756","name":"QPet-0.10.0-linux-x64.AppImage","size":159763460,"state":"uploaded"},{"digest":"sha256:ae7071a752dfc71236594f2d3b82be50ecafbf74490739c17bb633da8e3cb96c","name":"QPet-0.10.0-mac-arm64.dmg","size":162547021,"state":"uploaded"},{"digest":"sha256:28bfa1479540429e5a612c7871b613a4f8d0de71ce80a48c720a214854aa4e32","name":"QPet-0.10.0-mac-x64.dmg","size":169621170,"state":"uploaded"},{"digest":"sha256:aa3b97effb5f6cbea99b102b0109981a0f3c7c171f8bead9f2ddce4f7feb4112","name":"QPet-0.10.0-win-x64-setup.exe","size":133345156,"state":"uploaded"},{"digest":"sha256:6a74baad19da1727c6cf6434df1a19afea5eaf238ffdef506583052db6d4eb6c","name":"QPet-0.10.0-win-x64.zip","size":166558219,"state":"uploaded"},{"digest":"sha256:0a4dedec1e334e74f50eed2e048374dfa9d781c31d44ccb7f59fa92fe109a6e5","name":"SHA256SUMS.txt","size":555,"state":"uploaded"},{"digest":"sha256:403aa9b208f5a29aebe736388d8c8ba49eff0f7637b4b3e78bbe69760edb7b4e","name":"SHA256SUMS.txt.sig","size":384,"state":"uploaded"}],"draft":false,"html_url":"https://github.com/shentonghome/qpet/releases/tag/v0.10.0","prerelease":false,"tag_name":"v0.10.0","target_commitish":"e10905bd8f1389a0d95a5416bfbdbb9466f9342b"}
+42691d590efe58e9fedfe32194b8e938a165f424bcb9b20bfe1214aa518a3c7c  QPet-0.10.0-android.apk
+dd15432c1b1699827b31f0ebd15c0bee99f4064e39b72458e8e8858005d15756  QPet-0.10.0-linux-x64.AppImage
+ae7071a752dfc71236594f2d3b82be50ecafbf74490739c17bb633da8e3cb96c  QPet-0.10.0-mac-arm64.dmg
+28bfa1479540429e5a612c7871b613a4f8d0de71ce80a48c720a214854aa4e32  QPet-0.10.0-mac-x64.dmg
+aa3b97effb5f6cbea99b102b0109981a0f3c7c171f8bead9f2ddce4f7feb4112  QPet-0.10.0-win-x64-setup.exe
+6a74baad19da1727c6cf6434df1a19afea5eaf238ffdef506583052db6d4eb6c  QPet-0.10.0-win-x64.zip
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":null,"failed":[],"name":"publish"}]
