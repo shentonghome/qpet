@@ -1,6 +1,19 @@
 /* Only staged into a touch application. The floating surface itself remains transparent. */
+.touch.index:not(.floating):not(.docked) #tinyFootsteps[hidden] {
+  position:fixed;inset:0;display:flex!important;align-items:center;justify-content:center;
+  pointer-events:none;color:#d58a64;background:radial-gradient(ellipse at center,#fffcf5,#ffe7cc);z-index:74;
+}
+#tinyFootsteps svg{width:29px;height:29px;transform:rotate(48deg);animation:tiny-paw 1.48s ease-in-out infinite both}
+#tinyFootsteps svg:nth-child(2){margin:-34px 12px 0;animation-delay:.22s}
+#tinyFootsteps svg:last-child{margin-top:-9px;animation-delay:.44s}
+@keyframes tiny-paw{0%,87%,100%{opacity:.28}28%,56%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#tinyFootsteps svg{animation:none}}
 .touch { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 .touch button { touch-action: manipulation; }
+.touch :is(button,nav,label,.tabs,summary,.room-top,.room-games,.room-rail,.room-actions){
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+}
+.touch :is(input,textarea,[contenteditable="true"]){-webkit-user-select:text;user-select:text}
 .touch input, .touch select { font-size: 16px; }
 .touch.index:not(.floating):not(.docked) {
   background:
@@ -62,14 +75,9 @@
 }
 #yarnPad, #yarnScore, #yarnHint,
 .playing-yarn .room-top, .playing-yarn .room-actions,
+.touch.index[data-parcel] :is(.room-top,.room-actions),
 .touch.index.playing-yarn :is(.poop-btn, #emote, #bubble), .touch.index:has(#firstSteps:not([hidden])) #room :is(#roomYarn,#roomWalk),
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(#roomYarn,#roomWalk) { display:none; }
-.touch.index.playing-yarn #room::before {
-  content:''; position:absolute; inset:0 0 35%; z-index:-1; pointer-events:none;
-  background:var(--vista) center 18%/cover;
-  mask-image:linear-gradient(to bottom, #000 0%, #0009 39%, transparent 91%);
-}
-.touch.index.no-effects.playing-yarn #room::before { display:none; }
 .playing-yarn #yarnPad {
   display:block; position:absolute; inset:0; z-index:12; touch-action:none; outline:none;
 }
@@ -113,6 +121,12 @@
 .touch.index .hud header strong { font-size: 16px; }
 .touch.index .hud .row { font-size: 13px; }
 .touch.index .chatbar { margin-inline: auto; max-width: 480px; padding:6px 8px 6px 17px; border-radius:26px; }
+.touch.index #chatMode {display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%;padding:3px;color:#734f42;background:#f6e5ce}
+.touch.index #chatbar:not(.voice-only) :is(#dictate,.keyboard),.touch.index #chatbar.voice-only :is(#chatInput,#chatSend,.waveform) {display:none!important}
+.touch.index #chatbar.voice-only #dictate {width:auto;flex:1;gap:9px;min-height:46px;border-radius:24px;display:flex;justify-content:center;font-size:14px;font-weight:650;box-shadow:inset 0 -2px #5f392823;background:#f6e5ce;color:#66402e;-webkit-touch-callout:none}
+.touch.index #chatbar.voice-only #dictate[aria-pressed=true] {color:#fff;background:#af5063;box-shadow:inset 0 2px 4px #59233442;transform:translateY(1px)}
+.touch.index #chatbar.voice-only #dictate[aria-pressed=true] svg {animation:listeningMic 1s ease-in-out infinite alternate}
+@keyframes listeningMic{to{transform:scale(1.24)}}
 .touch.index #chatInput { font-size: 16px; min-height: 36px; }
 .touch.index #chatSend { min-height: 39px; font-size: 15px; padding: 5px 14px; border-radius:21px; }
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) .room-actions { display:none; }
@@ -139,7 +153,7 @@ body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-
   body:has(#settingsSheet.lab) #stage {width:47%;height:100%}
 }
 #settingsSheet { position:absolute; inset:0; width:100%; height:100%; z-index:100; border:0; }
-.float-controls, #floatTouch, .floating :is(.room-top,.room-actions,#firstSteps,#hud,.poop-btn) { display:none !important; }
+.float-controls, #floatTouch, .floating :is(.room-top,.room-actions,#firstSteps,#hud,.poop-btn,#settingsSheet,#chatbar,#radialMenu) { display:none !important; }
 .touch.floating:not(.docked) #floatTouch {
   display:block !important; position:absolute; inset:0; z-index:18; touch-action:none;
 }
@@ -176,6 +190,8 @@ body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-
 .touch.settings #selection { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .touch.settings #btnSaveSettings { flex-shrink:0; }
 .touch.welcome { overflow-y:auto; height:100%; min-height:100vh; }
+.touch.welcome :is(#stageBox,#preview),.touch.settings main {touch-action:pan-y}
+.touch.settings #fitting,.touch.settings input[type=range] {touch-action:none}
 .touch.welcome main { width:100%; max-width:975px; max-height:715px; margin:auto; }
 .touch.welcome #profile { padding-bottom:16px; }
 .touch.welcome #prev, .touch.welcome #next, .touch.welcome #close { width:42px; height:42px; }

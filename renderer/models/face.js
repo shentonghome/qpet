@@ -30,6 +30,7 @@ export function makeFace(head, studio) {
   } = studio;
   const [eyeX, eyeY, eyeW, eyeH, tilt, almond] = S.eye;
   const [power, pear, cheek, depth, muzzle] = S.shape;
+  const silk=S.mane==='silk';
   const [fw, fh, fd] = S.head;
   const [earBase=.48, tipPower=S.breed==='british'?3:7, earSpan=1]=S.earShape||[];
   const [noseWidth=.164,noseHeight=.097,noseDepth=.099]=S.dogFace||[];
@@ -109,7 +110,6 @@ export function makeFace(head, studio) {
       if(S.mane) {
         const side=smooth(.586,1.103,x)*smooth(.763,.269,p.y);
         const cape=smooth(-.145,-.827,p.y)*smooth(1.032,.642,p.z);
-        const silk=S.mane==='silk';
         const fall=silk?1.49:.846;
         d.set(p.x*(.56+side*.414),-.98*fall+.326*wave+.2*side, -.242-.351*p.z);
         const fringe=smooth(.281,.937,p.y);
@@ -118,10 +118,10 @@ export function makeFace(head, studio) {
           // The veil over the neck falls below the cheekbone. Keep long
           // fibres behind the whisker pads and away from the eyelids.
           const veil=smooth(.12,-.58,p.y)*smooth(.46,.97,x)*smooth(-.92,-.39,p.z);
-          d.x+=.28*veil*p.x;
-          d.y-=.37*veil;
-          d.z+=.393*veil;
-          return softness*(.713+fall*(.684*side+.582*cape)+1.828*veil+.125*fringe);
+          d.x+=.153*veil*p.x;
+          d.y-=.394*veil;
+          d.z+=.413*veil;
+          return softness*(.713+fall*(.609*side+.578*cape)+1.469*veil+.155*fringe);
         }
         return softness*(.794+fall*(.862*side+.708*cape)+.138*fringe);
       }
@@ -235,7 +235,11 @@ export function makeFace(head, studio) {
         y-=.412*fold;z+=.31*fold;
       }
       let color = mix(cocoa, seal, smooth(0.0, 0.69, v) * 0.79 + 0.184);
-      if(S.breed==='calico')color=mix(sand,rgb(sign<0?0xdb8634:0x825242),(.17+.32*v));
+      if(S.breed==='calico'){
+        color=mix(sand,rgb(sign<0?0xe7ae61:0xa37753),.12+.4*v);
+        if(sign>0)color=mix(color,cocoa,.45*smooth(.22,-.71,front));
+      }
+      if(silk)color=mix(sand,seal,.184+.816*smooth(.146,.814,v));
       if(S.breed==='samoyed')color=mix(ivory,sand,.45*v);
       if(S.breed==='devon')color=mix(cocoa,seal,.591+.357*v);
       if(S.breed==='yorkie')color=mix(sand,cocoa,.289*v);
@@ -243,6 +247,7 @@ export function makeFace(head, studio) {
       color = mul(color, 1 - 0.108 * smooth(0.31, 0.7, v));
       let lining = mix(mul(cocoa, 0.766), pink, 0.818 * smooth(0.34, 0.858, front) * smooth(0.347, 0.679, v));
       if(S.mane==='snow')lining=mix(lining,ivory,.607);
+      if(silk)lining=mix(lining,ivory,.339);
       if(S.breed==='devon')lining=mix(lining,pink,.49);
       lining = mix(lining, ivory, 0.298 * gauss((dx + sign * 0.32) / 0.4, (v - 0.59) / 0.196));
       color = mix(
@@ -270,9 +275,11 @@ export function makeFace(head, studio) {
     );
     contacts.push({ coat, ear });
     const fan=rows=>rows.map(([x,y,z])=>[sign*x,y,z]);
-    lock(ear,fan([[-.012,.094,.142],[.061,.299,.267],[.177,.444,.276],[.303,.468,.214]]),.069,mix(cocoa,sand,.49),cream,77);
-    lock(ear,fan([[-.041,.056,.208],[.004,.276,.282],[.054,.431,.264],[.152,.507,.221]]),.057,mix(cocoa,sand,.4),cream,61);
-    lock(ear,fan([[.033,.059,.157],[.08,.229,.226],[.268,.348,.244],[.33,.373,.217]]),.052,mix(cocoa,sand,.38),cream,46);
+    const tips=silk?[[.361,.56,.224],[.201,.67,.173],[.456,.388,.232]]:[[.303,.468,.214],[.152,.507,.221],[.33,.373,.217]];
+    const light=silk?ivory:cream;
+    lock(ear,fan([[-.012,.094,.142],[.061,.299,.267],[.177,.444,.276],tips[0]]),.069,mix(cocoa,sand,silk?.78:.49),light,77);
+    lock(ear,fan([[-.041,.056,.208],[.004,.276,.282],[.054,.431,.264],tips[1]]),.057,mix(cocoa,sand,silk?.69:.4),light,61);
+    lock(ear,fan([[.033,.059,.157],[.08,.229,.226],[.268,.348,.244],tips[2]]),.052,mix(cocoa,sand,silk?.69:.38),light,46);
   }
   for(const ear of ears){
     const material=surfaceMat('HAIR');
@@ -482,7 +489,7 @@ void main(){
           root = 0.35 + 0.017 * i,
           z = faceZ(root, y),
           b = 0.05 - 0.139 * a;
-        const end = [s * (1.526 - a * 0.138), y + .84 * b - 0.084 * a, z - 0.321];
+        const end = [s * ((silk?1.676:1.526) - a * 0.138), y + (silk?1.263:.84) * b - 0.084 * a, z - 0.321];
         const whisker = group(head);
         whiskerTips.push({ end, whisker, root: s * root });
         tube(
@@ -494,7 +501,7 @@ void main(){
             end
           ],
           (u) => 0.0062 * (1 - 0.911 * u),
-          (p, t) => mix(rgb(0xbd8369), ivory, smooth(0.025, 0.416, t)),
+          (p, t) => mix(rgb(silk?0xaaa19f:0xbd8369), ivory, smooth(0.025, 0.416, t)),
           velvet,
           36,
           6
@@ -570,7 +577,7 @@ void main(){
       const stride = coat.geometry.index ? 15 : 9;
       // Long silk folds under the cheek. Let the ground shader press it
       // down, rather than balancing the sleeping cat on one guard hair.
-      if(!ear && S.mane==='silk'){
+      if(!ear && silk){
         for(let j=0;j<pos.length;j+=stride*8){
           const i=j+stride-3;
           const x=pos[i]-pos[j],y=pos[i+1]-pos[j+1],z=pos[i+2]-pos[j+2];

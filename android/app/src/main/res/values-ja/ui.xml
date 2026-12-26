@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signal_name">QPet · いっしょに見る</string>
+    <string name="signal_description">有効にすると、画面ロックが解除され、ペットの小窓が表示されている間だけ、スクロールの方向、入力欄への移動、文字の変更にペットが反応します。文字やキー入力、ページの内容は読み取らず、画面も撮影しません。これらの信号は保存、送信されません。QPet または Android の設定からいつでもオフにできます。</string>
+    <string name="app_name">QPet</string>
+    <string name="floating_channel">ペットの小窓</string>
+    <string name="floating_title">小窓でペットがそばにいます</string>
+    <string name="floating_return">タップして小窓を隠し、QPet に戻ります</string>
+    <string name="floating_close">小窓を閉じる</string>
+    <string name="permission_denied">他のアプリの上に表示する許可がありません。QPet の中では引き続き遊べます。</string>
+    <string name="floating_failed">この端末では小窓を表示できないため、アプリに戻りました。</string>
+    <string name="render_failed">お部屋を開けません。Android System WebView を更新し、WebGL に対応しているか確認してから、もう一度お試しください。</string>
+    <string name="retry">もう一度開く</string>
+    <string name="float_retry">お部屋で再試行</string>
+    <string name="backup_done">バックアップを保存し、内容を確認しました。大切に保管してください。</string>
+    <string name="backup_error">ファイルの読み書き、または確認ができません。端末内のバックアップか、別の保存先を選んでください。</string>
+</resources>

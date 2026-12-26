@@ -41,7 +41,7 @@ final class WeatherLocation implements LocationListener {
         if (allowed()) resume();
         else {
             asking=true;
-            activity.requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION},PERMISSION);
+            if(!activity.askPermission(Manifest.permission.ACCESS_COARSE_LOCATION,PERMISSION))finish(null);
         }
     }
 

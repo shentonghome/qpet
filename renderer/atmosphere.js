@@ -127,7 +127,7 @@ export class Atmosphere {
     this.layer = group(this.scene);
     this.feature = {kind:'welcome',start:this.now(),tick:scenery(this.layer,breed,{welcome:true}),depth:28};
   }
-  play(event, breed, prefs, preview = false) {
+  play(event, breed, prefs, preview = false, furnished = false) {
     const id = event.actionId;
     const special=!!event.occasion?.id;
     if (this.point && id !== 'stalk') {
@@ -144,6 +144,9 @@ export class Atmosphere {
     if (!prefs.scenery || !kind || (id === 'sleep' && !event.enterSleep && !preview)) return false;
     const direct=event.directed || ['ui','command'].includes(event.source);
     const background = kind==='stage' || kind==='grove';
+    // A quiet heart or crescent may follow the pet into the house. A
+    // second backdrop cannot replace its actual sleeping or playing spot.
+    if(furnished&&background)return false;
     if (!preview && !special && event.source!=='birthday' && (now < this.nextDetail || (background && now < this.nextScene))) return false;
     if (!preview && !special && event.source!=='birthday' && !direct && id !== 'sleep' && this.random() > (background ? 0.29 : 0.44)) return false;
     if (id==='pet' && !event.touch?.favorite && !preview) return false;

@@ -6,6 +6,7 @@ import { V } from './math.js';
 const raycaster = new Raycaster();
 const unit = new Sphere(V(), 1);
 export function contactAt(camera, rig, x, y, matricesReady = false) {
+  if(rig.avatar?.pick)return rig.avatar.pick(camera,x,y,matricesReady);
   if (!matricesReady) {
     camera.updateMatrixWorld();
     rig.root.updateWorldMatrix(true, true);
@@ -51,6 +52,7 @@ export function contactAt(camera, rig, x, y, matricesReady = false) {
 }
 export function contactWorld(contact, rig, part) {
   if (contact?.part === part) return contact.parent.localToWorld(contact.local.clone().add(contact.node || V()));
+  if(rig.avatar)return rig.avatar.anchor(part||'coat');
   if (part === 'rump') return rig.kit.localToWorld(rig.tail[0].clone().add(V(0,.165,-.24)));
   if (part === 'tail') return rig.kit.localToWorld(rig.tail[6].clone().add(V(0, 0, 0.241)));
   if (part === 'paw') return rig.legs.find((l) => l.front).foot.localToWorld(V(0, 0.14, 0.25));

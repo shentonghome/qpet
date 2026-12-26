@@ -26,7 +26,11 @@
   const versionTap=platform.unlockClicks();
   let lab=false;
   let guestVisit=null, visitSequence=0, parked=null, changingHome=false;
+  let dwelling;
   let companionMode='', sheet = null, chatOpen = false, pending = null, lastSave = '';
+  // Android can move the live WebView to the overlay without requestFloat().
+  // Keep the room's form drafts, but never let a parked sheet own the overlay.
+  const settingsVisible = () => !!sheet && !sheet.hidden;
   const listeners = new Map();
   const listen = key => cb => {
     if (!listeners.has(key)) listeners.set(key, new Set());
@@ -42,9 +46,10 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
-    floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null, version:surface.version||'0.8.1',paused:!!surface.paused,settingsOpen:!!sheet,
+    signals:!!surface.signals, floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null,
+    paused:!!surface.paused,settingsOpen:settingsVisible(),
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
-    petSize:'medium',bedding:session.config.bedding
+    petSize:'medium',bedding:session.config.bedding,version:surface.version
   });
   const core = window.QPetCore;
   const climate = window.QPetClimate;
@@ -194,9 +199,9 @@
     return {
       visible:!surface.paused&&!document.hidden,locked:!!surface.locked,docked:!!surface.docked,
       idleSec:Math.max(0,(now-lastContact)/1000),
-      typing:chatOpen,engaged:contacts.size>0||!!sheet||playing,
+      typing:chatOpen,engaged:contacts.size>0||settingsVisible()||playing,
       moving:contacts.size>0||now-lastMovement<300,
-      busy:!!(contacts.size||companionMode||sheet||chatOpen||playing||(!surface.floating&&surface.focused===false)||
+      busy:!!(dwelling?.busy||contacts.size||companionMode||settingsVisible()||chatOpen||playing||(!surface.floating&&surface.focused===false)||
         $('.radial:not(.hidden),.hud:not(.hidden),dialog[open],#firstSteps:not([hidden]),#stage.orbiting,#holdRing:not(.hidden)'))
     };
   }
@@ -218,14 +223,57 @@
       window.dispatchEvent(new Event('resize'));
     });
   }
+  // Android may reparent the same WebView before Chromium has resized its
+  // drawing buffer. Never acknowledge a stale room frame, even on a slow GPU.
+  let requestedFrame=null;
+  function requestFrame(id,floating,width,height){
+    if(!native.surfaceFrame||!Number.isSafeInteger(id)||width<=0||height<=0)return;
+    requestedFrame={id,floating,width,height};
+    if(surface.docked){
+      // Edge tabs use DOM only and intentionally suspend the Three.js loop.
+      requestAnimationFrame(()=>{if(surface.docked)surfaceFrame(true);});
+    }else syncLayout();
+  }
+  function surfaceFrame(floating,canvas,ratio){
+    const target=requestedFrame;
+    if(!target||surface.paused||surface.locked||document.hidden||target.floating!==floating||
+      floating!==!!surface.floating||document.body.classList.contains('floating')!==floating||
+      (floating&&settingsVisible())||!!surface.docked!==document.body.classList.contains('docked'))return;
+    // Allow CSS pixel rounding and non-integer display densities. Insets and
+    // keyboard changes issue another request with the new physical size.
+    const px=devicePixelRatio||1;
+    if(Math.abs(innerWidth*px-target.width)>Math.max(6,px*2)||
+       Math.abs(innerHeight*px-target.height)>Math.max(6,px*2))return;
+    if(!surface.docked && !settingsVisible() && (!canvas||!(ratio>0)||
+      Math.abs(canvas.width/ratio-innerWidth)>2||Math.abs(canvas.height/ratio-innerHeight)>2))return;
+    requestedFrame=null;
+    native.surfaceFrame(target.id,target.width,target.height);
+  }
   function showSurface(data) {
-    const changed=surface.floating!==data.floating || surface.large!==data.large ||
+    const switched=surface.floating!==data.floating;
+    const changed=switched || surface.large!==data.large ||
       surface.docked!==data.docked || surface.paused!==data.paused || surface.locked!==data.locked ||
       surface.focused!==data.focused;
     surface=data;
     document.body.classList.toggle('floating',!!surface.floating);
     document.body.classList.toggle('edge-ready',!!(surface.floating && surface.atEdge && session.config.experience.snap));
     if (!session.state) return;
+    // onPause can precede both onStop and the first tiny viewport. Hide
+    // the sheet early so even a resize delivered before "floating" is safe.
+    if (sheet) {
+      const park=!!(surface.floating || (surface.keepFloating && surface.paused));
+      if (park && !sheet.hidden) sheet.contentDocument?.activeElement?.blur();
+      sheet.hidden=sheet.inert=park;
+      sheet.classList.toggle('lab',lab && !park);
+    }
+    if(switched || surface.docked || surface.locked || surface.paused || !surface.signals){
+      interest=window.QPetScroll.windowInterest();
+      clearTimeout(interestTimer);clearTimeout(lastScroll);interestTimer=lastScroll=null;
+    }
+    if (switched && surface.floating) {
+      if (lab) send('preview',{op:'close'});
+      send('ui','dismiss');
+    }
     if (surface.paused||surface.locked) {
       pauseContacts();
       if(changed)session.invalidateMind();
@@ -278,7 +326,7 @@
   function tick() {
     if (!session.state) return;
     const prefs=session.config.experience;
-    if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !sheet && !surface.paused && !surface.locked &&
+    if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !settingsVisible() && !surface.paused && !surface.locked &&
         !surface.docked && !document.hidden && performance.now()>=nextPlayback) {
       nextPlayback=performance.now()+4000;
       send('ui',{type:'playback',players:native.mediaPlayers()});
@@ -286,10 +334,50 @@
     const w=session.config.weather;
     if (w.enabled && !surface.paused && !surface.locked && !surface.floating && !document.hidden && !sheet &&
         (!lastWeather || Date.now()-lastWeather>=w.refreshMinutes*60000)) refreshWeather();
+    session.home=dwelling;
     session.tick(attention());
+  }
+  let interest=window.QPetScroll.windowInterest(),interestTimer,lastScroll;
+  function canNotice(){
+    const prefs=session.config.experience;
+    return surface.signals&&surface.floating&&!surface.docked&&!surface.paused&&!surface.locked&&
+      !document.hidden&&!chatOpen&&!contacts.size&&!playing&&!guestVisit&&!companionMode&&
+      !dwelling?.busy&&prefs.systemEvents&&!platform.night(prefs);
+  }
+  function settle(){
+    clearTimeout(interestTimer);clearTimeout(lastScroll);interestTimer=lastScroll=null;
+    if(canNotice())reactToWindow(0);
+  }
+  function reactToWindow(code){
+    const s=session.state,now=Date.now();
+    if(!s||core.mind.meeting(s,now)||core.mind.senses(s,now).quiet)return;
+    const free=!link?.status.busy&&!session.active?.directed&&!session.queue.length&&!s.pendingOffer&&s.behavior?.source!=='llm'&&
+      ['idle','sit','stand','daze','lie','loaf','loaf_paws','company','chin_rest'].includes(s.activity);
+    const cue=interest(code,now,s,free);
+    if(!cue)return;
+    // Keyboard imitation needs an actual edit burst, never an autonomous plan.
+    // Render the reaction without changing the session, its save or model context.
+    const keys=code===2&&cue.action==='keyboard';
+    const paw=code===0&&['glass_single','glass_pair','glass_high'].includes(cue.action)&&
+      core.planAllowed(s,cue.action,now);
+    if(free&&(keys||paw)){
+      const clip=core.ACTIONS[cue.action];
+      send('action',{actionId:cue.action,dur:clip.dur,label:clip.name,mode:'once',source:'system'});
+    }else send('scroll',cue.mode?cue:{mode:'look',direction:1});
   }
   window.QPetSurface = {
     set:showSurface,
+    requestFrame,
+    noticeMotion(code){
+      const s=session.state;
+      if(!s||!canNotice()||![-1,1,2,3,4].includes(code))return;
+      reactToWindow(code);
+      if(Math.abs(code)===1||code===3){
+        if(!interestTimer)interestTimer=setTimeout(settle,630);
+        clearTimeout(lastScroll);
+        lastScroll=setTimeout(settle,320);
+      }
+    },
     progress(value){send('update',value);},
     result(id,data){callbacks.get(id)?.(data);},
     tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
@@ -319,7 +407,8 @@
       };
       if(dismiss(document))return;
       if (playing) return send('ui','stop-toy');
-      if (sheet) {
+      if(!settingsVisible()&&dwelling?.back())return;
+      if (settingsVisible()) {
         if (!dismiss(sheet.contentDocument)) closeSettings();
       } else if (chatOpen || $('.radial:not(.hidden),.hud:not(.hidden)')) send('ui','dismiss');
       else if ($('#firstSteps:not([hidden])')) $('#firstSteps [data-skip]').click();
@@ -371,18 +460,54 @@
   },capture);
   window.addEventListener('keydown',contact,capture);
   window.qpet = {
+    surfaceFrame,
     bootstrap:async()=>({
       presence:presence(),
       state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),keeper:session.progress(),
       tools:core.toolsForBreed(session.state.pet.breed),llmStatus:clone(link?.status||{}),safeStorage:true,interactive:core.INTERACTIVE_LIST
     }),
     getState:async()=>clone(session.state),
+    connectHome:world=>{dwelling=session.home=world;},
+    homeMode:()=>session.config.littleWorld,
+    homeLayout:()=>clone(session.config.habitat),
+    gardenInfo:()=>clone(session.gardenInfo()),
+    gardenAct:request=>{
+      if(surface.floating||surface.paused||surface.docked||surface.locked||sheet||parked||changingHome)
+        return {ok:false,message:'先回小窝吧'};
+      return session.gardenAct(request);
+    },
+    saveLayout:layout=>session.furnish(layout),
+    visitPlace:(id,action,seconds)=>session.visitPlace(id,action,seconds),
+    homeIntent:()=>{session.invalidateMind();contact();},
+    considerCall:async proposal=>{
+      if(!link||!session.state)return null;
+      const brain=link,pet=session.state,layout=session.config.habitat,revision=session.revision,world=dwelling;
+      return brain.considerCall(pet,layout,proposal,()=>brain===link&&world===dwelling&&world?.inRoom&&
+        pet===session.state&&layout===session.config.habitat&&revision===session.revision&&
+        !surface.floating&&!surface.docked&&!surface.paused&&!surface.locked&&surface.focused!==false&&
+        !document.hidden&&!settingsVisible()&&!chatOpen&&!playing&&!companionMode&&!changingHome);
+    },
+    homeMotion:(action,seconds)=>{
+      if(!session.state||session.state.sleeping||session.state.sick)return false;
+      return session.start({action,seconds,mode:action==='stand'?'hold':'once'},'habitat',Date.now(),false);
+    },
+    homeMind:()=>!!(link?.status.ready&&!link?.failures),
+    homePlay:()=>{
+      if(!session.state||session.state.sleeping||session.state.sick)return;
+      session.credit('play');
+      core.noteInteraction(session.state,Date.now());
+      core.recordCare(session.state,'play',Date.now());
+      session.notice('在小窝里一起追球',Date.now());
+      session.broadcast();
+    },
     update:op=>{
       if(!sheet)return Promise.resolve(null);
       if(op==='open')session.persist();
       return askHost('update',op);
     },
     onUpdate:listen('update'),
+    windowSignals:native.windowSignals&&(enabled=>{if(settingsVisible()&&!surface.floating&&!surface.paused)native.windowSignals(!!enabled);}),
+    onScroll:listen('scroll'),
     carePreferences:native.carePreferences&&(()=>JSON.parse(native.carePreferences())),
     careNotices:patch=>sheet?askHost('careNotices',JSON.stringify(patch)):null,
     takeCare:()=>surface.floating||surface.paused||parked?'':native.takeCare?.(),
@@ -431,7 +556,7 @@
       return true;
     },
     async preview(input){
-      if(!sheet||!session.config.debugUnlocked)return;
+      if(!settingsVisible()||!session.config.debugUnlocked)return;
       if(input?.op==='list'){
         lab=true;
         sheet.classList.add('lab');

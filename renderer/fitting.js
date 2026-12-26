@@ -10,14 +10,34 @@ export function createFitting(canvas) {
   renderer.toneMappingExposure=1.06;
   renderer.setSize(360,414,false);
   lightProps(scene);
-  let pet,yaw=0,origin,key;
+  let pet,yaw=0,drag,key;
   function draw() {
     camera.position.set(10*Math.sin(yaw),3.1,10*Math.cos(yaw));
     camera.lookAt(0,2,.3);
     renderer.render(scene,camera);
   }
-  canvas.onpointerdown=e=>{origin=e.clientX-yaw*60;canvas.setPointerCapture(e.pointerId);};
-  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw=(e.clientX-origin)/60;draw();}};
+  canvas.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    drag={id:e.pointerId,x:e.clientX,yaw};
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove=e=>{
+    if(drag?.id!==e.pointerId||!canvas.hasPointerCapture(e.pointerId))return;
+    yaw=drag.yaw+(drag.x-e.clientX)*Math.PI/Math.max(140,canvas.clientWidth);
+    draw();
+  };
+  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null;};
+  // Some WebViews still start a fling after a fast turn, consuming the
+  // first tap on a different control. Claim only moves on the turntable.
+  const turn=e=>{if(drag&&e.cancelable)e.preventDefault();};
+  canvas.addEventListener('touchmove',turn,{passive:false});
+  canvas.onkeydown=e=>{
+    if(e.key==='Home')yaw=0;
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=(e.key==='ArrowLeft'?1:-1)*Math.PI/9;
+    else return;
+    e.preventDefault();
+    draw();
+  };
   function clear(){if(pet)disposePet(pet);pet=null;key='';}
   return {
     tryOn(id,outfit) {
@@ -36,6 +56,10 @@ export function createFitting(canvas) {
       draw();
     },
     clear,
-    dispose(){clear();renderer.dispose();}
+    dispose(){
+      canvas.removeEventListener('touchmove',turn);
+      canvas.onpointerdown=canvas.onpointermove=canvas.onlostpointercapture=canvas.onkeydown=null;
+      clear();renderer.dispose();
+    }
   };
 }

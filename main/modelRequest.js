@@ -1,5 +1,6 @@
 'use strict';
 const R=require('../shared/resonance');
+const {petText}=require('../shared/petCore');
 const unsupported=new Set();
 const service=llm=>llm.baseUrl.replace(/\/+$/,'').replace(/\/chat\/completions$/,'')+'|'+llm.model;
 function prepare(llm,messages,opts={},latencyMs=0){
@@ -19,7 +20,7 @@ function prepare(llm,messages,opts={},latencyMs=0){
 function spokenOnly(args){
   if(!args || args.silent===true || typeof args.say!=='string')return '';
   if(args.action!==undefined&&(typeof args.action!=='string'||args.action.trim()))return '';
-  const say=args.say.trim().slice(0,60);
+  const say=petText(args.say);
   return /<\/?(?:do_action|plan_actions|tool_call)\b/i.test(say)?'':say;
 }
 function unpack(msg,names=[]){

@@ -1,4 +1,5 @@
 import * as T from './three.js';
+import { pawOffset, runHindPhase } from './pawTiming.js';
 import { V, PI, TAU, smooth, clamp, lerp } from './math.js';
 const { min, max, sqrt, cos, sin, pow, abs } = Math;
 const up = V(0, 1, 0);
@@ -478,10 +479,11 @@ export function poseRig(rig, p, t, phase, motion) {
       anchor.z -= s * 0.337 * turn;
     }
     if(isFront)leg.socket=anchor.clone();
-    const offset = (s < 0 ? 0 : 0.5) + (isFront ? 0 : motion.hindPhase);
+    const pawIndex = (s < 0 ? 0 : 1) + (isFront ? 0 : 2);
+    const offset = pawOffset(pawIndex, motion.hindPhase);
     const [wz, wy, wr, wk] = gait(phase + offset, 0.609, motion.stride, motion.step);
-    const lead = s < 0 ? 0 : motion.lead;
-    const [rz, ry, rr, rk] = gait(phase + lead + (isFront ? 0 : 0.486), 0.236, motion.sprint, motion.kick);
+    const runOffset = pawOffset(pawIndex, runHindPhase, motion.lead);
+    const [rz, ry, rr, rk] = gait(phase + runOffset, 0.236, motion.sprint, motion.kick);
     const kick = wk * walking + rk * fast;
     const dx = walking * wz + fast * (rz + (isFront ? 0.126 : -0.136));
     const tuck = air * (isFront ? 0.284 : 0.228);
@@ -785,14 +787,22 @@ export function poseRig(rig, p, t, phase, motion) {
       // Grow the curve from the socket. The tip curls first, and straightens
       // slightly when the whole tail is carried higher. Keep its length.
       const hook=smooth(.64,1,u)*p.tipCurl;
-      const raised=p.happyLift||0;
+      const lag=p.tailCurve?.[i]??1;
+      const raised=(p.happyLift||0)*(.32+.68*smooth(.07,.72,lag));
+      const curl=sin(2.26*t-4.15*u)*p.tipCurl*u*u;
       const angle=1.85*u;
       const proud=V(socket.x+(1.43-.81*st)*sin(angle)+.091*swish*u,
         socket.y+(2.18-.24*st)*u-.29*sin(PI*u),socket.z-.92*sin(PI*u*.91)-.17*u);
       tail[i].lerp(proud,.84*raised);
-      tail[i].x-=.19*hook;
+      tail[i].x-=.19*hook+.113*curl;
+      tail[i].y+=.081*curl;
+      tail[i].z+=.073*curl;
       tail[i].z+=.172*hook;
       tail[i].y+=hook*(.157-.22*raised);
+    }
+    if(S.dog&&p.tailWave&&!p.lifted){
+      tail[i].x+=.54*u*(p.tailWave[i]||0);
+      tail[i].y+=.092*u*u*Math.abs(p.tailWave[i]||0);
     }
     if(p.lifted){
       // Weight pulls down at the base. Only the free end curves back up,

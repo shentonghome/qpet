@@ -1,5 +1,27 @@
 (function(QPetLocale) {
 QPetLocale.register(`
+点一下地面，等我下来再玩吧。|Tap the floor so I can hop down and play.|床をタップしてね。降りたら遊ぼう。|바닥을 눌러 줘. 내려가서 놀자.|Toca el suelo para que baje a jugar.|Touche le sol pour que je descende jouer.
+在这里陪我玩点别的吧。|Let’s play something else here.|ここでは別の遊びにしよう。|여기서는 다른 놀이를 하자.|Juguemos a otra cosa aquí.|Ici, jouons à autre chose.
+嘘，小家伙还在睡呢。|Shh, those little paws are still asleep.|しーっ、まだすやすや眠ってるよ。|쉿, 아직 새근새근 자고 있어요.|Chis, sigue durmiendo.|Chut, notre petite boule de poils dort encore.
+等我忙完这件事，好吗？|Can I finish this first?|これが終わるまで待ってくれる？|이거 마칠 때까지 기다려 줄래?|¿Me dejas terminar esto primero?|Tu me laisses finir d’abord ?
+让我先歇歇，待会儿再玩。|Let me rest a bit. We can play later.|ちょっと休んでから遊ぼう。|조금 쉬었다가 놀자.|Voy a descansar un poquito. Luego jugamos.|Je me repose un peu et on joue après.
+我想先喝口水。|I’d like a sip of water first.|先にお水を飲みたいな。|물부터 한 모금 마시고 싶어.|Primero quiero beber un poco de agua.|J’aimerais boire un peu d’eau d’abord.
+肚子咕咕叫啦，先吃点吧。|My tummy’s rumbling. Snack first?|おなかがぐうぐう。先にごはんにしようよ。|배에서 꼬르륵 소리가 나. 먼저 좀 먹을까?|Me rugen las tripas. ¿Comemos algo primero?|Mon ventre gargouille. On grignote d’abord ?
+我想安静地陪你一会儿。|I’d like to sit quietly with you for a bit.|もう少しそっとそばにいたいな。|잠깐 조용히 네 곁에 있고 싶어.|Quiero estar a tu lado un ratito en silencio.|J’ai juste envie de rester un peu au calme avec toi.
+等一会儿再叫我吧。|Ask me again in a little while.|またあとで誘ってね。|조금 있다가 다시 불러 줘.|Pregúntame otra vez en un ratito.|Redemande-moi tout à l’heure.
+这里好舒服，再赖一会儿。|So cozy here. Just a little longer.|ここ、気持ちいいからもうちょっとだけ。|여기 너무 포근해. 조금만 더 있을래.|Qué a gusto estoy aquí. Un ratito más.|On est si bien ici. Encore un tout petit peu.
+爪爪想偷个懒。|My paws want a little break.|おててもひと休みしたいな。|내 발도 잠깐 쉬고 싶대.|Mis patitas quieren descansar un poquito.|Mes pattes ont envie d’une petite pause.
+等它停下脚步再一起玩吧|Let’s play when those paws are back on the ground|着地したら遊ぼうね|발이 땅에 닿으면 같이 놀아요|Juguemos cuando vuelva al suelo|Jouons dès que ses pattes seront au sol
+小小世界|Little World|小さな世界|작은 세계|Pequeño mundo|Petit monde
+暂时打不开小小世界，请再试一次|Couldn’t open Little World. Please try again.|小さな世界を開けません。もう一度お試しください|작은 세계를 열 수 없어요. 다시 시도해 주세요.|No se pudo abrir el mundo. Vuelve a intentarlo.|Impossible d’ouvrir Petit monde. Réessaie.
+回到桌面|Back to desktop|デスクトップに戻る|바탕화면으로|Volver al escritorio|Retour au bureau
+切换窗口大小|Resize window|ウィンドウサイズを切り替え|창 크기 전환|Cambiar tamaño de ventana|Redimensionner la fenêtre
+鼠标拖动旋转 · 滚轮缩放 · 中键平移|Drag to orbit · Scroll to zoom · Middle drag to pan|ドラッグで回転 · ホイールで拡大縮小 · 中ボタンで移動|드래그로 회전 · 휠로 확대 · 가운데 버튼으로 이동|Arrastra para girar · Rueda para zoom · Botón central para mover|Glisser pour tourner · Molette pour zoomer · Bouton central pour déplacer
+第 {0} 天 · Lv.{1}|Day {0} · Lv.{1}|{0}日目 · Lv.{1}|{0}일 · Lv.{1}|Día {0} · Nv.{1}|Jour {0} · Niv.{1}
+喵～主人好呀！|Mew! Hi there!|にゃあ、おかえり！|야옹, 안녕!|¡Miau! ¡Hola!|Miaou, coucou !
+汪！主人好呀～|Woof! Hi there!|わん、おかえり！|멍멍, 안녕!|¡Guau! ¡Hola!|Ouaf, coucou !
+你回来啦，给你留了个位置。|You're back! I saved you a spot.|おかえり、隣を空けておいたよ。|왔구나! 옆자리를 비워 뒀어.|¡Has vuelto! Te guardé un sitio.|Te revoilà ! Je t’ai gardé une place.
+今天是我们认识的第 {0} 天啦！|We've known each other for {0} days!|出会ってから{0}日目だよ！|우리가 만난 지 {0}일이야!|¡Ya llevamos {0} días juntos!|Ça fait déjà {0} jours ensemble !
 语言|Language|言語|언어|Idioma|Langue
 关闭|Close|閉じる|닫기|Cerrar|Fermer
 退出|Quit|終了|종료|Salir|Quitter
@@ -70,6 +92,10 @@ QPetLocale.register(`
 伙伴互动菜单|Play & care|遊びとお世話|놀이와 돌봄|Juegos y cuidados|Jeux et soins
 和我说说话…|Talk to me…|話しかけて…|말해 줘…|Háblame…|Parle-moi…
 发送|Send|送信|보내기|Enviar|Envoyer
+切换到键盘|Use keyboard|キーボードに切り替え|키보드로 전환|Usar teclado|Clavier
+切换到语音|Use voice|音声に切り替え|음성으로 전환|Usar voz|Mode vocal
+请检查麦克风权限或是否被占用|Check microphone access or whether it is busy|マイクの権限と使用状況を確認してください|마이크 권한과 사용 상태를 확인하세요|Revisa el permiso y el uso del micrófono|Vérifiez la disponibilité du microphone
+离线听写启动失败，请检查可用空间|Offline dictation failed. Check free space.|空き容量を確認してください|저장 공간을 확인하세요|Comprueba el espacio disponible|Vérifiez l’espace disponible
 听写|Dictate|音声入力|받아쓰기|Dictar|Dicter
 卡槽 +1|Place +1|お部屋 +1|자리 +1|Plaza +1|Place +1
 按住说话，松开发送|Hold to talk, release to send|押して話し、離して送信|눌러서 말하고 떼면 전송|Mantén para hablar, suelta para enviar|Maintiens pour parler, relâche pour envoyer
@@ -122,6 +148,7 @@ QPetLocale.register(`
 珍珠红坠|Pearls and ruby|真珠とルビー|진주와 루비|Perlas y rubí|Perles et rubis
 蝴蝶结|Bow|リボン|리본|Lazo|Nœud
 小雏菊|Daisy|デイジー|데이지|Margarita|Marguerite
+雏菊花冠|Daisy crown|デイジーの花冠|데이지 화관|Corona de flores|Couronne fleurie
 不戴头饰|No headwear|髪飾りなし|장식 없음|Sin adorno|Sans ornement
 停止|Stop|停止|중지|Parar|Arrêter
 换一声|Another|もう一声|다른 소리|Otra|Encore

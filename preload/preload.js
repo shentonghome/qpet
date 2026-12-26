@@ -13,6 +13,9 @@ function on(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('qpet', {
+  world:(op,args)=>ipcRenderer.invoke('qpet:world',op,args),
+  onWorld:cb=>on('pet:world',cb),
+  considerCall:proposal=>ipcRenderer.invoke('qpet:considerCall',proposal),
   firstFrame: () => ipcRenderer.send('qpet:first-frame'),
   bootstrap: function () {
     return ipcRenderer.invoke('qpet:bootstrap');

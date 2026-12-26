@@ -3,7 +3,7 @@ export function setupAbout(host,version) {
   const $=id=>document.getElementById(id);
   const dialog=$('about'), action=$('releaseAction'), status=$('updateText');
   const progress=$('downloadProgress'), notes=$('releaseNotes');
-  $('aboutVersion').textContent='v'+version;
+  $('version').textContent=$('aboutVersion').textContent=version?'v'+version:'—';
   $('btnAbout').onclick=()=>dialog.showModal();
   $('closeAbout').onclick=()=>dialog.close();
   $('aboutWeather').onclick=()=>host.weatherCredit?.('source');

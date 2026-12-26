@@ -46,7 +46,16 @@ export function pushToTalk({start,stop,cancel,send,paint,error,allow,delay=210})
       if(!item||item.released)return;
       if(!item.started){close(item);return error('按住说话，松开发送');}
       item.released=true;
-      if(!item.result){paint('waiting');stop();}
+      if(!item.result){
+        paint('waiting');
+        // A long utterance must still leave enough time for a cold model
+        // to decode it. This timer applies only after the user lets go.
+        clearTimeout(item.deadline);
+        item.deadline=setTimeout(()=>{
+          if(turn===item){close(item,true);error('听写已结束，请再试一次');}
+        },16000);
+        stop();
+      }
       commit(item);
     },
     abort(){close(turn,true);}
@@ -56,13 +65,21 @@ export function pushToTalk({start,stop,cancel,send,paint,error,allow,delay=210})
 export function dictation(api,getConfig,toast,send,available){
   const button=document.querySelector('#dictate');
   const input=document.querySelector('#chatInput');
+  const mode=document.querySelector('#chatMode');
+  const bar=document.querySelector('#chatbar');
   const label=document.querySelector('#voiceState');
+  const subtitle=document.querySelector('#voiceCaption');
   const config=getConfig();
   const mobile=config.capabilities.touch;
   const hint=mobile||config.platform==='win32'||config.platform==='darwin'?'按住说话，松开发送':'可使用系统输入法的听写功能';
   button.title=hint;
   button.setAttribute('aria-label',hint);
-  let pointer=null,keyboard=false,caption;
+  let pointer=null,keyboard=false,captionTimer;
+  function clearCaption(){
+    clearTimeout(captionTimer);
+    subtitle.hidden=true;
+    subtitle.textContent='';
+  }
   const labels={press:'按住说话，松开发送',listening:'正在听 · 滑出取消',ready:'松开发送 · 滑出取消',waiting:'正在识别…'};
   const talk=pushToTalk({
     start:()=>api.dictate?.('start',document.documentElement.lang),
@@ -71,8 +88,7 @@ export function dictation(api,getConfig,toast,send,available){
     allow:()=>available()&&!document.hidden,
     error:toast,
     paint(state){
-      clearTimeout(caption);
-      label.removeAttribute('translate');
+      clearCaption();
       button.dataset.voice=state;
       button.setAttribute('aria-pressed',String(['press','listening','ready'].includes(state)));
       label.hidden=state==='idle';
@@ -80,20 +96,34 @@ export function dictation(api,getConfig,toast,send,available){
     },
     send(text){
       if(getConfig().experience.voiceCaptions){
-        label.setAttribute('translate','no');
-        label.textContent=text;label.hidden=false;
-        caption=setTimeout(()=>{label.hidden=true;label.textContent='';},3400);
+        subtitle.textContent=text;
+        subtitle.hidden=false;
+        captionTimer=setTimeout(clearCaption,3400);
       }
       send(text);
     }
   });
-  function reset(){
+  function reset(keepCaption=false){
     keyboard=false;pointer=null;talk.abort();
-    clearTimeout(caption);label.hidden=true;label.textContent='';
+    if(keepCaption!==true)clearCaption();
+    label.hidden=true;label.textContent='';
   }
   if(!mobile&&!['win32','darwin'].includes(config.platform)){
     button.onclick=()=>{input.focus();toast(hint);};
     return reset;
+  }
+  if(mobile){
+    mode.hidden=false;
+    document.querySelector('#holdToTalk').hidden=false;
+    const change=voice=>{
+      reset();
+      bar.classList.toggle('voice-only',voice);
+      mode.setAttribute('aria-label',voice?'切换到键盘':'切换到语音');
+      if(voice)input.blur();
+      else if(!bar.classList.contains('hidden'))input.focus();
+    };
+    change(false);
+    mode.onclick=()=>change(!bar.classList.contains('voice-only'));
   }
   const inside=e=>{
     const r=button.getBoundingClientRect(),slop=mobile?13:3;
@@ -101,7 +131,7 @@ export function dictation(api,getConfig,toast,send,available){
   };
   button.oncontextmenu=e=>e.preventDefault();
   button.onpointerdown=e=>{
-    if(e.button!==0||talk.active||!e.isPrimary)return;
+    if(e.button!==0||talk.active||!e.isPrimary||mobile&&!bar.classList.contains('voice-only'))return;
     e.preventDefault();
     button.setPointerCapture(e.pointerId);
     pointer=e.pointerId;
@@ -120,6 +150,7 @@ export function dictation(api,getConfig,toast,send,available){
   };
   button.onpointercancel=button.onlostpointercapture=e=>{if(pointer===e.pointerId)reset();};
   button.onkeydown=e=>{
+    if(mobile&&!bar.classList.contains('voice-only'))return;
     if([' ','Enter'].includes(e.key)&&!e.repeat&&!talk.active){
       e.preventDefault();keyboard=true;talk.press();
     }

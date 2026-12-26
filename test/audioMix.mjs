@@ -1,0 +1,127 @@
+import {PetSound} from '../renderer/sound.js';
+import {tracks} from '../renderer/music.js';
+import {scoreGain, effectsGain, detailGain, callGain, purrGain} from '../renderer/mix.js';
+
+const platform=(await import('../shared/platform.js')).default ?? globalThis.QPetPlatform;
+const prefs=platform.preferences();
+const state={pet:{breed:'siamese'},stats:{mood:75,energy:80}};
+const pat={actionId:'pet',source:'ui',touch:{favorite:true}};
+const actor={action:'loaf'};
+
+// Exercise PetSound.unlock itself. Never create a hardware audio context.
+function open(ctx,settings=prefs) {
+  const mixer=new PetSound();
+  mixer.configure(settings);
+  const original=globalThis.AudioContext;
+  try {
+    globalThis.AudioContext=class { constructor(){return ctx;} };
+    mixer.unlock();
+  } finally {
+    if(original)globalThis.AudioContext=original;
+    else delete globalThis.AudioContext;
+  }
+  if(mixer.ctx!==ctx)throw Error('Offline mixer failed to start');
+  return mixer;
+}
+
+if(typeof window==='undefined') {
+  const {default:assert}=await import('node:assert/strict');
+  const param=()=>({
+    value:1, setValueAtTime(value){this.value=value;},
+    linearRampToValueAtTime(value,time){this.value=value;this.end=time;},
+    setTargetAtTime(value,time,seconds){this.value=value;this.fade=seconds;},
+    cancelAndHoldAtTime(){}
+  });
+  const node=()=>({connect(next){this.to=next;return next;},disconnect(){}});
+  const ctx={
+    state:'running',currentTime:0,destination:node(),
+    createGain:()=>({...node(),gain:param()}),
+    createBufferSource:()=>({...node(),playbackRate:param(),start(){},stop(){}}),
+    createBiquadFilter:()=>({...node(),frequency:param(),Q:param(),gain:param()}),
+    createDynamicsCompressor:()=>({...node(),threshold:param(),knee:param(),ratio:param(),attack:param(),release:param()})
+  };
+  for(const id of Object.keys(tracks))assert.ok(scoreGain(id)>1.5&&scoreGain(id)<2.3,id);
+  assert.equal(effectsGain(0),0);
+  for(let i=1;i<=100;i++)assert.ok(effectsGain(i/100)>effectsGain((i-1)/100));
+  assert.ok(effectsGain(1)>2 && detailGain('keytap')>1);
+  assert.ok(callGain('voice_collie1')>callGain('woof')&&callGain('bright')<1);
+  assert.equal(purrGain(prefs),1);
+
+  const m=open(ctx);
+  m.buffer=async()=>({duration:12});
+  m.music.start=()=>{};
+  const compressor=m.master.to;
+  assert.equal(m.music.gate.to,compressor);
+  assert.ok(compressor.threshold.value<0 && compressor.to.gain.value<=.84);
+  assert.equal(compressor.to.to,ctx.destination);
+  assert.equal(m.music.mix.gain.value,0);
+  const musicLevel=(opts={})=>{
+    m.music.nextCheck=0;
+    m.scene(actor,state,opts);
+    return m.music.level;
+  };
+  const normal=musicLevel(),busy=musicLevel({busy:true});
+  assert.ok(busy>normal*.5&&busy<normal);
+  assert.equal(await m.play(pat,state),true);
+  assert.equal(m.gain.to,m.purrBus);
+  assert.ok(musicLevel({busy:true})<busy);
+  m.configure({...prefs,purrVolume:15});
+  assert.ok(m.purrBus.gain.value<.5&&m.purrBus.gain.fade>0);
+  m.configure({...prefs,purrVolume:0});
+  assert.equal(m.source,null);
+  assert.equal(m.purrBus.gain.value,0);
+  assert.equal(await m.play(pat,state,{preview:true}),false);
+  assert.equal(musicLevel({purr:true}),normal);
+  assert.ok(!m.breath.clip);
+  m.configure(prefs);
+  musicLevel({purr:true});
+  await Promise.resolve();
+  assert.equal(m.breath.bus.to,m.purrBus);
+  m.configure({...prefs,voice:false});
+  assert.equal(m.breath.bus,null);
+  assert.equal(await m.play(pat,state,{preview:true}),false);
+  m.configure({...prefs,music:false});
+  assert.equal(m.music.level,null);
+  m.configure(prefs,true);
+  assert.equal(m.master.gain.value,0);
+  assert.equal(await m.play(pat,state,{preview:true}),false);
+  console.log('Audio mix: score normalization, shared output, busy ducking, live purr levels and mute passed.');
+}
+
+// Optional real MP3 / Web Audio check. On a blank page served from the project
+// in Chrome run await (await import('/test/audioMix.mjs')).offlineMix()
+export async function offlineMix() {
+  const results=[];
+  for(const rate of [44100,48000])for(const id of ['mutedPat','pat','snow','rain']) {
+    const ctx=new OfflineAudioContext(2,rate*12,rate);
+    // Offline contexts start suspended. The game checks that the surface is
+    // active before scheduling. Only startRendering below advances the clock.
+    const graph=new Proxy(ctx,{get(target,key) {
+      if(key==='state')return 'running';
+      const value=Reflect.get(target,key,target);
+      return typeof value==='function'?value.bind(target):value;
+    }});
+    const m=open(graph,{...prefs,volume:100,musicVolume:100,ambianceVolume:100,purrVolume:id==='mutedPat'?0:100});
+    if(id==='pat'||id==='mutedPat')await m.play(pat,state);
+    else {
+      await Promise.all([m.buffer('purr'),m.buffer(id==='rain'?'rainroom':'firewood')]);
+      const start=m.music.start.bind(m.music);
+      let track;
+      m.music.start=(...args)=>track=start(...args);
+      m.scene(actor,state,{immersive:true,purr:true,weather:id,welcome:true,previewTrack:'theme_siamese'});
+      if(!await track||!m.breath.bus||!m.room.bus)throw Error('Incomplete mix '+id);
+    }
+    const buffer=await ctx.startRendering();
+    let peak=0,power=0,attack=0;
+    for(let ch=0;ch<buffer.numberOfChannels;ch++){
+      const samples=buffer.getChannelData(ch);
+      for(const x of samples.subarray(0,rate/20))attack=Math.max(attack,Math.abs(x));
+      for(const x of samples){peak=Math.max(peak,Math.abs(x));power+=x*x;}
+    }
+    const rms=Math.sqrt(power/(buffer.length*buffer.numberOfChannels));
+    const meter={id,rate,peak,rms,attack};
+    if(!(id==='mutedPat'?peak===0:peak<.93&&rms>.05&&attack<.01))throw Error(JSON.stringify(meter));
+    results.push(meter);
+  }
+  return results;
+}

@@ -120,11 +120,11 @@ class Updates {
   }
 }
 
-function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked}){
+function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked,version}){
   // A portable ZIP is not an NSIS installation even when both run on Windows.
   const installed=app.isPackaged&&process.platform==='win32'&&
     fs.existsSync(path.join(path.dirname(process.execPath),'Uninstall QPet.exe'));
-  const channel=new Updates({version:app.getVersion(),platform:process.platform,arch:process.arch,
+  const channel=new Updates({version,platform:process.platform,arch:process.arch,
     installed,downloads:app.getPath('downloads'),
     progress:n=>panel()?.webContents.send('qpet:update-progress',n)});
   const links={home:release.origin,contributors:release.origin+'/graphs/contributors',

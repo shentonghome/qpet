@@ -133,6 +133,7 @@ export class YarnGame {
     const ray = new T.Raycaster(), floor=new T.Plane(V(0,1,0),0), point=V();
     const guide=e=>{
       if (!this.active || !this.walk || !this.camera) return;
+      if(this.ui.home)return this.ui.home.directWalk(e.clientX,e.clientY);
       ray.setFromCamera({x:2*e.clientX/innerWidth-1,y:1-2*e.clientY/innerHeight},this.camera);
       if (ray.ray.intersectPlane(floor,point)) this.walk.aim(point.x,point.z);
     };
@@ -175,17 +176,19 @@ export class YarnGame {
     if(state.sick || state.stats.energy<16) return this.ui.toast('今天先陪它休息一会儿吧');
     if(!this.api.playYarn(true,0,mode)) return;
     this.mode=mode;
+    // The desktop owner acknowledges the toy over IPC. Until its first
+    // posture arrives, the previous rendered pose is not an interruption.
+    this.awaitPose=this.api.desktop?2.5:0;
     this.walk=mode==='stroll'?new Stroll():null;
     this.active=true;
     this.sensing=config.capabilities.tilt && config.experience.tilt;
     this.ball=this.walk?null:new RollingBall();
     const dog=window.QPetCore.getBreed(state.pet.breed).species==='dog';
     const group=this.group=new T.Group();
-    const mat=playMat(dog);
-    group.add(mat);
+    const mat=this.ui.home?null:playMat(dog);
+    if(mat)group.add(mat);
     if (this.walk) {
-      mat.position.z=0;
-      mat.scale.set(1.29,1.14,1);
+      if(mat){mat.position.z=0;mat.scale.set(1.29,1.14,1);}
       const marker=this.marker=new T.Mesh(new T.RingGeometry(.176,.209,32),
         new T.MeshBasicMaterial({color:0xfffcdd,transparent:true,opacity:.84,depthWrite:false}));
       marker.rotation.x=-Math.PI/2;
@@ -202,11 +205,13 @@ export class YarnGame {
     this.root.style.setProperty('--vista','url("../renderer/places/'+state.pet.breed+'.webp")');
     document.body.classList.add('playing-yarn');
     this.counter.textContent='接球 0 次';
-    this.note.textContent=this.sensing?'轻轻倾斜，或轻点传球':'手指拨球，或轻点传球';
+    this.note.textContent=this.api.desktop?'拖动毛线球，或点击传球':
+      this.sensing?'轻轻倾斜，或轻点传球':'手指拨球，或轻点传球';
     if(this.walk){
       this.counter.textContent='一起散步';
-      this.note.textContent=this.sensing?'轻倾设备带路，也可以点地面':'点点地面，带它走一走';
-      this.pad.setAttribute('aria-label','点地面带伙伴散步');
+      this.note.textContent=this.ui.home?(this.sensing?'轻倾或点地面，唤它来散步':'点点地面，唤它来散步'):
+        this.sensing?'轻倾设备带路，也可以点地面':'点点地面，带它走一走';
+      this.pad.setAttribute('aria-label',this.ui.home?'点点地面，唤它来散步':'点地面带伙伴散步');
     } else this.pad.setAttribute('aria-label','拨动毛线球');
     this.pad.focus({preventScroll:true});
   }
@@ -217,6 +222,7 @@ export class YarnGame {
       this.active=false;
       this.pointer=null;
       document.body.classList.remove('playing-yarn');
+      if(this.walk)this.ui.home?.endGuide();
       this.api.playYarn(false,this.walk?.steps??this.ball.hits,this.mode);
       if(this.ball?.hits && !immediately) this.ui.toast('一起接了 '+this.ball.hits+' 次球');
     }
@@ -230,24 +236,34 @@ export class YarnGame {
     if(!this.group || !actor) return;
     this.actor=actor;
     const ball=this.ball;
-    if (this.active && (actor.mods.sleeping || (this.walk ?
-      actor.action!=='stand' || this.walk.time>90 : actor.action!=='sit' || ball.seconds>90))) this.finish();
+    const ready=actor.action===(this.walk?'stand':'sit');
+    if(ready)this.awaitPose=0;
+    if(this.active&&!ready&&!actor.mods.sleeping&&this.awaitPose>0){
+      this.awaitPose-=dt;
+      this.group.visible=false;
+      return;
+    }
+    this.group.visible=true;
+    if(this.active&&(actor.mods.sleeping||!ready||(this.walk?this.walk.time:ball.seconds)>90))this.finish();
     this.mix=clamp(this.mix+dt*(this.active?2.2:-3.6));
     if(!this.mix) return this.finish(true);
     const k=smooth(0,1,this.mix);
     this.group.scale.setScalar(k);
     if(!this.active) return;
     if (this.walk) {
-      this.walk.advance(dt,actor);
+      if(this.ui.home)this.ui.home.guided(actor,dt,this.walk,this.marker);
+      else this.walk.advance(dt,actor);
       const goal=this.walk.destination;
-      this.marker.visible=!!goal;
+      if(!this.ui.home)this.marker.visible=!!goal;
       if(goal) {
         this.marker.position.set(goal.x,.024,goal.z);
         this.marker.scale.setScalar(1+.15*Math.sin(this.walk.time*4.6));
       }
       const n=this.walk.steps;
-      if(n!==this.previousSteps) this.counter.textContent=n?'一起走了 '+n+' 步':'一起散步';
-      this.previousSteps=n;
+      if(n!==this.previousSteps && !(this.walk.time<this.walk.pauseUntil)) {
+        this.counter.textContent=n?'一起走了 '+n+' 步':'一起散步';
+        this.previousSteps=n;
+      }
       return;
     }
     const {x,z,hits}=ball;
@@ -256,8 +272,8 @@ export class YarnGame {
       this.counter.textContent='接球 '+ball.hits+' 次';
       this.ui.hit();
     }
-    this.shadow.position.set(ball.x,-0.009,ball.z);
-    this.wool.position.set(ball.x,ball.radius+0.035,ball.z);
+    this.shadow.position.set(ball.x,this.ui.home?.world?.group?.visible?.11:-.009,ball.z);
+    this.wool.position.set(ball.x,ball.radius+(this.ui.home?.12:.035),ball.z);
     const distance=Math.hypot(ball.x-x,ball.z-z);
     if (distance>0.0001) {
       this.rollAxis.set(ball.z-z,0,x-ball.x).normalize();

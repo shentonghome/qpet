@@ -458,7 +458,7 @@ export class Accessories {
     this.comfort.update(a);
     const id = a.action;
     const key =
-      a.carried>.012 ? 'carry' : id === 'sharpen_claws'
+      a.carried>.012 ? 'carry' : id === 'sharpen_claws' && !a.treeScratch
         ? 'scratchBoard'
         : id === 'invite' || id==='bring_gift'
           ? 'offer'

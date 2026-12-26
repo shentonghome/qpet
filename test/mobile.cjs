@@ -11,7 +11,7 @@ const {stage,web} = require('../scripts/stage-android.cjs');
 const dir = path.resolve(__dirname,'../dist/mobile-check');
 if (!process.versions.electron) {
   stage();
-  const p=spawnSync(require('electron'),[__filename],{stdio:'inherit',timeout:140000,windowsHide:true});
+  const p=spawnSync(require('electron'),[__filename],{stdio:'inherit',timeout:300000,windowsHide:true});
   if (p.error) throw p.error;
   process.exit(p.status ?? 1);
 }
@@ -22,15 +22,18 @@ app.setPath('userData',path.join(dir,'test-profile'));
 app.commandLine.appendSwitch('force-device-scale-factor','1');
 let save='', backup='', imported='', picker, floatingRequested=0, roomRequested=0;
 let qa='',authorized=false;
-const surface={platform:'android',tablet:false,floating:false,paused:false,docked:null,tilt:true};
+const version=require('../package.json').version;
+const surface={platform:'android',version,tablet:false,floating:false,paused:false,docked:null,tilt:true};
 let sensing=false,weatherCalls=0,locateCalls=0;
 const errors=[];
-let requestPermission=true, dictateId=0;
+const dragEvents=[];
+let requestPermission=true, dictateId=0, transcript='窗边的朋友';
 const careConfig={private:true,allowed:false};
 let incomingCare='';
 let link={llm:{baseUrl:'https://test.invalid',model:'mock',enabled:false,contextSize:8192},autonomySeconds:45,sleepAutonomyMinutes:45};
 ipcMain.on('test:mobile',(e,method,value,operation)=>{
   let reply=null;
+  if(['beginDragAt','dragBy','endDrag'].includes(method)) dragEvents.push([method,value,operation]);
   if(method==='mediaPlayers') reply=1;
   if(method==='takeCare'){reply=incomingCare;incomingCare='';}
   if(method==='carePreferences')reply=JSON.stringify(careConfig);
@@ -44,7 +47,7 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     if(operation==='start'||operation.startsWith('start:'))dictateId=value;
     else if(dictateId){
       const id=dictateId,sender=e.sender;
-      const data={text:operation==='stop'?'窗边的朋友':''};
+      const data={text:operation==='stop'?transcript:''};
       setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+id+','+JSON.stringify(JSON.stringify(data))+')'),40);
       dictateId=0;
     }
@@ -64,7 +67,8 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
   }
   if(method==='update'){
     const sender=e.sender;
-    const payload=operation==='check'?{version:'0.5.1',latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
+    const newer=version.replace(/^\d+/,major=>String(Number(major)+1));
+    const payload=operation==='check'?{version:newer,latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
       operation==='download'?{file:'qpet.apk',downloaded:true}:
       operation==='open'&&requestPermission?{permission:true}:{opened:true};
     if(operation==='open')requestPermission=false;
@@ -148,6 +152,7 @@ app.whenReady().then(async()=>{
   w.show();
   await until("document.querySelectorAll('#choices button').length===15");
   await until("document.querySelector('#preview').dataset.breed==='siamese'");
+  assert.equal(await js("!!document.body.dataset.parcel"),false);
   await snap('welcome');
   const mounts={};
   for(const id of ['siamese','british','orange','ragdoll','devon','samoyed','yorkie']){
@@ -178,14 +183,20 @@ app.whenReady().then(async()=>{
   await until("window.__qpetReady");
   assert.equal((await api('getState()')).pet.name,'柚子');
   assert.equal((await api('bootstrap()')).presence.surprisesReady,false);
-  if(await js("document.body.dataset.parcel==='home'")){
+  if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
+    assert.equal(await js("document.body.dataset.parcel"),'home');
+    assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length)"));
     await wait(735);
     await snap('home-parcel');
     await click('#skipParcel');
   }
   assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('柚子')"));
   await snap('guide');
-  await click('[data-skip]');
+  for(let step=0;step<3;step++)await click('#firstSteps [data-next]');
+  await click('#firstSteps [data-connect]');
+  await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#brain:not([hidden])') && document.querySelector('#settingsSheet').contentDocument.querySelector('#btnClose').onclick");
+  await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#btnClose').click()");
+  await until("!document.querySelector('#settingsSheet')");
   await snap('room');
   const choose=id=>click('[data-choose="'+id+'"]');
   await click('#roomMenu');
@@ -257,9 +268,14 @@ app.whenReady().then(async()=>{
   const frame="document.getElementById('settingsSheet').contentDocument";
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
-  await inside("($('#btnAbout').click(), $('#releaseAction').click())");
+  await inside("$('#btnAbout').click()");
+  const checkVersion=async()=>assert.deepEqual(await inside("[$('#version').textContent,$('#aboutVersion').textContent]"),['v'+version,'v'+version]);
+  await checkVersion();
+  await snap('about-version');
+  await inside("$('#releaseAction').click()");
   const nextUpdate=expr=>until(frame+".querySelector('#releaseAction').dataset.op==='"+expr+"'");
   await nextUpdate('download');
+  await checkVersion();
   assert.ok(await inside("$('#about').scrollWidth<=$('#about').clientWidth+1 && !$('#releaseNotes b') && $('#releaseNotes div').textContent==='<b>Hello</b>'"));
   await inside("$('#releaseAction').click()");
   await until(frame+".querySelector('#downloadProgress').value===63");
@@ -322,7 +338,7 @@ app.whenReady().then(async()=>{
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['orange',null,null]);
   assert.equal(weatherCalls+locateCalls,0);
   await inside("$('[data-tab=desktop]').click()");
-  assert.equal(await inside("$('#inWeatherEnabled').checked"),false);
+  assert.equal(await inside("$('#inWeatherEnabled').checked"),true);
   await inside("($('#inWeatherMode').value='open-meteo',$('#inWeatherMode').dispatchEvent(new Event('change')))");
   await inside("$('#getLocation').click()");
   await until(frame+".getElementById('locationHint').textContent.includes('无法定位')");
@@ -362,6 +378,7 @@ app.whenReady().then(async()=>{
   await reload;
   await until('window.__qpetReady');
   assert.ok((await api('getState()')).blanket);
+  assert.equal(await js("!!document.body.dataset.parcel"),false);
   await api("chat('起床')");
   const lastDrink=(await api('getState()')).life.lastCare.water;
   await change({paused:true});
@@ -378,6 +395,7 @@ app.whenReady().then(async()=>{
   const beforeLab=(await api('getState()')).life.lastCare;
   await click('#roomPreferences');
   await until(frame+".getElementById('version')?.onclick");
+  await checkVersion();
   assert.ok(await inside("$('#debugLink').hidden"));
   await inside("Array.from({length:5},()=>$('#version').click())");
   await until("document.querySelector('#settingsSheet.lab')&&"+frame+".querySelector('[data-clip=loaf_paws]')");
@@ -432,14 +450,30 @@ app.whenReady().then(async()=>{
   assert.deepEqual((await api('getState()')).life.lastCare,beforeLab);
   assert.equal(JSON.parse(save).config.debugUnlocked,true);
   await click('#roomChat');
-  await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
-  await until("document.getElementById('dictate').dataset.voice==='listening'");
-  await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
-  await until("document.getElementById('voiceState').hidden&&!document.getElementById('chatSend').disabled");
+  assert.ok(await js("!!document.querySelector('#chatInput').clientWidth&&!document.querySelector('#dictate').clientWidth"));
+  await js("document.querySelector('#chatInput').value='草稿'");
+  await click('#chatMode');
+  assert.ok(await js("!document.querySelector('#chatInput').clientWidth&&!!document.querySelector('#dictate').clientWidth&&!document.querySelector('#chatSend').clientWidth"));
+  await click('#chatMode');
+  assert.equal(await js("document.querySelector('#chatInput').value"),'草稿');
+  await js("document.querySelector('#chatInput').value=''");
+  await click('#chatMode');
+  const speak=async()=>{
+    await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
+    await until("document.getElementById('dictate').dataset.voice==='listening'");
+    await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
+    await until("document.getElementById('voiceState').hidden&&!document.getElementById('chatSend').disabled");
+  };
+  await speak();
   assert.ok(await js("!document.getElementById('chatInput').value && !document.getElementById('voiceState').textContent"));
-  await js("document.querySelector('#chatInput').value='来只蝴蝶'");
-  await click('#chatSend');
+  assert.ok(await js("document.querySelector('#voiceCaption').hidden && !document.querySelector('#voiceCaption').textContent"));
+  await api("saveConfig({experience:{voiceCaptions:true}})");
+  transcript='来只蝴蝶';
+  await speak();
   assert.equal(await js("document.querySelector('#chatbar').classList.contains('hidden')"),true);
+  assert.ok(await js("document.querySelector('#voiceCaption').clientHeight>0 && document.querySelector('#voiceCaption').textContent==='来只蝴蝶'"));
+  await until("document.querySelector('#voiceCaption').hidden && !document.querySelector('#voiceCaption').textContent");
+  await api("saveConfig({experience:{voiceCaptions:false}})");
   await click('#roomYarn');
   await until("document.body.classList.contains('playing-yarn')");
   assert.ok(sensing);
@@ -492,6 +526,7 @@ app.whenReady().then(async()=>{
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   await inside("$('[data-tab=desktop]').click()");
   assert.ok(await inside("!$('#tabletMode').hidden"));
+  await checkVersion();
   await snap('tablet');
   assert.ok(await inside("!$('#localBackup').hidden"));
   await inside("$('#saveBackup').click()");
@@ -508,6 +543,7 @@ app.whenReady().then(async()=>{
   assert.equal(prefs.voice,false);
   await resize(168,224);
   await change({floating:true});
+  assert.equal((await api('bootstrap()')).config.version,version);
   await js("window.presenceEvents=[]; window.stopPresence=qpet.onPresence(v=>presenceEvents.push(v)); true");
   await change({locked:true,paused:true});
   assert.deepEqual(await js("presenceEvents.at(-1)"),{away:true,surprisesReady:false});
@@ -565,7 +601,8 @@ app.whenReady().then(async()=>{
     await touch('End');
     assert.ok(await js("document.querySelector('.float-controls').classList.contains('open')"),
       'releasing the grip must not choose a menu action');
-    await touch('Start',[Math.floor(width/2),Math.floor(height/2)]);
+    const [x,y]=await js("(()=>{const r=document.querySelector('#floatBack').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()");
+    await touch('Start',[x,y]);
     await touch('End');
     await change({floating:false,large:false});
     await layout(390,825);
@@ -579,6 +616,75 @@ app.whenReady().then(async()=>{
     })`));
   }
   assert.equal(roomRequested,3);
+  // Home, unlike "start floating", reparents an existing WebView without
+  // closing its modal dialogs. Exercise both orders of resize and resume.
+  // DevTools touch input sets screenX/Y to zero. Supply the missing screen
+  // coordinates for this stationary mock window while keeping real hit tests.
+  await js(`for (const event of ['pointerdown','pointermove']) {
+    document.getElementById('floatTouch').addEventListener(event,e=>{
+      if(!e.screenX && !e.screenY) Object.defineProperties(e,{
+        screenX:{value:100+e.clientX},screenY:{value:200+e.clientY}
+      });
+    },true);
+  } true`);
+  await change({keepFloating:true});
+  await click('#roomPreferences');
+  await until(frame+".getElementById('btnClose')?.onclick");
+  await inside("$('#inName').value='未保存的昵称'");
+  await inside("$('#btnAbout').click()");
+  for (const lab of [false,true]) {
+    if (lab) {
+      await inside("$('#debugLink').click()");
+      await until("document.querySelector('#settingsSheet.lab')&&"+frame+".querySelector('[data-clip=loaf_paws]')");
+      await inside("$('[data-clip=loaf_paws]').click()");
+      await until("document.getElementById('stage').dataset.preview==='loaf_paws'");
+      await inside("$('#clipPause').click()");
+    }
+    await change({paused:true,focused:false});
+    assert.ok(await js("document.getElementById('settingsSheet').hidden && !document.getElementById('settingsSheet').getClientRects().length"));
+    const [width,height]=lab?[148,192]:[88,112];
+    if (!lab) await layout(width,height);
+    await change({floating:true,paused:false,focused:true,large:lab});
+    if (lab) await layout(width,height);
+    await wait(150);
+    await checkSurface(width,height);
+    assert.equal((await api('bootstrap()')).config.settingsOpen,false);
+    assert.ok(await js("!document.getElementById('settingsSheet').getClientRects().length && !document.getElementById('stage').dataset.preview"));
+    assert.equal(await js("document.elementFromPoint(44,56).id"),'floatTouch');
+    await snap(lab?'floating-from-debug':'floating-from-about');
+    dragEvents.length=0;
+    await js(`window.__gripTrace=[];for (const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])
+      window.addEventListener(t,e=>__gripTrace.push([e.type,e.target.id,e.isPrimary,e.clientX,e.clientY,Math.round(performance.now())]),true);true`);
+    await touch('Start',[34,40]);
+    await touch('Move',[60,68]);
+    await touch('End');
+    assert.deepEqual(dragEvents.map(e=>e[0]),['beginDragAt','dragBy','endDrag'],JSON.stringify(await js('__gripTrace')));
+    assert.equal(dragEvents[0][1],34);
+    assert.deepEqual(dragEvents[1].slice(1),[26,28]);
+    await touch('Start',[44,50]);
+    await until("document.querySelector('.float-controls.open')");
+    await touch('End');
+    await click('#floatBack');
+    await change({floating:false,large:false});
+    await layout(390,825);
+    await wait(150);
+    assert.equal((await api('bootstrap()')).config.settingsOpen,true);
+    assert.ok(await js("document.getElementById('settingsSheet').clientWidth===390 && !document.getElementById('settingsSheet').inert"));
+    assert.equal(await inside("$('#inName').value"),'未保存的昵称');
+    assert.equal((await api('getState()')).pet.name,'柚子');
+    if (!lab) {
+      await checkSurface(390,825);
+      assert.ok(await inside("$('#about').open"));
+      await checkVersion();
+      await inside("$('#closeAbout').click()");
+    } else {
+      assert.ok(await js("document.querySelector('#settingsSheet.lab') && document.getElementById('stage').clientHeight<400"));
+      assert.ok(await inside("!$('#clipList .active') && $('#clipPause').textContent==='暂停'"));
+    }
+  }
+  assert.equal(roomRequested,5);
+  await inside("$('#btnClose').click()");
+  await until("!document.querySelector('#settingsSheet')");
   await wc.debugger.sendCommand('Emulation.clearDeviceMetricsOverride');
   await resize(780,372);
   await change({floating:false,docked:null,tablet:false});
@@ -664,9 +770,76 @@ app.whenReady().then(async()=>{
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['siamese',null,null,null]);
   await wait(900);
   assert.ok(await js("document.querySelector('#slotUnlock').hidden"));
+  // Both surfaces use one session, but the world and edit controls must
+  // never escape the activity. A transient screen switch preserves a draft.
+  const base=(await api('bootstrap()')).config;
+  assert.equal(base.littleWorld,false);
+  assert.equal(base.floatBedding,'off');
+  assert.equal(base.bedding,'auto');
+  await click('#worldMode');
+  await until("document.body.classList.contains('in-world')");
+  await wait(800);
+  await snap('little-world');
+  await click('#seedBox');
+  await until("document.querySelector('#gardenBook[open] [data-op=harvest]')");
+  await wait(1100);
+  await snap('garden');
+  await click('#gardenBook [data-op=harvest]');
+  await until("document.querySelector('#gardenBook [data-op=plant]')");
+  assert.equal(JSON.parse(save).config.garden.stock.pumpkin,3);
+  await click('#gardenBook [data-op=plant][data-id=carrot]');
+  await click('#gardenBook [data-op=water]');
+  assert.equal(JSON.parse(save).config.garden.plots[0].watered,true);
+  await click('#gardenBook nav [data-garden-tab=kitchen]');
+  await click('#gardenBook [data-recipe=pumpkinMeal]');
+  await click('#gardenBook [data-op=craft]');
+  assert.equal(JSON.parse(save).config.garden.stock.pumpkinMeal,1);
+  await click('#gardenClose');
+  await click('#furnish');
+  await until("document.body.classList.contains('arranging')");
+  await click('#catalog [data-type=cushion]');
+  await click('#studioTurn');
+  await click('[data-color="3"]');
+  await snap('furnish');
+  assert.ok(await js(`(async()=>{
+    const sprite=new Image();
+    sprite.src=new URL('../mobile/tiles.webp',document.baseURI).href;
+    await sprite.decode();
+    return sprite.naturalWidth>100&&sprite.naturalHeight>100;
+  })()`));
+  assert.equal(JSON.parse(save).config.habitat.items.length,32);
+  await change({floating:true,large:false,paused:false});
+  await resize(88,112);
+  assert.ok(await js("['#studio','#worldMode','#waypoint','#roomHeart','#places'].every(s=>!document.querySelector(s).getClientRects().length)"));
+  await snap('mini-from-editor');
+  await resize(390,825);
+  await change({floating:false});
+  await until("document.body.classList.contains('arranging')");
+  await click('#studioSave');
+  await until("!document.body.classList.contains('arranging')");
+  const savedHouse=JSON.parse(save).config.habitat;
+  assert.equal(savedHouse.items.length,33);
+  assert.equal(savedHouse.items.at(-1).color,3);
+  assert.equal(savedHouse.items.at(-1).q,1);
+  await click('#places');
+  await click('[data-zone="1"]');
+  await until("document.querySelector('#zoneTiles button:nth-child(2)').getAttribute('aria-pressed')==='true'");
+  await click('#placesClose');
+  await click('#worldMode');
+  assert.equal(JSON.parse(save).config.littleWorld,false);
+  await click('#seedBox');
+  await until("document.querySelector('#gardenBook[open][data-page=bag]')");
+  await click('#gardenBook [data-recipe=pumpkinMeal]');
+  await click('#gardenBook [data-op=serve]');
+  await until("!document.querySelector('#gardenBook').open");
+  assert.equal(JSON.parse(save).config.garden.stock.pumpkinMeal,0);
+  assert.equal(JSON.parse(save).config.garden.stock.pumpkin,2);
+  assert.equal(JSON.parse(save).config.habitat.items.length,33);
+  await click('#roomHeart');
+  await until(frame+".querySelector('[data-tab=brain].active')");
   assert.deepEqual(errors,[]);
   wc.debugger.detach();
   assert.equal(weatherCalls,1);
-  console.log('Mobile renderer: opt-in weather, 3D walk, adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet, dock handoff, backup/restore and reduced-motion slot unlock passed.');
+  console.log('Mobile renderer: weather, editable world, 3D walk, adoption, real tap/stroke/orbit/hold, sleep, blanket, preferences, reload, phone/tablet, dock handoff, backup/restore and reduced-motion slot unlock passed.');
   app.quit();
 }).catch(e=>{console.error(e);app.exit(1);});

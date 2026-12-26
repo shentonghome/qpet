@@ -1,8 +1,10 @@
 import { BedPlayer, restful, eventCue, doveBuffer } from './ambience.js';
 import { MusicDirector, hold } from './music.js';
 import { MotionCues, motionClips } from './motionAudio.js';
+import { WorldSound } from './worldSound.js';
 
 import { voices, vocalCue, CallHistory } from './voices.js';
+import { effectsGain, detailGain, callGain, outputBus, purrBus, purrGain } from './mix.js';
 export {voices};
 
 // A single local mixer per surface. Touch devices unlock it on interaction.
@@ -68,12 +70,14 @@ export class PetSound {
     this.volume = prefs.sound && !this.quiet ? Math.pow(prefs.volume / 100, 1.28) : 0;
     if (!this.volume) this.stop();
     if(!prefs.ambiance||this.quiet)this.room.stop();
-    if(!prefs.voice||!prefs.purr||!prefs.purrVolume||!this.volume)this.breath.stop();
-    if (prefs.voice===false || (!prefs.purr && this.clip === 'purr')) this.stopVoice();
+    const purr=purrGain(prefs);
+    if(this.purrBus)this.purrBus.gain.setTargetAtTime(purr,this.ctx.currentTime,.23);
+    if(!prefs.voice||!purr||!this.volume)this.breath.stop();
+    if (prefs.voice===false || (!purr && this.clip === 'purr')) this.stopVoice();
     for (const cue of this.cues) {
       if ((!prefs.chimes && cue.bell) || (prefs.voice === false && cue.clip === 'dove-coo')) this.fadeCue(cue);
     }
-    if (this.master) this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, docked?.58:.16);
+    if (this.master) this.master.gain.setTargetAtTime(effectsGain(this.volume), this.ctx.currentTime, docked?.58:.16);
   }
   unlock() {
     this.music.lastInput = Date.now();
@@ -82,15 +86,10 @@ export class PetSound {
       if (!this.ctx) {
         this.ctx = new AudioContext({ latencyHint: 'interactive' });
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.volume;
+        this.master.gain.value = effectsGain(this.volume);
         // Share headroom between calls, purring, room tone and the score.
-        const mix=this.ctx.createDynamicsCompressor();
-        mix.threshold.value=-6;
-        mix.knee.value=5;
-        mix.ratio.value=14;
-        mix.attack.value=.003;
-        mix.release.value=.19;
-        mix.connect(this.ctx.destination);
+        const mix=outputBus(this.ctx);
+        this.purrBus=purrBus(this.ctx,this.master,this.prefs);
         this.master.connect(mix);
         this.music.attach(this.ctx,mix);
       }
@@ -120,6 +119,7 @@ export class PetSound {
       (0.84 - 0.16 * Math.cos(time * 2.14));
   }
   stop() {
+    this.worldSounds?.stop();
     this.breath.stop();
     this.room.stop();
     this.special=null;
@@ -152,6 +152,15 @@ export class PetSound {
     if (!data || (owner?owner!==this.special:motion!==this.motion) || !this.volume || this.ctx.state !== 'running') return;
     this.startEffect(cue, data, owner);
   }
+  // Ground contacts must not restart the minutes-long voice cooldown,
+  // interrupt a chirp or duck the music on every single paw.
+  foley(kind,opts) {
+    if(!this.volume||this.quiet||this.ctx?.state!=='running'||!this.master)return false;
+    try {
+      this.worldSounds??=new WorldSound(this.ctx,this.master);
+      return this.worldSounds.play(kind,opts);
+    } catch { return false; }
+  }
   doveCue(kind, owner = null) {
     if (!this.volume || this.quiet || this.ctx?.state !== 'running') return;
     if (kind !== 'coo' && kind !== 'wings') return;
@@ -171,7 +180,7 @@ export class PetSound {
     const ctx = this.ctx;
     const gain = ctx.createGain(), source = ctx.createBufferSource();
     const playing = {gain, source, bell, clip:cue.clip, owner};
-    gain.gain.value = cue.level;
+    gain.gain.value = cue.level*detailGain(cue.clip);
     source.buffer = data;
     source.playbackRate.value = cue.rate;
     source.connect(gain).connect(this.master);
@@ -214,16 +223,17 @@ export class PetSound {
   scene(actor,state,opts) {
     const direct=opts.feature?.preview;
     const silent=this.quiet||!this.volume||opts.night||state.preferences?.quiet||this.ctx?.state!=='running';
+    if(silent)this.worldSounds?.stop();
     const dream=actor.dream;
     const dog=!voices[state.pet.breed]?.purr;
     const v=this.prefs;
-    const purring=!!(opts.purr&&!dog&&!silent&&v.purr&&v.voice&&!state.sick&&restful.has(actor.layer?.base||actor.action));
+    const purring=!!(opts.purr&&!dog&&!silent&&purrGain(v)&&v.voice&&!state.sick&&restful.has(actor.layer?.base||actor.action));
     if(purring && this.clip==='purr')this.stopVoice();
-    this.breath.update(purring?'purr':null, v.purrVolume/58,voices[state.pet.breed]?.purr);
-    const duck=!!(this.clip||this.cues.size||opts.busy);
+    this.breath.update(purring?'purr':null, .79,voices[state.pet.breed]?.purr);
+    const duck=!!(this.clip||this.cues.size);
     const room=(!silent&&v.ambiance&&opts.weather&&(opts.immersive||opts.weatherBrief))?
         (opts.weather==='rain'?'rainroom':'firewood'):null;
-    this.room.update(room, v.ambianceVolume/100*(room==='firewood'?1.53:.67)*(duck?.43:1));
+    this.room.update(room, v.ambianceVolume/100*(room==='firewood'?1.53:.67)*(duck||opts.busy ? .43 : 1));
     this.music.update(state,actor,{...opts,birthday:this.partyUntil>Date.now(), duck:duck||purring});
     const feature=!silent && (direct||(!opts.busy&&v.autoVoice)) ?
       (opts.feature?.visitor ? opts.feature : dream&&v.voice ? actor.sleepStart+'-'+dream.slot : null) : null;
@@ -307,7 +317,7 @@ export class PetSound {
         (now < this.nextAuto || !this.prefs.autoVoice || Math.random() >= (voices[state.pet.breed]?.chance || 0)))))
       return false;
     const cue = opts.cue || chooseSound(event, state, Math.random, this.history);
-    if (this.prefs.voice===false || !cue || (cue.clip === 'purr' && !this.prefs.purr)) return false;
+    if (this.prefs.voice===false || !cue || (cue.clip === 'purr' && !purrGain(this.prefs))) return false;
     this.stopVoice();
     const ticket = this.epoch;
     this.clip = cue.clip;
@@ -336,11 +346,12 @@ export class PetSound {
         gain.gain.linearRampToValueAtTime(cue.level * cycle * fade, t + x);
       }
     } else {
-      gain.gain.linearRampToValueAtTime(cue.level, t + 0.024);
-      gain.gain.setValueAtTime(cue.level, t + dur - 0.064);
+      const level=cue.level*callGain(cue.clip);
+      gain.gain.linearRampToValueAtTime(level, t + 0.024);
+      gain.gain.setValueAtTime(level, t + dur - 0.064);
       gain.gain.linearRampToValueAtTime(0, t + dur);
     }
-    source.connect(gain).connect(this.master);
+    source.connect(gain).connect(cue.clip==='purr' ? this.purrBus : this.master);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();

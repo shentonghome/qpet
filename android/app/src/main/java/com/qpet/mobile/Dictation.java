@@ -24,32 +24,45 @@ final class Dictation {
     private final MainActivity owner;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private SpeechRecognizer engine;
+    private OfflineVoice offline;
     private int current;
     private boolean listening,processing;
-    private final Runnable deadline=()->finish(null,"听写已结束，请再试一次");
+    private final Runnable deadline=()->finish(null,offline!=null&&!processing?
+        OfflineVoice.TOO_LONG:"听写已结束，请再试一次");
 
     Dictation(MainActivity owner){this.owner=owner;}
 
     void request(int id,String tag){
+        if(id<=0||id==current)return;
         cancel();
         current=id;
-        if(!owner.isVisible()||Build.VERSION.SDK_INT<31){
+        if(!owner.canDictate()){
             finish(null,"本机听写不可用，请用键盘输入");return;
         }
         try{
-            if(!SpeechRecognizer.isOnDeviceRecognitionAvailable(owner)){
+            Locale locale=Locale.forLanguageTag(tag);
+            if(locale.getLanguage().isEmpty())locale=Locale.getDefault();
+            boolean chinese=locale.getLanguage().equals("zh");
+            if(!chinese&&(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(owner))){
                 finish(null,"未发现本机听写服务，可使用输入法听写");return;
             }
             if(owner.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
                 // A system permission sheet ends the original press. Never
                 // start listening after the user has already lifted a finger.
                 finish(null,"授权后请重新按住说话");
-                owner.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},PERMISSION);
+                owner.askPermission(Manifest.permission.RECORD_AUDIO,PERMISSION);
                 return;
             }
+            if(chinese){
+                offline=new OfflineVoice();
+                listening=true;
+                handler.postDelayed(deadline,OfflineVoice.MAX_PRESS_MS);
+                offline.begin(owner,(text,error)->{if(current==id)finish(text,error);});
+                return;
+            }
+            if(Build.VERSION.SDK_INT<31){finish(null,"本机听写不可用，请用键盘输入");return;}
             engine=SpeechRecognizer.createOnDeviceSpeechRecognizer(owner);
-            Locale locale=Locale.forLanguageTag(tag);
-            String lang=locale.getLanguage().isEmpty()?Locale.getDefault().toLanguageTag():locale.toLanguageTag();
+            String lang=locale.toLanguageTag();
             Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,lang)
@@ -90,7 +103,8 @@ final class Dictation {
     }
 
     private void start(int id,Intent intent){
-        if(current!=id||engine==null||!owner.isVisible())return;
+        if(current!=id||engine==null||listening||processing)return;
+        if(!owner.canDictate()){cancel();return;}
         try{
             engine.setRecognitionListener(new RecognitionListener(){
                 public void onReadyForSpeech(Bundle params){}
@@ -119,15 +133,26 @@ final class Dictation {
 
     void stop(){
         if(current==0||processing)return;
+        if(offline!=null){
+            offline.stop();
+            processing=true;
+            // Decoding begins on release. A long press must not use up the
+            // recognition budget on slower, CPU-only devices.
+            handler.removeCallbacks(deadline);
+            handler.postDelayed(deadline,15000);
+            return;
+        }
         if(!listening){finish(null,"请按住说完再松开");return;}
-        try{engine.stopListening();listening=false;}
+        try{processing=true;listening=false;engine.stopListening();}
         catch(RuntimeException ignored){cancel();}
     }
     void cancel(){if(current!=0)finish(null,null);}
     private void finish(String text,String error){
         int id=current;
+        if(id==0)return;
         current=0;
         handler.removeCallbacks(deadline);
+        if(offline!=null){offline.cancel();offline=null;}
         if(engine!=null){
             try{if(listening)engine.cancel();}catch(RuntimeException ignored){}
             try{engine.destroy();}catch(RuntimeException ignored){}
@@ -135,7 +160,7 @@ final class Dictation {
         }
         listening=processing=false;
         try{
-            JSONObject answer=new JSONObject().put("text",text).put("error",error);
+            JSONObject answer=new JSONObject().put("text",owner.canDictate()?text:null).put("error",error);
             PetSession.get(owner).hostResult(id,answer);
         }catch(Exception ignored){}
     }

@@ -7,6 +7,8 @@ import {setupHome} from './home.js';
 import {catalog} from './catalog.js';
 import { PetSound } from './sound.js';
 import { chooseTrack, tracks } from './music.js';
+import { installPickers } from './picker.js';
+installPickers();
 const audition = new PetSound();
 const $ = (s) => document.querySelector(s);
 const qpet = window.qpet;
@@ -131,7 +133,19 @@ function currentLesson(){
 }
 for(const el of ['#meeting','#less','#forgetHabits'])$(el).onchange=()=>coachingDrafts.set(selectedBreed,currentLesson());
 const wardrobeDrafts=new Map();
-let fitting=null,renderLookTimer;
+let fitting=null,renderLookTimer,holdFittingUntil=0;
+const swatches=document.querySelectorAll('[data-dye]');
+function reflectDye(){
+  for(const button of swatches)button.setAttribute('aria-pressed',String(button.dataset.dye===$('#wearColor').value));
+}
+for(const button of swatches) {
+  button.style.setProperty('--dye',button.dataset.dye);
+  button.onclick=()=>{
+    $('#wearColor').value=button.dataset.dye;
+    $('#wearColor').dispatchEvent(new Event('input',{bubbles:true}));
+  };
+}
+$('#wearColor').addEventListener('input',reflectDye);
 function currentLook() {
   return catalog.outfit(selectedBreed,{neck:$('#wearNeck').value,head:$('#wearHead').value,color:$('#wearColor').value});
 }
@@ -156,11 +170,13 @@ function fillLook() {
     const select=$(field);
     select.replaceChildren();
     for(const item of catalog.items) if(item.slot===slot && catalog.fits(item,catalog.byId[selectedBreed])) {
+      if(item.id==='wreath'&&!config.garden?.stock?.wreath&&outfit.head!=='wreath')continue;
       select.add(new Option(item.title,item.id));
     }
     select.value=outfit[slot];
   }
   $('#wearColor').value=outfit.color;
+  reflectDye();
   $('#petBirthday').value=draft?.birthday??petDay(info);
   $('#dayNote').textContent=(info.estimated?'已按旧档相识时间推算，可以校正。':'')+
      '输入年月日（如 2000-02-14）或只填月日（02-14），也可以连续输入数字。按设备当地日期庆祝。' +
@@ -169,18 +185,16 @@ function fillLook() {
 }
 function previewLook() {
   clearTimeout(renderLookTimer);
-  if(!$('#closet').open || $('#family').hidden)return;
+  if($('#family').hidden||!selectedBreed)return;
   renderLookTimer=setTimeout(async()=>{
     const module=await import('./fitting.js');
-    if(!$('#closet').open || $('#family').hidden)return;
+    if($('#family').hidden||!selectedBreed)return;
+    if(performance.now()<holdFittingUntil){previewLook();return;}
     fitting ||= module.createFitting($('#fitting'));
     fitting.tryOn(selectedBreed,currentLook());
-  },85);
+  },Math.max(85,holdFittingUntil-performance.now()+12));
 }
-$('#closet').ontoggle=()=>{
-  if($('#closet').open) previewLook();
-  else fitting?.clear();
-};
+
 for(const el of document.querySelectorAll('#closet input,#closet select'))el.oninput=previewLook;
 // A four-digit entry can still be the start of a year. Format it only on blur.
 function formatBirthday(input) {
@@ -265,6 +279,8 @@ async function listenMusic() {
 }
 function updateSoundControls() {
   const prefs = prefsFromForm();
+  for(const slider of document.querySelectorAll('#comfort input[type=range]'))
+    slider.style.setProperty('--level',slider.value+'%');
   $('#levelText').textContent = prefs.volume + '%';
   $('#hearVoice').disabled = !prefs.sound || !prefs.voice || !prefs.volume;
   $('#quietHours').hidden=$('#quietHint').hidden=!prefs.quietNight;
@@ -328,6 +344,7 @@ function fill() {
   for (const input of document.querySelectorAll('#inPetSize input'))
     input.checked = input.value === (config.petSize || 'medium');
   $('#inBedding').value = config.bedding || 'auto';
+  $('#inFloatBedding').value = config.floatBedding || 'off';
   $('#inRoomMode').value = config.roomMode || 'auto';
   $('#inRoomTemp').value = config.roomTemp ?? 23;
   $('#inRoomMode').onchange = () => {
@@ -337,13 +354,7 @@ function fill() {
   $('#inBriefing').checked = w.briefing !== false;
   $('#inWeatherEnabled').checked = !!w.enabled;
   $('#inWeatherMode').value = w.mode || 'manual';
-  $('#inWeatherCond').value = (w.manual && w.manual.condition) || '晴';
-  if (
-    !Array.from($('#inWeatherCond').options).some(function (o) {
-      return o.value === $('#inWeatherCond').value;
-    })
-  )
-    $('#inWeatherCond').value = '晴';
+  $('#inWeatherCond').value=manualWeatherKey(w.manual?.condition)||'晴';
   $('#inWeatherTemp').value = w.manual?.tempC ?? '';
   $('#inWeatherCity').value = (w.openMeteo && w.openMeteo.city) || '';
   $('#inWeatherLat').value =
@@ -403,30 +414,35 @@ function updateWeatherModeUi() {
   $('#weatherCredit').hidden = mode !== 'open-meteo';
 }
 
+// Some saves contain an older language's display text in place of the key.
+function manualWeatherKey(condition) {
+  if(!condition)return;
+  const choices=[...$('#inWeatherCond').options];
+  const {names,translate}=window.QPetLocale;
+  return (choices.find(o=>o.value===condition)||
+    choices.find(o=>Object.keys(names).some(code=>translate(o.value,code)===condition)))?.value;
+}
+
 function renderWeatherStatus(st) {
   const el = $('#weatherStatus');
-  if (!st) {
-    el.textContent = '状态：尚未获取';
-    return;
-  }
-  if (!config.weather || !config.weather.enabled) {
+  if (!config.weather?.enabled) {
     el.textContent = '状态：天气感知未启用';
     return;
   }
-  if (st.error) {
-    el.textContent =
-      '状态：获取失败（' + st.error + '）' + (st.hasData ? '；上次记录（本次不播报）：' + st.line : '');
-    return;
+  // Keep labels in separate nodes so a language switch also updates a
+  // previously fetched reading, without another location or network request.
+  const parts=[];
+  if(st?.error)parts.push('天气刷新失败',String(st.error));
+  if(st?.hasData){
+    const words=String(st.line||st.data?.condition||'').replace(/^天气：/u,'').split('，');
+    if(st.source==='手动')words[0]=manualWeatherKey(words[0])||words[0];
+    if(st.error)parts.push('上次记录（不播报）');
+    parts.push(...words,st.source);
+    const d=st.fetchedAt?new Date(st.fetchedAt):null;
+    if(d&&Number.isFinite(d.getTime()))parts.push('更新于 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'));
   }
-  if (st.hasData) {
-    const d = st.fetchedAt ? new Date(st.fetchedAt) : null;
-    const tm = d
-      ? ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
-      : '';
-    el.textContent = '状态：' + st.line + '（来源：' + (st.source || '') + '，更新于' + tm + '）';
-  } else {
-    el.textContent = '状态：尚未获取';
-  }
+  if(!parts.length)parts.push('状态：尚未获取');
+  el.replaceChildren(...parts.filter(Boolean).flatMap((word,i)=>i?[' · ',word]:[word]));
 }
 
 async function save({ floatAfterSave = false } = {}) {
@@ -453,6 +469,7 @@ async function save({ floatAfterSave = false } = {}) {
     roomTemp: Number($('#inRoomTemp').value) || 23,
     petSize: $('#inPetSize input:checked').value,
     bedding: $('#inBedding').value,
+    ...($('#floatBeddingRow').hidden?{}:{floatBedding:$('#inFloatBedding').value}),
     autonomySeconds: Number($('#inAutoSec').value) || 45,
     sleepAutonomyMinutes: Number($('#inSleepAuto').value),
     alwaysOnTop: $('#inTop').checked,
@@ -581,10 +598,11 @@ function setupAdmin(showLab) {
 
 function setupLab(){
   const version=$('#version'), link=$('#debugLink');
-  version.textContent='v'+config.version;
   link.hidden=!config.debug.unlocked;
   version.onclick=async()=>{
     if(config.debug.unlocked)return;
+    // Shader warm-up on a slow GPU must not split a sequence of taps.
+    if(!fitting){holdFittingUntil=performance.now()+1380;previewLook();}
     if(await qpet.tapVersion()){
       link.hidden=false;
       if(!config.capabilities.touch)toast('已开启调试，下次打开仍可使用');
@@ -606,7 +624,10 @@ function setupLab(){
     const clips=await qpet.preview({op:'list'});
     if(!Array.isArray(clips))return;
     endMusic();
-    for(const el of document.querySelectorAll('nav button'))el.classList.remove('active');
+    for(const el of document.querySelectorAll('nav button')){
+      el.classList.remove('active');
+      el.removeAttribute('aria-current');
+    }
     for(const page of document.querySelectorAll('main section'))page.hidden=page.id!=='debug';
     $('main').scrollTop=0;
     list.replaceChildren();
@@ -713,16 +734,34 @@ async function boot() {
         if(checked&&!el.checked)$('#careHint').textContent='未能开启。请在系统设置中允许 QPet 发送通知。';
       };
     }
+    if(qpet.windowSignals) {
+      const check=$('#windowSignals'), consent=$('#signalConsent');
+      $('#signalRow').hidden=$('#signalHint').hidden=false;
+      check.checked=!!config.signals;
+      check.onchange=()=>{
+        if(!check.checked)return qpet.windowSignals(false);
+        check.checked=false;
+        consent.returnValue='cancel'; consent.showModal();
+      };
+      consent.onclose=()=>{if(consent.returnValue==='yes')qpet.windowSignals(true);};
+    }
     $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;
     $('#tabletMode').hidden = !config.capabilities.overlay;
+    $('#sceneHint').hidden=false;
+    $('#beddingLabel').textContent='小窝里的窝垫';
+    $('#floatBeddingRow').hidden = !config.capabilities.overlay;
+    // Keep the two living spaces and both cushion choices together. Backups
+    // are used much less often and can sit below the everyday controls.
+    $('#climateWeather').before($('#tabletMode'));
+    $('#desktop').append($('#localBackup'));
     $('#startFloating').onclick = () => save({ floatAfterSave: true });
     $('#stopFloating').hidden=!config.keepFloating;
     $('#stopFloating').onclick=()=>{ qpet.closeFloat(); $('#stopFloating').hidden=true; toast('已关闭悬浮陪伴'); };
     $('#inWeatherMode option[value=custom]').remove();
-    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选择道具，双击聊天。双指拖动环视，双指轻点回正。睡着后可以盖毯子。点毛线球一起接球。散步时轻倾设备，或直接点地面带路。';
+    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选道具，双击聊天。单指拖动空白处环视，双指捏合缩放、滑动平移、轻点回正。在「小小世界」里，点地面带路，点家具互动，点「布置」装扮房间。';
   }
   autoSave(qpet,preferenceFields,prefsFromForm,updateSoundControls,toast);
   $('#hearVoice').onclick = listen;
@@ -736,6 +775,12 @@ async function boot() {
   });
   $('#inName').oninput = updatePage;
   qpet.onConfig((c) => {
+    if(qpet.windowSignals)$('#windowSignals').checked=!!c.signals;
+    if (c.floating && !config.floating) {
+      audition.stop();
+      endMusic();
+      if (!$('#debug').hidden) $('#exitPreview').click();
+    }
     if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
     if (c.debug.camera !== config.debug.camera) $('#inDebugCamera').checked = c.debug.camera;
     config = c;
@@ -757,16 +802,42 @@ async function boot() {
       if(!$('#debug').hidden)qpet.preview({op:'close'});
       audition.stop();
       endMusic();
-      for (const el of document.querySelectorAll('nav button')) el.classList.toggle('active', el === button);
+      for (const el of document.querySelectorAll('nav button')) {
+        el.classList.toggle('active', el === button);
+        if(el===button)el.setAttribute('aria-current','page');
+        else el.removeAttribute('aria-current');
+      }
       for (const page of document.querySelectorAll('main section'))
         page.hidden = page.id !== button.dataset.tab;
       $('main').scrollTop = 0;
+      if(button.dataset.tab==='family')previewLook();
+      button.scrollIntoView({block:'nearest',inline:'nearest'});
       if (button.dataset.tab === 'diary')
         qpet.bootstrap().then((x) => {
           companions = x.companions;
           updatePage();
         });
     };
+  $('nav').addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const visible=[...document.querySelectorAll('nav [data-tab]')].filter(b=>!b.hidden);
+    const index=visible.indexOf(event.target);
+    if(index<0)return;
+    const next=event.key==='Home'?0:event.key==='End'?visible.length-1:
+      (index+(event.key==='ArrowLeft'?-1:1)+visible.length)%visible.length;
+    event.preventDefault();
+    visible[next].focus();
+    visible[next].click();
+  });
+  if(config.capabilities.touch){
+    const {swipePages}=await import('./swipe.js');
+    swipePages($('main'),dir=>{
+      if(!$('#debug').hidden)return;
+      const visible=[...document.querySelectorAll('nav [data-tab]')].filter(b=>!b.hidden);
+      const i=visible.findIndex(b=>b.classList.contains('active'));
+      if(i>=0)visible[i+dir]?.click();
+    });
+  }
   modelDraft=connection(qpet,b);
   $('#btnSaveSettings').onclick = () => save();
   $('#showGuide').onclick = () => qpet.showGuide();
@@ -845,7 +916,7 @@ async function boot() {
       config = Object.assign({}, config, r.config || {});
       renderWeatherStatus(r.status);
     } catch (e) {
-      el.textContent = '刷新失败：' + (e.message || e);
+      el.replaceChildren('天气刷新失败',' · ',String(e.message||e));
     }
   });
 }

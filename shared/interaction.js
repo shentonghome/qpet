@@ -173,6 +173,84 @@
     return { action: base, seconds: 12, mode: 'hold', resumePose: true };
   }
 
+  // Validate an owner's request before applying a command, spending a toy,
+  // counting a successful activity or handing its animation to either host.
+  const decline = (state, reply) =>
+    ({ ok: false, refused: true, changed: false, action: null, notice: true, reply, state });
+  function roomRefusal(state, host, action) {
+    if (state.sleeping || !action) return;
+    const reason = host.roomBlock?.(action, true);
+    if (!reason) return;
+    const reply = reason === 'floor' ? '点一下地面，等我下来再玩吧。' : '在这里陪我玩点别的吧。';
+    return decline(state, reply);
+  }
+
+  // Menu and chat share one short memory of invitations per pet. Keep it
+  // outside the save and model context, including when the pet says no.
+  const invitations = new WeakMap();
+  const games = new Set(['play', 'tease', ...core.toyActions]);
+  const tricks = new Set([...games, 'lovie', 'shake_hands', 'flex_paw', 'wave', 'wink', 'blep', 'head_tilt',
+    'come', 'run', 'hop', 'roll', 'shake', 'joy_turn', 'stalk', 'play_bow', 'pounce', 'tailplay',
+    'meow', 'bark', 'howl', 'talk_back', 'welcome_wag', 'bring_gift', 'pretend', 'sunny_smile',
+    'pretty_pose', 'cheek_fluff', 'air_catch', 'paw_mystery']);
+  const energetic = new Set([...games, 'run', 'hop', 'roll', 'joy_turn', 'pounce', 'air_catch']);
+  const willingness = { clingy: .01, lively: .035, goofy: .005, mischievous: -.02,
+    tsundere: -.075, lazy: -.09, glutton: -.045 };
+  const asked = (s, kind, now) => s.intent?.type === kind && s.intent.until > now ||
+    s.pendingOffer?.kind === kind && s.pendingOffer.at <= now && s.pendingOffer.until >= now;
+  function invitationRefusal(s, host, id, now) {
+    if (!host.inWorld || !tricks.has(id)) return;
+    const rest = '让我先歇歇，待会儿再玩。';
+    if (s.sleeping) return decline(s, '嘘，小家伙还在睡呢。');
+    if (s.sick || core.ACTIONS[id]?.cond?.(s) === false) return decline(s, rest);
+    const active = host.active?.endsAt > now ? host.active :
+      s.behavior?.endsAt > now ? { action: s.behavior.actionId, directed: ['ui', 'command'].includes(s.behavior.source) } : null;
+    const doing = active?.action;
+    // An offered toy or paw is the pet's invitation. The owner is answering.
+    if (games.has(id) && (asked(s, 'invite_play', now) || ['invite', 'bring_gift'].includes(doing))) return;
+    if (['flex_paw', 'shake_hands'].includes(id) &&
+        (asked(s, 'offer_paw', now) || doing === 'flex_paw' && !active.directed)) return;
+    const { pet, stats } = s;
+    if (host.worldBusy || ['feed', 'water', 'heal', 'bathe', 'groom', 'tidy', 'sharpen_claws', 'dig'].includes(doing))
+      return decline(s, '等我忙完这件事，好吗？');
+    const sport = energetic.has(id);
+    if (s.doze || s.waking?.end > now || stats.energy < (sport ? 30 : 18)) return decline(s, rest);
+    if (stats.hydration < 20) return decline(s, '我想先喝口水。');
+    if (stats.fullness < (pet.personality === 'glutton' ? 34 : 20)) return decline(s, '肚子咕咕叫啦，先吃点吧。');
+    if (stats.mood < 28 || s.feeling?.until > now || s.shyUntil > now || core.mind.senses(s, now).quiet)
+      return decline(s, '我想安静地陪你一会儿。');
+
+    const history = (invitations.get(pet) || []).filter(r => now >= r.at && now - r.at < (r.id === 'lovie' ? 90000 : 30000));
+    if (id === 'lovie' && (!core.planAllowed(s, id, now) || (s.lovieAsked && now - s.lovieAsked < 90000) ||
+        history.some(r => r.id === id))) return decline(s, '等一会儿再叫我吧。');
+    const recent = history.filter(r => now - r.at < 30000);
+    const same = recent.filter(r => r.id === id);
+    if (recent.length >= 4 || same.length >= 2 || same.some(r => r.declined && now - r.at < 12000))
+      return decline(s, '等一会儿再叫我吧。');
+    const resting = ['lie', 'loaf', 'loaf_paws', 'chin_rest', 'curl', 'sunbathe', 'belly_sun'].includes(doing);
+    let chance = .94 + (willingness[pet.personality] || 0) + (stats.mood - 75) * .002 +
+      (stats.attachment - 18) * .001 - recent.length * .12 - same.length * .22;
+    if (sport) chance += (stats.boredom - 20) * .002;
+    if (stats.energy < 45) chance -= sport ? .35 : .17;
+    if (resting) chance -= pet.personality === 'lazy' ? .42 : .25;
+    if (id === 'lovie') chance = Math.min(chance, core.mind.lovieInterest(s));
+    const declined = (host.random || Math.random)() >= Math.max(.06, Math.min(.98, chance));
+    invitations.set(pet, [...history, { id, at: now, declined }]);
+    if (declined) return decline(s, resting ? '这里好舒服，再赖一会儿。' :
+      same.length ? '等一会儿再叫我吧。' : '爪爪想偷个懒。');
+  }
+
+  // A compound message such as “我有空了，握手” can end a quiet period
+  // while the reader is still parsing the request. Stage those writes until
+  // the physical and willingness checks have both succeeded. The pet and
+  // memory stay shared, so a turn never clones the conversation history.
+  function readCommand(state, text, now, host, read) {
+    if (!host.inWorld) return read(state, text, now);
+    const draft = Object.create(state);
+    if (state.corrections) draft.corrections = { ...state.corrections };
+    host.reading = draft;
+    return read(draft, text, now);
+  }
   function inviteLovie(state,host,now) {
     const decline=reply=>({ok:false,refused:true,action:null,reply,notice:true,state});
     if(state.sleeping)return decline(state.sleepToy==='hug'?'正搂着阿贝贝睡得香呢。':
@@ -180,7 +258,7 @@
     if(!core.planAllowed(state,'lovie',now))return decline('这会儿想歇一歇。');
     if(state.lovieAsked && now-state.lovieAsked<90000)return decline('等我想玩了，自己去拿呀。');
     state.lovieAsked=now;
-    if(Math.random()>=core.mind.lovieInterest(state)){
+    if(!host.inWorld && Math.random()>=core.mind.lovieInterest(state)){
       host.broadcastState();
       return decline('等我想玩了，自己去拿呀。');
     }
@@ -198,6 +276,13 @@
       broadcastState, interruptBackground } = host;
     if (typeof id !== 'string' || core.INTERACTIVE_LIST.indexOf(id) === -1) return { ok: false, state: state };
     id = core.speciesCommand(state.pet.breed, id);
+    const blocked = roomRefusal(state, host, id);
+    if (blocked) return blocked;
+    if (!(id === 'hide_box' && part === 'found')) {
+      const refused = invitationRefusal(state, host, id, now);
+      if (refused) return refused;
+    }
+    host.beginInteraction?.();
     if(id==='lovie')return inviteLovie(state,host,now);
     const sleepStyle=core.sleepStyles.includes(id)?id:null;
     if (sleepStyle) id='sleep';
@@ -482,6 +567,30 @@
 
   function command(state, text, understood, request, host, now) {
     const { memAdd, beginSleepTimeline, playImmediate, broadcastState } = host;
+    let cmd = core.speciesCommand(state.pet.breed, request);
+    // Some breed-specific requests are recognized as a personal response
+    // rather than a command. Keep unsolicited reactions to praise spontaneous.
+    const personal = host.inWorld && !cmd && understood.strict &&
+      Object.hasOwn(core.getBreed(state.pet.breed).personalMoves || {}, understood.response?.[0]) &&
+      /摆|拍[张个]?照|补个?妆|搞个?怪|整[个点]?活|耍个?宝|逗我笑|发个?神经|扑空气|扑小?虫|抓小?虫|抓空气/.test(text)
+      ? understood.response?.[0] : null;
+    const blocked = roomRefusal(state, host, cmd || personal);
+    if (blocked) return blocked;
+    const invitation = host.inWorld && tricks.has(cmd || personal);
+    if (invitation) {
+      // The dialogue reader marks both a learned cue and “again” as agreed.
+      // Only the former is an actual promise to the owner.
+      const cue = text.replace(/[，。！～、,“”‘’：:!?「」\s]/g, '');
+      const repeat = /^(再来一次|再来一个|再做一遍|再来一遍)|刚才.{0,14}再来/.test(cue);
+      if (!understood.agreed || repeat && !state.promises?.some(p => p.cue === cue && p.action === request)) {
+        const refused = invitationRefusal(host.reading || state, host, cmd || personal, now);
+        if (refused) return { ...refused, state };
+      }
+    }
+    if (host.reading) Object.assign(state, host.reading);
+    // Count a spoken yes to a model-initiated game as play. Recording
+    // generic chatter first would silently dismiss the pending offer.
+    host.beginCommand?.(invitation && games.has(cmd) && asked(state, 'invite_play', now) ? 'play' : 'chat');
     if(request==='lovie')return inviteLovie(state,host,now);
     if (request === 'purr') {
       const dog = core.getBreed(state.pet.breed).species === 'dog';
@@ -499,7 +608,6 @@
       !understood.response &&
       !understood.cmd &&
       text.match(/(?:摸摸?|拍拍?|挠挠?)(?:你的|它的)?(头|脑袋|耳朵|下巴|后背|背|肚皮|肚子|爪子?|尾巴)/);
-    let cmd = core.speciesCommand(state.pet.breed, request);
     const sleepStyle=core.sleepStyles.includes(cmd)?cmd:null;
     if(sleepStyle) cmd='sleep';
     if (region || cmd === 'pet') {
@@ -531,7 +639,8 @@
     }
     if (cmd) {
       const requested = cmd;
-      if (!understood.agreed) cmd = core.speciesCommand(state.pet.breed, core.mind.mischief(state, cmd, now));
+      if (!understood.agreed && !invitation) cmd = core.speciesCommand(state.pet.breed, core.mind.mischief(state, cmd, now));
+      if (cmd !== requested && host.roomBlock?.(cmd, true)) cmd = requested;
       const res = core.applyAction(state, cmd, now, {sleepStyle});
       const invite = res.ok && cmd === 'flex_paw' && (/击个?掌/.test(text) || understood.cmd === 'flex_paw');
       if (res.ok && cmd === 'sleep') state.waitToWake = !!understood.wait;
@@ -596,6 +705,7 @@
     const rhythm = core.rhythmOf(state);
     const localIds = [...rhythm.favorites, B.voice || 'meow', 'look', 'head_tilt'].filter(
       (id) =>
+        !host.roomBlock?.(id) &&
         core.getBreedPlanActions(state.pet.breed).includes(id) &&
         core.planAllowed(state, id, now) &&
         (!core.ACTIONS[id].cond || core.ACTIONS[id].cond(state))
@@ -607,15 +717,18 @@
       (asksWeather
         ? ['look', report?.say || '我还不知道外面的天气呀。']
         : core.friendlyReply(state, text, now));
-    const pick = friendly
+    const proposed = friendly
       ? friendly[0]
       : core.mind.senses(state, now).quiet
         ? 'slow_blink'
         : localIds[Math.floor(Math.random() * localIds.length)] || 'look';
+    // A happy or comforting response is still welcome on a narrow ledge.
+    // Keep the sentiment even when spinning or running toward the owner isn't possible.
+    const pick = host.roomBlock?.(proposed) ? (proposed === 'joy_turn' ? 'head_tilt' : 'slow_blink') : proposed;
     const res = core.applyAction(state, pick, now, {});
     const reply = res.ok
       ? friendly
-        ? friendly[1]
+        ? proposed === 'joy_turn' && pick !== proposed ? '这份开心也分到我这儿啦。' : friendly[1]
         : Math.random() < 0.43
           ? rhythm.reply
           : localReplyFor(pick)
@@ -641,5 +754,5 @@
     return { reply: reply, action: res.ok ? pick : null, state: state };
   }
 
-  return { actionName, emoteFor, localReplyFor, interact, continueRest, command, localAnswer, reactionSteps };
+  return { actionName, emoteFor, localReplyFor, interact, continueRest, readCommand, command, localAnswer, reactionSteps };
 });

@@ -21,7 +21,7 @@ export class BedPlayer {
         if(this.version!==serial)return;
         if(!data || ctx.state!=='running')return this.stop();
         this.bus=ctx.createGain();
-        this.bus.connect(this.mixer.master);
+        this.bus.connect(clip==='purr' ? this.mixer.purrBus : this.mixer.master);
         this.bus.gain.value=0;
         this.bus.gain.linearRampToValueAtTime(this.level,ctx.currentTime+3.3);
         this.data=data;

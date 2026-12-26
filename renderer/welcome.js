@@ -8,7 +8,9 @@ import { places } from './scenery.js';
 import { PetSound } from './sound.js';
 import { tracks } from './music.js';
 import { adoptionSheet } from './adoption.js';
+import { installPickers } from './picker.js';
 
+installPickers();
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
 const canvas = $('preview');
@@ -69,7 +71,11 @@ function resize() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (!w || !h) return;
-  const ratio = stagePixelRatio(w, h, window.devicePixelRatio, touch);
+  // The small portrait stage has room to supersample fur and whiskers.
+  // Keep the existing 880k-pixel ceiling for large phone and tablet views.
+  const ratio=touch
+    ? Math.min(stagePixelRatio(w,h,Math.max(1.75,window.devicePixelRatio||1),true,'fine'),Math.sqrt(880000/(w*h)))
+    : stagePixelRatio(w,h,window.devicePixelRatio,false);
   if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -78,6 +84,7 @@ function resize() {
 new ResizeObserver(resize).observe(canvas);
 resize();
 let index = -1,
+  suggestedName,
   pet,
   actor,
   view,
@@ -98,8 +105,10 @@ let direction=1;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gallery=new PetGallery(touch?.157:.259,touch?2:3);
 const at=i=>options[(i%options.length+options.length)%options.length];
-const warmArt=new Map();
-let selectedAt=0, curtain, arrival, isReady=false;
+// The first frame is ordinary HTML, visible before Three.js and the mesh
+// worker start. Reuse that same image and landscape through the first draw.
+const warmArt=new Map([['siamese',$('landscape')]]);
+let selectedAt=0, curtain, arrival=$('firstPortrait'), isReady=false;
 let selection=0;
 function prepareBackground(choices) {
   for(const [id] of warmArt)if(!choices.some(b=>b.id===id))warmArt.delete(id);
@@ -144,10 +153,11 @@ function arrive(node,first) {
 function place(id) {
   const picture=$('landscape');
   const incoming=warmArt.get(id);
+  if(incoming)incoming.alt=places[id].alt;
   if(incoming && incoming!==picture){
     const previous=picture;
     previous.removeAttribute('id');previous.alt='';previous.className='pastPlace';
-    incoming.id='landscape';incoming.alt=places[id].alt;
+    incoming.id='landscape';
     previous.before(incoming);
     if(reduced||!pet)previous.remove();
     else {
@@ -216,11 +226,21 @@ function reveal(nextPet) {
   greet();
   if(!staged)arrive(canvas,first);
 }
+function centerPortrait(selected,animate=true) {
+  const row=$('choices');
+  if(!selected||!row.clientWidth||row.scrollWidth<=row.clientWidth)return;
+  // scrollIntoView(nearest) and scroll-snap can disagree on which thumbnail
+  // to align. Center only the strip, leaving the name field and page still.
+  const icon=selected.getBoundingClientRect(),bounds=row.getBoundingClientRect();
+  const left=row.scrollLeft+icon.left-bounds.left+(icon.width-row.clientWidth)/2;
+  row.scrollTo({left,behavior:animate&&!reduced?'smooth':'instant'});
+}
+new ResizeObserver(()=>centerPortrait($('choices').querySelector('[aria-pressed=true]'),false)).observe($('choices'));
 function select(i) {
   if(locked)return;
   const b=at(i);
   if(index!==-1&&b.id===options[index].id){ if(isReady)greet();return; }
-  if(index!==-1&&$('name').value!==$('name').placeholder)drafts.set(options[index].id,$('name').value);
+  if(index!==-1&&$('name').value!==suggestedName)drafts.set(options[index].id,$('name').value);
   else if(index!==-1)drafts.delete(options[index].id);
   direction=i<index?-1:1;
   index=options.indexOf(b);
@@ -230,22 +250,32 @@ function select(i) {
   canvas.dataset.breed='';
   isReady=false;
   $('count').textContent=String(index+1).padStart(2,'0')+'  /  '+String(options.length).padStart(2,'0');
-  $('name').placeholder=qpetI18n.t(core.NAMES[b.id]);
-  $('name').value=drafts.get(b.id)??$('name').placeholder;
+  suggestedName=qpetI18n.t(core.NAMES[b.id]);
+  $('name').placeholder=suggestedName;
+  $('name').value=drafts.get(b.id)??suggestedName;
   $('breed').textContent=b.name;
   $('story').textContent=bio[b.id][0];
   $('trait').textContent=b.desc.split(' · ')[0];
   for(const btn of $('choices').children) {
     const selected=btn.dataset.breed===b.id;
     btn.setAttribute('aria-pressed',String(selected));
-    if(selected)btn.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduced?'instant':'smooth'});
+    if(selected)centerPortrait(btn);
   }
   const choices=[b,at(index+direction),at(index-direction)];
   prepareBackground(choices);
   $('stageBox').setAttribute('aria-busy','true');
   demo=core.createState(b.id);
   updateMusic();
-  if(!gallery.cache.has(b.id))introduce(b.id,selection);
+  if(arrival?.dataset.forPet===b.id){
+    place(b.id);
+    canvas.style.opacity='0';
+    const ticket=selection;
+    const stamp=()=>{
+      if(ticket===selection&&!isReady)canvas.dataset.first=String(Math.round(performance.now()-selectedAt));
+    };
+    if(arrival.complete&&arrival.naturalWidth)stamp();
+    else arrival.addEventListener('load',stamp,{once:true});
+  }else if(!gallery.cache.has(b.id))introduce(b.id,selection);
   if(pet?.breed===b.id)reveal(pet);
   gallery.select(choices,reveal);
 }
@@ -320,6 +350,8 @@ if (window.intro.chooseBackup) {
   window.QPetSurface?.importReady();
 }
 canvas.onclick = greet;
+if(touch)import('./swipe.js').then(({swipePages})=>
+  swipePages(document.querySelector('main'),dir=>select(index+dir),'form,#choices,button,dialog'));
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.isComposing || e.repeat || e.target === $('name') || e.target.matches('select')) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -332,9 +364,12 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('qpet-language',()=>{
-  const input=$('name'),untouched=input.value===input.placeholder;
-  input.placeholder=qpetI18n.t(core.NAMES[options[index].id]);
-  if(untouched)input.value=input.placeholder;
+  // The language scanner may have translated the placeholder already.
+  // Compare with the previous suggestion so custom nicknames stay intact.
+  const input=$('name'),untouched=input.value===suggestedName;
+  suggestedName=qpetI18n.t(core.NAMES[options[index].id]);
+  input.placeholder=suggestedName;
+  if(untouched)input.value=suggestedName;
 });
 $('name').onfocus = (e) => e.target.select();
 document.querySelector('form').onsubmit = e => {
@@ -353,6 +388,8 @@ document.querySelector('form').onsubmit = e => {
   });
 };
 select(0);
+$('arrivalTrack').remove();
+document.querySelector('main').removeAttribute('inert');
 const clock = new THREE.Clock();
 let lastDraw = 0;
 function tick(timestamp = 0) {

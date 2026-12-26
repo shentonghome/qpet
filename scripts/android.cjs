@@ -25,7 +25,9 @@ execFileSync(jdk('java'), ['-Dfile.encoding=UTF-8', '-classpath', 'gradle/wrappe
   release ? ':app:assembleRelease' : ':app:assembleDebug'], opts);
 const out = path.join(cwd,'app/build/outputs/apk',variant);
 const info = JSON.parse(fs.readFileSync(path.join(out,'output-metadata.json'),'utf8')).elements[0];
-if (info.versionName !== version) throw Error('Android version did not follow package.json');
+const code=version.split('-')[0].split('.').reduce((acc,n)=>acc*100+Number(n),0);
+if (info.versionName !== version || info.versionCode !== code)
+  throw Error('Android version did not follow package.json');
 const apk = path.join(out,info.outputFile);
 const files = new Set(execFileSync(jdk('jar'),['tf',apk],{cwd,windowsHide:true,encoding:'utf8',env:buildEnv}).split(/\r?\n/));
 const web = path.join(cwd,'app/build/generated/qpet/assets');
@@ -33,10 +35,18 @@ for (const file of fs.readdirSync(web, {recursive:true})) {
   if (fs.statSync(path.join(web,file)).isFile() && !files.has('assets/'+file.split(path.sep).join('/')))
     throw Error('Missing packaged file: '+file);
 }
-for (const file of ['classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
+for (const file of ['assets/vosk-model-small-cn-0.22/am/final.mdl','lib/arm64-v8a/libvosk.so',
+  'lib/arm64-v8a/libjnidispatch.so','assets/notices/Apache-2.0.txt','classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
   'assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3','assets/renderer/places/siamese.webp',
   'assets/assets/music/veranda.mp3','assets/assets/music/lantern.mp3','assets/assets/music/windpath.mp3',
-  'assets/mobile/stroll.js','assets/shared/climate.js','assets/renderer/flight.js',
+  'assets/mobile/textures/linen.png','assets/mobile/textures/oak.png',
+  'assets/mobile/textures/glaze.png','assets/mobile/textures/grass.png',
+  'assets/mobile/tiles.webp','assets/mobile/house.css','assets/mobile/homeView.js','assets/mobile/house.js',
+  'assets/mobile/gardenBook.js','assets/mobile/gardenBook.css','assets/shared/garden.js',
+  'assets/mobile/growing.js','assets/mobile/surfaces.js','assets/shared/habitat.js','assets/shared/scroll.js',
+  'assets/notices/Voice.txt','assets/mobile/stroll.js','assets/shared/climate.js','assets/renderer/flight.js',
+  'assets/mobile/footfalls.js','assets/renderer/pawTiming.js','assets/renderer/worldSound.js',
+  'assets/renderer/actor.js','assets/mobile/labels.js',
   'assets/mobile/yarn.js','assets/renderer/index.html','assets/renderer/welcome.html'])
   if (!files.has(file)) throw Error('Android package missing '+file);
 const save = path.join(root,'dist','QPet-'+version+'-android'+apkSuffix+'.apk');
@@ -48,9 +58,25 @@ if (release) {
   const signer = ['-jar',path.join(tools,'lib','apksigner.jar')];
   const temp = save+'.tmp';
   execFileSync(jdk('java'),[...signer,'sign','--ks',path.resolve(key),'--ks-key-alias',alias,
-    '--ks-pass','env:QPET_ANDROID_PASSWORD','--v4-signing-enabled','false','--out',temp,apk],
+    // Also sign the JAR entries for vendor package scanners. Keep the same release identity.
+    '--ks-pass','env:QPET_ANDROID_PASSWORD','--v1-signing-enabled','true',
+    '--v2-signing-enabled','true','--v3-signing-enabled','true','--v4-signing-enabled','false','--out',temp,apk],
     {...opts,env:{...buildEnv,QPET_ANDROID_PASSWORD:password}});
-  execFileSync(jdk('java'),[...signer,'verify','--verbose','--print-certs',temp],opts);
+  // API 23 forces an independent JAR verification, even though minSdk is 26.
+  const report=execFileSync(jdk('java'),[...signer,'verify','--min-sdk-version','23','--verbose','--print-certs',temp],
+    {cwd,windowsHide:true,encoding:'utf8',env:buildEnv});
+  console.log(report);
+  for (const scheme of [1,2,3]) if(!new RegExp('Verified using v'+scheme+' scheme .*: true').test(report))
+    throw Error('APK signature scheme v'+scheme+' is missing');
+  if (!report.includes('Number of signers: 1')) throw Error('Expected a single APK signer');
+  const expectedSigner=process.env.QPET_ANDROID_CERT_SHA256;
+  if(expectedSigner&&(!/^[a-f0-9]{64}$/i.test(expectedSigner)||
+    !report.toLowerCase().includes('certificate sha-256 digest: '+expectedSigner.toLowerCase())))
+    throw Error('APK certificate does not match the expected signing identity');
+  const meta=execFileSync(path.join(tools,process.platform==='win32'?'aapt.exe':'aapt'),
+    ['dump','badging',temp],{cwd,windowsHide:true,encoding:'utf8',env:buildEnv});
+  if(!meta.startsWith("package: name='com.qpet.mobile' versionCode='"+code+"' versionName='"+version+"'"))
+    throw Error('Signed APK package or version mismatch');
   execFileSync(path.join(tools,process.platform==='win32'?'zipalign.exe':'zipalign'),['-c','4',temp],opts);
   fs.renameSync(temp,save);
 } else fs.copyFileSync(apk,save);

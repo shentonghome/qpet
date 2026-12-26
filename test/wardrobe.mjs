@@ -8,7 +8,7 @@ import {PetAnimator} from '../renderer/animator.js';
 import {framePet} from '../renderer/framing.js';
 import {Accessories} from '../renderer/accessories.js';
 
-const outfits=[{head:'bow',neck:'off'},{head:'flower',neck:'moon'}];
+const outfits=[{head:'bow',neck:'off'},{head:'flower',neck:'moon'},{head:'wreath',neck:'plain'}];
 const rimPoint=new Vector3(), project=new Matrix4();
 let samples=0, discs=0, worst=0;
 let seed=375;
@@ -20,7 +20,7 @@ for(const {id,species} of core.BREEDS)for(const outfit of outfits) {
   const {ornament,heart}=rig;
   assert.equal(rig.S.outfit.head,outfit.head);
   assert.ok(ornament && ornament.parent===rig.head);
-  assert.equal(heart.parent===ornament,outfit.neck==='off');
+  assert.equal(heart.parent===ornament,['off','plain'].includes(outfit.neck),id+' heart on visible attachment');
   const start=ornament.scale.x;
   let t=0;
   const a=new PetAnimator(rig,pet,()=>t);

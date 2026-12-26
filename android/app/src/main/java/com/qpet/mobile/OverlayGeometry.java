@@ -45,7 +45,7 @@ final class OverlayGeometry {
         density=scale;
         width=Math.min(right-left, dp(tablet ? (large ? 255 : 168) : (large ? 148 : 88)));
         height=Math.min(bottom-top, dp(tablet ? (large ? 342 : 224) : (large ? 192 : 112)));
-        x=bound(left+Math.round(fx*(right-left-width)), left-width/4, right-width+width/4);
+        x=bound(left+Math.round(fx*(right-left-width)), left, right-width);
         y=bound(top+Math.round(fy*(bottom-top-height)), top, bottom-height);
         align();
         dragging=false;
@@ -84,8 +84,9 @@ final class OverlayGeometry {
         if (!dragging) return;
         dragging=false;
         if (snap && moved) side = pending;
-        // The edge menu must remain reachable even if docking is disabled.
-        if(side==null)x=bound(x,left-width/4,right-width+width/4);
+        // Overshoot belongs to the drag only. Cancelling or releasing short
+        // of the docking threshold must leave the entire pet on screen.
+        if(side==null)x=bound(x,left,right-width);
         pending = null;
         align();
     }

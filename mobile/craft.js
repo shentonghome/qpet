@@ -1,0 +1,165 @@
+import * as T from '../renderer/three.js';
+import {finish,finishMaterial,hearthMaterial} from './surfaces.js';
+
+// Batched miniature scenery. Only the moveable pieces, cutaway walls and
+// animated accents need separate draw calls. All dimensions are metres.
+export const palette=[
+  ['#e6a25b','#ffda8b','#a85935','#fff1c7'],
+  ['#df7370','#ffb0a0','#a84550','#ffe3cb'],
+  ['#5995b4','#a6d7da','#335772','#e0f5ed'],
+  ['#72ac91','#b5db99','#396f6a','#ffedc8'],
+  ['#a08ccc','#e5c3e2','#655594','#fff3ef'],
+  ['#b97250','#d89663','#713d35','#ffdb9e']
+];
+const forms=new Map();
+function cached(key,create){
+  if(!forms.has(key)){
+    const g=create();forms.set(key,g);
+  }
+  return forms.get(key);
+}
+const vec=new T.Vector3(),norm=new T.Vector3(),color=new T.Color(),matrix=new T.Matrix4(),normal=new T.Matrix3(),
+  euler=new T.Euler(),quaternion=new T.Quaternion(),scale=new T.Vector3(),pos=new T.Vector3();
+const unit=new T.Vector3(0,1,0);
+const TAU=Math.PI*2;
+function geometry(P,C,I){
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(C,3));
+  geo.setIndex(I);
+  geo.computeBoundingSphere();
+  return geo;
+}
+export function materials(){
+  const china=finishMaterial();
+  const ink=new T.ShaderMaterial({transparent:true,depthWrite:false,
+    vertexShader:`attribute vec3 color;varying vec3 v;void main(){v=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 v;void main(){
+      gl_FragColor=vec4(.22,.09,.04,v.z*pow(max(0.,1.-dot(v.xy,v.xy)),2.3));
+      #include <colorspace_fragment>
+    }`});
+  const glass=new T.MeshBasicMaterial({color:'#a9e9f3',transparent:true,opacity:.18,
+    toneMapped:false,depthWrite:false,side:T.FrontSide});
+  return {china,ink,glass,fire:hearthMaterial(china.uniforms.time)};
+}
+
+export class Craft{
+  constructor(mats,surface='matte'){
+    this.mats=mats;this.surface=surface;
+    this.normals=[];this.finishes=[];
+    this.p=[];this.tints=[];this.i=[];
+    this.sp=[];this.sc=[];this.si=[];
+  }
+  cast(g,x,y,z,w,h,d,tint,rx=0,ry=0,rz=0,round=0,rot){
+    matrix.compose(pos.set(x,y,z),rot||quaternion.setFromEuler(euler.set(rx,ry,rz)),scale.set(w,h,d));
+    normal.getNormalMatrix(matrix);
+    const p=g.attributes.position,n=g.attributes.normal;
+    const offset=this.p.length/3;
+    color.set(tint);
+    for(let i=0;i<p.count;i++){
+      vec.fromBufferAttribute(p,i);
+      norm.fromBufferAttribute(n,i);
+      const localY=vec.y;
+      if(round){
+        // Map cube faces to a softly bevelled shell using dimension-aware
+        // inset corners. The face centre stays planar even on thin trim.
+        const a=Math.max(-.5+round/w,Math.min(.5-round/w,vec.x));
+        const b=Math.max(-.5+round/h,Math.min(.5-round/h,vec.y));
+        const c=Math.max(-.5+round/d,Math.min(.5-round/d,vec.z));
+        norm.set((vec.x-a)*w,(vec.y-b)*h,(vec.z-c)*d);
+        if(norm.lengthSq()>.000000001){
+          norm.normalize();
+          vec.set(a+norm.x*round/w,b+norm.y*round/h,c+norm.z*round/d);
+          norm.multiply(scale);
+        }else norm.fromBufferAttribute(n,i);
+      }
+      vec.applyMatrix4(matrix);
+      norm.applyMatrix3(normal).normalize();
+      this.p.push(vec.x,vec.y,vec.z);
+      const light=1+.079*localY-.128*Math.max(0,1-Math.abs(vec.y)*7);
+      this.tints.push(color.r*light,color.g*light,color.b*light);
+      this.normals.push(Math.round(norm.x*32767),Math.round(norm.y*32767),Math.round(norm.z*32767));
+      this.finishes.push(finish[this.surface]||0);
+    }
+    if(g.index){for(const j of g.index.array)this.i.push(offset+j);}
+    else for(let j=0;j<p.count;j++)this.i.push(offset+j);
+  }
+  b(x,y,z,w,h,d,col,r=0,rx=0,ry=0,rz=0){
+    const g=cached(r?'soft':'box',()=>{
+      if(!r)return new T.BoxGeometry(1,1,1);
+      const geo=new T.BoxGeometry(1,1,1,4,4,4),p=geo.attributes.position;
+      for(let i=0;i<p.array.length;i++)if(Math.abs(p.array[i])===.25)p.array[i]*=1.72;
+      return geo;
+    });
+    this.cast(g,x,y,z,w,h,d,col,rx,ry,rz,Math.min(r,w*.499,h*.499,d*.499));
+  }
+  e(x,y,z,w,h,d,col,rx=0,ry=0,rz=0,hi=false){
+    const g=cached(hi?'berry':'seed',()=>new T.SphereGeometry(.5,hi?22:10,hi?14:7));
+    this.cast(g,x,y,z,w,h,d,col,rx,ry,rz);
+  }
+  c(x,y,z,w,h,d,col,taper=1,n=14,rx=0,ry=0,rz=0){
+    const g=cached('pot'+taper+':'+n,()=>new T.CylinderGeometry(.5*taper,.5,1,n));
+    this.cast(g,x,y,z,w,h,d,col,rx,ry,rz);
+  }
+  stick(a,b,r,col){
+    const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dx,dy,dz);
+    if(len<.00001)return;
+    const roll=quaternion.setFromUnitVectors(unit,vec.set(dx,dy,dz).normalize());
+    this.cast(cached('rod',()=>new T.CylinderGeometry(.5,.5,1,8)),a[0]+dx/2,a[1]+dy/2,a[2]+dz/2,
+      r*2,len,2*r,col,0,0,0,0,roll);
+  }
+  ring(x,y,z,w,d,r,col,vertical=false){
+    const g=cached('loop',()=>new T.TorusGeometry(.5,.017,5,32));
+    this.cast(g,x,y,z,w,d,r/.017,col,vertical?0:-Math.PI/2);
+  }
+  shadow(x,z,w,d,alpha=.29,y=.023){
+    const first=this.sp.length/3;
+    for(const [a,b] of [[-1,-1],[-1,1],[1,1],[1,-1]]){
+      this.sp.push(x+w*a*.5,y,z+d*b*.5); this.sc.push(a,b,alpha);
+    }
+    for(const j of [0,1,2,0,2,3])this.si.push(first+j);
+  }
+  group(){
+    const root=new T.Group();
+    if(this.p.length){
+      const geo=geometry(this.p,this.tints,this.i);
+      geo.setAttribute('normal',new T.Int16BufferAttribute(this.normals,3,true));
+      geo.setAttribute('finish',new T.Uint8BufferAttribute(this.finishes,1));
+      root.add(new T.Mesh(geo,this.mats.china));
+    }
+    if(this.sp.length){
+      const shade=new T.Mesh(geometry(this.sp,this.sc,this.si),this.mats.ink);
+      shade.renderOrder=-5;
+      root.add(shade);
+    }
+    return root;
+  }
+}
+export function release(root){
+  root.traverse(o=>o.geometry?.dispose());
+  root.removeFromParent();
+}
+export function daisy(p,x,y,z,r,petal='#fff3ce',center='#ed9e37',front=false){
+  for(let i=0;i<6;i++){
+    const a=TAU*i/6,c=Math.cos(a),s=Math.sin(a);
+    if(front)p.e(x+s*r*.53,y+c*r*.53,z,r*.53,r*.92,r*.25,petal,0,0,-a);
+    else p.e(x+s*r*.53,y,z+c*r*.53,r*.53,r*.29,r*.92,petal,0,a);
+  }
+  p.e(x,y+(front?0:r*.11),z+(front?r*.11:0),r*.72,r*(front?.72:.43),r*(front?.43:.72),center);
+}
+export function pot(p,x,y,z,size=1,tint='#d77c50'){
+  const s=size;
+  p.c(x,y+.185*s,z,.34*s,.37*s,.34*s,tint,1.36);
+  p.c(x,y+.348*s,z,.49*s,.094*s,.49*s,'#ffe3a4');
+  p.c(x,y+.397*s,z,.435*s,.015*s,.435*s,'#69402d');
+  for(let i=0;i<11;i++){
+    const a=i*2.399,dx=.118*Math.sin(a)*s,dz=.136*Math.cos(a)*s;
+    const h=y+(.54+i*.072)*s;
+    if(i===10)p.stick([x,y+.36*s,z],[x,h,z],.019*s,'#81843c');
+    p.e(x+dx,h,z+dz,.205*s,.112*s,.413*s,['#659c65','#84b876','#a7bf6c'][i%3],-.39-i*.041,a,.12);
+  }
+}
+export function book(p,x,y,z,w,h,col,lean=0){
+  p.b(x,y+h/2,z,w,h,.22,col,.019,0,0,lean);
+  for(const f of [.14,.78,.83])p.b(x+(h*.5-h*f)*Math.sin(lean),y+h*f,z+.111,w*.86,.011,.006,'#ffe0a6',0,0,0,lean);
+}

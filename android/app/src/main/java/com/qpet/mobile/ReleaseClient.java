@@ -34,6 +34,8 @@ final class ReleaseClient {
     private static final String SUMS="SHA256SUMS.txt";
     private static final int MB=1024*1024;
     private final Context app;
+    // The settings UI and the updater must agree, including after an overlay handoff.
+    final String installedVersion;
     private final File file;
     private volatile boolean cancelled;
     private String version,digest;
@@ -45,6 +47,13 @@ final class ReleaseClient {
 
     ReleaseClient(Context context) {
         app=context;
+        String name;
+        try {
+            name=app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName;
+        } catch (PackageManager.NameNotFoundException missing) {
+            name=null;
+        }
+        installedVersion=name==null?"":name;
         file=new File(app.getCacheDir(),"QPet-update.apk");
     }
     void cancel(){cancelled=true;}
@@ -140,8 +149,7 @@ final class ReleaseClient {
         version=null;trusted=false;listing=null;
         ByteArrayOutputStream out=new ByteArrayOutputStream();
         copy(LATEST,out,MB,null,null);
-        PackageInfo local=app.getPackageManager().getPackageInfo(app.getPackageName(),0);
-        return parse(new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)),local.versionName);
+        return parse(new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)),installedVersion);
     }
     JSONObject parse(JSONObject data,String current) throws Exception {
         String tag=data.getString("tag_name");

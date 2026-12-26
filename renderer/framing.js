@@ -5,7 +5,9 @@ import { windowAngle } from './windowWatch.js';
 import { retrieves, discFlight, discRadius } from './disc.js';
 
 // The welcome carousel and room share the same GPU budget on large tablets.
-export function stagePixelRatio(width, height, dpr, touch) {
+export function stagePixelRatio(width, height, dpr, touch, quality='auto') {
+  if(quality==='battery')return Math.min(dpr||1,1.2,Math.sqrt(540000/(width*height)));
+  if(quality==='fine')return Math.min((dpr||1)*(touch?1:1.65),2.5,Math.sqrt(2550000/(width*height)));
   if (!touch) return Math.min((dpr || 1) * 1.45, 2);
   return Math.min(dpr || 1, 1.75, Math.sqrt(880000 / (width * height)));
 }
@@ -54,6 +56,7 @@ function shotDistance(animator) {
 }
 
 export function framePet(camera, animator, dt, view) {
+  if(animator?.avatar?.frame)return animator.avatar.frame(camera,animator,dt,view);
   if (!animator?.lastPose) return;
   const { rig, lastPose: p } = animator;
   const { kit, head, tail, legs, S } = rig;
@@ -253,10 +256,11 @@ export function framePet(camera, animator, dt, view) {
   const zoom = view.ready ? 1 - Math.exp(-clamp(dt, 0, 0.12) * (dist > view.dist ? 12 : 3.4)) : 1;
   view.dist = Math.max(guide, projected / (ratio * 0.973), vertical * 0.921, lerp(view.dist, dist, zoom));
   view.ready = true;
-  const d = view.dist * Math.sin(view.phi);
+  const distance=view.dist*(view.zoom||1);
+  const d = distance * Math.sin(view.phi);
   camera.position.set(
     view.tx + d * Math.sin(view.theta),
-    view.ty + view.dist * Math.cos(view.phi),
+    view.ty + distance * Math.cos(view.phi),
     view.tz + d * Math.cos(view.theta)
   );
   camera.lookAt(view.tx, view.ty, view.tz);
@@ -308,6 +312,7 @@ function windowShot(camera,view,m,rig){
 
 // Snapshot before the lift pose changes the pet's screen footprint.
 export function petSpan(camera,rig){
+  if(rig.avatar?.span)return rig.avatar.span(camera);
   camera.updateMatrixWorld();
   let from=1,to=0;
   for(const [part,radius] of [[rig.head,1.14*rig.S.head[0]],[rig.torso,.87*rig.S.build[0]]]){
@@ -323,6 +328,7 @@ export function petSpan(camera,rig){
 // Pick a few posed volumes instead of raycasting thousands of hairs or the
 // undeformed leg meshes. x and y are normalized device coordinates.
 export function hitsPet(camera, rig, x, y) {
+  if(rig.avatar?.hits)return rig.avatar.hits(camera,x,y);
   const { kit, head, face, torso, legs, tail, S } = rig;
   const sample = V();
   function near(parent, center, rx, ry = rx) {

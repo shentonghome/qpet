@@ -31,7 +31,7 @@ function run() {
       const p = spawnSync(require('electron'), [__filename], {
         windowsHide: true,
         encoding: 'utf8',
-        timeout: 105000,
+        timeout: shots ? 360000 : 180000,
         env: { ...process.env, QPET_PHASE: phase, QPET_ROOT: dir }
       });
       if (p.error) throw p.error;
@@ -58,6 +58,48 @@ async function ready(w) {
   if (w.webContents.isLoading()) await once(w.webContents, 'did-finish-load');
   await wait(420);
 }
+async function nativeFrame(w,label,exercise=false) {
+  if(!['win32','darwin'].includes(process.platform))return;
+  const bounds=w.getBounds(),content=w.getContentBounds();
+  assert.ok(bounds.height>content.height,`${label} has a native frame`);
+  assert.ok(w.isMinimizable()&&w.isMaximizable()&&w.isClosable(),label+' window controls');
+  if(!exercise)return;
+  const waitUntil=async(test,op)=>{
+    const stop=Date.now()+6000;
+    while(!test()&&Date.now()<stop)await wait(75);
+    assert.ok(test(),label+' '+op+' '+JSON.stringify(w.getContentBounds()));
+  };
+  w.minimize();
+  await waitUntil(()=>w.isMinimized(),'minimize');
+  w.restore();
+  await waitUntil(()=>!w.isMinimized()&&w.isVisible(),'restore');
+  w.maximize();
+  await waitUntil(()=>w.isMaximized(),'maximize');
+  // Windows marks the state before its native zoom animation has settled.
+  // Wait on actual content dimensions before immediately reversing it.
+  if(process.platform==='win32'){
+    const area=require('electron').screen.getDisplayMatching(bounds).workArea;
+    await waitUntil(()=>w.getContentBounds().width>=area.width-24,'maximized width');
+  }
+  await wait(180);
+  await snap(w,label+'-max');
+  w.unmaximize();
+  await waitUntil(()=>!w.isMaximized()&&Math.abs(w.getContentBounds().height-content.height)<=2&&
+    Math.abs(w.getContentBounds().width-content.width)<=2,'restore size');
+  await wait(180);
+  if(label==='welcome'&&content.width>=640&&content.height>=460){
+    w.setContentSize(640,460);
+    await waitUntil(()=>Math.abs(w.getContentBounds().width-640)<=2,'small album');
+    await w.webContents.executeJavaScript('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))))');
+    await snap(w,'welcome-small');
+    const ok=await w.webContents.executeJavaScript(`(()=> {
+      const button=document.querySelector('#adopt').getBoundingClientRect();
+      return button.width>0&&button.bottom<=innerHeight&&document.body.scrollWidth<=innerWidth;
+    })()`);
+    assert.equal(ok,true,'small-screen adoption controls');
+    w.setBounds(bounds);
+  }
+}
 async function check(w, app, phase, getMenu, press) {
   let wc = w.webContents;
   const js = (code) => wc.executeJavaScript(code);
@@ -65,6 +107,9 @@ async function check(w, app, phase, getMenu, press) {
   const findDebug = () => getMenu().items.find((i) => i.label === '调试');
   if (phase !== 'restart') {
     assert.match(wc.getURL(), /welcome.html/);
+    await nativeFrame(w,'welcome',phase==='cancel');
+    assert.equal(await js("document.querySelector('#close').getClientRects().length"),0,'one native close control');
+    assert.equal(await js("!!document.body.dataset.parcel"),false);
     assert.equal(await js('typeof qpet'), 'undefined');
     if (phase === 'cancel') return;
     const choices = await js('document.querySelectorAll("#choices button").length');
@@ -174,7 +219,8 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(b.config.keys.length,4);
   if (phase === 'adopt') {
     assert.equal(b.config.hintGestureSeen,false);
-    if(await js("document.body.dataset.parcel==='home'")){
+    if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
+      assert.equal(await js("document.body.dataset.parcel"),'home');
       await snap(w,'unbox');
       await js("document.getElementById('skipParcel').click()");
     }
@@ -197,6 +243,7 @@ async function check(w, app, phase, getMenu, press) {
     return;
   }
   assert.ok(b.config.hintGestureSeen);
+  assert.equal(await js("!!document.body.dataset.parcel"),false);
   assert.ok(await js("document.getElementById('firstSteps').hidden"));
   await api('showGuide()');
   assert.equal(await js("document.getElementById('firstSteps').hidden"),false);
@@ -259,9 +306,12 @@ async function check(w, app, phase, getMenu, press) {
   await api("chat('躲猫猫')");
   assert.equal((await api('getState()')).behavior.actionId, 'hide_box');
   press('Ctrl+Alt+D');
-  for(let n=0;n<60 && !w.getChildWindows().some(d=>d.isVisible());n++) await wait(50);
+  const debugPanel=w.getChildWindows()[0];
+  assert.ok(debugPanel,'debug helper window created');
+  await ready(debugPanel);
+  for(let n=0;n<200 && !debugPanel.isVisible();n++)await wait(50);
   assert.ok((await api('bootstrap()')).config.debug.enabled);
-  assert.ok(w.getChildWindows().some((d) => d.isVisible() && !d.isFocused()));
+  assert.ok(debugPanel.isVisible()&&!debugPanel.isFocused(),'debug helper is visible without taking focus');
   await api("interact('sleep')");
   const again=await settingsPage(()=>press('Ctrl+Alt+Shift+D'));
   await again.run("document.querySelector('[data-clip=peekaboo]').click()");
@@ -280,11 +330,35 @@ async function check(w, app, phase, getMenu, press) {
   await api('openSettings()');
   const [, settings] = await created;
   await ready(settings);
+  await nativeFrame(settings,'settings');
   const ui = (code) => settings.webContents.executeJavaScript(code);
   settings.webContents.setAudioMuted(true);
   await snap(settings,'home');
+  const selectLanguage=async(code)=>{
+    const selected=await ui(`(async()=>{
+      document.querySelector('[data-tab=comfort]').click();
+      const field=document.querySelector('select[data-language]');
+      const previous=document.documentElement.lang;
+      if(field.getAttribute('aria-haspopup')==='dialog'){
+        field.click();
+        document.querySelector('.pick-sheet[open] [role=option][lang="${code}"]').click();
+      }else{
+        field.value='${code}';
+        for(const event of ['input','change'])field.dispatchEvent(new Event(event,{bubbles:true}));
+      }
+      await window.flushPreferences();
+      const data=await qpet.bootstrap();
+      // A late cross-window storage event must not undo a newer preference.
+      window.dispatchEvent(new StorageEvent('storage',{key:'qpet.language',newValue:previous}));
+      return [document.documentElement.lang,data.config.experience.language,field.value];
+    })()`);
+    assert.deepEqual(selected,[code,code,code],'persist the language picked in settings');
+    const stop=Date.now()+5000;
+    while(await js('document.documentElement.lang')!==code&&Date.now()<stop)await wait(65);
+    assert.equal(await js('document.documentElement.lang'),code,'desktop pet receives the saved language');
+  };
+  await selectLanguage('en-US');
   if(shots) {
-    await ui("document.querySelector('[data-language]').value='en-US';document.querySelector('[data-language]').dispatchEvent(new Event('change'))");
     const labels={};
     for(const tab of ['family','diary','comfort','brain','desktop']){
       await ui("document.querySelector('[data-tab="+tab+"]').click()");
@@ -297,8 +371,9 @@ async function check(w, app, phase, getMenu, press) {
     }
     fs.writeFileSync(path.join(shots,'language.json'),JSON.stringify(labels,null,2));
     assert.equal(await ui("document.documentElement.lang"),'en-US');
-    await ui("document.querySelector('[data-language]').value='zh-CN';document.querySelector('[data-language]').dispatchEvent(new Event('change'));document.querySelector('[data-tab=family]').click()");
   }
+  await selectLanguage('zh-CN');
+  await ui("document.querySelector('[data-tab=family]').click()");
   assert.ok(await ui("document.querySelectorAll('.new-slot').length===2 && !document.querySelector('#btnResetPet')"));
   await ui("document.querySelector('#keeperCard').click()");
   assert.ok(await ui("document.querySelector('#keeperDetails').open && document.querySelectorAll('#unlockList li').length===13"));
@@ -355,9 +430,28 @@ async function check(w, app, phase, getMenu, press) {
   await snap(settings,'final-confirmation');
   await ui("document.querySelector('#adoptCancel').click()");
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,null]);
+  // The handoff starts on adoption. Capture its first painted frames in
+  // the pet's renderer before awaiting screenshots or slow audio decoding
+  // in the other window, which can outlast the entire greeting.
+  await js(`(()=>{
+    const observer=new MutationObserver(()=>{
+      if(!document.body.classList.contains('handoff'))return;
+      observer.disconnect();
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        window.handoffFrame={
+          visible:document.body.classList.contains('handoff'),
+          silent:!document.querySelector('.toast.show,.bubble.show,.emote.show')
+        };
+      }));
+    });
+    observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+  })()`);
   await ui("document.querySelector('#pickAdopt').click();document.querySelector('#adoptConfirm').click()");
   for(let i=0;i<50 && await ui("document.querySelector('#confirmAdoption').open");i++)await wait(25);
   assert.ok(await ui("!document.querySelector('dialog[open]') && document.querySelector('#breedGrid .active').dataset.id==='orange'"),await ui("document.querySelector('#err').textContent"));
+  for(let i=0;i<100&&!await js('!!window.handoffFrame');i++)await wait(35);
+  assert.deepEqual(await js('window.handoffFrame'),{visible:true,silent:true});
+  await snap(w,'handoff');
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,'orange']);
   assert.ok(await ui("document.querySelector('#voiceMood option[value=howl]').hidden"));
   await snap(settings,'family-2');
@@ -365,11 +459,7 @@ async function check(w, app, phase, getMenu, press) {
   await auditionThree('affection');
   settings.close();
   await wait(160);
-  await wait(490);
-  assert.equal(await js("document.body.classList.contains('handoff')"), true);
   assert.deepEqual((await api('getState()')).life.lastCare, {});
-  assert.ok(!(await js("!!document.querySelector('.toast.show,.bubble.show,.emote.show')")));
-  await snap(w, 'handoff');
   const orange=await settingsPage(()=>findDebug().submenu.items.find(i=>i.label==='动作调试…').click());
   const orangeClips=await list(orange);
   assert.ok(!orangeClips.includes('bark') && ['loaf','loaf_paws','sharpen_claws','sniff_food'].every(k=>orangeClips.includes(k)));
@@ -382,7 +472,7 @@ async function check(w, app, phase, getMenu, press) {
 }
 if (!process.versions.electron) run();
 else {
-  const { app, Tray, globalShortcut } = require('electron');
+  const { app, Tray, globalShortcut, powerMonitor } = require('electron');
   const dir = process.env.QPET_ROOT,
     phase = process.env.QPET_PHASE;
   assert.ok(dir && ['cancel', 'adopt', 'restart'].includes(phase));
@@ -393,6 +483,9 @@ else {
     app.setPath(k, d);
   }
   os.homedir = () => path.join(dir, 'home');
+  // This fixture replays an active user's clicks, even on a locked build host.
+  powerMonitor.getSystemIdleState = () => 'active';
+  powerMonitor.getSystemIdleTime = () => 0;
   let menu;
   const callbacks = new Map(),
     orig = Tray.prototype.setContextMenu;

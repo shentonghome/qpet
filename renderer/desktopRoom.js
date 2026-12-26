@@ -1,0 +1,219 @@
+import {attachRoom} from '../mobile/room.js';
+
+window.QPetLocale.register(`
+最小化|Minimize|最小化|최소화|Minimizar|Réduire
+关闭小小世界，回到桌面|Close Little World and return to the desktop|小さな世界を閉じてデスクトップに戻る|작은 세계를 닫고 바탕화면으로 돌아가기|Cerrar Pequeño mundo y volver al escritorio|Fermer Petit monde et retourner au bureau
+拖动窗口|Drag to move|ドラッグで移動|끌어서 이동|Arrastra para mover|Glisser pour déplacer
+鼠标拖动旋转 · 滚轮缩放 · 中键平移|Drag to rotate · Scroll to zoom · Middle-drag to pan|ドラッグで回転 · ホイールでズーム · 中ボタンで移動|드래그로 회전 · 휠로 확대 · 가운데 버튼으로 이동|Arrastra para girar · Rueda para ampliar · Botón central para desplazar|Glisser pour pivoter · Molette pour zoomer · Clic central pour déplacer
+`);
+
+// Keep navigation separate from the room HUD. Use a constrained drag
+// instead of native snapping, so the small window stays on screen.
+function titleBar(room){
+  const bar=document.createElement('div');
+  bar.id='worldTitlebar';
+  bar.translate=false;
+  const mac=room.ui.snapshot().config.platform==='darwin';
+  bar.classList.toggle('traffic',mac);
+  const icons={
+    minimize:'M3 9h10',close:'M3 3l10 10m0-10L3 13'
+  };
+  const controls=mac?['close','minimize']:['minimize','close'];
+  const button=op=>`<button type="button" id="world${op==='close'?'Close':'Minimize'}" data-command="${op}">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[op]}"/></svg></button>`;
+  bar.innerHTML=`<div class="world-grip"><img src="./portraits/siamese.webp" draggable="false" alt=""><span></span></div>
+    <div class="world-controls">${controls.map(button).join('')}</div>`;
+  const grip=bar.querySelector('.world-grip');
+  function refresh(){
+    const {t}=window.qpetI18n;
+    const labels={minimize:'最小化',close:'关闭小小世界，回到桌面'};
+    grip.querySelector('span').textContent='QPet · '+t('小小世界');
+    grip.title=t('拖动窗口')+'\n'+t('鼠标拖动旋转 · 滚轮缩放 · 中键平移');
+    for(const b of bar.querySelectorAll('button')){
+      const op=b.dataset.command;
+      b.title=t(labels[op]);b.setAttribute('aria-label',b.title);
+    }
+  }
+  bar.onclick=e=>{
+    e.stopPropagation();
+    const command=e.target.closest('button')?.dataset.command;
+    if(command)room.send(command);
+  };
+  bar.onpointerdown=e=>e.stopPropagation();
+  let drag;
+  grip.onpointerdown=e=>{
+    if(e.button||!e.isPrimary)return;
+    grip.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.screenX,y:e.screenY,at:e.clientX/innerWidth,offset:e.clientY};
+  };
+  grip.onpointermove=e=>{
+    if(e.pointerId!==drag?.id)return;
+    if(!drag.moving&&Math.hypot(e.screenX-drag.x,e.screenY-drag.y)<4)return;
+    drag.moving=true;
+    room.send('move',{x:e.screenX,y:e.screenY,at:drag.at,offset:drag.offset});
+  };
+  grip.onlostpointercapture=grip.onpointercancel=grip.onpointerup=()=>{drag=null;};
+  // showModal() makes siblings inert, including controls with a high z-index.
+  // Put this same bar in the top layer while the garden notebook is open.
+  const sheet=room.house.book.sheet;
+  const mount=()=>{if(room.active)(sheet.open?sheet:room.house.root).append(bar);};
+  const observer=new MutationObserver(mount);
+  return {
+    refresh,
+    show(){
+      refresh();mount();
+      observer.observe(sheet,{attributes:true,attributeFilter:['open']});
+      window.addEventListener('qpet-language',refresh);
+    },
+    hide(){
+      drag=null;observer.disconnect();bar.remove();
+      window.removeEventListener('qpet-language',refresh);
+    }
+  };
+}
+
+// Reuse the room's controls and 3-D scene. All durable writes go through
+// the same desktop owner as the transparent pet, never through localStorage.
+const sheets=['../mobile/touch.css','../mobile/house.css','../mobile/gardenBook.css','./desktopRoom.css'];
+function sheet(href){
+  const link=document.createElement('link');
+  link.rel='stylesheet';link.href=href;link.media='not all';
+  const ready=new Promise((resolve,reject)=>{link.onload=resolve;link.onerror=reject;});
+  document.head.append(link);
+  return {link,ready};
+}
+export class DesktopRoom {
+  constructor(api,ui){
+    this.api=api;this.ui=ui;
+    this.sheets=sheets.map(sheet);
+    this.resets=[];this.generation=0;
+    api.onReset(p=>{
+      if(p?.outfitOnly||!this.active)return;
+      this.refresh(p);
+    });
+    api.onWorld(e=>{
+      if(!this.active||e.serial!==this.serial)return;
+      if(e.type!=='visit')return;
+      const {token,id}=e;
+      const serial=this.serial;
+      const confirm=success=>{
+        if(this.active&&this.serial===serial)this.send('arrive',{token,id,success});
+        return true;
+      };
+      if(!this.house?.visit(id,()=>confirm(true)))confirm(false);
+    });
+  }
+  async refresh(payload){
+    const gen=this.generation;
+    const s=await this.api.world('snapshot');
+    if(!s?.active||gen!==this.generation||!this.active)return;
+    this.serial=s.serial;this.data=s.data;this.last=null;
+    for(const reset of this.resets)reset(payload);
+  }
+  async send(op,args){
+    if(!this.active)return false;
+    const serial=this.serial;
+    const result=await this.api.world(op,{serial,...args});
+    if(!this.active||serial!==this.serial)return false;
+    if(result?.data)this.data=result.data;
+    return result;
+  }
+  report(){
+    if(!this.active||!this.house)return;
+    const {walk,busy}=this.house;
+    const {x,z}=walk.at,perch=walk.perch?.id||null,now=performance.now();
+    const old=this.last;
+    if(old&&old.occupied===busy&&old.perch===perch&&
+      (now-old.at<500||Math.hypot(old.x-x,old.z-z)<.04))return;
+    const sample={x,z,perch,occupied:busy};
+    this.last={...sample,at:now};
+    this.send('report',sample);
+  }
+  build(){
+    const {api,ui}=this;
+    const adapter={
+      desktop:true,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
+      onState:api.onState,onConfig:api.onConfig,onAction:api.onAction,onUi:api.onUi,
+      onReset:cb=>this.resets.push(cb),onTilt:()=>{},connectHome:()=>{},
+      homeMode:()=>this.active,homeMind:()=>{
+        const {llm}=ui.snapshot();
+        return !!(llm?.ready&&!llm.lastError);
+      },
+      homeLayout:()=>structuredClone(this.data.habitat),
+      homeIntent:()=>this.send('intent'),
+      homeMotion:(action,seconds)=>this.send('motion',{action,seconds}),
+      visitPlace:(id,action,seconds)=>{
+        const stamp=this.serial;
+        this.send('visit',{id,action,seconds}).then(ok=>{
+          if(!this.active||stamp!==this.serial)return;
+          if(!ok&&action!=='sit')this.send('visit',{id,action:'sit',seconds});
+          if(ok){
+            const item=this.data.habitat.items.find(f=>f.id===id);
+            const breed=ui.snapshot().state.pet.breed;
+            if(item){
+              const likes=this.data.habitat.likes[breed]||={};
+              likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
+              this.house.layout.likes=structuredClone(this.data.habitat.likes);
+            }
+          }
+        });
+        return true;
+      },
+      playYarn:(start,hits,mode)=>{
+        if(!this.active)return false;
+        this.send('toy',{start,hits,mode}).then(ok=>{
+          if(!ok&&start&&this.active)this.house.finish(true);
+        });
+        return true;
+      },
+      saveLayout:async value=>!!(await this.send('layout',{value}))?.ok,
+      gardenAct:async value=>(await this.send('garden',{value}))||{ok:false,message:'没有保存成功，请再试一次'},
+      gardenInfo:()=>window.QPetGarden.info({
+        config:{...this.data,littleWorld:true},state:ui.snapshot().state,now:Date.now
+      })
+    };
+    const house=this.house=attachRoom(adapter,ui.snapshot().state,{
+      ...ui,snapshot:()=>{
+        const now=ui.snapshot();
+        return {...now,config:{...now.config,littleWorld:this.active}};
+      }
+    });
+    const frame=house.frame.bind(house);
+    house.frame=camera=>{frame(camera);this.report();};
+    this.title=titleBar(this);
+    house.root.querySelector('#worldMode').onclick=()=>api.world('close');
+  }
+  async enter(){
+    const gen=++this.generation;
+    const [s]=await Promise.all([this.api.world('snapshot'),...this.sheets.map(i=>i.ready)]);
+    if(gen!==this.generation||!s?.active||!this.ui.snapshot().config.worldActive)return;
+    this.serial=s.serial;this.data=s.data;this.last=null;
+    this.active=true;
+    for(const {link} of this.sheets)link.media='all';
+    document.body.classList.add('touch','index','pc-world');
+    if(!this.house)this.build();
+    else{
+      this.house.root.hidden=false;
+      for(const reset of this.resets)reset({});
+    }
+    this.title.show();
+    this.house.delay=16+Math.random()*11;
+    return this.house;
+  }
+  leave(){
+    ++this.generation;
+    this.active=false;
+    const h=this.house;
+    if(h){
+      this.title.hide();
+      h.finish(true);
+      h.tools.closeTray();h.tools.discard();
+      h.book.close();
+      h.setMode(false);
+      if(h.lens){h.lens.clearViewOffset();h.lens=null;}
+      h.root.hidden=true;
+    }
+    document.body.classList.remove('touch','index','pc-world','in-world');
+    for(const {link} of this.sheets)link.media='not all';
+  }
+}

@@ -1,0 +1,139 @@
+/* Shared materials for the two pages of the companion book. The small,
+   repeating tiles stay independent of the 3D scene's render resolution. */
+:root {
+  --paper:#fff9ed;
+  --ink:#4a3028;
+  --muted:#735548;
+  --line:#e2c9aa;
+  --sage:#9c3d32;
+  --tint:#ffe1d0;
+  --berry:#a53637;
+  --weave:repeating-linear-gradient(90deg,#fff5d70e 0 1px,transparent 1px 3px),
+    repeating-linear-gradient(#56241009 0 1px,transparent 1px 3px);
+  --fibers:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='132'%3E%3Cfilter id='t'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.68' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .15 0 0 0 0 .04 0 0 0 .094 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23t)'/%3E%3C/svg%3E");
+  --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 80' width='400' height='80'%3E%3Cg fill='none' stroke='%23835326' opacity='.17' stroke-linecap='round'%3E%3Cpath stroke-width='1.5' d='M0 7q60 1 120 6t95 0q75-6 185-6M0 12q40 0 71 3m53 1q47 4 71 1M0 21q105 0 146 7t96-1q37-6 158-6M0 35q73 0 92 5M0 47h24m34 0q42 1 84 7t105-7q19-3 38 0t26 3q34 0 89-3M0 61q120 6 241-5t159 5M0 70q149 9 249-3t151 3'/%3E%3Cpath d='M145 36q-16-5-69-7m344 6Q333 23 222 36q-54 7-77 0M180 39q-11 0-11 1t11 1q20 0 24-3t-24 1M241 5l102-2M16 53q67-1 87 4M282 38q72-6 97-1M5 76q133 7 239-4'/%3E%3C/g%3E%3C/svg%3E");
+  --oak:var(--grain),var(--fibers),linear-gradient(#f9d99f,#efbb7e);
+  --leaf:var(--fibers),linear-gradient(110deg,#fffdf4 0%,#fff7e7 82%,#ffedcf);
+  --gingham:repeating-linear-gradient(90deg,#fffaf224 0 7px,transparent 7px 14px),
+    repeating-linear-gradient(#fffaf220 0 7px,transparent 7px 14px);
+  --paw:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='%23a34437'%3E%3Cellipse cx='6' cy='13' rx='3' ry='4.5' transform='rotate(-28 6 13)'/%3E%3Cellipse cx='12' cy='7' rx='3' ry='4.5' transform='rotate(-9 12 7)'/%3E%3Cellipse cx='20' cy='7' rx='3' ry='4.5' transform='rotate(10 20 7)'/%3E%3Cellipse cx='26' cy='13' rx='3' ry='4.5' transform='rotate(28 26 13)'/%3E%3Cpath d='M8 20q8-13 16 0 6 11-5 7-3-1-6 0Q2 31 8 20'/%3E%3C/g%3E%3C/svg%3E");
+  --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='10' viewBox='0 0 14 10'%3E%3Cpath d='m2 2 5 5 5-5' fill='none' stroke='%23875035' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --press:inset 0 1px 0 #ffffffe0,0 2px 0 #bc895f,0 3px 5px #662b1119;
+  --round:'Segoe UI','Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC',sans-serif;
+}
+body :is(button,select,input,canvas,summary):focus-visible {
+  outline:2px solid #8b3024;
+  outline-offset:2px;
+}
+button,select,summary,label { -webkit-tap-highlight-color:transparent }
+button,summary { touch-action:manipulation }
+button:disabled {cursor:default}
+body header select,.wrap select,.wrap .studio-box select,.wrap #testPet {
+  appearance:none;
+  min-width:0; max-width:100%; min-height:36px;
+  color:#5b3929;
+  padding:7px 29px 7px 11px;
+  border:1px solid #c9956a;
+  border-radius:11px;
+  box-shadow:var(--press);
+  background:var(--arrow) right 10px center / 12px 10px no-repeat,var(--fibers),
+    linear-gradient(#fffcf0,#ffeccc);
+  text-overflow:ellipsis;
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+}
+body header select {padding-block:3px;min-height:31px;font-size:12px}
+body :is(header,.wrap) select:disabled {opacity:.6;cursor:default}
+body .stitched,#adoptConfirm {
+  position:relative;
+  border:1px solid #9d3333;
+  background:var(--weave),linear-gradient(#cf5750,#b73735);
+  color:#fffdf1;
+  border-radius:16px;
+  box-shadow:inset 0 2px #f88d7e,0 3px #882b27,0 5px 7px #87250b29;
+  text-shadow:0 1px #8b241c;
+}
+body .stitched::before,#adoptConfirm::before {
+  content:'';
+  position:absolute;
+  inset:4px;
+  border:1px dashed #ffe8c6b3;
+  border-radius:11px;
+  pointer-events:none;
+}
+body .stitched:enabled:active,#adoptConfirm:enabled:active {
+  transform:translateY(2px);
+  box-shadow:inset 0 2px #df726c,0 1px #882b27;
+}
+body dialog.pick-sheet {
+  box-sizing:border-box;
+  margin:auto; padding:14px;
+  width:min(355px,calc(100vw - 32px));
+  max-height:min(76vh,520px); max-height:min(76dvh,520px);
+  border:1px solid #bc875a;
+  border-radius:22px;
+  background:var(--leaf); color:var(--ink);
+  box-shadow:inset 0 0 0 2px #fff9ee,0 4px #c79066,0 10px 38px #4e211349;
+  overflow:hidden;
+}
+body dialog.pick-sheet[open] {display:flex; flex-direction:column}
+.pick-sheet::backdrop {background:#35201369;backdrop-filter:blur(3px)}
+.pick-sheet>div:first-child {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:8px; padding:0 1px 10px 4px;
+  border-bottom:1px dashed #c7a07c;
+  font-size:16px;
+}
+.pick-sheet>div:first-child button {
+  width:36px;height:36px;
+  font:22px/1 var(--round);
+  border-radius:50%;flex:none;
+  color:#70432d;
+  background:#f4dfc6;
+}
+.pick-sheet [role=listbox] {
+  overflow:auto;
+  overscroll-behavior:contain;
+  scroll-padding:6px;
+  padding:5px;
+  margin:4px -3px -6px;
+  scrollbar-width:thin;
+}
+.pick-sheet [role=option] {
+  display:flex; width:100%;
+  align-items:center;justify-content:space-between;
+  gap:10px;min-height:44px;
+  padding:9px 12px;
+  text-align:left;font-size:14px;
+  color:var(--ink);border-radius:12px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.pick-sheet [role=option]:disabled {opacity:.5}
+.pick-sheet [role=option][aria-selected=true] {
+  color:#862c28; font-weight:700;
+  background:var(--weave),#ffe0c9;
+  box-shadow:inset 0 0 0 1px #d6a07f;
+}
+.pick-sheet [aria-selected=true]::after {
+  content:'';width:21px;height:21px;flex:none;
+  background:var(--paw) center/contain no-repeat;
+  transform:rotate(13deg);
+}
+@media(hover:hover) {
+  body .stitched:enabled:hover,#adoptConfirm:enabled:hover {filter:brightness(1.06)}
+  .pick-sheet [role=option][aria-selected=false]:enabled:hover {background:#f8ebd6}
+  body :is(header,.wrap) select:enabled:hover {border-color:var(--berry)}
+}
+@media(prefers-reduced-motion:no-preference) {
+  body dialog[open] {animation:unfold .23s cubic-bezier(.2,.9,.3,1.15)}
+  @keyframes unfold {from{opacity:0;transform:translateY(8px) scale(.98)}}
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+@media(forced-colors:active) {
+  body :is(header,.wrap) select {appearance:auto}
+  body .stitched {border:2px solid ButtonText}
+}

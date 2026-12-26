@@ -4,16 +4,16 @@ import {smooth,clamp,gauss} from '../math.js';
 
 const {sin,cos,abs,max,hypot}=Math;
 const honey=[0x5f311e,0xc58a3b,0xffe787],hazel=[0x34242a,0x8b5032,0xf8bb66];
-const darkNose=[0x2b202c,0x675155],rose=[0xd3666c,0xffb79e];
+const darkNose=[0x2b202c,0x675155];
 // Relative to the shared paw, eye and ear pivots. The two long coats have
 // a close muzzle and long guard hairs at the chest, nape and haunches.
 const shapes={
   calico:{
     head:[.992,1.005,1.032,2.388],shape:[2.201,.041,.026,1.021,1.047],
     ear:[.934,1.024,.734,.239,1.04,.035],eye:[.496,-.053,.306,.278,.012,.05],
-    coat:['fff5de','fffcf6','ffbe64','996549','332d38','ffb19a'],
-    fur:[2.18,1.36,.92,.19,.078],iris:[0x38433d,0x8da883,0xf2e8ab],
-    nose:[0xe48673,0xffbea6],build:[1.034,1.111,1.047,.994,.972]
+    coat:['fff0d1','fffdf8','ffd285','ac7549','38313a','ffbaa2'],
+    fur:[2.18,1.42,.918,.158,.076],iris:[0x525035,0xa0ab6c,0xf6e3a7],
+    nose:[0xd87358,0xffad8d],build:[1.034,1.111,1.047,.994,.972]
   },
   tuxedo:{
     head:[.991,1.013,1.034,2.394],shape:[2.187,.038,.017,1.03,.989],
@@ -24,12 +24,12 @@ const shapes={
     build:[1.048,1.125,1.062,1.01,.89]
   },
   ragdoll:{
-    // Seal bicolour. The blaze widens into the white cheeks and bib.
+    // Lynx bicolour, with a white blaze, silver guard hairs and blue eyes.
     head:[1.037,1.014,1.079,2.412],shape:[2.205,.013,.041,1.037,1.043],
-    ear:[1.056,.948,.791,.384,1.08,.045],eye:[.502,-.034,.32,.30,.014,.047],
-    earShape:[.452,3.75,.982],mane:'silk',
-    coat:['ede8e2','fcfaf6','b3a39b','865b49','442d2b','ecaeae'],
-    fur:[2.37,1.864,.875,.169,.072],iris:[0x102e60,0x247adb,0x8fe9ff],nose:rose,
+    ear:[1.061,.953,.792,.449,1.061,.041],eye:[.502,-.034,.32,.30,.014,.047],
+    earShape:[.452,3.15,.966],mane:'silk',
+    coat:['f0e7da','fcfaf7','b9b0a9','827670','464043','e2c1bb'],
+    fur:[2.37,1.912,.875,.166,.088],iris:[0x385775,0x92c5dd,0xd5f7ff],nose:[0xce8484,0xffbeb8],
     build:[1.175,1.175,1.036,1.091,1.53]
   },
   devon:{
@@ -90,20 +90,31 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
     const a=abs(x),edge=dapple(x,y,z),u=a+edge,front=smooth(-.13,.41,z);
     let c=cream;
     if(tri) {
-      // Honey hood, a narrow, broken tabby part and a tall white blaze.
-      const crest=x-.103+.13*y+.61*edge;
-      const part=smooth(.58,.806,y-.13*x)*smooth(.43,.12,abs(crest));
-      const stripes=.5+.5*cos(44*crest+2.2*sin(y*7));
-      const hood=mix(sand,apricot,.16+.39*smooth(.16,.97,y));
-      c=mix(hood,mix(cocoa,seal,stripes),part*(.43+.54*stripes));
-      const cheek=y+.149-.12*(u-.47)+edge;
-      const flick=smooth(.634,.78,u)*(1-smooth(.976,1.12,u));
-      c=mix(c,cocoa,flick*max(gauss(cheek/.047,0),.89*gauss((cheek+.181)/.055,0))*.57);
-      c=mix(c,ivory,.52*gauss((u-.51)/.26,(y-.22)/.123));
-      const width=.112+.107*smooth(.84,.12,y)+.47*smooth(.04,-.385,y);
-      const blaze=smooth(width+.037,width-.024,abs(x+.017*sin(7*y)+edge))*smooth(.887,.628,y);
-      const white=smooth(-.111,-.229,y+.232*(u-.476)+.79*edge);
-      c=mix(c,ivory,max(max(blaze,white)*front,smooth(-.42,-.68,y)));
+      // A honey cap wraps behind both ears. A single smoky patch on the
+      // far side of the right ear fades to caramel as it meets the blaze.
+      const temple=x-.518-.092*y+.066*sin(8*z)+1.72*edge;
+      const ink=hypot(temple/.457,(z+.417+.188*x)/.587,(y-.724)/.569);
+      const ginger=mix(sand,apricot,.086+.29*smooth(.13,-.55,z)+.114*smooth(.52,.97,y));
+      c=mix(ginger,cocoa,.72*smooth(1.416,.72,ink));
+      c=mix(c,seal,smooth(1.063,.631,ink+.7*edge)*.915);
+      const light=gauss((a-.568)/.359,(y-.218)/.141);
+      c=mix(c,cream,front*(.68*light+.09*gauss((a-.55)/.59,(y+.1)/.46)));
+      const outside=smooth(.655,.893,u)*smooth(.025,.55,z);
+      const cheek=y+.091+.149*(a-.755)+.45*edge;
+      c=mix(c,cocoa,outside*max(.53*gauss(cheek/.049,0),.31*gauss((cheek+.143)/.051,0)));
+      // Asymmetric cheek freckle and white whisker pads. Restrict the
+      // details to the face so they don't print through onto the nape.
+      const smudge=hypot((x+1.196)/.215,(y+.207+edge)/.138,(z-.29-.251*y)/.173);
+      c=mix(c,seal,.846*smooth(1.328,.45,smudge));
+      const peak=.956-.097*sin(8*x+.629)+edge+.025*cos(41*x);
+      const width=.212+.076*smooth(.773,.01,y)+.387*smooth(.136,-.295,y);
+      const bridge=abs(x+.034+.035*sin(4.52*y)+.676*edge)+.082*smooth(.45,.925,y);
+      const blaze=smooth(width+.063,width-.05,bridge)*smooth(peak+.028,peak-.125,y);
+      const white=smooth(-.074,-.28,y+.36*(a-.529)+1.42*edge);
+      c=mix(c,ivory,max(max(blaze,white)*front,smooth(-.464,-.71,y+.078*z+.64*edge)));
+      // Her "pretty_pose" turns this cheek toward the viewer.
+      const spot=hypot((x-.822)/.043,(y+.309)/.039);
+      c=mix(c,seal,.775*front*smooth(1.246,.524,spot));
     } else if (tux || border) {
       const v=tux?.32:.232;
       const bridge=abs(x-.078*sin(y*4)+edge)-v-.31*smooth(.431,-.34,y)+(tux?.259:.141)*smooth(.19,.82,y);
@@ -114,14 +125,32 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
       c=mix(c,ivory,max(max(cheek,blaze,jaw)*front,smooth(-.62,-.863,y)));
       if(border)c=mix(c,cream,.414*front*gauss((a-.512)/.19,(y-.344)/.103));
     } else if(doll) {
-      const point=hypot((u-.498)/.557,(y+.013)/.658);
-      const mask=mix(cocoa,seal,.19+.81*smooth(1.02,.46,point));
-      const width=.063+.27*smooth(.612,-.24,y)+.26*smooth(-.157,-.492,y);
-      const bridge=smooth(width+.052,width-.041,abs(x+.46*edge))*smooth(.694,.46,y);
-      const cheek=smooth(-.264,-.508,y+.091*cos(5.85*a)+edge);
-      c=mix(cream,sand,.53*smooth(.486,-.675,z));
-      c=mix(c,mask,front*max(smooth(1.28,.793,point),.62*gauss(u/.459,(y-.24)/.62)));
-      c=mix(c,ivory,max(bridge,cheek)*front);
+      // Broad silver roots join the ears. The darker points run diagonally
+      // from the temples into the inner eye corners, with a pale brow above.
+      const cap=smooth(-.691,.934,y+.074*x+.79*edge);
+      c=mix(cream,sand,.22+.597*cap);
+      const root=gauss((a-.799)/.473,(y-.479+.75*edge)/.342);
+      c=mix(c,cocoa,.619*root+.175*smooth(.19,-.78,z));
+      const brow=y-.132-.188*(u-.41);
+      const band=smooth(-.41,.272,y+.047*x)*smooth(1.271,.602,u)*smooth(.926,.323,y);
+      const temple=.78*gauss((u-.642)/.463,(y-.34)/.515);
+      c=mix(c,cocoa,front*max(.89*band,temple));
+      const arch=u-.211-.362*smooth(.168,.978,y)+.008*sin(13*y);
+      const dark=.742*gauss(arch/.108,(y-.432)/.326);
+      const fork=.594*gauss((u-.093-.063*y)/.069,(y-.503)/.349);
+      const line=.524*gauss((u-.677-.4*brow)/.341,(brow-.091)/.071);
+      c=mix(c,seal,front*max(dark,fork,line));
+      const browLight=gauss((u-.613)/.298,(y-.345-.031*sin(8.96*u+2)+edge)/.095);
+      c=mix(c,cream,.556*front*browLight);
+      const liner=y+.107+.18*(u-.737)+edge;
+      const cheekMark=.72*gauss(liner/.086,(u-.903)/.291)+.41*gauss((liner+.161)/.062,(u-.784)/.253);
+      c=mix(c,cocoa,front*cheekMark);
+      c=mix(c,seal,.597*front*gauss((a-.481)/.336,(y+.021)/.234));
+      const ridge=y+.047*sin(8*x)+edge;
+      const width=.139+.099*smooth(.637,.19,ridge)+.377*smooth(.088,-.283,ridge);
+      const bridge=smooth(width+.051,width-.041,abs(x-.014+.79*edge))*smooth(.736,.504,ridge+.39*a);
+      const white=smooth(-.126,-.396,y+.215*(a-.55)+1.49*edge);
+      c=mix(c,ivory,max(front*max(bridge,white),smooth(-.235,-.779,y+.192*edge)));
     } else if(id==='devon') {
       // A continuous blaze from the crown to the nose, pinched between
       // the two dark eye patches. The white cheek feathers flare below it.
@@ -162,19 +191,35 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
     if(tri) {
       const {x,y,z}=p;
       const edge=dapple(x,y,z);
-      const freckle=max(ellipse(x+.73,y+.21+edge,.51,.29),ellipse(x-.38+edge,y-.34,.53,.39));
-      const ginger=smooth(.33,-.03,z+.08*y+edge);
-      return mix(mix(ivory,mix(sand,apricot,.43),ginger),seal,freckle*smooth(.24,-.076,z));
+      const shoulder=ellipse(x+.812+.145*y+1.31*edge,y+.193+.116*x-.069*sin(9*z),.182,.365);
+      const saddle=ellipse(x-.323+.192*y+1.33*edge,y-.045+1.46*edge,.396,.361);
+      const ginger=smooth(.246,-.158,z+.152*y+.18*cos(x*3.52)+edge);
+      const white=smooth(-.721,-.94,y+.186*x+edge);
+      const spot=max(shoulder,saddle*smooth(.11,-.322,z));
+      return mix(mix(ivory,mix(sand,apricot,.348),ginger*(1-white)),seal,spot*smooth(.347,.036,z));
     }
     if(tux||border)return mix(seal,cocoa,smooth(-.812,.635,p.z));
     if(id==='yorkie')return mix(steel,rgb(0x858994),.311+.24*sin(p.x*34+p.z*4));
     if(id==='devon')return mix(seal,cocoa,.18+.26*smooth(-.731,.418,p.z));
-    if(doll)return mix(cream,sand,.527*smooth(.421,-.822,p.z));
+    if(doll){
+      const {x,y,z}=p;
+      const edge=dapple(x,y,z);
+      const cape=smooth(.285,-.641,z+.13*y+.075*x+edge);
+      const haze=gauss((abs(x)-.643)/.465,(y+.197+edge)/.747);
+      const silver=mix(cream,sand,.864*cape);
+      return mix(silver,cocoa,clamp(.15*cape+.842*haze*smooth(.29,-.386,z)));
+    }
     return mix(cream,sand,(snow?.487:.96)*smooth(.747,-.322,p.z));
   };
   return {
     face,
     neck(p) {
+      if(tri)return mix(mix(sand,apricot,.33),ivory,smooth(-.817,-.133,p.z-.07*p.x+.11*p.y));
+      if(doll){
+        const ruff=smooth(-.823,.054,p.z+.14*p.y);
+        const silver=smooth(.16,.843,abs(p.x))*(.221+.095*sin(18*p.x+10*p.y));
+        return mix(mantle(p),mix(ivory,sand,silver),ruff);
+      }
       if(id==='devon')return mix(mantle(p),cream,smooth(-.188,.276,p.z-.142*abs(p.x)));
       if(tux)return mix(mantle(p),ivory,smooth(-.41,.17,p.z+.25*p.y));
       return mix(mantle(p),id==='yorkie'?cream:ivory,smooth(-.448,.177,p.z));
@@ -191,7 +236,10 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
       return mix(mantle(p),id==='yorkie'?cream:ivory,max(white,bib));
     },
     leg(t,a,front,s) {
-      if(tri)return mix(front?cream:sand,ivory,smooth(.02,front?.24:.59,t));
+      if(tri){
+        const sock=mix(front?cream:sand,ivory,smooth(.02,front?.24:.59,t));
+        return front&&s<0?mix(sock,sand,.509*gauss((t-.75)/.058,(cos(a)-.89)/.27)):sock;
+      }
       if(doll)return mix(cream,ivory,front?.961:smooth(.09,.58,t));
       if(tux&&front) {
         // Let the white bib flow into the front socks. A small, asymmetric
@@ -210,11 +258,15 @@ function coat({S,cream,ivory,sand,cocoa,seal,pink,mix,mul,rgb}) {
     paw(p) {return mix(cream,ivory,.821+.158*smooth(.23,0,p.y));},
     tail(t,a) {
       if(tri){
-        const rings=smooth(-.44,.44,cos(33*t+.43*sin(a*2+6*t)));
-        return mix(mix(sand,cream,.38+.49*t),seal,max(smooth(.769,.824,t),rings*smooth(.14,.47,t)));
+        const rings=smooth(-.788,.848,cos(29*t+.53*sin(a*2+6*t)));
+        const base=mix(sand,cream,.398+.414*t);
+        return mix(base,seal,max(smooth(.763,.867,t),rings*(.412+.479*smooth(.271,.73,t))));
       }
       if(tux||border)return mix(seal,ivory,border?smooth(.655,.721,t):0);
-      if(doll)return mix(cocoa,seal,.25+.478*smooth(.138,.791,t));
+      if(doll){
+        const rings=.121*cos(29*t+.512*sin(a*2+4*t));
+        return mix(sand,seal,.284+.504*smooth(.013,.79,t)+rings);
+      }
       if(id==='devon')return mix(seal,cocoa,.377-.246*smooth(.19,.952,t));
       if(id==='yorkie')return mix(steel,sand,smooth(.74,.921,t));
       return mix(snow?cream:sand,ivory,.622*smooth(-.762,.93,cos(a))+.322*t);

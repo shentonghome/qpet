@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signal_name">QPet · Watch together</string>
+    <string name="signal_description">When you opt in and your pet is visible in a floating window on an unlocked screen, it can react to scrolling, input focus and text change events. QPet does not read text, keystrokes or page content or take screenshots. It never stores or uploads these signals. Turn this off in QPet or Android settings.</string>
+    <string name="app_name">QPet</string>
+    <string name="floating_channel">Floating pet</string>
+    <string name="floating_title">Your pet is keeping you company</string>
+    <string name="floating_return">Tap to return to QPet and hide the floating window</string>
+    <string name="floating_close">Close floating window</string>
+    <string name="permission_denied">Permission to display over other apps is off. You can still play in QPet.</string>
+    <string name="floating_failed">The floating window is unavailable on this device. Your pet is back in the app.</string>
+    <string name="render_failed">Your pet’s room could not open. Update Android System WebView and check WebGL support, then try again.</string>
+    <string name="retry">Try again</string>
+    <string name="float_retry">Retry in QPet</string>
+    <string name="backup_done">Backup saved and verified. Keep the file somewhere safe.</string>
+    <string name="backup_error">Could not read, write or verify the file. Choose a local QPet backup or another save location.</string>
+</resources>

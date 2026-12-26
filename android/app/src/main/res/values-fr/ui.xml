@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signal_name">QPet · Regarder ensemble</string>
+    <string name="signal_description">Si vous activez cette option, votre compagnon peut réagir au défilement, à la sélection d’un champ de saisie et aux modifications de texte uniquement quand la fenêtre flottante est visible et l’écran déverrouillé. QPet ne lit ni le texte, ni les touches, ni le contenu des pages. Aucune capture d’écran ni sauvegarde ou transmission de ces signaux. Vous pouvez désactiver cette option dans QPet ou les paramètres Android.</string>
+    <string name="app_name">QPet</string>
+    <string name="floating_channel">Compagnon flottant</string>
+    <string name="floating_title">Votre compagnon reste près de vous</string>
+    <string name="floating_return">Touchez pour revenir dans QPet et masquer la fenêtre flottante</string>
+    <string name="floating_close">Fermer la fenêtre flottante</string>
+    <string name="permission_denied">L’affichage par-dessus les autres applications n’est pas autorisé. Vous pouvez continuer à jouer dans QPet.</string>
+    <string name="floating_failed">La fenêtre flottante est indisponible sur cet appareil. Votre compagnon est de retour dans l’application.</string>
+    <string name="render_failed">Impossible d’ouvrir la pièce. Mettez à jour Android System WebView et vérifiez la prise en charge de WebGL avant de réessayer.</string>
+    <string name="retry">Réessayer</string>
+    <string name="float_retry">Réessayer dans QPet</string>
+    <string name="backup_done">Sauvegarde enregistrée et vérifiée. Conservez-la en lieu sûr.</string>
+    <string name="backup_error">Impossible de lire, d’écrire ou de vérifier le fichier. Choisissez une sauvegarde QPet locale ou un autre emplacement.</string>
+</resources>

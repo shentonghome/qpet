@@ -10,12 +10,12 @@ import { catalog } from './catalog.js';
 import { dailyMoves } from './daily.js';
 
 import { pupilWidth, sleepingPose, respondToTouch, dine, replyBeats, speak } from './rhythm.js';
-import { poseRig } from './kinematics.js';
+import { ProceduralBody } from './actor.js';
 import { gate as gateTouch, gaze as meetEyes } from './moves/gestures.js';
 import { progress, character, dogMouth } from './vitality.js';
-import {dailyLocks,startDaily,sampleDaily,prepareRig,finishDaily} from './daily.js';
+import {dailyLocks,startDaily,sampleDaily} from './daily.js';
 import {startledPose} from './flight.js';
-import {brushShake,settleStroke} from './strokes.js';
+import {brushShake} from './strokes.js';
 import { visitPose } from './cursorVisit.js';
 import { listeningPose } from './listening.js';
 import { HappyTail } from './happyTail.js';
@@ -149,6 +149,7 @@ function directGesture(p, ctx, tone) {
 export class PetAnimator {
   constructor(rig, def, clock = () => performance.now() / 1000) {
     this.rig = rig;
+    this.avatar=rig.avatar||new ProceduralBody(rig,def?.species);
     this.def = def || {};
     this.breed = (def && def.breed) || 'siamese';
     this.moves = MOVES[this.breed] || MOVES.siamese;
@@ -657,6 +658,36 @@ export class PetAnimator {
       p.earL-=.1*Math.max(0,-nav.turn);
       p.earR-=.1*Math.max(0,nav.turn);
       p.wag+=nav.walk*.14;
+      if(nav.air||nav.spring){
+        p.bow+=(nav.spring||0)*.38;
+        p.tuck+=.44*(nav.air||0);
+        p.pitch+=nav.pitch||0;
+        p.reach+=nav.reach||0;
+        p.arch+=.13*(nav.air||0);
+      }
+    }
+    if(this.habitatGesture&&awake&&!this.stroll){
+      const {use,age,weight:k}=this.habitatGesture;
+      if(use==='call'){
+        // One ear picks up the call before the head follows. A reluctant
+        // animal turns its gaze back to what it was doing without getting up.
+        const {towards:x,stay}=this.habitatGesture;
+        const turn=k*smooth(.064,.41,age)*(stay?1-smooth(.55,.99,age):1);
+        const twitch=k*(.36+.64*Math.exp(-Math.pow((age-.26)/.18,2)));
+        p.earL+=twitch*(x<0?.29:.11);p.earR+=twitch*(x>0?.29:.11);
+        p.look+=.28*x*turn;
+        p.gazeX+=.45*x*k;
+        p.nod-=.092*turn;
+        p.pupil+=.09*turn;
+      }else if(use==='dig'){
+        const phase=age*11.6;
+        p.digReach+=.6*k*Math.cos(phase);p.digLift+=.57*k*Math.sin(phase);
+        p.nod+=.31*k;p.bow+=.22*k;p.sway+=.023*k*Math.sin(phase);
+      }else if(use==='fish'){
+        p.look+=k*.22*Math.sin(age*.96);
+        p.gazeX+=k*.25*Math.sin(age*.96+.27);
+        p.nod+=.088*k*Math.sin(age*1.77);
+      }
     }
     if (this.yarn && awake) {
       const {x,z,paw,focus}=this.yarn;
@@ -761,16 +792,13 @@ export class PetAnimator {
       (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
     this.happyTail.update(p,dt,this.rig.S.dog,this.mods.mood??70,
       this.mods.sleeping||this.mods.sick||p.brace>.08||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
+    if(!this.stroll&&Number.isFinite(this.homeYaw))p.yaw+=this.homeYaw;
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;
     const strideRate=moving.has(anim)||this.loop ? this.rate : 1+(this.rate-1)*(1-2*fraction);
     this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * strideRate * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
-    prepareRig(this);
-    poseRig(this.rig, p, this.ambientTime, this.phase, { ...gait, tailRate: amb.tailRate });
-    finishDaily(this,p,this.carried>.016?null:post);
-    settleStroke(this,dt);
-    this.rig.ornament?.settle();
+    this.avatar.apply(this,p,{...gait,tailRate:amb.tailRate},this.carried>.016?null:post,dt);
   }
 
   updateFacing(dt, t, lockFace, canBody) {

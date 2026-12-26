@@ -1,0 +1,218 @@
+/* Cotton tabs, pressed paper and enamel counters. The scene stays alive
+ * behind a modal sheet; only the notebook body needs to scroll. */
+#gardenBook{
+  --gb-gutter:clamp(10px,4vw,21px);
+  --gb-gap:clamp(5px,1.8vw,10px);
+  --gb-icon:clamp(47px,14vw,69px);
+  --gb-twill:repeating-linear-gradient(90deg,#fff4c626 0 6px,transparent 6px 12px),
+    repeating-linear-gradient(#fff4c626 0 6px,transparent 6px 12px);
+  position:fixed;inset:auto 0 0;margin:0 auto;padding:0;
+  width:min(100%,530px);max-width:100%;max-height:82vh;max-height:82dvh;
+  border:1px solid #b7754a;border-bottom:0;border-radius:32px 32px 0 0;
+  box-shadow:inset 0 0 0 2px #fffff5,0 -6px 40px #48200638;
+  color:var(--walnut);background:var(--paper);overflow:hidden;pointer-events:auto;
+  font:inherit;text-align:left;overscroll-behavior:contain;
+}
+#gardenBook::backdrop{background:#422d2047}
+#gardenBook[open]{display:flex;flex-direction:column}
+#gardenBook:not([open]){display:none}
+#room:has(#gardenBook[open]) :is(.room-top,.room-rail,.room-games,.room-actions){visibility:hidden}
+.touch.index:has(#gardenBook[open]) :is(.bubble,.zzz,.emote,#invitation,.poop-btn){visibility:hidden}
+#room #gardenBook button{
+  margin:0;min-width:0;padding:0;gap:4px;font-weight:750;line-height:1.25;
+  overflow-wrap:anywhere;touch-action:pan-y;white-space:normal;
+}
+#room #gardenBook button:focus-visible{outline:3px solid #8f492b;outline-offset:1px}
+#room #gardenBook button:disabled{opacity:1;cursor:default}
+#room #gardenBook[aria-busy=true] button:not(#gardenClose){cursor:progress;opacity:.73}
+#gardenBook .gb-picture{display:inline-grid;place-items:center;position:relative;flex:none;width:var(--gb-icon);aspect-ratio:1}
+#gardenBook svg.garden-art{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 0 #fff7df)}
+#gardenBook .gb-header{
+  display:flex;align-items:center;flex:none;gap:6px;padding:8px 7px 0;
+  background:var(--gb-twill),linear-gradient(#cd7456,#bb5944);box-shadow:inset 0 2px 0 #ffc695,inset 0 -3px 6px #812c1f47;
+}
+#gardenBook .gb-tabs{display:flex;align-items:flex-end;gap:3px;flex:1;min-width:0}
+#room #gardenBook .gb-tab{
+  flex:1;padding:5px 1px;min-height:46px;font-size:clamp(12px,3.5vw,16px);
+  background:#fff3d9ba;border-radius:20px 20px 0 0;color:#854125;gap:1px;
+  box-shadow:inset 0 -3px 5px #88372029;
+}
+#room #gardenBook .gb-tab[aria-pressed=true]{
+  background:var(--paper);background-size:100% 400%;min-height:49px;color:#68381e;
+  box-shadow:inset 0 2px 0 #fff,0 -2px 5px #70231925;
+}
+#gardenBook.gb-nook .gb-tab{max-width:155px}
+#gardenBook .gb-header .gb-picture{width:clamp(25px,7.5vw,34px)}
+#gardenBook .gb-tab.gb-ready .gb-picture::after{
+  content:"";position:absolute;top:1px;right:0;width:7px;height:7px;
+  border:1.5px solid #fff9e3;border-radius:50%;background:#cb5730;box-shadow:0 1px 1px #98541c57;
+}
+#gardenBook .gb-gather{position:absolute;top:0;left:0;width:36px;pointer-events:none;z-index:1}
+#room #gardenBook #gardenClose{
+  width:43px;height:43px;flex:none;border-radius:50%;background:#af493e;color:#fffcef;margin-bottom:5px;
+  box-shadow:inset 0 0 0 2px #ffe6b7,0 2px 0 #8e3726;
+}
+#gardenBook #gardenClose .gb-picture{width:22px}
+#gardenBook #gardenClose .garden-art{filter:none}
+#gardenBook .gb-page{
+  padding:14px var(--gb-gutter) 13px;min-height:0;overflow:auto;scrollbar-width:thin;
+  touch-action:pan-y;overscroll-behavior:contain;scrollbar-color:#d6a171 transparent;
+}
+#gardenBook .gb-note{
+  padding:9px var(--gb-gutter) max(env(safe-area-inset-bottom),14px);
+  text-align:center;flex:none;font-size:12px;font-weight:600;line-height:1.45;
+  border-top:1px dashed #cf9863;background:#f4d8a957;color:#805235;overflow-wrap:anywhere;
+}
+#gardenBook .gb-note[data-outcome=ok]{color:#465923;background:#e4e9b4b3}
+#gardenBook .gb-note[data-outcome=error]{color:#a1333a;background:#ffd2bc8f}
+#gardenBook :is(.gb-fields,.gb-recipes,.gb-seeds,.gb-stock){
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gb-gap);
+}
+#gardenBook .gb-subtitle{
+  display:flex;align-items:center;gap:9px;font:inherit;font-size:13px;margin:15px 0 8px;color:#815033;
+}
+#gardenBook .gb-subtitle::before,#gardenBook .gb-subtitle::after{
+  content:"";flex:1;border-top:1px dashed #cf9863;
+}
+#room #gardenBook :is(.gb-field,.gb-item,.gb-seed){
+  flex-direction:column;border:1px solid #deb989;border-radius:18px 16px 16px 18px;
+  padding:5px 2px 7px;gap:3px;background:var(--enamel);
+  box-shadow:inset 0 1px 0 #fff,0 2px 0 #d6ae7e,0 4px 5px #69411512;
+}
+#room #gardenBook :is(.gb-field,.gb-item)[aria-pressed=true]{
+  background:linear-gradient(#ffdb93,#ffeab1);border-color:#b96a30;
+  box-shadow:0 0 0 1px #bd6528,inset 0 0 0 2px #fff1c3,0 3px 0 #cd8b53;
+}
+#room #gardenBook :is(.gb-field,.gb-item)[aria-pressed=true]::after{
+  content:"";position:absolute;bottom:-5px;left:calc(50% - 4px);width:8px;height:8px;
+  transform:rotate(45deg);background:#ffeab1;border:solid #b96a30;border-width:0 2px 2px 0;
+}
+#gardenBook .gb-field small{font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+#gardenBook .gb-field progress{
+  appearance:none;display:block;border:0;width:82%;height:5px;overflow:hidden;border-radius:6px;
+}
+#gardenBook .gb-field progress::-webkit-progress-bar{background:#edd5ad;box-shadow:inset 0 1px #9b5a272b;border-radius:6px}
+#gardenBook .gb-field progress::-webkit-progress-value{border-radius:6px;background:#82a152}
+#gardenBook .gb-ripe progress::-webkit-progress-value{background:linear-gradient(90deg,#f59a31,#fcbb31)}
+#gardenBook .gb-badge,#gardenBook .gb-plus{
+  position:absolute;right:-3px;top:0;width:44%;background:#fffbed;border-radius:50%;box-shadow:0 1px 2px #a6613970;
+}
+#gardenBook .gb-plus{display:grid;place-items:center;aspect-ratio:1;color:#a45a34;font-size:17px;line-height:1}
+#gardenBook .gb-crop{display:flex;align-items:center;justify-content:center;gap:12px;margin:13px 0 2px}
+#gardenBook .gb-desc{min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+#gardenBook .gb-desc strong{font-size:clamp(16px,4.6vw,20px)}
+#gardenBook .gb-desc small{font-size:12px;font-weight:550;color:#87532f;font-variant-numeric:tabular-nums}
+#gardenBook .gb-seeds,#gardenBook .gb-stock.gb-cost{grid-template-columns:repeat(2,minmax(0,1fr))}
+#room #gardenBook .gb-seed{
+  flex-direction:row;justify-content:flex-start;padding:6px 6px 6px 3px;text-align:left;
+  font-size:clamp(12px,3.4vw,15px);
+}
+#gardenBook .gb-seed .gb-picture{width:clamp(40px,12.5vw,55px)}
+#gardenBook .gb-seed small{font-size:11px}
+#room #gardenBook .gb-item{justify-content:flex-start;font-size:clamp(11px,3.15vw,14px)}
+#gardenBook .gb-item>b{margin:auto 0;padding:0 1px;font-weight:700}
+#gardenBook .gb-item.gb-empty>.gb-picture:not(.gb-like){opacity:.68}
+#gardenBook .gb-item .gb-like{width:20px;position:absolute;left:-2px;top:-3px;transform:rotate(-12deg)}
+#gardenBook .gb-amount{
+  position:absolute;right:-3px;top:-4px;display:inline-grid;place-items:center;min-width:21px;
+  padding:1px 4px;border-radius:10px;min-height:20px;background:#82462b;color:#fffbe7;
+  border:1px solid #fff9e9;box-shadow:0 1px 2px #76352336;font-size:11px;
+}
+#gardenBook .gb-amount .gb-picture{width:13px}
+#gardenBook .gb-amount .garden-art{filter:none}
+#gardenBook .gb-empty .gb-amount{color:#80553e;background:#ead0aa}
+#gardenBook .gb-ingredient{
+  display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;
+  background:#f7e5c2;border-radius:13px;padding:4px;color:#724321;
+  box-shadow:inset 0 1px 2px #91552b30,0 1px #fff8e8;font-size:12px;
+}
+#gardenBook .gb-ingredient .gb-picture{width:clamp(27px,8vw,40px)}
+#gardenBook .gb-ingredient b{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#gardenBook .gb-material-name{min-width:0;overflow-wrap:anywhere}
+#gardenBook .gb-stock:not(.gb-cost) .gb-material-name{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+#gardenBook .gb-cost .gb-ingredient:only-child{grid-column:1/-1;justify-self:center;min-width:50%;padding-inline:14px;gap:8px}
+#gardenBook .gb-lacking{background:#ffdac0;color:#953d28}
+#room #gardenBook .gb-action{
+  display:flex;margin:14px auto 0;gap:8px;min-height:49px;width:min(100%,358px);
+  padding:8px 18px;border-radius:19px;color:#fffbea;font-size:15px;font-weight:800;
+  background:linear-gradient(#d76751,#bd4d41);box-shadow:0 3px 0 #893b27,0 4px 6px #7b3b282b;
+  text-shadow:0 1px #7f3532;
+}
+#room #gardenBook .gb-action::before{
+  content:"";position:absolute;inset:4px;border-radius:15px;border:1px dashed #fff3c28c;pointer-events:none;
+}
+#room #gardenBook .gb-link{
+  color:#713918;background:linear-gradient(#ffd884,#f5b864);box-shadow:0 3px 0 #b47840,0 4px 6px #7b3b282b;text-shadow:none;
+}
+#room #gardenBook .gb-action[data-op=water]{background:linear-gradient(#488d9a,#3d7286);box-shadow:0 3px 0 #375973;text-shadow:0 1px #21465a}
+#room #gardenBook .gb-action:disabled{color:#5a4e45;background:#e7dbc6;box-shadow:0 2px 0 #bc987d;text-shadow:none}
+#gardenBook .gb-action .gb-picture{width:29px}
+#gardenBook .gb-clock{font-size:13px;font-variant-numeric:tabular-nums}
+#gardenBook .gb-name{max-width:58%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:365px){
+  #room #gardenBook .gb-tab{flex-direction:column;font-size:11px;gap:0;padding:3px 0;min-height:48px}
+  #room #gardenBook .gb-tab[aria-pressed=true]{min-height:52px}
+  #gardenBook .gb-ingredient{font-size:11px;gap:3px}
+  #gardenBook .gb-ingredient b{font-size:11px}
+}
+@media(min-width:650px) and (min-height:540px){
+  #gardenBook{bottom:max(18px,env(safe-area-inset-bottom));border-radius:32px;border-bottom:1px solid #bc845a}
+  #gardenBook .gb-page{padding-block:19px}
+  #gardenBook .gb-note{padding:13px 18px;font-size:13px}
+}
+/* Match the 3D garden's wide camera. The left half stays clear for the beds. */
+@media(min-aspect-ratio:59/50){
+  #gardenBook{
+    --gb-gutter:14px;--gb-gap:7px;--gb-icon:clamp(47px,7vw,64px);
+    inset:0 max(8px,env(safe-area-inset-right)) 0 auto;margin:auto 0;
+    width:clamp(308px,46vw,450px);
+    max-width:calc(100% - 16px);max-height:calc(100% - max(16px,env(safe-area-inset-top)) - env(safe-area-inset-bottom));
+    border-radius:26px;border-bottom:1px solid #c18d65;
+  }
+  #gardenBook .gb-note{padding:9px 10px}
+  #gardenBook .gb-seed .gb-picture{width:41px}
+  #gardenBook .gb-ingredient .gb-picture{width:31px}
+  #room #gardenBook .gb-tab{gap:2px;font-size:13px}
+  #room #gardenBook .gb-item{font-size:12px}
+}
+@media(max-height:625px) and (max-aspect-ratio:59/50){
+  #gardenBook{--gb-icon:42px;--gb-gap:6px}
+  #gardenBook .gb-page{padding-block:10px}
+  #gardenBook .gb-note{padding-block:7px max(env(safe-area-inset-bottom),9px)}
+  #gardenBook .gb-subtitle{margin:10px 0 6px}
+  #gardenBook .gb-crop{margin-top:10px}
+  #room #gardenBook .gb-seed{padding-block:4px}
+  #gardenBook .gb-seed .gb-picture{width:36px}
+  #room #gardenBook .gb-action{min-height:44px;margin-top:10px}
+}
+@media(min-aspect-ratio:59/50) and (max-height:510px){
+  #gardenBook{
+    --gb-gutter:10px;--gb-gap:5px;--gb-icon:clamp(36px,11vh,50px);
+    width:clamp(310px,46vw,414px);
+  }
+  #gardenBook .gb-header{padding:4px 5px 0}
+  #room #gardenBook .gb-tab,#room #gardenBook .gb-tab[aria-pressed=true]{padding:1px;min-height:42px;gap:1px;font-size:12px}
+  #gardenBook .gb-tab .gb-picture{width:25px}
+  #room #gardenBook #gardenClose{width:41px;height:41px;margin-bottom:3px}
+  #gardenBook .gb-page{padding-block:9px}
+  #gardenBook .gb-subtitle{margin:8px 0 4px;font-size:12px}
+  #gardenBook .gb-crop{margin-top:7px}
+  #room #gardenBook :is(.gb-field,.gb-item){padding-block:3px 5px;gap:1px;border-radius:14px}
+  #room #gardenBook .gb-item,#gardenBook .gb-ingredient,#gardenBook .gb-ingredient b{font-size:11px}
+  #gardenBook .gb-ingredient{gap:3px;padding:3px}
+  #gardenBook .gb-ingredient .gb-picture{width:26px}
+  #gardenBook .gb-desc strong{font-size:15px}
+  #gardenBook .gb-desc small{font-size:11px}
+  #room #gardenBook .gb-seed{padding:3px;gap:3px;font-size:11px;min-height:45px;border-radius:12px}
+  #gardenBook .gb-seed .gb-picture{width:33px}
+  #gardenBook .gb-seed small{font-size:10px}
+  #gardenBook .gb-note{padding:6px 9px;line-height:1.28}
+  #room #gardenBook .gb-action{margin-top:9px;min-height:43px;padding:5px 12px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #gardenBook[open]{animation:gb-unfold .25s cubic-bezier(.2,.92,.32,1)}
+  @keyframes gb-unfold{from{opacity:0;transform:translateY(35px)}}
+}
+@media(prefers-reduced-motion:reduce){
+  #room #gardenBook button{transition:none}
+}

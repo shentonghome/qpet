@@ -144,7 +144,7 @@ const scene = new Scene();
 const camera = new PerspectiveCamera(26, 240 / 350, 0.1, 80);
 const v = new Vector3();
 // Use the sculpted vertices, not a portrait thumbnail or a breed label.
-function faceIdentity(id,{S,face,legs,chest}) {
+function faceIdentity(id,{S,face,legs,chest,torso}) {
   const bounds=g=>{g.computeBoundingBox();return g.boundingBox;};
   const width=bounds(face.nose.geometry).getSize(v).x;
   assert.ok(S.dog?width>.3:width<.26,id+' nose width');
@@ -173,6 +173,10 @@ function faceIdentity(id,{S,face,legs,chest}) {
   }else if(id==='calico'){
     const pink=legs[0].pads.children[0].geometry.attributes.tint;
     assert.ok(pink.getX(0)>.9 && pink.getZ(0)>pink.getY(0),'pink beans');
+    const crown=brightness(face.skull,(x,y,z)=>Math.abs(x)<.17&&y>.71&&z>.24);
+    const shoulder=brightness(torso,(x,y,z)=>x<-.66&&Math.abs(y)<.23&&z<.03);
+    assert.ok(crown>.73&&shoulder<.41,'dark calico patch belongs on the shoulder, no striped fringe');
+    assert.equal(S.charm,'pearls');
   }else if(id==='devon'){
     const attr=face.skull.geometry.attributes.position;
     let jaw=0;
@@ -183,9 +187,19 @@ function faceIdentity(id,{S,face,legs,chest}) {
     const white=brightness(face.skull,(x,y,z)=>Math.abs(x)<.72&&y<-.46&&z>.54);
     assert.ok(Math.min(blaze,white)>.72&&dark<.13,'white blaze and cheeks surrounded by a dark cap');
   }else if(id==='ragdoll'){
+    // The reference is a silver lynx bicolour. The blaze narrows into
+    // a pale point on the forehead between two smoky tabby markings.
     const bridge=brightness(face.skull,(x,y,z)=>Math.abs(x)<.104&&y>-.31&&y<.45&&z>.59);
     const point=brightness(face.skull,(x,y,z)=>Math.abs(Math.abs(x)-.5)<.13&&Math.abs(y)<.17&&z>.62);
-    assert.ok(bridge>.87&&point<.29&&brightness(chest)>.81,'seal bicolour, white blaze and bib');
+    const peak=brightness(face.skull,(x,y,z)=>Math.abs(x)<.09&&y>.505&&y<.598&&z>.61);
+    const temples=brightness(face.skull,(x,y,z)=>Math.abs(Math.abs(x)-.16)<.045&&y>.43&&y<.65&&z>.61);
+    const back=brightness(torso,(x,y,z)=>Math.abs(x)<.45&&z<-.51);
+    assert.ok(bridge>.87&&brightness(chest)>.81&&peak>temples+.12,'white blaze, forehead peak and bib');
+    assert.ok(point>.36&&point<.62&&back>.45&&back<.73,'soft smoky mask and silver saddle');
+    for(const eye of eyes){
+      const [red,green,blue]=eye.mid.value;
+      assert.ok(blue>green&&green>red+.1&&red>.4,'pale ice blue irises');
+    }
     for(const {foot} of legs)assert.ok(brightness(foot.children.find(c=>c.isMesh))>.8,'white mittens on the bicolour');
     assert.ok(bounds(face.skull.children.find(m=>m.userData.fur).geometry).min.y<-1.24,'long, falling cheek hair');
   }else if(id==='yorkie'){

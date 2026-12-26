@@ -233,6 +233,8 @@ async function check(win, phase) {
       ready();
     })`);
     const closed = once(settings, 'closed');
+    assert.equal(await wc.executeJavaScript("document.getElementById('version').textContent"),
+      'v'+require('../package.json').version);
     const about=await wc.executeJavaScript(`(()=>{
       const d=document.getElementById('about');
       document.getElementById('btnAbout').click();
@@ -249,7 +251,10 @@ async function check(win, phase) {
     await delay(120);
     assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),true);
     await wc.executeJavaScript("document.getElementById('version').click()");
-    await delay(240);
+    // Unlock crosses IPC, persists the preference and broadcasts config.
+    // Wait for that acknowledgement, even on a busy software renderer.
+    for(let i=0;i<60&&await wc.executeJavaScript("document.getElementById('debugLink').hidden");i++)
+      await delay(60);
     assert.equal(await wc.executeJavaScript("document.getElementById('debugLink').hidden"),false);
     const dates = await wc.executeJavaScript(`(() => {
       const $ = selector => document.querySelector(selector);
@@ -515,17 +520,28 @@ async function check(win, phase) {
     await wc.insertText('陪我聊聊');
     // A typing notification may already have been queued before focus changed.
     wc.send('pet:typing', { active: true, tx: 0.05, ty: 0.8 });
-    await wait(3150);
+    // Let the same typing notification that shows curiosity outside chat
+    // reach the renderer. Opening chat also turns a pet that was watching
+    // the keyboard back toward us. That turn uses capped animation steps,
+    // so a fixed wall-clock sleep can catch it halfway through on a slow GPU.
+    await wait(720);
+    const forward = /朝向: 面向主人 .*正前/;
+    const deadline = Date.now() + 8000;
+    let panel, report = '';
+    do {
+      panel = win.getChildWindows().find((w) => w.webContents.getURL().endsWith('/debug.html'));
+      if (panel?.isVisible()) {
+        report = await panel.webContents.executeJavaScript("document.querySelector('#debugBox').textContent");
+        if (forward.test(report)) break;
+      }
+      await wait(125);
+    } while (Date.now() < deadline);
+    assert.ok(panel?.isVisible() && !panel.isFocused());
+    assert.match(report, forward);
     assert.equal(await run(`document.querySelector('#chatInput').value`), '陪我聊聊');
     assert.ok(!(await api('bootstrap()')).typing.active);
     assert.ok(!(await run(`!!document.querySelector('#curiosity.show')`)));
-    const panel = win.getChildWindows().find((w) => w.webContents.getURL().endsWith('/debug.html'));
-    assert.ok(panel?.isVisible() && !panel.isFocused());
     assert.equal(await run("document.querySelector('#debugBox')===null"), true);
-    assert.match(
-      await panel.webContents.executeJavaScript("document.querySelector('#debugBox').textContent"),
-      /朝向: 面向主人 .*正前/
-    );
     const area = require('electron').screen.getDisplayMatching(win.getBounds()).workArea;
     const b = win.getBounds();
     for (const x of [area.x + 4, area.x + area.width - b.width - 4]) {

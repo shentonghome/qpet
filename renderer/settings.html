@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QPet 设置</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<link rel="stylesheet" href="./keepsake.css">
 <link rel="stylesheet" href="./settings.css">
 <link rel="stylesheet" href="./home.css">
 <link rel="stylesheet" href="./adoption.css">
@@ -19,11 +20,11 @@
     <button id="btnClose" type="button" title="关闭" aria-label="关闭">×</button>
   </header>
   <nav aria-label="设置分类">
-    <button data-tab="family" class="active">我的伙伴</button>
-    <button data-tab="diary">成长日记</button>
-    <button data-tab="comfort">陪伴偏好</button>
-    <button data-tab="brain">心有灵犀</button>
-    <button data-tab="desktop">桌面与天气</button>
+    <button data-tab="family" aria-controls="family" aria-current="page" class="active">我的伙伴</button>
+    <button data-tab="brain" aria-controls="brain">心有灵犀</button>
+    <button data-tab="diary" aria-controls="diary">成长日记</button>
+    <button data-tab="comfort" aria-controls="comfort">陪伴偏好</button>
+    <button data-tab="desktop" aria-controls="desktop">桌面与天气</button>
   </nav>
   <main>
   <section id="family">
@@ -51,20 +52,32 @@
       <div id="selectedInfo"></div>
     </div>
     <div class="hint">点选已有伙伴，保存后切换。休息中的伙伴保留自己的记忆和成长记录。</div>
-    <details id="closet">
-      <summary>换件小饰品</summary>
+    <div id="closet">
+      <h3>换件小饰品</h3>
       <div class="studio-box">
-        <canvas id="fitting" aria-label="拖动查看不同角度的试穿效果"></canvas>
+        <div class="turntable">
+          <canvas id="fitting" tabindex="0" aria-label="拖动查看不同角度的试穿效果"></canvas>
+          <svg viewBox="0 0 75 17" aria-hidden="true"><path d="M3 6Q35 24 72 6M10 4 3 6l3 7m59-9 7 2-3 7"/></svg>
+        </div>
         <div>
           <label>项圈与吊坠<select id="wearNeck"></select></label>
           <label>头饰<select id="wearHead"></select></label>
           <label class="dye">颜色<input id="wearColor" type="color" value="#567fa9"></label>
-          <button type="button" id="wearUndo" class="mini-btn">撤销</button>
-          <button type="button" id="wearReset" class="mini-btn">原搭配</button>
+          <div class="swatches" role="group" aria-label="颜色">
+            <button type="button" data-dye="#b83b4a" aria-label="石榴红"></button>
+            <button type="button" data-dye="#e99891" aria-label="蜜桃粉"></button>
+            <button type="button" data-dye="#d39134" aria-label="蜂蜜金"></button>
+            <button type="button" data-dye="#567fa9" aria-label="湖水蓝"></button>
+            <button type="button" data-dye="#9775ba" aria-label="丁香紫"></button>
+          </div>
+          <div class="fitting-tools">
+            <button type="button" id="wearUndo" class="mini-btn">撤销</button>
+            <button type="button" id="wearReset" class="mini-btn">原搭配</button>
+          </div>
         </div>
       </div>
       <p class="hint">拖动预览可以转身。只保存当前选中的伙伴，摘掉小铃铛后走动就不会再响。</p>
-    </details>
+    </div>
     <details id="anniversary">
       <summary>我们的小纪念日</summary>
       <div class="dates">
@@ -105,6 +118,13 @@
   </section>
   <section id="comfort" hidden>
     <label class="language-line"><span>语言</span><select data-pref="language" data-language aria-label="语言" title="语言" translate="no"></select></label>
+    <label class="language-line"><span>画质</span>
+      <select data-pref="quality" aria-label="画质">
+        <option value="auto">自动</option>
+        <option value="battery">省电</option>
+        <option value="fine">精细</option>
+      </select>
+    </label>
     <h3>陪伴音乐</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
@@ -146,7 +166,7 @@
       <div class="sound-row"><label for="ambianceVolume">环境声</label>
         <input type="range" id="ambianceVolume" data-pref="ambianceVolume" min="0" max="100">
         <output data-show="ambianceVolume" for="ambianceVolume"></output></div>
-      <div class="sound-row"><label for="purrVolume">长呼噜</label>
+      <div class="sound-row"><label for="purrVolume">呼噜音量</label>
         <input type="range" id="purrVolume" data-pref="purrVolume" min="0" max="100">
         <output data-show="purrVolume" for="purrVolume"></output></div>
       <p class="hint">以上音量跟随音效总开关和免打扰。音乐可以单独关闭。</p>
@@ -162,6 +182,8 @@
     </div>
     <h3>画面与互动</h3>
     <div class="weather-box">
+      <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">只用手指摸摸和拍拍，隐藏画面里的手</label>
+      <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>
@@ -191,7 +213,18 @@
     </div>
   </section>
   <section id="brain" hidden>
-    <div class="mind-heading"><h3>心灵共鸣</h3><span>大模型 · 对话与自主陪伴</span></div>
+    <div class="mind-heading">
+      <div><h3>心灵共鸣</h3><span>大模型 · 对话与自主陪伴</span></div>
+      <svg viewBox="0 0 140 64" aria-hidden="true" class="thread">
+        <path d="M4 38Q26 64 49 34q9-15-4-12q-12 10 11 15h45q23-3 30-20" fill="none" stroke="#bf7765" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 5"/>
+        <path d="M112 9q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M31 42q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6" fill="#c08a3e"/>
+        <g class="heart-patch" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M81 54C44 33 61 2 80 22c16-23 42 5 1 32Z" fill="#d65857" stroke="#9f3939" stroke-width="2"/>
+          <path d="M81 49C54 33 62 9 80 28c16-20 32 2 1 21Z" fill="none" stroke="#fff0d2" stroke-width="1.3" stroke-dasharray="2 3"/>
+          <path d="M69 26q1-4 5-3" stroke="#ffd5c6" stroke-width="3" fill="none"/>
+        </g>
+      </svg>
+    </div>
     <fieldset id="resonance" aria-describedby="resonanceHint">
       <legend>选择陪伴方式</legend>
       <div class="resonance-options">
@@ -309,8 +342,6 @@
   </section>
   <section id="desktop" hidden>
   <div id="localBackup" hidden>
-    <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">只用手指摸摸和拍拍，隐藏画面里的手</label>
-    <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
     <h3>给小窝搬家</h3>
     <div class="weather-box">
       <p>保存全部伙伴和成长进度，电脑与安卓可在首次领养前互相导入。普通备份可直接阅读，已排除私人对话、定位和密钥。</p>
@@ -327,6 +358,8 @@
     <div class="weather-box">
       <p>第一次打开需要允许 QPet 显示在其他应用上层。手机默认超迷你，平板稍大。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回到小窝时暂时收起，回到桌面后恢复。</p>
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
+      <label class="check" id="signalRow" hidden><input type="checkbox" id="windowSignals">小窗一起看</label>
+      <p id="signalHint" hidden>翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。</p>
       <button type="button" class="mini-btn" id="stopFloating" hidden>关闭悬浮陪伴</button>
     </div>
   </div>
@@ -354,7 +387,9 @@
   </details>
   </div>
   <h3>小窝与室内环境</h3>
-<label>专属窝垫<select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
+  <p class="hint" id="sceneHint" hidden>默认在「小窝」陪伴。切到「小小世界」，可以带路、布置家具，陪它一起探索。</p>
+<label><span id="beddingLabel">专属窝垫</span><select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
+<label id="floatBeddingRow" hidden>悬浮窗窝垫<select id="inFloatBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off" selected>关闭</option></select></label>
 <label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
 <label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
 <div class="hint" id="climateHint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
@@ -363,7 +398,7 @@
   <div class="weather-box">
     <label class="check"><input type="checkbox" id="inWeatherEnabled"> 让伙伴感知天气</label>
     <label class="check"><input type="checkbox" id="inBriefing"> 每日天气简报 · 开启天气后，等我醒透了提醒你</label>
-<label>天气来源</label>
+<label for="inWeatherMode">天气来源</label>
     <select id="inWeatherMode">
       <option value="manual">手动填写（不联网）</option>
       <option value="open-meteo">Open-Meteo（免 Key，需联网）</option>
@@ -372,13 +407,14 @@
     <div id="wManual">
       <div class="row2">
         <div>
-          <label>当前天气</label>
+          <label for="inWeatherCond">当前天气</label>
           <select id="inWeatherCond">
-            <option>晴</option><option>多云</option><option>阴</option><option>小雨</option><option>大雨</option><option>雪</option><option>闷热</option><option>寒冷</option>
+            <option value="晴">晴</option><option value="多云">多云</option><option value="阴">阴</option><option value="小雨">小雨</option>
+            <option value="大雨">大雨</option><option value="雪">雪</option><option value="闷热">闷热</option><option value="寒冷">寒冷</option>
           </select>
         </div>
         <div>
-          <label>温度（℃）</label>
+          <label for="inWeatherTemp">温度（℃）</label>
           <input id="inWeatherTemp" type="number" step="1" value="22">
         </div>
       </div>
@@ -392,31 +428,31 @@
       <div class="hint" role="status" id="locationHint"></div>
       <div class="row2">
         <div>
-          <label>城市名（中文/拼音）</label>
+          <label for="inWeatherCity">城市名（中文/拼音）</label>
           <input id="inWeatherCity" type="text" placeholder="例如：上海 / Shanghai">
         </div>
       </div>
       <div class="row2">
         <div>
-          <label>纬度（可选，填了优先于城市）</label>
+          <label for="inWeatherLat">纬度（可选，填了优先于城市）</label>
           <input id="inWeatherLat" type="text" inputmode="decimal" placeholder="31.23">
         </div>
         <div>
-          <label>经度（可选）</label>
+          <label for="inWeatherLon">经度（可选）</label>
           <input id="inWeatherLon" type="text" inputmode="decimal" placeholder="121.47">
         </div>
       </div>
     </div>
     <div id="wCustom">
-      <label>自定义天气 API URL（GET，返回 JSON）</label>
+      <label for="inWeatherUrl">自定义天气 API URL（GET，返回 JSON）</label>
       <input id="inWeatherUrl" type="text" placeholder="https://example.com/weather">
-      <label>API Key（可选，以 Authorization: Bearer 发送，加密保存）</label>
+      <label for="inWeatherKey">API Key（可选，以 Authorization: Bearer 发送，加密保存）</label>
       <input id="inWeatherKey" type="password" placeholder="留空保持不变" autocomplete="off">
       <div class="hint">返回 JSON 示例：{"condition":"小雨","tempC":18,"isDay":true,"humidity":80}（字段缺失会尽量兼容 condition/weather/text、tempC/temp、isDay/day）。</div>
     </div>
     <div class="row2" style="align-items:flex-end; margin-top:4px">
       <div>
-        <label>刷新间隔（分钟，5–240）</label>
+        <label for="inWeatherRefresh">刷新间隔（分钟，5–240）</label>
         <input id="inWeatherRefresh" type="number" min="5" max="240" step="1" value="30">
       </div>
       <div>
@@ -431,8 +467,20 @@
 
   </section>
   </main>
-  <footer><button type="button" id="btnAbout" aria-haspopup="dialog">关于 QPet</button><span id="selection"></span><button class="primary" id="btnSaveSettings">保存并关闭</button></footer>
+  <footer><button type="button" id="btnAbout" aria-haspopup="dialog">关于 QPet</button><span id="selection"></span><button class="primary stitched" id="btnSaveSettings">保存并关闭</button></footer>
 </div>
+<dialog id="signalConsent" class="home-sheet" aria-labelledby="signalTitle">
+  <form method="dialog">
+    <h3 id="signalTitle" tabindex="-1" autofocus>让小窗感知你的操作？</h3>
+    <p>这项可选功能需要 Android 无障碍服务。仅在小窗可见且设备解锁时，QPet 使用其他应用的滚动方向、输入框焦点和文字变化事件，让宠物偶尔转头、扒屏或学打字。</p>
+    <p>系统事件可能附带敏感信息。QPet 不读取文字或按键，不截屏，不保存或上传这些信号，也不会把它们发给大模型。</p>
+    <p>你可以随时在这里或系统设置中关闭。不开启也能正常使用小窗。</p>
+    <div class="consent-actions">
+      <button class="mini-btn" value="cancel">暂不开启</button>
+      <button class="mini-btn" value="yes">同意并去系统开启</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="about" aria-labelledby="aboutName">
   <div class="aboutTop">
     <img src="./portraits/siamese.webp" alt="图图">

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="signal_name">QPet · 함께 보기</string>
+    <string name="signal_description">직접 켜면 화면 잠금이 풀리고 작은 창에 반려동물이 보일 때만 스크롤 방향, 입력란 선택, 글자 변경에 반응해요. 글자나 키 입력, 페이지 내용을 읽거나 화면을 캡처하지 않아요. 이 신호는 저장하거나 전송하지 않으며 QPet 또는 Android 설정에서 언제든지 끌 수 있어요.</string>
+    <string name="app_name">QPet</string>
+    <string name="floating_channel">반려동물 작은 창</string>
+    <string name="floating_title">작은 창에서 곁을 지키고 있어요</string>
+    <string name="floating_return">눌러서 작은 창을 숨기고 QPet으로 돌아가세요</string>
+    <string name="floating_close">작은 창 닫기</string>
+    <string name="permission_denied">다른 앱 위에 표시할 권한이 없어요. QPet 안에서는 계속 놀 수 있어요.</string>
+    <string name="floating_failed">이 기기에서는 작은 창을 표시할 수 없어 앱으로 돌아왔어요.</string>
+    <string name="render_failed">반려동물의 방을 열 수 없어요. Android 시스템 WebView를 업데이트하고 WebGL 지원 여부를 확인한 뒤 다시 시도해 주세요.</string>
+    <string name="retry">다시 열기</string>
+    <string name="float_retry">집에서 다시 시도</string>
+    <string name="backup_done">백업을 저장하고 확인했어요. 안전한 곳에 보관해 주세요.</string>
+    <string name="backup_error">파일을 읽거나 쓰거나 확인할 수 없어요. 기기의 백업 파일이나 다른 저장 위치를 선택해 주세요.</string>
+</resources>

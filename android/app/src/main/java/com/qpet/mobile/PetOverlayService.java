@@ -26,6 +26,7 @@ import android.view.Gravity;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.WindowMetrics;
+import android.widget.Button;
 import android.widget.FrameLayout;
 
 /** A pet overlay exists only after a visible user action. It never restarts itself. */
@@ -50,6 +51,7 @@ public final class PetOverlayService extends Service {
     private WindowManager windows;
     private WindowManager.LayoutParams params;
     private FrameLayout frame;
+    private Button returnButton;
     private boolean registered, showingNotice, closing, parked;
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -121,7 +123,31 @@ public final class PetOverlayService extends Service {
 
     void syncScreen() {
         if (closing) return;
-        session.screenOff(this, PetSession.screenLocked(this));
+        session.screenOff(this, returnButton!=null||PetSession.screenLocked(this));
+    }
+
+    void showReturnButton(){
+        if(closing||parked||frame==null||returnButton!=null)return;
+        ui.removeCallbacks(collapse);
+        showingNotice=false;
+        box.restore();
+        Button button=new Button(frame.getContext());
+        button.setText(R.string.float_retry);
+        button.setAllCaps(false);
+        button.setPadding(5,2,5,2);
+        button.setTextColor(0xff703d25);
+        button.setMaxLines(3);
+        button.setAutoSizeTextTypeUniformWithConfiguration(9,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        float density=frame.getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable face=new android.graphics.drawable.GradientDrawable();
+        face.setColor(0xfffff4de);
+        face.setCornerRadius(16*density);
+        face.setStroke(Math.max(1,Math.round(density)),0xffdfa877);
+        button.setBackground(face);
+        button.setOnClickListener(v->openRoom());
+        returnButton=button;
+        frame.addView(button,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
+        resize();
     }
 
     // WindowManager positions use physical display coordinates, including in RTL.
@@ -141,6 +167,8 @@ public final class PetOverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
+        // Another app's keyboard must not resize the pet's viewport.
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
         fit();
         layout();
@@ -179,6 +207,11 @@ public final class PetOverlayService extends Service {
         params.y = bounds.y;
         params.width = bounds.width;
         params.height = bounds.height;
+        if(returnButton!=null){
+            float density=frame.getResources().getDisplayMetrics().density;
+            params.width=Math.min(params.width,Math.round(118*density));
+            params.height=Math.min(params.height,Math.round(58*density));
+        }
     }
 
     @Override public void onConfigurationChanged(Configuration config) {
@@ -195,6 +228,10 @@ public final class PetOverlayService extends Service {
         showingNotice=false;
         box.end(false);
         parked=true;
+        if(returnButton!=null){
+            frame.removeView(returnButton);
+            returnButton=null;
+        }
         if(frame!=null)frame.setVisibility(android.view.View.GONE);
     }
 
@@ -218,6 +255,10 @@ public final class PetOverlayService extends Service {
     }
 
     String side() { return box.side(); }
+    boolean visible(){
+        return !closing && !parked && frame!=null && frame.isShown() &&
+                frame.getWindowVisibility()==android.view.View.VISIBLE;
+    }
     void beginDrag() { box.start(); }
     void beginDragAt(float x) { box.start(x); }
     void dragBy(float dx, float dy) {
@@ -259,6 +300,7 @@ public final class PetOverlayService extends Service {
 
     void close() {
         closing = true;
+        CompanionSignals.synchronize();
         stopSelf();
     }
 

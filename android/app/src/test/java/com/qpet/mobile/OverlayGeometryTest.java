@@ -94,4 +94,27 @@ public final class OverlayGeometryTest {
         assertEquals((before.x-11f)/(720-before.width),(after.x-11f)/(1600-after.width),.005);
         assertEquals((before.y-22f)/(1600-before.height),(after.y-22f)/(1200-after.height),.005);
     }
+
+    @Test public void cancelledDragsAndResizesAlwaysShowTheWholePet() {
+        for(boolean tablet:new boolean[]{false,true})for(float density:new float[]{1,2.25f,3.5f}){
+            OverlayGeometry g=new OverlayGeometry();
+            for(int dx:new int[]{-2400,2400}){
+                g.fit(25,80,1023,1805,density,tablet);
+                g.start();
+                assertTrue(g.drag(dx,180));
+                g.end(false);
+                assertNull(g.side());
+                for(int i=0;i<2;i++){
+                    OverlayGeometry.Box b=g.bounds(false);
+                    assertTrue(b.x>=25&&b.x+b.width<=1023&&b.y>=80&&b.y+b.height<=1805);
+                    g.toggleSize();
+                }
+                g.start();
+                g.drag(dx,0);
+                g.fit(65,50,1800,917,density,tablet);
+                OverlayGeometry.Box next=g.bounds(false);
+                assertTrue(next.x>=65&&next.x+next.width<=1800&&next.y>=50&&next.y+next.height<=917);
+            }
+        }
+    }
 }

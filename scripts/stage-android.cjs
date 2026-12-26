@@ -33,8 +33,8 @@ function stage() {
   subtree('assets/sounds',/\.mp3$/);
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
-  subtree('mobile',/\.(js|css)$/);
-  const shared=['locale','commonLabels','platform','catalog','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
+  subtree('mobile',/\.(js|css|webp|png)$/);
+  const shared=['locale','commonLabels','platform','catalog','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
@@ -53,6 +53,7 @@ function stage() {
       .replace('<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<meta name="viewport" content="width=device-width, initial-scale=1'+scale+', viewport-fit=cover">')
       .replace('</head>', '<link rel="stylesheet" href="../mobile/touch.css">\n</head>')
+      .replace('</head>',page==='index'?'<link rel="stylesheet" href="../mobile/house.css"><link rel="stylesheet" href="../mobile/gardenBook.css">\n</head>':'</head>')
       .replace('<body>', '<body class="touch '+page+'">')
       .replace('<script src="./locales/meeting.js">',deps.map(id=>'<script src="../shared/'+id+'.js"></script>').join('\n')+
         '\n<script src="./locales/meeting.js">')

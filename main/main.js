@@ -36,6 +36,7 @@ const memory = require('../shared/memory.js');
 const weather = require('./weather.js');
 
 const APP_ROOT = path.join(__dirname, '..');
+const APP_VERSION = app.isPackaged ? app.getVersion() : require('../package.json').version;
 const { SIZES, petBounds, debugBounds, wheelBounds } = require('./windowLayout.js');
 const MAX_PLAN_SEC = 300;
 const PREFETCH_MS = 2500;
@@ -102,6 +103,77 @@ function awayFromPet() {
 }
 let timeline = null;
 let pendingPlan = null;
+const desktopWorld = new (require('./world').DesktopWorld)({
+  current:()=>({state,keeper:home,companions:otherPets,config}),
+  connected:()=>!!(llmReady()&&!llmStatus.lastError),
+  present:()=>!envLocked&&!awayFromPet(),
+  send:event=>sendToRenderer('pet:world',event),
+  changed:()=>scheduleSave(),
+  intent:()=>{
+    interruptBackground(true);
+    core.noteInteraction(state,Date.now());
+    scheduleSave();
+  },
+  pose:worldPose,
+  toy:worldToy,
+  commit:doc=>petStore().write('state.json',{...doc.state,keeper:doc.keeper,companions:doc.companions,
+    dwelling:{habitat:doc.config.habitat,garden:doc.config.garden}}),
+  accept:(doc,events,queue)=>{
+    if(events.some(e=>e.type==='state'||e.type==='reset')){
+      Object.assign(state,doc.state);
+      home=doc.keeper;
+    }
+    for(const {type,data} of events){
+      if(type==='action'){
+        playImmediate(data,{preApplied:true});
+        if(timeline&&queue?.length&&!state.sleeping){
+          const tail=queue.slice(-1)[0];
+          timeline.steps.push(tail);
+          timeline.windowEnd+=tail.seconds*1000;
+          timeline.nextThinkAt=timeline.windowEnd;
+        }
+      }
+      if(type==='progress'||type==='reset'){
+        sendToRenderer('pet:'+type,data);
+        if(type==='progress'&&settingsWin&&!settingsWin.isDestroyed())settingsWin.webContents.send('pet:progress',data);
+      }
+    }
+    if(events.length)broadcastState();
+  }
+});
+function worldPose(action,seconds,source='habitat'){
+  if(!core.ACTIONS[action]||!state||state.sleeping||state.sick)return false;
+  const mode=core.ACTIONS[action].kind==='hold'?'hold':'once';
+  beginTimeline({steps:[{action,mode,seconds}],source,planKind:source,windowSec:seconds},
+    Date.now(),{skipApply:true,quietLog:true});
+  broadcastState();
+  return true;
+}
+function worldToy(start,mode,hits){
+  const now=Date.now();
+  if(start){
+    core.mind.resolveOffer(state,now,'play');
+    agency.observe(state,'play',now);
+    worldPose(mode==='stroll'?'stand':'sit',100,'toy');
+    return;
+  }
+  const played=hits>=(mode==='stroll'?5:1)&&!state.sleeping&&!state.sick;
+  if(played){
+    credit('play',now);
+    if(now-(state.life.lastCare.play||0)>90000){
+      core.recordCare(state,'play',now);
+      state.stats.boredom=Math.max(0,state.stats.boredom-9);
+      state.stats.mood=Math.min(100,state.stats.mood+4);
+      state.stats.energy=Math.max(0,state.stats.energy-2);
+      core.pushEvent(state,mode==='stroll'?'跟着你的方向，一起散了会儿步':'和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
+    }
+  }
+  if(timeline?.source==='toy'){
+    const dog=core.getBreed(state.pet.breed).species==='dog';
+    worldPose(played?(dog?'head_tilt':'slow_blink'):'sit',3.1);
+  }
+  scheduleSave();
+}
 const { createCaretProbe, typingAimAt } = require('./caret.js');
 const scroll=require('./scroll').scrollInterest();
 const caretProbe = createCaretProbe(app, screen,scroll.add);
@@ -157,9 +229,9 @@ const DEFAULT_CONFIG = {
   shortcuts: true,
   debug: { unlocked:false,enabled: false, action: true, expression: true, state: false, camera: false },
   weather: {
-    enabled: false,
+    enabled: true,
     briefing: true,
-    mode: 'manual',
+    mode: 'open-meteo',
     refreshMinutes: 30,
     manual: { condition: '晴', tempC: 22 },
     openMeteo: { city: '', lat: null, lon: null },
@@ -270,6 +342,9 @@ function loadStore() {
   const rawState = readJson('state.json', null);
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
+  desktopWorld.load(rawState?.dwelling||rawCfg);
+  if(rawState)delete rawState.dwelling;
+  delete config.habitat;delete config.garden;
   config.experience = preferences(rawCfg.experience);
   config.dockSide = config.experience.snap && sides.includes(rawCfg.dockSide) ? rawCfg.dockSide : null;
   if (!platform.passthrough) config.clickThrough = false;
@@ -335,7 +410,7 @@ function saveConfig() {
 function saveStateNow() {
   if (!state) return;
   memory.pruneItems(ensureMemory(), Date.now());
-  return petStore().write('state.json', { ...state, companions:otherPets,keeper:home });
+  return petStore().write('state.json', { ...state, companions:otherPets,keeper:home,dwelling:desktopWorld.data });
 }
 // Keep inactive saves out of renderer IPC and model prompts. Pause their care
 // clocks while away; age and calendar milestones still follow the real date.
@@ -386,11 +461,12 @@ function switchTestHome(enter) {
     const saved=dest.read('state.json',null);
     let snapshot;
     if(saved) {
-      const {keeper:ledger,companions,...pet}=saved;
+      const {keeper:ledger,companions,dwelling,...pet}=saved;
       snapshot={version:1,state:pet,companions,keeper:ledger};
     }
     profile=require('../shared/testHome').prepare(snapshot,state.pet.breed,now);
-    if(!dest.write('state.json',{...profile.state,companions:profile.companions,keeper:profile.keeper}))return false;
+    profile.dwelling=require('./world').loadHouse(saved?.dwelling);
+    if(!dest.write('state.json',{...profile.state,companions:profile.companions,keeper:profile.keeper,dwelling:profile.dwelling}))return false;
   } else {
     profile=parkedHome;
     if(!profile)return false;
@@ -400,7 +476,8 @@ function switchTestHome(enter) {
   clearTimeline();
   clearTimeout(saveTimer);
   saveTimer=null;
-  parkedHome=enter?{state,keeper:home,companions:otherPets,at:now}:null;
+  parkedHome=enter?{state,keeper:home,companions:otherPets,dwelling:desktopWorld.data,at:now}:null;
+  desktopWorld.load(profile.dwelling);
   adminDisk=dest;
   state=profile.state;
   otherPets=profile.companions;
@@ -419,7 +496,7 @@ function switchTestHome(enter) {
 
 function publishCompanion(changed, reset) {
   if(changed||reset){companionMode='';guestVisit=null;}
-  if (changed || reset) desk.reset();
+  if(changed||reset){desk.reset();desktopWorld.reset();}
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) {
     config.tool = 'hand';
     saveConfig();
@@ -567,6 +644,94 @@ function applyBounds(window, next) {
   else if (b.x !== next.x || b.y !== next.y) window.setPosition(next.x, next.y);
 }
 
+// The window changes roles, never homes. Keep the small transparent
+// companion's saved bounds independent from the user's last room size.
+let roomBounds=null, priorMaximum=null;
+function applyTopLevel(panel,enabled){
+  if(!panel||panel.isDestroyed())return;
+  panel.setAlwaysOnTop(!!enabled,enabled?'floating':'normal');
+  // Some Windows configurations report a normal window at 'floating'
+  // even after activation. Only elevate when Windows rejected the level.
+  if(enabled&&process.platform==='win32'&&!panel.isAlwaysOnTop())panel.setAlwaysOnTop(true,'pop-up-menu');
+}
+// A small companion window. Leave a little room around it even on
+// 1280 x 720 displays, but never trade away the editor's working space.
+function worldLimit({width:w,height:h}){
+  return [Math.min(w,940,Math.max(640,w-32)),Math.min(h,660,Math.max(460,h-32))];
+}
+function fitWorld(area,prior){
+  const {x,y,width:w,height:h}=area;
+  const [maxW,maxH]=worldLimit(area);
+  const width=Math.min(maxW,Math.max(640,prior?.width||maxW));
+  const height=Math.min(maxH,Math.max(460,prior?.height||maxH));
+  return {x:Math.min(x+w-width,Math.max(x,prior?.x??x+Math.round((w-width)/2))),
+    y:Math.min(y+h-height,Math.max(y,prior?.y??y+Math.round((h-height)/2))),width,height};
+}
+function constrainWorld(area){
+  win.setMinimumSize(Math.min(640,area.width),Math.min(460,area.height));
+  win.setMaximumSize(...worldLimit(area));
+}
+// Screen coordinates and BrowserWindow bounds are DIP.
+function moveWorld({x,y,at,offset}){
+  if(win.isMinimized()||![x,y,at,offset].every(Number.isFinite)||at<0||at>1||
+    Math.abs(x)>1e6||Math.abs(y)>1e6||offset<0||offset>48)return false;
+  const display=screen.getDisplayNearestPoint({x:Math.round(x),y:Math.round(y)});
+  const prev=win.getBounds();
+  if(display.id!==screen.getDisplayMatching(prev).id)constrainWorld(display.workArea);
+  applyBounds(win,fitWorld(display.workArea,{...prev,x:Math.round(x-at*prev.width),y:Math.round(y-offset)}));
+  return true;
+}
+function setWorld(active){
+  if(!state||!win||win.isDestroyed()||quitting||envLocked)return false;
+  if(win.isMinimized())win.restore();
+  if(desktopWorld.active===active)return true;
+  if(config.dockSide)setDock(null);
+  restoreWheel();clearTimeout(movingTimer);
+  dragPos=null;dragMoved=false;
+  sendToRenderer('pet:ui','dismiss');
+  interruptBackground();
+  clearTrayHoverOnHide();
+  if(active){
+    config.window=win.getBounds();
+    saveConfig();
+    desktopWorld.set(true);
+    caretProbe.stop();typingState=null;typingAim=null;
+    typingInfo={active:false,tx:0,ty:0,at:0};
+    sendToRenderer('pet:typing',typingInfo);
+    win.setIgnoreMouseEvents(false);
+    for(const panel of [win,debugWin,settingsWin])applyTopLevel(panel,false);
+    win.setSkipTaskbar(false);
+    if(process.platform==='darwin')win.setVisibleOnAllWorkspaces(false);
+    const area=screen.getDisplayMatching(config.window).workArea;
+    win.setResizable(true);
+    priorMaximum=win.getMaximumSize();
+    constrainWorld(area);
+    applyBounds(win,fitWorld(area,roomBounds));
+  }else{
+    roomBounds=win.getBounds();
+    if(desktopWorld.toy)worldToy(false,desktopWorld.toy,0);
+    win.setMinimumSize(1,1);
+    if(priorMaximum)win.setMaximumSize(...priorMaximum);
+    priorMaximum=null;
+    applyBounds(win,initialBounds());
+    win.setResizable(false);
+    win.setSkipTaskbar(true);
+    if(process.platform==='darwin')win.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
+    win.setIgnoreMouseEvents(!!config.clickThrough,{forward:true});
+    desktopWorld.set(false);
+    reflowPet();
+  }
+  sendToRenderer('pet:config',publicConfig());
+  if(active){win.show();win.focus();}
+  else{
+    if(!win.isVisible())win.showInactive();
+    for(const panel of [win,debugWin,settingsWin])applyTopLevel(panel,config.alwaysOnTop);
+  }
+  presenceWatcherTick(true);
+  syncDebugWindow();
+  refreshTrayMenu();
+  return true;
+}
 let wheelBase = null;
 function restoreWheel() {
   if (!wheelBase) return;
@@ -575,6 +740,7 @@ function restoreWheel() {
   if (win && !win.isDestroyed()) win.setBounds(bounds);
 }
 function expandWheel(point) {
+  if(desktopWorld.active)return null;
   if (config.dockSide || !win || !win.isVisible() || dragPos || !Number.isFinite(point?.x) || !Number.isFinite(point.y))
     return null;
   const base = (wheelBase ||= win.getBounds());
@@ -590,6 +756,14 @@ function expandWheel(point) {
   };
 }
 function reflowPet() {
+  if(desktopWorld.active){
+    if(win&&!win.isDestroyed()&&!win.isMinimized()){
+      const bounds=win.getBounds(),area=screen.getDisplayMatching(bounds).workArea;
+      constrainWorld(area);
+      applyBounds(win,fitWorld(area,bounds));
+    }
+    return;
+  }
   if (wheelBase) {
     restoreWheel();
     sendToRenderer('pet:ui', 'dismiss');
@@ -611,6 +785,7 @@ function placeDock(notice = false) {
   applyBounds(win, edgeBounds(config.window, area, config.dockSide, notice));
 }
 function setDock(side) {
+  if(desktopWorld.active)return;
   if (!win || win.isDestroyed() || side === config.dockSide) return;
   clearTimeout(edgeTimer);
   restoreWheel();
@@ -641,6 +816,7 @@ function setDock(side) {
   sendToRenderer('pet:config', publicConfig());
 }
 function minimizePet() {
+  if(desktopWorld.active)return setWorld(false);
   if (!win || config.dockSide) return;
   if (!config.experience.snap) return win.hide();
   restoreWheel();
@@ -697,6 +873,7 @@ function syncDebugWindow() {
     }
   });
   debugWin = panel;
+  if(config.alwaysOnTop&&!desktopWorld.active)applyTopLevel(panel,true);
   panel.setIgnoreMouseEvents(true);
   panel.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   panel.once('closed', () => {
@@ -730,7 +907,7 @@ function createWindow() {
       backgroundThrottling: false
     }
   });
-  if (config.alwaysOnTop) win.setAlwaysOnTop(true, 'floating');
+  if (config.alwaysOnTop) applyTopLevel(win,true);
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   if (config.dockSide) placeDock();
   else if (config.clickThrough && platform.passthrough) win.setIgnoreMouseEvents(true, { forward: true });
@@ -763,12 +940,25 @@ function createWindow() {
     sendToRenderer('pet:ui', 'dismiss');
   });
   win.on('show', syncDebugWindow);
+  win.on('minimize',()=>debugWin?.hide());
+  win.on('restore',()=>{
+    if(desktopWorld.active)reflowPet();
+    syncDebugWindow();
+  });
+  win.on('will-resize',(e,bounds)=>{
+    if(!desktopWorld.active)return;
+    const next=fitWorld(screen.getDisplayMatching(win.getBounds()).workArea,bounds);
+    if(Object.keys(next).some(key=>Math.abs(next[key]-bounds[key])>1)){
+      e.preventDefault();applyBounds(win,next);
+    }
+  });
   win.on('move', function () {
     if (debugWin) syncDebugWindow();
+    if(desktopWorld.active)return;
     clearTimeout(movingTimer);
     movingTimer = setTimeout(function () {
       movingTimer = null;
-      if (!win || config.dockSide || dragPos || wheelBase) return;
+      if (!win || desktopWorld.active || config.dockSide || dragPos || wheelBase) return;
       const b = win.getBounds();
       if (b.x !== config.window.x || b.y !== config.window.y) {
         reflowPet();
@@ -818,7 +1008,7 @@ function openSettingsWindow(tab) {
     minWidth: Math.min(420, width),
     minHeight: Math.min(540, height),
     // Keep the form reachable where small displays put it over the pet.
-    alwaysOnTop: !!config.alwaysOnTop,
+    alwaysOnTop: !!config.alwaysOnTop&&!desktopWorld.active,
     title: 'QPet · 陪伴手册',
     backgroundColor: '#faf7f0',
     autoHideMenuBar: true,
@@ -830,6 +1020,7 @@ function openSettingsWindow(tab) {
       sandbox: false
     }
   });
+  if(config.alwaysOnTop&&!desktopWorld.active)applyTopLevel(settingsWin,true);
   settingsWin.setMenuBarVisibility(false);
   settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':''));
   settingsWin.once('ready-to-show', function () {
@@ -909,7 +1100,8 @@ function buildTrayMenu() {
     }
   );
   const items = [
-    { label: config.dockSide ? '请伙伴回来' : config.experience.snap ? '收在屏幕边缘 · 勿扰' : '显示 / 隐藏', click: toggleWindow },
+    { label:desktopWorld.active?'回到桌面':'小小世界',click:()=>setWorld(!desktopWorld.active) },
+    ...desktopWorld.active?[]:[{ label: config.dockSide ? '请伙伴回来' : config.experience.snap ? '收在屏幕边缘 · 勿扰' : '显示 / 隐藏', click: toggleWindow }],
     { label: '道具', submenu: toolItems },
     {
       label: '聊天…',
@@ -1030,7 +1222,7 @@ function trayRectContains(cursor, rect, pad) {
   );
 }
 function petWindowVisible() {
-  return !!(!config.dockSide && win && !win.isDestroyed() && win.isVisible());
+  return !!(!config.dockSide && win && !win.isDestroyed() && win.isVisible() && !win.isMinimized());
 }
 function showTrayPeek() {
   // when the whole pet is hidden there must be no hover effect at all
@@ -1095,21 +1287,21 @@ function trayHoverTick() {
 }
 function setClickThrough(v) {
   config.clickThrough = !!v && platform.passthrough;
-  if (win && !config.dockSide) win.setIgnoreMouseEvents(config.clickThrough, { forward: true });
+  if (win && !config.dockSide && !desktopWorld.active) win.setIgnoreMouseEvents(config.clickThrough, { forward: true });
   saveConfig();
   refreshTrayMenu();
   sendToRenderer('pet:config', publicConfig());
 }
 function toggleWindow() {
   if (!win) return showExistingPet();
+  if (desktopWorld.active && win.isMinimized()) return win.restore();
   if (config.dockSide) return setDock(null);
   if (win.isVisible()) minimizePet();
   else win.showInactive();
 }
 function setAlwaysOnTop(v) {
   config.alwaysOnTop = !!v;
-  if (win) win.setAlwaysOnTop(config.alwaysOnTop, config.alwaysOnTop ? 'floating' : 'normal');
-  debugWin?.setAlwaysOnTop(config.alwaysOnTop, config.alwaysOnTop ? 'floating' : 'normal');
+  for(const panel of [win,debugWin,settingsWin])applyTopLevel(panel,config.alwaysOnTop&&!desktopWorld.active);
   saveConfig();
   refreshTrayMenu();
   sendToRenderer('pet:config', publicConfig());
@@ -1123,7 +1315,7 @@ function publicConfig() {
     capabilities: platform,
     settingsOpen: !!settingsWin?.isVisible(),
     docked: config.dockSide || null,
-    corner: !config.dockSide && ['x','y','width','height'].every(k=>Number.isInteger(config.window?.[k]))
+    corner: !desktopWorld.active && !config.dockSide && ['x','y','width','height'].every(k=>Number.isInteger(config.window?.[k]))
       ? cornerLook(config.window, screen.getDisplayMatching(config.window).workArea) : 0,
     experience: preferences(config.experience),
     llm: {
@@ -1138,6 +1330,9 @@ function publicConfig() {
     roomMode: config.roomMode,
     roomTemp: config.roomTemp,
     bedding: config.bedding,
+    // A flower crown earned on mobile stays available after a transfer.
+    worldActive:desktopWorld.active,
+    garden:desktopWorld.data.garden.stock.wreath===1?{stock:{wreath:1}}:undefined,
     petSize: config.petSize,
     autonomySeconds: config.autonomySeconds,
     sleepAutonomyMinutes: config.sleepAutonomyMinutes,
@@ -1147,7 +1342,7 @@ function publicConfig() {
     hintGestureSeen: !!config.hintGestureSeen,
     shortcuts: config.shortcuts !== false,
     keys: shortcuts.info(),
-    version:app.isPackaged?app.getVersion():require('../package.json').version,
+    version:APP_VERSION,
     platform: process.platform,
     debug: {
       admin:!!adminDisk,
@@ -1310,7 +1505,7 @@ function pointerGlance(cursor, bounds) {
   return { tx: tx, ty: ty };
 }
 function typingWatcherTick(force) {
-  if (config.dockSide) return;
+  if (config.dockSide||desktopWorld.active) return;
   // The chat bar also reports its lifetime: focusing the web input and
   // focusing the transparent native window need not happen in the same tick.
   const ownInput = chatOpen || !!BrowserWindow.getFocusedWindow();
@@ -1356,6 +1551,7 @@ function typingWatcherTick(force) {
 }
 
 function respondToScroll(now,available,cursor){
+  if(desktopWorld.active)return;
   const bounds=win?.isVisible()?win.getBounds():null;
   const over=bounds&&cursor&&cursor.x>=bounds.x&&cursor.x<bounds.x+bounds.width&&
     cursor.y>=bounds.y&&cursor.y<bounds.y+bounds.height;
@@ -1429,7 +1625,7 @@ function presenceWatcherTick(force) {
     if (win && !win.isDestroyed()) bounds = win.getBounds();
   } catch (e) {}
   let rest = { yaw: 0, pitch: 0 };
-  if (bounds) {
+  if (bounds&&!desktopWorld.active) {
     try {
       rest = computeRestOrientation(bounds, screen.getDisplayMatching(bounds).workArea);
     } catch (e) {}
@@ -1437,7 +1633,7 @@ function presenceWatcherTick(force) {
   let cursorTarget = { tx: 0, ty: 0 };
   let speed = 0,
     notice = false;
-  if (cursor) {
+  if (cursor&&!desktopWorld.active) {
     if (presenceState.hasCursor) {
       const dt = Math.max(1, now - presenceState.lastAt);
       const dist = Math.hypot(cursor.x - presenceState.lastX, cursor.y - presenceState.lastY);
@@ -1697,7 +1893,11 @@ async function llmChatRaw(messages, opts) {
   const kind = opts.kind || 'llm';
   const reqId = llmLogSeq++;
   const startedAt = Date.now();
-  const body=modelRequest.prepare(config.llm,messages,opts,serviceLatency);
+  // An invitation is a one-word reaction, even on a deliberative profile.
+  // Still use the usual provider compatibility cache, metering and cancellation.
+  const profile=opts.invitation?{...config.llm,resonance:'light',effort:'auto'}:config.llm;
+  const body=modelRequest.prepare(profile,messages,opts,serviceLatency);
+  if(opts.invitation)body[R.modern(config.llm)?'max_completion_tokens':'max_tokens']=opts.maxTokens;
   const toolNames=(opts.tools||[]).map(t=>t.function?.name||t.name||'');
   llmLog({
     type: 'request',
@@ -1782,7 +1982,7 @@ function parseToolCall(tc) {
       name: String(name),
       args: args,
       action: String(args.action || '').trim(),
-      say: typeof args.say === 'string' ? args.say.trim().slice(0, 60) : ''
+      say: core.petText(args.say)
     };
   } catch (e) {
     return { id: (tc && tc.id) || '', name: '', args: null, action: '', say: '', badArgs: true };
@@ -1866,7 +2066,38 @@ async function ensureMemoryBudget(now, allowLLM) {
   return { compacted: true, usedLLM: usedLLM, removed: split.oldItems.length, summary: summary };
 }
 
+const worldMind = require('./worldMind');
+const { roomBlock, CallDecider, callDeadline } = require('../shared/modelLink');
+const invitations=new CallDecider();
+async function considerRoomCall(sender,proposal){
+  if(!state||llmBusy||!llmReady()||llmStatus.lastError||!llmBudgetOk()||
+     llmStatus.lastAt&&Date.now()-llmStatus.lastAt<1800)return null;
+  const pet=state,ownerAt=pet.lastOwnerAt,serial=desktopWorld.serial,layout=desktopWorld.data.habitat;
+  let job;
+  // The room itself is occupied while the animal considers the invitation.
+  // A later gesture, pet change or departure invalidates the old reply.
+  const current=()=>sender===win?.webContents&&desktopWorld.active&&desktopWorld.serial===serial&&
+    layout===desktopWorld.data.habitat&&pet===state&&ownerAt===pet.lastOwnerAt&&!job?.canceled&&
+    !chatOpen&&!carePaused&&!envLocked&&!quitting&&!config.dockSide&&!companionMode&&!awayFromPet()&&llmReady();
+  return invitations.decide(pet,layout,proposal,config.llm,async payload=>{
+    job=beginLlm('awake');
+    try{
+      const reply=await llmChatRaw(payload.messages,{kind:payload.kind,invitation:true,
+        maxTokens:payload.limit,timeoutMs:callDeadline,temperature:.72});
+      return job.canceled||reply.toolCalls?.length?null:reply.content;
+    }finally{endLlm(job);}
+  },current);
+}
+function desktopRoomBlock(id, owner = false) {
+  return roomBlock(desktopWorld.active && desktopWorld, id, owner);
+}
+function roomPhase(kind, now = Date.now()) {
+  if (kind === 'awake' && (typingInfo.active || chatOpen || night(config.experience, now) ||
+      core.mind.meeting(state, now))) return 'focused';
+  return config.experience.systemEvents ? presenceGate.snapshot.phase : undefined;
+}
 async function buildLLMMessages(kind, trigger, now = Date.now(), opts = {}) {
+  if (opts.room) return opts.room.messages;
   const tools = modelTools(kind);
   const size = Math.min(128000, Math.max(2048, Number(config.llm.contextSize) || 8192));
   const win = opts.windowSec || defaultWindowSec();
@@ -1929,7 +2160,7 @@ function finalizePlan(rawSteps, opts) {
       autoQuiet: true
     });
   if (opts.say) {
-    const txt = String(opts.say).trim().slice(0, 60);
+    const txt = core.petText(String(opts.say));
     if (txt && !steps[0].say) steps[0].say = txt;
   }
   return {
@@ -2112,8 +2343,23 @@ function startCurrentStep(now) {
   const tl = timeline;
   if (!tl || tl.active) return;
   while (tl.i < tl.steps.length) {
-    const step = tl.steps[tl.i++];
+    let step = tl.steps[tl.i++];
     if (!step || !step.action) continue;
+    // A queued gesture might have been chosen before climbing onto a shelf.
+    // Check pre-applied reactions too. Only the owner may provide care.
+    const ownerAction = tl.skipApply && ['ui', 'command', 'chat'].includes(tl.source);
+    if (desktopRoomBlock(step.action, ownerAction)) {
+      if (tl.observation) agency.observe(state, 'blocked', now);
+      if (tl.skipApply || step.say || step.occasion || step.need) {
+        // Keep the message or surprise but never its unsafe choreography.
+        step = { action: 'slow_blink', seconds: 3.4, mode: 'once', say: step.say,
+          need: step.need, occasion: step.occasion, emote: step.emote };
+      } else {
+        // Avoid a tight replanning loop while waiting for a safe way down.
+        if (tl.i < tl.steps.length || !desktopWorld.perch || state.sleeping) continue;
+        step = { action: 'sit', seconds: 8, mode: 'hold', autoQuiet: true };
+      }
+    }
     if(tl.source==='llm'&&tl.planKind!=='chat'&&!step.autoQuiet&&!core.planAllowed(state,step.action,now)){
       if(tl.observation)agency.observe(state,'blocked',now);
       continue;
@@ -2681,12 +2927,43 @@ function handleAutonomyResponse(kind, r, now, opts) {
   };
 }
 
+function enactRoomPlan(room, plan, job, win, immediate = false) {
+  const chat = room.kind === 'chat';
+  const seconds = !chat && plan.requested > 0 ? thoughtWindow(state, Date.now(), plan.requested) : win;
+  const result = worldMind.dispatch(desktopWorld, room, plan, {
+    now: Date.now, state: () => state, seconds,
+    available: () => !job.canceled && llmReady() && !envLocked && !awayFromPet() &&
+      !state.sick && !state.doze && !state.preferences?.quiet && !night(config.experience) &&
+      !(state.waking?.end > Date.now()) && (chat || (!typingInfo.active && !chatOpen)),
+    start(next, arrived) {
+      const now = Date.now();
+      if (arrived || chat || immediate) {
+        beginTimeline(next, now, { quietLog: chat || arrived, planEffects: chat });
+        if (arrived) broadcastState();
+        return !!timeline?.active && (!next.steps[0].say || !!timeline.active.say);
+      }
+      deliverPlan(next, now);
+      return true;
+    }
+  });
+  if (result.traveling) {
+    // No poses during locomotion. An arrival or new interaction replaces
+    // this stand-by. A blocked path can settle without another API call.
+    clearTimeline();
+    pendingPlan = { source: 'filler', planKind: 'gap', windowSec: 8,
+      steps: [{ action: 'sit', seconds: 8, mode: 'hold', autoQuiet: true }] };
+    if (!chat) stats().model++;
+  }
+  return result;
+}
+
 async function runAutonomy(kind, opts) {
   if(companionMode||awayFromPet())return null;
   kind = kind || 'awake';
   opts = opts || {};
   if (!state) return null;
   const now = Date.now();
+  if (kind === 'awake' && desktopWorld?.busy && !opts.reminder) return null;
   if (kind !== 'sleep' && state.sleeping) return null;
   if (kind === 'sleep' && !state.sleeping) return null;
   if (llmBusy) return null;
@@ -2719,7 +2996,11 @@ async function runAutonomy(kind, opts) {
     const gift=kind==='awake'&&!opts.reminder&&!night(config.experience,now)&&core.pendingOccasion(state,now);
     if(gift && config.llm.contextSize>=4096)
       trigger+=' 有一份未送出的节日或生日惊喜。看主人是否有空，可建议 occasionTiming 为 now 或 later（稍等一会儿），不要提前说破。';
-    const messages = await buildLLMMessages(kind, trigger, now, { windowSec: win });
+    const room = desktopWorld.active && kind === 'awake' && !opts.reminder && !opts.trigger &&
+      worldMind.request(desktopWorld, state, kind, config, now, {
+        event: trigger, phase: roomPhase(kind, now), latency: serviceLatency, occasion: !!gift
+      });
+    const messages = await buildLLMMessages(kind, trigger, now, { windowSec: win, room });
     if (owner !== state || job.canceled) return { superseded: true };
     if (kind === 'sleep') {
       const r = await llmChatRaw(messages, {
@@ -2739,7 +3020,7 @@ async function runAutonomy(kind, opts) {
         core.mind.senses(state, Date.now()).depth >= 0.75
       )
         return null;
-      const say = dialogue.petLine(r.content, state.pet.breed).slice(0, 20);
+      const say = core.petText(dialogue.petLine(r.content, state.pet.breed), 20);
       if (say) {
         memAdd('dream', say, 1);
         emitAction({
@@ -2758,8 +3039,8 @@ async function runAutonomy(kind, opts) {
     }
     const r = await llmChatRaw(messages, {
       kind: kind,
-      tools: modelTools(kind),
-      maxTokens: context.responseLimit(kind,config.llm.contextSize),
+      tools: room ? undefined : modelTools(kind),
+      maxTokens: room ? room.maxTokens : context.responseLimit(kind,config.llm.contextSize),
       temperature: 0.85
     });
     if (owner !== state || state.sleeping || config.dockSide || awayFromPet() ||
@@ -2773,13 +3054,15 @@ async function runAutonomy(kind, opts) {
       state.waking?.end > Date.now()
     )
       return { superseded: true };
-    if (job.canceled) return { superseded: true };
+    if (job.canceled || (room && (!worldMind.current(desktopWorld, room, state) || desktopWorld.busy)))
+      return { superseded: true };
+    const housePlan = room && worldMind.resolve(room, r.content, Date.now(), win, roomPhase(kind));
     if(gift){
       const proposed=(r.toolCalls||[]).map(parseToolCall).find(c=>c.name==='plan_actions'&&!c.badArgs);
       if(core.pendingOccasion(state,Date.now())?.id===gift.id)
-        gifts.suggest(state,Date.now(),gift,proposed?.args?.occasionTiming);
+        gifts.suggest(state,Date.now(),gift,housePlan?.occasionTiming || proposed?.args?.occasionTiming);
     }
-    const out = handleAutonomyResponse(kind, r, Date.now(), {
+    const out = room ? enactRoomPlan(room, housePlan, job, win, !!opts.feedback) : handleAutonomyResponse(kind, r, Date.now(), {
       windowSec:win,immediate: !!opts.trigger||!!opts.feedback,
       reminder: opts.reminder
     });
@@ -2826,7 +3109,7 @@ function runNeedReflex(now) {
     goofy: [B.voice, 'look', 'come']
   };
   const list = (pickMap[P.id] || [B.voice, 'rub', 'come']).filter(function (id) {
-    return core.ACTIONS[id] && (!core.ACTIONS[id].cond || core.ACTIONS[id].cond(state));
+    return !desktopRoomBlock(id) && core.ACTIONS[id] && (!core.ACTIONS[id].cond || core.ACTIONS[id].cond(state));
   });
   const actionId = list[Math.floor(Math.random() * list.length)] || 'daze';
   const res = core.applyAction(state, actionId, now, { autonomy: true });
@@ -2896,7 +3179,7 @@ function deliverLocalReminder(rem, now) {
   now = now || Date.now();
   let actionId = rem.action || reminderActionFor(rem);
   const a = core.ACTIONS[actionId];
-  if (!a || (a.cond && !a.cond(state))) actionId = 'look';
+  if (!a || (a.cond && !a.cond(state)) || desktopRoomBlock(actionId)) actionId = 'look';
   const res = core.applyAction(state, actionId, now, { autonomy: true });
   memAdd('action', '主动关心提醒（' + rem.type + '）：' + rem.say, 1, { actionId: actionId, ok: !!res.ok });
   if (!res.ok) {
@@ -3042,6 +3325,7 @@ function deliverLocalGreeting(now) {
   let actionId = g.actionId;
   const a = core.ACTIONS[actionId];
   if (!a || (a.cond && !a.cond(state))) actionId = 'come';
+  if (desktopRoomBlock(actionId)) actionId = 'look';
   const res = core.applyAction(state, actionId, now, { autonomy: true });
   memAdd('action', '主人回来时主动问候：“' + g.say + '”', 1, { actionId: actionId, ok: !!res.ok });
   playImmediate(
@@ -3108,16 +3392,26 @@ async function handleChat(text) {
     .slice(0, 300);
   if (!text) return { reply: '', action: null, state: state };
   const owner = state;
-  agency.observe(state, 'chat', now);
-  const priority = interruptBackground(true);
+  const host = interactionHost();
+  let priority = false;
+  const takeTurn = (signal = 'chat') => {
+    desktopWorld.cancel();
+    agency.observe(state, signal, now);
+    priority = interruptBackground(true);
+  };
+  if (!host.inWorld) takeTurn();
   let attempted = false;
   const localText=require('../shared/platform').commandText(text);
-  const understood = dialogue.read(state, localText, now);
-  memAdd('chat_user', text, 3);
-  core.noteInteraction(state, now);
-  core.recordCare(state, 'chat', now);
+  const understood = require('../shared/interaction').readCommand(state, localText, now, host, dialogue.read);
+  host.beginCommand = signal => {
+    if (host.inWorld) takeTurn(signal);
+    memAdd('chat_user', text, 3);
+    core.noteInteraction(state, now);
+    core.recordCare(state, 'chat', now);
+  };
   const request = understood.cmd || (understood.response || understood.converse ? null : parseCommand(localText));
-  const directReply = command(state, localText, understood, request, interactionHost(), now);
+  const directReply = command(state, localText, understood, request, host, now);
+  if (directReply?.refused && directReply.changed === false) return directReply;
   credit(keeper.chat(request,directReply),now);
   if (directReply) return directReply;
 
@@ -3129,29 +3423,44 @@ async function handleChat(text) {
     !llmBusy
   ) {
     // A reply may arrive after a different command for this same companion.
-    const superseded = () => job.canceled || owner !== state || state.lastOwnerAt !== now;
+    const roomSerial = desktopWorld.serial;
+    const superseded = () => job.canceled || owner !== state || state.lastOwnerAt !== now ||
+      desktopWorld.serial !== roomSerial;
     attempted = true;
     const job = beginLlm('chat');
     // Do not wait motionless, or allow an old autonomous step to start while
     // the model is listening. A touch can still end this response instantly.
     const listen = core.mind.senses(state, now).quiet ? 'slow_blink' : 'listen';
-    playImmediate({ actionId: listen, dur: 2100, source: 'chat' }, { preApplied: true });
+    if (!desktopWorld.busy) playImmediate({ actionId: listen, dur: 2100, source: 'chat' }, { preApplied: true });
     broadcastState();
     let handled = false;
     try {
       const win = defaultWindowSec();
+      const room = desktopWorld.active && worldMind.request(desktopWorld, state, 'chat', config, now, {
+        text, phase: roomPhase('chat', now), latency: serviceLatency
+      });
       const messages = await buildLLMMessages('chat', '主人在聊天框对你说：“' + text + '”。', now, {
-        windowSec: win
+        windowSec: win, room
       });
       if (superseded()) return { reply: '', action: null, state };
-      const ids = chatActionIds();
       const r = await llmChatRaw(messages, {
         kind: 'chat',
-        tools: modelTools('chat'),
-        maxTokens: context.responseLimit('chat',config.llm.contextSize),
+        tools: room ? undefined : modelTools('chat'),
+        maxTokens: room ? room.maxTokens : context.responseLimit('chat',config.llm.contextSize),
         temperature: 0.85
       });
       if (superseded()) return { reply: '', action: null, state };
+      if (room) {
+        if (!worldMind.current(desktopWorld, room, state)) return { reply: '', action: null, state };
+        const plan = worldMind.resolve(room, r.content, Date.now(), win, roomPhase('chat'));
+        const result = enactRoomPlan(room, plan, job, win);
+        if (result.superseded) return { reply: '', action: null, state };
+        if (plan.reply) memAdd('chat_pet', plan.reply, 3);
+        stats().model++;
+        broadcastState();
+        return { reply: plan.reply, action: result.action, notice: result.notice, state };
+      }
+      const ids = chatActionIds();
       const calls = (r.toolCalls || []).map(parseToolCall);
       interpretIntent(calls, Date.now());
       const silent = calls.some((c) => c.name === 'do_action' && c.args?.silent === true);
@@ -3277,11 +3586,15 @@ async function handleChat(text) {
 function interactionHost() {
   return {
     active: timeline?.active, bumpCounter, memAdd, playImmediate, emitAction, beginSleepTimeline,
-    broadcastState, interruptBackground
+    inWorld: desktopWorld.active, worldBusy: desktopWorld.busy,
+    broadcastState, interruptBackground, roomBlock: desktopRoomBlock
   };
 }
 function handleInteract(id, part) {
-  const res = interact(state, id, part, interactionHost());
+  const host = interactionHost();
+  host.beginInteraction = () => desktopWorld.cancel();
+  const res = interact(state, id, part, host);
+  if (res.refused && res.changed === false) return res;
   agency.interacted(state, id, part, res, Date.now());
   if(res?.ok&&['pet','pat','play','tease','hide_box','pom','duck'].includes(id))
     noteContact(state,Date.now(),res.touch?.style==='highfive'?'highfive':id);
@@ -3297,7 +3610,8 @@ function updateRoom() {
 // Only the life clock owns drowsiness. Active user interactions always finish
 // before a ritual takes over, and a changed owner event invalidates prefetch.
 function lifeTick(now) {
-  if (carePaused || state.sleeping) return false;
+  // Navigation and the owner's play session must finish before dozing off.
+  if (carePaused || state.sleeping || desktopWorld.busy) return false;
   const wasWaking = !!state.waking,
     wasDozing = !!state.doze;
   const direct =
@@ -3329,7 +3643,8 @@ function lifeTick(now) {
     reminders.lastTiredAskAt = now;
     markNudge(now);
   }
-  const action = core.mind.ritual(state, now, need, Math.random, engaged);
+  const motion = core.mind.ritual(state, now, need, Math.random, engaged);
+  const action = desktopRoomBlock(motion) ? 'slow_blink' : motion;
   if (action === 'sleep') {
     const res = core.applyAction(state, 'sleep', now, { silent: true, autonomy: true });
     if (res.ok) {
@@ -3364,6 +3679,7 @@ function lifeTick(now) {
       !engaged &&
       !typingInfo.active &&
       !envLocked &&
+      !desktopRoomBlock('invite') &&
       core.planAllowed(state, 'invite', now)
     ) {
       state.afterNap = 0;
@@ -3472,6 +3788,7 @@ function fastTick() {
 // Desktop signals can only replace a quiet gap. They never start a model
 // request, post a notification or preempt an interaction.
 function respondToDesk(now) {
+  if(desktopWorld.active)return false;
   const blocked = !config.experience.systemEvents || SMOKE || carePaused || envLocked ||
     !petWindowVisible() || state.sleeping || state.preferences?.quiet || night(config.experience,now);
   if (blocked) {
@@ -3541,7 +3858,7 @@ function fastTickInner(now) {
   }
   if (timeline?.active?.action === 'sleep') clearTimeline();
   if (lifeTick(now)) return;
-  if(companionMode){
+  if(companionMode||desktopWorld.busy){
     // Keep hunger, sleep, reminders and manual care running during a visit.
     // Only unsolicited planning gives way to the shared activity.
     if(timeline?.active&&timeline.active.endsAt<=now)clearTimeline();
@@ -3577,9 +3894,26 @@ function fastTickInner(now) {
 
 // ---------- IPC ----------
 function setupIpc() {
-  updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,
+  ipcMain.handle('qpet:world',(e,op,args)=>{
+    if(!win||win.isDestroyed()||e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame||quitting)return false;
+    if(args?.serial!==undefined&&args.serial!==desktopWorld.serial)return false;
+    if(op==='open'||op==='close')return setWorld(op==='open');
+    if(op==='snapshot')return desktopWorld.snapshot();
+    if(envLocked&&op!=='report')return false;
+    if(op==='minimize'||op==='move'){
+      if(!desktopWorld.active||args?.serial!==desktopWorld.serial)return false;
+      if(op==='move')return moveWorld(args);
+      win.minimize();
+      return true;
+    }
+    const hadWreath=desktopWorld.data.garden.stock.wreath;
+    const result=desktopWorld.command(op,args);
+    if(desktopWorld.data.garden.stock.wreath!==hadWreath)sendToRenderer('pet:config',publicConfig());
+    return result;
+  });
+  updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,version:APP_VERSION,
     panel:()=>settingsWin,locked:()=>envLocked||quitting,
-    backup:()=>saveStateNow()&&petStore().write('state.json.pre-update',{...state,companions:otherPets,keeper:home})});
+    backup:()=>saveStateNow()&&petStore().write('state.json.pre-update',{...state,companions:otherPets,keeper:home,dwelling:desktopWorld.data})});
   ipcMain.handle('qpet:backup',async(e,password)=>{
     if(adminDisk || e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
     const choice=await dialog.showSaveDialog(settingsWin,{
@@ -3590,7 +3924,7 @@ function setupIpc() {
     const location=path.relative(dataDir(),path.resolve(choice.filePath));
     if(!location.startsWith('..'+path.sep)&&!path.isAbsolute(location))
       throw Error('请选择存档目录以外的位置');
-    const text=await require('../shared/archive').pack({state,companions:otherPets,config,keeper:home},password);
+    const text=await require('../shared/archive').pack({state,companions:otherPets,config:{...config,...desktopWorld.data},keeper:home},password);
     require('./disk').atomic(choice.filePath,text);
     return true;
   });
@@ -3812,7 +4146,7 @@ function setupIpc() {
     const entry={pausedAt:now,petState};
     // Persist the slot and its new companion atomically before switching.
     // Failed writes, duplicate clicks and changed slot indices leave no binding.
-    if(!petStore().write('state.json',{...state,keeper:next,companions:{...otherPets,[id]:entry}}))return false;
+    if(!petStore().write('state.json',{...state,keeper:next,companions:{...otherPets,[id]:entry},dwelling:desktopWorld.data}))return false;
     home=next;
     otherPets[id]=entry;
     const oldName=state.pet.name;
@@ -3899,6 +4233,7 @@ function setupIpc() {
     if(operation==='start')return dictation.start(e.sender,locale);
     if(operation==='stop')return dictation.stop();
   });
+  ipcMain.handle('qpet:considerCall',(e,proposal)=>considerRoomCall(e.sender,proposal));
   ipcMain.on('qpet:chatOpen', function (e, open) {
     if (e.sender !== win?.webContents) return;
     chatOpen = !!open;
@@ -3918,11 +4253,11 @@ function setupIpc() {
     // ready-to-show may present a transparent frame before WebGL is ready.
     // Repaint the first actual pet frame without taking keyboard focus.
     win.showInactive();
-    if (config.alwaysOnTop) win.moveTop();
+    if (config.alwaysOnTop&&!desktopWorld.active) win.moveTop();
     win.webContents.invalidate();
   });
   ipcMain.on('qpet:hover', function (e, interactive) {
-    if (!win || !config.clickThrough || config.dockSide) return;
+    if (!win || desktopWorld.active || !config.clickThrough || config.dockSide) return;
     if (!platform.passthrough) return;
     win.setIgnoreMouseEvents(!interactive, { forward: true });
   });
@@ -3989,7 +4324,7 @@ function setupIpc() {
 
   ipcMain.on('qpet:dragStart', function (e, silhouette) {
     dragMoved = false;
-    if (!win || wheelBase || config.dockSide) {
+    if (!win || desktopWorld.active || wheelBase || config.dockSide) {
       dragPos = null;
       return;
     }
@@ -4102,10 +4437,12 @@ function chooseFirstCompanion() {
     width,
     height,
     show: false,
-    frame: false,
+    frame: true,
+    useContentSize: true,
     autoHideMenuBar: true,
-    resizable: false,
-    maximizable: false,
+    resizable: true,
+    minimizable: true,
+    maximizable: true,
     fullscreenable: false,
     backgroundColor: '#faf8f2',
     webPreferences: {
@@ -4115,6 +4452,15 @@ function chooseFirstCompanion() {
       nodeIntegration: false
     }
   });
+  panel.setMenuBarVisibility(false);
+  // Ask for the full album as content, then account for the current OS
+  // frame (including DPI) on displays shorter than the ideal window.
+  const outer=panel.getBounds(),page=panel.getContentBounds();
+  const fitW=Math.min(outer.width,area.width),fitH=Math.min(outer.height,area.height);
+  panel.setMinimumSize(Math.min(fitW,640+outer.width-page.width),Math.min(fitH,460+outer.height-page.height));
+  if(fitW<outer.width||fitH<outer.height){
+    panel.setBounds({width:fitW,height:fitH,x:area.x+Math.floor((area.width-fitW)/2),y:area.y+Math.floor((area.height-fitH)/2)});
+  }
   welcomeWin = panel;
   let backupText,imported;
   const archive=require('../shared/archive');
@@ -4146,17 +4492,20 @@ function chooseFirstCompanion() {
       } catch { return false; }
     }
     if(action==='restore' && imported && !fs.existsSync(filePath('state.json')) && !fs.existsSync(filePath('state.json.bak'))) {
-      const previous=state,oldHome=home;
+      const previous=state,oldHome=home,oldWorld=desktopWorld.data;
+      desktopWorld.load(imported.config);
       state=imported.state;
       home=imported.keeper;
       Object.assign(otherPets,imported.companions);
       ensureMemory();
       if(!saveStateNow()) {
         state=previous;home=oldHome;
+        desktopWorld.load(oldWorld);
         for(const id of Object.keys(otherPets)) delete otherPets[id];
         return false;
       }
       Object.assign(config,imported.config,{experience:preferences(imported.config.experience)});
+      delete config.habitat;delete config.garden;
       config.weather=deepWeather(DEFAULT_CONFIG.weather,{enabled:false});
       saveConfig();
       welcomeWin=null;
@@ -6175,6 +6524,7 @@ async function runSmoke() {
         setTimeout(r, 700);
       });
       settingsRes = await settingsWin.webContents.executeJavaScript(`({
+        versions: ['version','aboutVersion'].map(id=>document.getElementById(id).textContent),
         hasWeather: !!document.getElementById('inWeatherEnabled'),
         sizeChoices: [...document.querySelectorAll('#inPetSize input')].map(el=>el.value),
         hasNewControls: ['inPetSize','inBedding','inRoomMode','inRoomTemp','inBriefing','inContext'].every(k=>document.getElementById(k)),

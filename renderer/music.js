@@ -63,6 +63,7 @@ export function hold(param,t){
 
 // Use the audio hardware clock to fade two actual recordings over one another.
 // Keep at most the playing buffer and one incoming buffer, including on Android.
+import {scoreGain} from './mix.js';
 export class MusicDirector {
   constructor() {
     this.serial = 0;
@@ -188,7 +189,7 @@ export class MusicDirector {
         source.disconnect();
       };
       gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(1, t + fadeSeconds);
+      gain.gain.linearRampToValueAtTime(scoreGain(id), t + fadeSeconds);
       source.start(t,offset);
       if(this.tails.size)for(const tail of this.tails)if(!tail.short){tail.short=true;this.fade(tail,.25);}
       this.recent=[id,...this.recent.filter(x=>x!==id)].slice(0,3);
@@ -216,7 +217,7 @@ export class MusicDirector {
       if (this.playing || this.pending || this.parked) this.stop(options.night?1.7:2.55);
       return;
     }
-    const focus = this.audition ? 0 : options.duck ? 0.2 : options.busy ? 0.4 : sleep ? 0.53 : 1;
+    const focus = this.audition ? 0 : options.duck ? 0.34 : options.busy ? 0.66 : sleep ? 0.60 : 1;
     const cutoff=sleep?2150:options.weather==='rain'?4200:options.welcome?17500:14000;
     if(this.colour && this.cutoff!==cutoff){
       this.colour.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,1.35);

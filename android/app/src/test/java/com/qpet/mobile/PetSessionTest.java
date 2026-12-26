@@ -37,6 +37,108 @@ public final class PetSessionTest {
         assertTrue(Dictation.supports(java.util.Arrays.asList("en","zh_Hans_CN"),"zh-CN"));
         assertFalse(Dictation.supports(java.util.Arrays.asList("en","ja-JP"),"zh-CN"));
     }
+
+    @Test public void aFullVoiceBufferIsNeverSentAsAPartialSentence(){
+        assertEquals(20000,OfflineVoice.MAX_PRESS_MS);
+        assertEquals(16000*2*20,OfflineVoice.PCM_LIMIT);
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        for(int n:new int[]{OfflineVoice.PCM_LIMIT,OfflineVoice.PCM_LIMIT+2}){
+            byte[] pcm=new byte[n];
+            java.util.Arrays.fill(pcm,(byte)7);
+            java.util.List<String> responses=new java.util.ArrayList<>();
+            new OfflineVoice().decode(app,pcm,n,(text,error)->{
+                assertNull(text);
+                responses.add(error);
+            });
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(Collections.singletonList("这句话太长了，请分开说"),responses);
+            assertArrayEquals(new byte[n],pcm);
+            java.util.Arrays.fill(pcm,(byte)5);
+            OfflineVoice cancelled=new OfflineVoice();
+            cancelled.cancel();
+            cancelled.decode(app,pcm,n,(text,error)->fail("cancelled audio was delivered"));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertArrayEquals(new byte[n],pcm);
+        }
+    }
+    @Test public void offlineWordsAreJoinedAndForeignSignalsAreOptional() throws Exception {
+        assertEquals("图图你好",OfflineVoice.sentence("{\"text\":\"图 图 你 好\"}"));
+        assertEquals("hello cat",OfflineVoice.sentence("{\"text\":\"hello cat\"}"));
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        assertFalse(CompanionSignals.enabled(app));
+        assertFalse(app.session.listeningWindow());
+        android.view.accessibility.AccessibilityEvent e=android.view.accessibility.AccessibilityEvent.obtain();
+        e.setPackageName("another.app");
+        e.setEventType(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED);
+        assertEquals(2,CompanionSignals.classify(e,app.getPackageName()));
+        e.setPassword(true);
+        assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+        e.setPassword(false);
+        if(android.os.Build.VERSION.SDK_INT>=34){
+            e.setAccessibilityDataSensitive(true);
+            assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+            e.setAccessibilityDataSensitive(false);
+        }
+        for(String excluded:new String[]{"android","com.android.systemui","com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",app.getPackageName()}){
+            e.setPackageName(excluded);
+            assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+        }
+        e.setPackageName("another.app");
+        e.setEventType(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED);
+        e.setClassName("android.widget.Button");
+        assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+        e.setClassName("android.widget.EditText");
+        assertEquals(4,CompanionSignals.classify(e,app.getPackageName()));
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            e.setEventType(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED);
+            e.setScrollDeltaY(-50);
+            assertEquals(-1,CompanionSignals.classify(e,app.getPackageName()));
+            e.setScrollDeltaY(0);
+            assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+            e.setScrollDeltaY(50);
+            assertEquals(1,CompanionSignals.classify(e,app.getPackageName()));
+        }
+        e.setPackageName(app.getPackageName());
+        assertEquals(0,CompanionSignals.classify(e,app.getPackageName()));
+    }
+
+    @Test public void permissionSheetsAreExplicitAndNeverOverlap() {
+        String microphone=android.Manifest.permission.RECORD_AUDIO;
+        String location=android.Manifest.permission.ACCESS_COARSE_LOCATION;
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        shadowOf(app).denyPermissions(microphone,location);
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity owner=c.get();
+            assertNull(shadowOf(owner).getLastRequestedPermission());
+            c.windowFocusChanged(true);
+            assertTrue(owner.canDictate());
+            assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,owner.checkSelfPermission(microphone));
+            owner.dictate(111,"start:zh-CN");
+            assertEquals(Dictation.PERMISSION,shadowOf(owner).getLastRequestedPermission().requestCode);
+            assertFalse(owner.askPermission(location,WeatherLocation.PERMISSION));
+            owner.dictate(0,"cancel");
+            c.windowFocusChanged(false);
+            assertFalse(owner.canDictate());
+            owner.onRequestPermissionsResult(Dictation.PERMISSION,new String[]{microphone},
+                    new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+            c.windowFocusChanged(true);
+            owner.locateWeather(112);
+            assertEquals(WeatherLocation.PERMISSION,shadowOf(owner).getLastRequestedPermission().requestCode);
+            owner.onRequestPermissionsResult(WeatherLocation.PERMISSION,new String[]{location},
+                    new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+            c.pause();
+            assertFalse(owner.askPermission(microphone,Dictation.PERMISSION));
+            c.resume();
+        }
+        shadowOf(app).grantPermissions(location,android.Manifest.permission.POST_NOTIFICATIONS);
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            c.get().locateWeather(113);
+            c.get().setCareNotices(114,"{\"water\":true}");
+            assertNull(shadowOf(c.get()).getLastRequestedPermission());
+        }
+    }
+
     private RoomVault vault;
     @org.junit.Before public void installVault() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
@@ -227,6 +329,17 @@ public final class PetSessionTest {
             assertEquals("application/javascript",js.getMimeType());
             assertTrue(js.getData().read() >= 0);
             js.getData().close();
+            // A working CSS rule alone cannot tell us whether the appliance
+            // and furniture thumbnails actually reached the Android bundle.
+            String tiles=LocalPages.ROOT.replace("/renderer/","/mobile/tiles.webp");
+            WebResourceResponse icons=client.shouldInterceptRequest(view,get(tiles));
+            assertEquals(200,icons.getStatusCode());
+            assertEquals("image/webp",icons.getMimeType());
+            try(java.io.DataInputStream data=new java.io.DataInputStream(icons.getData())){
+                assertEquals(0x52494646,data.readInt()); // RIFF
+                assertTrue(data.readInt()!=0);
+                assertEquals(0x57454250,data.readInt()); // WEBP
+            }
             for (String url : new String[]{"https://example.com/renderer/app.js", "file:///data/data/qpet",
                     LocalPages.ROOT+"../outside.js", LocalPages.ROOT+"%2e%2e/secret.js"}) {
                 assertTrue(client.shouldOverrideUrlLoading(view,get(url)));
@@ -299,6 +412,65 @@ public final class PetSessionTest {
 
     @Test public void phoneUsesSameSingleSession() throws Exception { checkTransfer(false); }
 
+    @Test public void missingFramesOfferNativeRecoveryWithoutRevealingThePreviousPage() throws Exception {
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity activity=c.get();
+            View content=activity.findViewById(android.R.id.content);
+            WebView view=web(content);
+            PetSession.Host host=(PetSession.Host)shadowOf(view).getJavascriptInterface("QPetHost");
+            assertTrue(host.commitHome(SAVE));
+            ShadowSettings.setCanDrawOverlays(true);
+            activity.requestFloating();
+            Intent intent=shadowOf(activity).getNextStartedService();
+            ServiceController<PetOverlayService> service=Robolectric.buildService(PetOverlayService.class,intent)
+                .create().startCommand(0,1);
+            c.pause();
+            ViewGroup frame=(ViewGroup)view.getParent();
+            PetSession session=PetSession.get(activity);
+            long wait=PetSession.FRAME_WAIT_MS;
+            assertTrue(wait>=30000);
+            session.screenOff(service.get(),true);
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(wait+1000));
+            assertEquals(1,frame.getChildCount());
+            session.screenOff(service.get(),false);
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(wait-2000));
+            assertEquals(1,frame.getChildCount());
+            // A size change should not reset the watchdog indefinitely.
+            view.layout(0,0,135,165);
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+            assertEquals(2,frame.getChildCount());
+            android.widget.Button home=(android.widget.Button)frame.getChildAt(1);
+            assertEquals(activity.getString(R.string.float_retry),home.getText().toString());
+            assertNull(shadowOf(service.get()).getNextStartedActivity());
+            service.get().syncScreen();
+            host.surfaceFrame(2,view.getWidth(),view.getHeight());
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+            assertTrue(new JSONObject(host.environment()).getBoolean("paused"));
+            assertEquals(0f,view.getAlpha(),0f);
+            assertFalse(view.isEnabled());
+            assertFalse(session.listeningWindow());
+            assertTrue(home.performClick());
+            assertEquals(MainActivity.class.getName(),shadowOf(service.get()).getNextStartedActivity().getComponent().getClassName());
+            c.resume();
+            assertSame(view,web(content));
+            assertEquals(0,frame.getChildCount());
+            // If even the full-size surface cannot render, a native retry
+            // must be reachable and the original adoption must survive.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(wait+1000));
+            assertNull(web(content));
+            java.util.ArrayList<View> retry=new java.util.ArrayList<>();
+            content.findViewsWithText(retry,activity.getString(R.string.retry),View.FIND_VIEWS_WITH_TEXT);
+            // The English explanation also ends with “try again”.
+            retry.removeIf(v->!(v instanceof android.widget.Button));
+            assertEquals(1,retry.size());
+            assertTrue(retry.get(0).performClick());
+            assertNotSame(view,web(content));
+            assertNotNull(web(content));
+            assertEquals(SAVE,host.load());
+            service.destroy();
+        }
+    }
+
     private void checkTransfer(boolean tablet) throws Exception {
         try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = c.get();
@@ -306,6 +478,10 @@ public final class PetSessionTest {
             WebView view = web(content);
             PetSession.Host host = (PetSession.Host) shadowOf(view).getJavascriptInterface("QPetHost");
             assertEquals(tablet,new JSONObject(host.environment()).getBoolean("tablet"));
+            String version=activity.getPackageManager().getPackageInfo(activity.getPackageName(),0).versionName;
+            assertNotNull(version);
+            assertFalse(version.isEmpty());
+            assertEquals(version,new JSONObject(host.environment()).getString("version"));
             assertTrue(view.getSettings().getUseWideViewPort());
             assertFalse(view.getSettings().getLoadWithOverviewMode());
             assertFalse(view.getSettings().supportZoom());
@@ -326,6 +502,16 @@ public final class PetSessionTest {
                     .create().startCommand(0,1);
             c.pause();
             assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
+            assertFalse(PetSession.get(activity).listeningWindow());
+            // The Robolectric WebView has no JS compositor. A mere timeout
+            // must not make the room or its hidden controls appear in a tab.
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3));
+            assertEquals(0f,view.getAlpha(),0f);
+            assertFalse(view.isEnabled());
+            host.surfaceFrame(-1,view.getWidth(),view.getHeight());
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(0f,view.getAlpha(),0f);
+            assertEquals(version,new JSONObject(host.environment()).getString("version"));
             // A visible overlay still belongs to the locked phone. Waking
             // the display before unlocking must not resume surprises.
             android.os.PowerManager power=activity.getSystemService(android.os.PowerManager.class);
@@ -333,6 +519,7 @@ public final class PetSessionTest {
             shadowOf(power).setIsInteractive(false);
             service.get().syncScreen();
             assertTrue(new JSONObject(host.environment()).getBoolean("locked"));
+            assertFalse(PetSession.get(activity).listeningWindow());
             assertTrue(new JSONObject(host.environment()).getBoolean("paused"));
             shadowOf(guard).setKeyguardLocked(true);
             shadowOf(power).setIsInteractive(true);
@@ -354,20 +541,30 @@ public final class PetSessionTest {
             service.get().dragBy(-1800, 0);
             service.get().endDrag(true);
             assertEquals("left",new JSONObject(host.environment()).getString("docked"));
+            assertFalse(PetSession.get(activity).listeningWindow());
             service.get().notice();
             service.get().undock();
             assertTrue(new JSONObject(host.environment()).isNull("docked"));
             c.resume();
             for(int i=0;i<3;i++){
                 assertSame(view,web(content));
+                assertFalse(PetSession.get(activity).listeningWindow());
                 assertTrue(new JSONObject(host.environment()).getBoolean("keepFloating"));
                 assertFalse(new JSONObject(host.environment()).getBoolean("floating"));
+                assertEquals(version,new JSONObject(host.environment()).getString("version"));
                 c.pause().stop();
                 assertTrue(host.environment(),new JSONObject(host.environment()).getBoolean("floating"));
                 assertTrue(new JSONObject(host.environment()).getBoolean("large"));
                 assertNull(web(content));
                 c.restart().start().resume();
             }
+            // A stale acknowledgement cannot reveal an old overlay over the
+            // current room, even when the dimensions happen to match.
+            host.surfaceFrame(2,view.getWidth(),view.getHeight());
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2));
+            assertEquals(View.VISIBLE,view.getVisibility());
+            assertEquals(0f,view.getAlpha(),0f);
+            assertSame(view,web(content));
             host.closePet();
             shadowOf(Looper.getMainLooper()).idle();
             assertFalse(new JSONObject(host.environment()).getBoolean("keepFloating"));

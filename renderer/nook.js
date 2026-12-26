@@ -32,6 +32,7 @@ export class Nook {
     const purr=this.friend||isDog(state.pet.breed)?'':`<div><span>呼噜</span>${this.purr?
       button('off','结束陪伴',true):button('timer','15 分钟')+button('keep','一直听')}</div>`;
     this.box.innerHTML=`<header>${icon('nook')}<b>小窝</b>${button('close','关闭')}</header>
+      ${this.api.world?'<div>'+button('world',document.body.classList.contains('pc-world')?'回到桌面':'小小世界',false,'nook')+'</div>':''}
       ${actions}<div><span>窗景</span>${button('rain','雨窗',weather.pinned==='rain')}${button('snow','炉火',weather.pinned==='snow')}${weather.pinned?button('none','收起'):''}</div>
       ${purr}<div>${button('friends',this.friend?(this.friend==='loading'?'取消邀请':'送朋友回家'):'邀请朋友来玩',!!this.friend,'friends')}</div>`;
     this.box.scrollTop=0;
@@ -74,6 +75,7 @@ export class Nook {
     this.close();
     const {state,weather}=this.snapshot();
     if(id==='close')return;
+    if(id==='world')return this.api.world(document.body.classList.contains('pc-world')?'close':'open');
     if(id==='friends')return this.leave?.();
     if(id.startsWith('invite-'))return this.visit?.(id.slice(7));
     if(id==='snow'||id==='rain'||id==='none') {

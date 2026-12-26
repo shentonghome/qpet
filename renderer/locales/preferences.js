@@ -1,5 +1,21 @@
 QPetLocale.register(`
 QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de QPet
+画质|Graphics|画質|화질|Gráficos|Graphismes
+自动|Auto|自動|자동|Automático|Automatique
+省电|Battery saver|省電力|절전|Ahorro de energía|Économie d’énergie
+精细|High detail|高精細|고화질|Alta calidad|Haute qualité
+轻点拍拍，滑动顺毛，长按选道具，双击聊天。单指拖动空白处环视，双指捏合缩放、滑动平移、轻点回正。在「小小世界」里，点地面带路，点家具互动，点「布置」装扮房间。|Tap to pat, stroke to pet, hold for tools and double-tap to chat. Drag an empty spot to look around. Pinch to zoom, slide two fingers to pan or tap with two fingers to reset. In Little World, tap the floor to lead the way or furniture to play. Choose Decorate to rearrange a room.|タップでポン、スワイプでなでて、長押しで道具、ダブルタップでお話。余白をドラッグして見回そう。2本指でピンチして拡大縮小、スライドで移動、タップでリセット。「小さな世界」では床をタップして案内したり、家具をタップして遊んだり。「模様替え」でお部屋を飾ろう。|톡톡 두드리거나 쓸어 줘요. 길게 눌러 도구를 고르고 두 번 눌러 대화해요. 빈 곳을 한 손가락으로 끌어 둘러보세요. 두 손가락으로 확대하거나 이동하고 톡 누르면 처음 시점으로 돌아와요. ‘작은 세계’에서는 바닥을 눌러 이끌거나 가구를 눌러 놀아 보세요. 꾸미기에서 방을 바꿀 수 있어요.|Toca para dar palmaditas, desliza para acariciar, mantén pulsado para ver objetos o toca dos veces para hablar. Arrastra en un espacio libre para girar la vista. Con dos dedos, pellizca para acercar, arrastra para desplazarte o toca para centrar. En Pequeño mundo, toca el suelo para guiar o los muebles para jugar. Elige Decorar para cambiar la habitación.|Touche pour tapoter, glisse pour caresser, maintiens pour les objets et touche deux fois pour discuter. Glisse sur une zone vide pour tourner la vue. À deux doigts, pince pour zoomer, glisse pour te déplacer ou touche pour recentrer. Dans Petit monde, touche le sol pour guider ton compagnon ou les meubles pour jouer. Choisis Décorer pour aménager la pièce.
+默认在「小窝」陪伴。切到「小小世界」，可以带路、布置家具，陪它一起探索。|Start in the cozy nook. Switch to Little World to lead your pet around, arrange furniture and explore together.|最初は「おうち」で過ごします。「小さな世界」で案内したり、家具を置いたり、一緒に探検したりできます。|‘보금자리’에서 함께 시작해요. ‘작은 세계’로 바꾸면 길을 안내하고 가구를 배치하며 함께 탐험할 수 있어요.|Empezáis en el nido. Pasa a Pequeño mundo para guiar a tu mascota, colocar muebles y explorar juntos.|Commencez dans « Mon nid ». Passe au Petit monde pour guider ton compagnon, aménager les pièces et explorer ensemble.
+小窝里的窝垫|Nook cushion|おうちのマット|보금자리 방석|Cojín del nido|Coussin du nid
+悬浮窗窝垫|Floating window cushion|小窓のマット|플로팅 창 방석|Cojín de la ventana flotante|Coussin de la fenêtre flottante
+小窗一起看|Watch along in the mini window|小窓で一緒に見る|작은 창에서 함께 보기|Mirar juntos en la ventana|Regarder ensemble en miniature
+翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。|Your pet may paw at scrolling pages or type along.|ページを追ったり、一緒にキーを叩いたりします。|화면을 넘기면 앞발을 뻗고 타이핑을 따라 해요.|Al pasar página o escribir, puede que tu mascota te imite.|Ton compagnon peut suivre le défilement ou imiter ta frappe.
+让小窗感知你的操作？|Let the mini window notice activity?|小窓で操作に反応しますか？|작은 창에서 동작에 반응할까요?|¿Permitir reacciones en miniatura?|Autoriser les réactions en miniature ?
+这项可选功能需要 Android 无障碍服务。仅在小窗可见且设备解锁时，QPet 使用其他应用的滚动方向、输入框焦点和文字变化事件，让宠物偶尔转头、扒屏或学打字。|This optional feature uses Android Accessibility. Only when unlocked with the mini window visible, QPet uses scroll direction, edit focus and text change events in other apps to animate glances, taps and typing.|任意の Android ユーザー補助機能です。ロック解除中に小窓が見える時だけ、他のアプリでのスクロール方向、入力欄のフォーカス、文字の変更イベントをポーズに使います。|선택 사항인 Android 접근성 서비스입니다. 잠금이 풀리고 작은 창이 보일 때만 다른 앱의 스크롤 방향, 입력란 포커스, 텍스트 변경 이벤트로 반응합니다.|Opción con Accesibilidad de Android. Con la pantalla desbloqueada y la ventana visible, QPet usa la dirección de desplazamiento, el foco de edición y eventos de cambios de texto de otras apps para animar a la mascota.|Option utilisant l’accessibilité Android. Quand le téléphone est déverrouillé et la fenêtre visible, QPet anime le compagnon selon le sens du défilement, le focus et les événements de modification des autres applis.
+系统事件可能附带敏感信息。QPet 不读取文字或按键，不截屏，不保存或上传这些信号，也不会把它们发给大模型。|System events can include sensitive data. QPet does not read text or keystrokes, take screenshots, store or upload these signals, or share them with AI.|イベントには機密情報が含まれることがあります。文字やキーを読まず、画面撮影・保存・送信や AI への共有をしません。|민감한 정보가 포함될 수 있습니다. 글이나 키를 읽거나 화면 캡처, 저장, 전송, AI 공유를 하지 않습니다.|Los eventos pueden incluir datos sensibles. QPet no lee texto ni teclas, no captura la pantalla ni guarda o envía estas señales, tampoco a la IA.|Ces événements peuvent inclure des données sensibles. QPet ne lit ni texte ni touches, ne capture pas l’écran et ne stocke ni ne transmet ces signaux, y compris à l’IA.
+你可以随时在这里或系统设置中关闭。不开启也能正常使用小窗。|Turn it off here or in system settings at any time. The mini window works without it.|ここやシステム設定でいつでもオフにできます。小窓は単独でも動きます。|여기나 시스템 설정에서 끌 수 있습니다. 사용하지 않아도 작은 창은 작동합니다.|Puedes desactivarlo aquí o en los ajustes. La ventana funciona igualmente.|Désactive cette option ici ou dans les paramètres. La fenêtre fonctionne aussi sans elle.
+暂不开启|Not now|今はしない|나중에|Ahora no|Plus tard
+同意并去系统开启|Agree and open settings|同意して設定を開く|동의하고 설정 열기|Aceptar y abrir ajustes|Accepter et ouvrir les paramètres
 陪伴手册|Companion book|お世話ノート|반려 수첩|Cuaderno|Carnet
 应用版本|App version|バージョン|버전|Versión|Version
 调试|Debug|デバッグ|디버그|Pruebas|Débogage
@@ -22,6 +38,11 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 项圈与吊坠|Collars & charms|首輪とチャーム|목걸이와 펜던트|Collares y colgantes|Colliers et pendentifs
 头饰|Headwear|髪飾り|머리 장식|Adornos|Coiffures
 颜色|Color|色|색상|Color|Couleur
+石榴红|Garnet|ガーネット|석류색|Granate|Grenat
+蜜桃粉|Peach|ピーチピンク|복숭아색|Rosa melocotón|Rose pêche
+蜂蜜金|Honey gold|ハニーゴールド|꿀빛 금색|Dorado miel|Or miel
+湖水蓝|Lake blue|レイクブルー|호수색|Azul lago|Bleu lac
+丁香紫|Lilac|ライラック|라일락색|Lila|Lilas
 撤销|Undo|元に戻す|실행 취소|Deshacer|Annuler
 原搭配|Original|元の組み合わせ|기본 장식|Original|D’origine
 我们的小纪念日|Special dates|記念日|우리 기념일|Fechas especiales|Nos dates
@@ -66,7 +87,7 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 小窝与环境声|Cozy sounds|お部屋の音|환경음|Ambiente|Sons du foyer
 雨声和炉火声|Rain and fireplace|雨と暖炉の音|비와 벽난로|Lluvia y chimenea|Pluie et cheminée
 环境声|Ambience|環境音|환경음|Ambiente|Ambiance
-长呼噜|Long purr|長いゴロゴロ|긴 골골송|Ronroneo largo|Long ronron
+呼噜音量|Purr volume|ゴロゴロの音量|골골송 음량|Volumen del ronroneo|Volume du ronron
 `);
 
 
@@ -210,6 +231,30 @@ Open-Meteo（免 Key，需联网）|Open-Meteo (no key, online)|Open-Meteo（キ
 小雨|Drizzle|小雨|이슬비|Llovizna|Bruine
 大雨|Heavy rain|大雨|폭우|Lluvia fuerte|Forte pluie
 雪|Snow|雪|눈|Nieve|Neige
+晴间多云|Mostly sunny|晴れ時々曇り|대체로 맑음|Poco nuboso|Éclaircies
+雾|Fog|霧|안개|Niebla|Brouillard
+雾凇|Freezing fog|着氷性の霧|어는 안개|Niebla helada|Brouillard givrant
+毛毛雨|Light drizzle|霧雨|가랑비|Llovizna débil|Bruine légère
+中雨|Rain|雨|비|Lluvia|Pluie
+冻雨|Freezing rain|着氷性の雨|어는 비|Lluvia helada|Pluie verglaçante
+小雪|Light snow|小雪|약한 눈|Nieve ligera|Neige légère
+中雪|Moderate snow|雪|보통 눈|Nieve moderada|Neige modérée
+大雪|Heavy snow|大雪|폭설|Nieve intensa|Neige abondante
+雪粒|Snow grains|霧雪|싸락눈|Cinarra|Neige en grains
+阵雨|Showers|にわか雨|소나기|Chubascos|Averses
+暴雨|Downpour|豪雨|호우|Aguacero|Pluie torrentielle
+阵雪|Snow showers|にわか雪|소낙눈|Chubascos de nieve|Averses de neige
+雷阵雨|Thunderstorms|雷雨|뇌우|Tormenta|Orage
+雷阵雨伴冰雹|Thunderstorms with hail|雹を伴う雷雨|우박을 동반한 뇌우|Tormenta con granizo|Orage avec grêle
+强雷雨|Severe thunderstorms|激しい雷雨|강한 뇌우|Tormenta intensa|Orage violent
+未知|Unknown|不明|알 수 없음|Sin datos|Inconnu
+很冷|Very cold|とても寒い|매우 추움|Mucho frío|Très froid
+冷|Cold|寒い|추움|Frío|Froid
+微凉|Cool|涼しい|선선함|Fresco|Frais
+很热|Hot|暑い|더움|Calor|Chaud
+天黑了|After dark|夜|밤|De noche|Nuit
+很潮湿|Very humid|湿度高め|매우 습함|Muy húmedo|Très humide
+空气干燥|Dry air|乾燥|건조함|Aire seco|Air sec
 闷热|Humid heat|蒸し暑い|후덥지근|Bochorno|Lourd
 寒冷|Cold|寒い|추움|Frío|Froid
 温度（℃）|Temperature (°C)|気温 (℃)|기온 (℃)|Temperatura (°C)|Température (°C)
@@ -235,6 +280,36 @@ QPetLocale.register(`
 关闭关于页面|Close About|閉じる|정보 닫기|Cerrar información|Fermer
 下载进度|Download progress|ダウンロード進行状況|다운로드 진행|Progreso|Progression
 检查更新|Check for updates|更新を確認|업데이트 확인|Buscar actualización|Mises à jour
+下载更新|Download update|更新をダウンロード|업데이트 다운로드|Descargar actualización|Télécharger la mise à jour
+打开更新包|Open update|更新ファイルを開く|업데이트 파일 열기|Abrir actualización|Ouvrir la mise à jour
+请稍候…|Please wait…|お待ちください…|잠시만 기다려 주세요…|Un momento…|Un instant…
+按需连接 GitHub 检查新版本。下载后会验证文件和发行签名。|QPet checks GitHub on request and verifies the file and release signature after download.|操作時のみ GitHub で更新を確認し、ダウンロード後にファイルとリリース署名を検証します。|요청할 때만 GitHub에서 새 버전을 확인하고 다운로드 후 파일과 릴리스 서명을 검증해요.|QPet busca actualizaciones en GitHub cuando lo pides y verifica el archivo y la firma tras la descarga.|À ta demande, QPet recherche une mise à jour sur GitHub et vérifie le fichier et la signature après le téléchargement.
+无法打开链接，请检查系统浏览器。|Couldn’t open the link. Check your default browser.|リンクを開けません。既定のブラウザを確認してください。|링크를 열 수 없어요. 기본 브라우저를 확인해 주세요.|No se pudo abrir el enlace. Revisa el navegador predeterminado.|Impossible d’ouvrir le lien. Vérifie ton navigateur par défaut.
+已取消，当前版本未变。|Cancelled. Your version is unchanged.|キャンセルしました。現在のバージョンのままです。|취소했어요. 현재 버전은 그대로예요.|Se canceló la operación. Sigues con la versión actual.|Opération annulée. Ta version reste inchangée.
+正在核对文件…|Verifying file…|ファイルを検証中…|파일 확인 중…|Verificando el archivo…|Vérification du fichier…
+正在下载更新 · {0}%|Downloading update · {0}%|更新をダウンロード中 · {0}%|업데이트 다운로드 중 · {0}%|Descargando actualización · {0} %|Téléchargement de la mise à jour · {0} %
+正在检查正式版本…|Checking for stable releases…|正式版を確認中…|정식 버전 확인 중…|Buscando versiones estables…|Recherche de versions stables…
+正在验证发行清单…|Verifying release manifest…|リリースマニフェストを検証中…|릴리스 목록 검증 중…|Verificando la lista de archivos…|Vérification du manifeste de la version…
+正在核对文件和备份进度…|Verifying the file and backing up your progress…|ファイルを検証し、セーブデータをバックアップ中…|파일을 확인하고 진행 상황을 백업하는 중…|Verificando el archivo y guardando una copia de tu progreso…|Vérification du fichier et sauvegarde de ta progression…
+未能检查更新，请检查网络或稍后重试。|Couldn’t check for updates. Check your connection or try again later.|更新を確認できません。接続を確認するか、後でもう一度お試しください。|업데이트를 확인할 수 없어요. 연결을 확인하거나 나중에 다시 시도해 주세요.|No se pudieron buscar actualizaciones. Revisa tu conexión o inténtalo más tarde.|Impossible de rechercher des mises à jour. Vérifie ta connexion ou réessaie plus tard.
+未能验证更新包或备份进度，已保留当前版本。|Couldn’t verify the update or back up your progress. Your version is unchanged.|更新の検証またはセーブデータのバックアップに失敗しました。現在のバージョンを維持します。|업데이트 검증 또는 진행 상황 백업에 실패했어요. 현재 버전을 유지해요.|No se pudo verificar la actualización o guardar una copia de tu progreso. Conservas la versión actual.|Impossible de vérifier la mise à jour ou de sauvegarder ta progression. Ta version reste inchangée.
+当前已经是最新版本。|QPet is up to date.|QPet は最新です。|QPet이 최신 버전이에요.|QPet está al día.|QPet est à jour.
+发现 v{0}。请到发布页查看可用安装包。|v{0} is available. See the release page for installers.|v{0} が公開されました。リリースページでインストーラーを確認してください。|v{0}이 나왔어요. 릴리스 페이지에서 설치 파일을 확인해 주세요.|La versión v{0} ya está disponible. Consulta los instaladores en la página de versiones.|La version v{0} est disponible. Consulte les fichiers d’installation sur la page des versions.
+发现 v{0} · 约 {1} MB|v{0} available · About {1} MB|v{0} が利用可能 · 約 {1} MB|새 버전 v{0} · 약 {1} MB|v{0} disponible · Aprox. {1} MB|v{0} disponible · Environ {1} Mo
+{0} 已验证。打开前将备份存档。|{0} verified. QPet will back up your save before opening it.|{0} を検証しました。開く前にセーブデータをバックアップします。|{0} 검증 완료. 파일을 열기 전에 저장 데이터를 백업해요.|Se verificó {0}. QPet guardará una copia de tu partida antes de abrirlo.|Fichier vérifié ({0}). QPet sauvegardera ta partie avant de l’ouvrir.
+如需安装，请在系统中允许此来源，再点“打开更新包”。|To install, allow this source in system settings, then tap “Open update” again.|システム設定でこの提供元からのインストールを許可し、再度「更新ファイルを開く」をタップしてください。|시스템 설정에서 이 출처의 설치를 허용한 후 ‘업데이트 파일 열기’를 다시 눌러 주세요.|Para instalar, permite esta fuente en los ajustes del sistema y vuelve a pulsar «Abrir actualización».|Pour installer, autorise cette source dans les paramètres système, puis touche à nouveau « Ouvrir la mise à jour ».
+更新已下载，随时可以继续。|Update downloaded. Continue anytime.|ダウンロードが完了しました。いつでも再開できます。|다운로드가 끝났어요. 언제든 이어서 진행할 수 있어요.|Actualización descargada. Continúa cuando quieras.|Mise à jour téléchargée. Reprends quand tu veux.
+已打开更新包。请按系统提示操作，安装前关闭旧版。|Update opened. Follow the system prompts and close the old version before installing.|更新ファイルを開きました。画面の指示に従い、インストール前に旧版を終了してください。|업데이트 파일을 열었어요. 안내에 따라 설치 전에 이전 버전을 종료해 주세요.|Actualización abierta. Sigue las indicaciones del sistema y cierra la versión anterior antes de instalar.|Mise à jour ouverte. Suis les instructions du système et ferme l’ancienne version avant l’installation.
+当前版本未变。|Your version is unchanged.|現在のバージョンのままです。|현재 버전은 그대로예요.|Sigues con la versión actual.|Ta version reste inchangée.
+上一次操作还没结束。|The previous operation is still running.|前の操作がまだ完了していません。|이전 작업이 아직 진행 중이에요.|La operación anterior sigue en curso.|L’opération précédente est toujours en cours.
+文件发生变化，请重新下载。|The file has changed. Download it again.|ファイルが変更されました。再度ダウンロードしてください。|파일이 변경됐어요. 다시 다운로드해 주세요.|El archivo ha cambiado. Vuelve a descargarlo.|Le fichier a changé. Télécharge-le à nouveau.
+操作已取消或超时。|Operation cancelled or timed out.|キャンセルされたか、時間切れになりました。|작업이 취소되었거나 시간이 초과됐어요.|La operación se canceló o agotó el tiempo de espera.|Opération annulée ou délai dépassé.
+未能获取正式版信息，请检查网络或稍后再试。|Couldn’t get release details. Check your connection or try again later.|正式版の情報を取得できません。接続を確認するか、後でもう一度お試しください。|정식 버전 정보를 가져올 수 없어요. 연결을 확인하거나 나중에 다시 시도해 주세요.|No se pudo obtener la información de la versión. Revisa tu conexión o inténtalo más tarde.|Impossible de récupérer les détails de la version. Vérifie ta connexion ou réessaie plus tard.
+下载或签名校验失败，已保留当前版本。|Download or signature verification failed. Your version is unchanged.|ダウンロードまたは署名の検証に失敗しました。現在のバージョンを維持します。|다운로드 또는 서명 검증에 실패했어요. 현재 버전을 유지해요.|Falló la descarga o la verificación de la firma. Conservas la versión actual.|Échec du téléchargement ou de la vérification de la signature. Ta version reste inchangée.
+请使用浏览器访问 {0}|Open {0} in your browser.|ブラウザで {0} を開いてください。|브라우저에서 {0} 주소를 열어 주세요.|Abre {0} en tu navegador.|Ouvre {0} dans ton navigateur.
+进度没有备份成功，已停止打开更新包。|Backup failed. QPet didn’t open the update.|バックアップに失敗したため、更新ファイルを開きませんでした。|백업에 실패해 업데이트 파일을 열지 않았어요.|Falló la copia de seguridad. QPet no abrió la actualización.|Échec de la sauvegarde. QPet n’a pas ouvert la mise à jour.
+无法打开安装包，可在下载目录中找到已验证的文件。|Couldn’t open the installer. The verified file is in Downloads.|インストーラーを開けません。検証済みのファイルはダウンロードフォルダにあります。|설치 파일을 열 수 없어요. 다운로드 폴더에서 검증된 파일을 찾아보세요.|No se pudo abrir el instalador. El archivo verificado está en Descargas.|Impossible d’ouvrir le programme d’installation. Le fichier vérifié se trouve dans Téléchargements.
+打开更新包失败，当前版本不变。|Couldn’t open the update. Your version is unchanged.|更新ファイルを開けません。現在のバージョンのままです。|업데이트 파일을 열 수 없어요. 현재 버전은 그대로예요.|No se pudo abrir la actualización. Conservas la versión actual.|Impossible d’ouvrir la mise à jour. Ta version reste inchangée.
 查看发布页 ↗|Releases ↗|リリース ↗|릴리스 ↗|Versiones ↗|Versions ↗
 更新内容|What’s new|更新内容|업데이트 내용|Novedades|Nouveautés
 GitHub 源码|Source on GitHub|GitHub ソース|GitHub 소스|Código en GitHub|Code sur GitHub
@@ -392,4 +467,24 @@ Token 用量|Token usage|トークン使用量|토큰 사용량|Uso de tokens|Je
 费用以服务商账单为准。|Check your provider’s bill for actual charges.|請求額は提供元の明細で確認してください。|실제 요금은 제공업체 청구서를 확인하세요.|Consulta el cobro real en tu factura.|La facture du fournisseur fait foi.
 状态：天气感知未启用|Weather is off|天気はオフです|날씨 꺼짐|Tiempo desactivado|Météo désactivée
 状态：尚未获取|No weather yet|未取得|아직 정보 없음|Sin datos|En attente
+手动|Manual|手動|직접 입력|Manual|Manuel
+可选|Optional|任意|선택|Opcional|Facultatif
+更新于 {0}|Updated {0}|{0} に更新|{0} 업데이트|Actualizado a las {0}|Mise à jour à {0}
+天气刷新失败|Weather update failed|天気を更新できません|날씨를 갱신할 수 없어요|No se actualizó el tiempo|Échec de la mise à jour météo
+上次记录（不播报）|Last reading (no announcement)|前回の記録（通知なし）|마지막 기록 (알림 없음)|Último dato (sin avisos)|Dernier relevé (sans annonce)
+保存后会清除地点并停止天气查询。|Save to clear your location and stop weather updates.|保存すると場所を消去し、天気の更新を停止します。|저장하면 위치가 삭제되고 날씨 업데이트가 중단돼요.|Guarda para borrar la ubicación y detener las consultas.|Enregistre pour effacer la position et arrêter les mises à jour météo.
+正在申请一次系统定位…|Requesting one-time location…|一度だけ位置情報を取得中…|일회성 위치 요청 중…|Solicitando la ubicación una vez…|Demande ponctuelle de position…
+大致位置已填入。确认后可启用并保存，或直接点刷新。|Approximate location filled in. Enable and save, or tap refresh.|おおよその位置を入力しました。有効にして保存するか、更新してください。|대략적인 위치를 입력했어요. 켜고 저장하거나 새로 고침을 눌러 주세요.|Ubicación aproximada añadida. Activa y guarda, o pulsa Actualizar.|Position approximative renseignée. Active puis enregistre, ou actualise.
+暂时无法定位。请检查系统授权，或填入城市、手动设置天气。|No location available. Check permissions, enter a city or set the weather manually.|位置を取得できません。許可を確認するか、都市や天気を手入力してください。|위치를 찾지 못했어요. 권한을 확인하거나 도시 또는 날씨를 직접 입력하세요.|No se pudo obtener la ubicación. Revisa los permisos o introduce la ciudad o el tiempo.|Position indisponible. Vérifie les autorisations ou indique la ville ou le temps.
+正在刷新天气…|Updating weather…|天気を更新中…|날씨 업데이트 중…|Actualizando el tiempo…|Mise à jour météo…
+请先填写城市或获取大致位置|Enter a city or get your approximate location|都市を入力するか、位置を取得してください|도시를 입력하거나 대략적인 위치를 찾아 주세요|Indica una ciudad o pide tu ubicación|Indique une ville ou demande ta position
+暂时无法获取天气，请检查城市或网络|Check the city and your connection|都市名と通信状況を確認してください|도시 이름과 네트워크를 확인해 주세요|Comprueba la ciudad y la conexión|Vérifie la ville et la connexion
+请填写城市或经纬度|Enter a city or coordinates|都市名か座標を入力してください|도시나 좌표를 입력해 주세요|Indica una ciudad o coordenadas|Indique une ville ou des coordonnées
+找不到城市：{0}|City not found · {0}|都市が見つかりません · {0}|도시를 찾을 수 없어요 · {0}|Ciudad no encontrada · {0}|Ville introuvable · {0}
+请检查经纬度|Check coordinates|座標を確認してください|좌표를 확인해 주세요|Comprueba las coordenadas|Vérifie les coordonnées
+请填写自定义天气 API 地址|Enter the weather API address|天気 API の URL を入力してください|날씨 API 주소를 입력해 주세요|Escribe la URL de la API|Indique l’adresse de l’API météo
+未知天气模式|Unknown weather source|天気の取得先が不明です|알 수 없는 날씨 출처|Fuente meteorológica desconocida|Source météo inconnue
+天气数据无效|Invalid weather data|天気データが無効です|잘못된 날씨 정보|Datos no válidos|Données météo non valides
+天气接口返回为空|No data returned|天気データがありません|날씨 정보 없음|Sin datos meteorológicos|Aucune donnée météo
+返回不是 JSON|Expected a JSON response|JSON 形式ではありません|JSON 형식이 아니에요|La respuesta debe ser JSON|Réponse JSON attendue
 `);

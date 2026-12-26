@@ -32,7 +32,7 @@ QPet · 初次见面|QPet · Nice to meet you|QPet · はじめまして|QPet ·
 带我回家|Take me home|おうちに迎える|집으로 데려가기|Llévame a casa|Adopte-moi
 带「{0}」回家？|Take {0} home?|「{0}」を迎える？|{0} 친구를 데려올까요?|¿Adoptar a {0}?|Adopter {0} ?
 卡槽 {0}|Place {0}|お部屋 {0}|자리 {0}|Plaza {0}|Place {0}
-{0} · 领养后占用 {1} / {2} 个卡槽|{0} · {1} of {2} places filled|{0} · お迎え後 {1} / {2} 匹|{0} · 입양 후 {1} / {2}마리|{0} · {1} de {2} plazas|{0} · {1} places sur {2}
+{0} · 领养后占用 {1} / {2} 个卡槽|{0} · {1} of {2} places filled|{0} · お迎え後 {1} / {2} 匹|{0} · 입양 후 {1} / {2}마리|{0} · {1} de {2} plazas|{0} · Places occupées après adoption · {1} / {2}
 一经领养，终身陪伴。|Adoption is for life. |一生の家族になります。|입양은 평생의 약속이에요. |La adopción es para siempre. |L’adoption est définitive.\u0020
 每个卡槽只住一位伙伴，领养后不能替换或删除。昵称和饰品仍可调整。|Each place holds one pet. You can change their name and accessories, but you can’t replace or remove them.|お部屋は一匹ずつ。入れ替えや削除はできません。名前とアクセサリーはあとで変更できます。|한 자리에 한 친구만 살아요. 교체나 삭제는 불가능하며 이름과 장식은 바꿀 수 있어요.|Una mascota por plaza. No puedes cambiarla ni eliminarla. Sí puedes cambiar su nombre y sus accesorios.|Un compagnon par place, sans échange ni suppression. Tu pourras changer son nom et ses accessoires.
 没能保存领养记录，请检查可用空间或重新打开小窝。|Couldn’t save. Check your storage or reopen QPet.|保存できません。空き容量を確認するか、アプリを開き直してください。|저장하지 못했어요. 여유 공간을 확인하거나 앱을 다시 열어 주세요.|No se guardó. Revisa el espacio o vuelve a abrir QPet.|Échec de l’enregistrement. Vérifie l’espace disponible ou relance QPet.

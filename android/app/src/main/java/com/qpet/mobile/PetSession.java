@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -29,6 +30,14 @@ final class PetSession {
     private MainActivity activity;
     private PetOverlayService overlay, parked;
     private WebView web;
+    private long mountId;
+    private boolean waitingFrame;
+    private final Runnable probe=this::probeViewport;
+    // Count only foreground time in the current host. A delayed resize or
+    // missing hardware compositor callback must not leave an invisible pet.
+    static final long FRAME_WAIT_MS=45000;
+    private final Runnable frameTimeout=this::recoverViewport;
+    private boolean probing;
     private boolean paused = true;
     private volatile String surface = "{}";
     private volatile String snapshot;
@@ -143,7 +152,16 @@ final class PetSession {
 
     @SuppressLint("SetJavaScriptEnabled")
     private WebView create() {
-        WebView view = new WebView(context);
+        WebView view = new WebView(context) {
+            @Override public void onVisibilityAggregated(boolean visible) {
+                super.onVisibilityAggregated(visible);
+                CompanionSignals.synchronize();
+            }
+            @Override protected void onSizeChanged(int w,int h,int oldWidth,int oldHeight) {
+                super.onSizeChanged(w,h,oldWidth,oldHeight);
+                if(this==web && waitingFrame) requestFrame();
+            }
+        };
         view.setBackgroundColor(Color.TRANSPARENT);
         view.setHorizontalScrollBarEnabled(false);
         view.setVerticalScrollBarEnabled(false);
@@ -167,17 +185,90 @@ final class PetSession {
     }
 
     private void detach() {
+        mountId++;
+        waitingFrame=false;
+        stopProbes();
         if (web != null && web.getParent() instanceof ViewGroup)
             ((ViewGroup) web.getParent()).removeView(web);
     }
 
     private void mount(Context owner, ViewGroup target) {
         if (web.getParent() != target) {
+            boolean moving = web.getParent()!=null || web.getUrl()!=null;
             detach();
             context.setBaseContext(owner);
+            if(moving) {
+                // INVISIBLE can suspend requestAnimationFrame in WebView. Hide
+                // only the composite and forbid input into the previous UI.
+                waitingFrame=true;
+                web.setAlpha(0);
+                web.setEnabled(false);
+                web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                web.scrollTo(0,0);
+            }
             target.addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
-        web.requestFocus();
+        if(!waitingFrame)web.requestFocus();
+    }
+
+    private void requestFrame(){
+        if(!waitingFrame||paused){stopProbes();return;}
+        if(!probing){
+            probing=true;
+            ui.postDelayed(frameTimeout,FRAME_WAIT_MS);
+        }
+        ui.removeCallbacks(probe);
+        ui.post(probe);
+    }
+    private void stopProbes(){
+        probing=false;
+        ui.removeCallbacks(probe);
+        ui.removeCallbacks(frameTimeout);
+    }
+    private void recoverViewport(){
+        if(!waitingFrame||paused||web==null)return;
+        // Keep stale pixels hidden. In a floating host, offer an explicit
+        // return instead of taking focus away from another app.
+        if(overlay==null){
+            rendererGone(web);
+        }else{
+            setPaused(true);
+            overlay.showReturnButton();
+        }
+    }
+
+    // A delayed WebView must never reveal the previous room frame. Retry the
+    // handshake, not the reveal. Requests carry the current physical viewport.
+    private void probeViewport(){
+        if(!waitingFrame||paused||web==null)return;
+        if(web.isAttachedToWindow()&&web.getWidth()>0&&web.getHeight()>0){
+            web.evaluateJavascript("window.QPetSurface?.requestFrame?.("+mountId+","+
+                (overlay!=null)+","+web.getWidth()+","+web.getHeight()+")",null);
+        }
+        ui.postDelayed(probe,1500);
+    }
+
+    private boolean sameViewport(long id,int width,int height){
+        return waitingFrame && !paused && id==mountId && web!=null && web.isAttachedToWindow()
+                && width>0 && height>0 && web.getWidth()==width && web.getHeight()==height;
+    }
+
+    // JS acknowledges only after drawing the pet at the new size. Wait for
+    // Chromium's compositor too, and ignore late frames from earlier swaps.
+    private void present(long id,int width,int height){
+        if(!sameViewport(id,width,height))return;
+        web.postVisualStateCallback(id,new WebView.VisualStateCallback(){
+            @Override public void onComplete(long ticket){
+                if(!sameViewport(ticket,width,height))return;
+                stopProbes();
+                waitingFrame=false;
+                web.setEnabled(true);
+                web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+                web.setAlpha(1);
+                web.requestFocus();
+                CompanionSignals.synchronize();
+            }
+        });
     }
 
     void enter(MainActivity owner, ViewGroup room) {
@@ -291,14 +382,28 @@ final class PetSession {
         if (value || overlay != null) tilt.enable(false);
         if (web != null && !value) web.onResume();
         refresh();
+        requestFrame();
         if (web != null && value) web.onPause();
         if (!value) offerBackup();
     }
 
+    boolean listeningWindow(){
+        return overlay!=null && web!=null && !waitingFrame && !paused && !locked && overlay.side()==null &&
+                overlay.visible() && web.isShown() && web.getParent()!=null && !screenLocked(app);
+    }
+
+    void signal(int cue){
+        if(!listeningWindow())return;
+        web.evaluateJavascript("window.QPetSurface?.noticeMotion("+cue+")",null);
+    }
+
     void refresh() {
+        CompanionSignals.synchronize();
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
         surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"version\":" + JSONObject.quote(updates.installedVersion)
+                + ",\"signals\":" + (CompanionSignals.enabled(app) && CompanionSignals.running())
                 + ",\"keepFloating\":" + (overlay != null || parked != null)
                 + ",\"large\":" + (overlay != null && overlay.large())
                 + ",\"atEdge\":" + (overlay != null && overlay.atEdge())
@@ -547,7 +652,22 @@ final class PetSession {
                 chooseBackup(true);
             } catch(JSONException invalid) { ui.post(()->transferMessage(false)); }
         }
+        @JavascriptInterface public void windowSignals(boolean enable){
+            ui.post(()->{
+                if(!inRoom())return;
+                CompanionSignals.allow(app,enable);
+                if(enable&&!CompanionSignals.running()) {
+                    try{activity.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}
+                    catch(RuntimeException unavailable){ CompanionSignals.allow(app,false); }
+                }
+                refresh();
+            });
+        }
+
         @JavascriptInterface public String environment() { return surface; }
+        @JavascriptInterface public void surfaceFrame(long id,int width,int height) {
+            ui.post(()->present(id,width,height));
+        }
 
         @JavascriptInterface public void chooseBackup(boolean exporting) {
             ui.post(() -> {

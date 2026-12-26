@@ -12,6 +12,8 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -25,7 +27,7 @@ public final class MainActivity extends Activity {
     private final Dictation dictation=new Dictation(this);
     private boolean resumed;
     private boolean awaitingPermission;
-    private int fileRequest, careRequest;
+    private int fileRequest, careRequest, pendingPermission;
     private String carePatch;
     private boolean external;
 
@@ -60,9 +62,23 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(out);
     }
 
+    @SuppressWarnings("deprecation")
+    private void immersive() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller == null) return;
+            controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsets.Type.systemBars());
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        immersive();
         external = false;
         session.enter(this, room);
         weather.resume();
@@ -83,6 +99,8 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (resumed && focused) immersive();
+        if (!focused) dictation.cancel();
         if (session != null) session.roomFocusChanged(this);
     }
 
@@ -94,7 +112,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (!isFinishing() && !isChangingConfigurations() && !external && !awaitingPermission && fileRequest==0)
+        if (!isFinishing() && !isChangingConfigurations() && !external && !awaitingPermission &&
+                pendingPermission==0 && fileRequest==0)
             session.resumeFloating(this,false);
         super.onStop();
     }
@@ -129,6 +148,20 @@ public final class MainActivity extends Activity {
         if (!session.back()) moveTaskToBack(true);
     }
 
+    // Only a foreground tap may start a permission sheet. Android owns the
+    // grant across upgrades, including one-time grants and later revocations.
+    boolean askPermission(String permission,int request){
+        if(!isVisible()||pendingPermission!=0||awaitingPermission||fileRequest!=0)return false;
+        pendingPermission=request;
+        try{
+            requestPermissions(new String[]{permission},request);
+            return true;
+        }catch(RuntimeException unavailable){
+            pendingPermission=0;
+            return false;
+        }
+    }
+
     void setCareNotices(int id,String text){
         boolean needsPermission=false;
         try{
@@ -139,7 +172,10 @@ public final class MainActivity extends Activity {
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
             if(careRequest!=0){session.hostResult(id,null);return;}
             careRequest=id;carePatch=text;
-            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},CareAlerts.PERMISSION);
+            if(!askPermission(android.Manifest.permission.POST_NOTIFICATIONS,CareAlerts.PERMISSION)){
+                careRequest=0;carePatch=null;
+                session.hostResult(id,null);
+            }
         }else session.hostResult(id,session.care.configure(text));
     }
 
@@ -154,6 +190,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(id,permissions,result);
+        if(id==pendingPermission)pendingPermission=0;
         if (id==WeatherLocation.PERMISSION) weather.permissionResult();
         if(id==CareAlerts.PERMISSION&&careRequest!=0){
             session.hostResult(careRequest,session.care.configure(carePatch));
@@ -163,6 +200,9 @@ public final class MainActivity extends Activity {
 
     boolean isVisible() {
         return resumed && !isFinishing() && !isDestroyed();
+    }
+    boolean canDictate() {
+        return isVisible() && hasWindowFocus() && !PetSession.screenLocked(this);
     }
 
     void chooseBackup(boolean exporting) {
@@ -185,7 +225,7 @@ public final class MainActivity extends Activity {
     }
 
     void requestFloating() {
-        if (!isVisible() || awaitingPermission || !session.ready()) return;
+        if (!isVisible() || awaitingPermission || pendingPermission!=0 || fileRequest!=0 || !session.ready()) return;
         try {
             if (Settings.canDrawOverlays(this)) {
                 if(!session.resumeFloating(this,true))

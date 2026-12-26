@@ -50,7 +50,8 @@ export class Stroll {
     const walk=Math.max(.61*pivot,Math.sqrt(this.speed));
     const gait=actor.moves.gait;
     const cadence=gait.walkHz*walk;
-    const stride=gait.stride*actor.rig.root.scale.x;
+    const size=actor.avatar?.dimensions();
+    const stride=gait.stride*(size?size.step/size.meter:actor.rig.root.scale.x);
     const distance=dt*cadence*stride*walk*aligned;
     const x=clamp(this.x+Math.sin(this.yaw)*distance,-xEdge,xEdge);
     const z=clamp(this.z+Math.cos(this.yaw)*distance,-zEdge,zEdge);

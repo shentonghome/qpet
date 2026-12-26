@@ -4,6 +4,7 @@ import {contactWorld} from './contact.js';
 // Keep the contact in the selected bone's coordinates so the impression
 // follows a breathing chest and a moving ear after the pointer is released.
 export function stroke(a,hit,x,y,pat=false){
+  if(a?.avatar?.stroke)return a.avatar.stroke(a,hit,x,y,pat);
   if(!a?.rig.brush||!hit?.parent||a.touch?.style==='dodge')return;
   const at=a.ambientTime;
   const s=a.stroke ||= {ear:[0,0],speed:[0,0],angle:0,turn:0,pressure:0,rough:0,travel:0};

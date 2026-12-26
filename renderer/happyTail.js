@@ -4,6 +4,8 @@ import {clamp,smooth,lerp,TAU} from './math.js';
 // Integrate the beat so changing enthusiasm never jumps to a new phase.
 export class HappyTail {
   heat=0; joy=0; phase=0; lift=0; tip=0; hips=0; pat=0;
+  segments=new Float32Array(8);
+  swing=new Float32Array(8);
   stroke(touch,asleep){
     if(!touch)return;
     if(asleep||['dodge','dislike','annoyed','sleep','startle'].includes(touch.style)){
@@ -26,9 +28,18 @@ export class HappyTail {
     const happy=smooth(55,98,mood);
     this.joy=approach(this.joy,free*clamp(.12*happy+this.heat*(.81+.22*happy)),this.heat>this.joy?3.2:1.15);
     this.phase=(this.phase+TAU*dt*(.76+1.94*this.joy))%TAU;
+    // Each joint follows its parent, with greater delay at the free end.
+    // Separate the authored wag from the emotional wave to keep both legible.
+    const impulse=dog?Math.sin(this.phase)*this.joy:0;
+    for(let i=0;i<this.segments.length;i++){
+      this.segments[i]=approach(this.segments[i],i?this.segments[i-1]:this.joy,18-i*.85);
+      this.swing[i]=approach(this.swing[i],i?this.swing[i-1]:impulse,34-i*1.1);
+    }
+    p.tailCurve=this.segments;
+    p.tailWave=this.swing;
     if(dog){
       const amount=.86*smooth(.02,.94,this.joy)*free;
-      p.wag=lerp(p.wag,1.25*Math.sin(this.phase),amount);
+      p.wag=lerp(p.wag,.77*Math.sin(this.phase),amount);
       p.tailLift=Math.min(p.tailLift,.4)+amount*.08;
     }else{
       this.tip=approach(this.tip,smooth(.065,.43,this.joy),3.1);

@@ -820,7 +820,7 @@ header small {
 #dictate:focus-visible,#dictate:hover {background:#efe9db}
 #dictate[aria-pressed=true] {color:white;background:#c16359}
 .touch #dictate {width:39px;height:39px;border-radius:50%}
-#voiceState {position:absolute;bottom:calc(100% + 6px);right:0;border-radius:14px;padding:6px 12px;
+#voiceState, #voiceCaption {position:absolute;bottom:calc(100% + 6px);right:0;border-radius:14px;padding:6px 12px;
   color:#744835;background:#fff6eb;box-shadow:0 2px 9px #71513227;font-size:12px}
 .chatbar button:hover {
   background: #19594e;
@@ -1114,11 +1114,14 @@ body.edge-ready:not(.docked)::after {
 #dictate {color:#893a53;border-radius:50%; background:#ffe4e8}
 #dictate:hover,#dictate:focus-visible {background:#ffcfd7}
 #dictate[aria-pressed=true] {background:#b33a59}
-#voiceState {
+#voiceState, #voiceCaption {
   pointer-events:none;max-width:100%;text-wrap:pretty;white-space:normal;overflow-wrap:anywhere;
   max-height:6em;overflow:hidden;color:#873957;background:#fff6f7;
   line-height:1.4; border-radius:8px;
 }
+#voiceCaption {z-index:45;bottom:56px;right:8px;left:8px;margin:auto;width:fit-content;max-width:min(460px,90vw)}
+.touch #voiceCaption {bottom:88px}
+.floating #voiceCaption {display:none}
 @keyframes pet-listens {
   0%,100% {box-shadow:0 0 0 1px #ed567027}
   50% {box-shadow:0 0 0 5px #ed567035}

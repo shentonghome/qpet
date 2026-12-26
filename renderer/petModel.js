@@ -5,6 +5,7 @@ import { build as buildOrange } from './models/orange.js';
 import { build as buildHusky } from './models/husky.js';
 import { build as buildGolden } from './models/golden.js';
 import { catalog } from './catalog.js';
+import { buildActor } from './actor.js';
 import { buildFriend } from './models/friends.js';
 
 export const PET_MODELS = {
@@ -21,11 +22,12 @@ for(const {id,species} of catalog.breeds) if(!PET_MODELS[id]) {
 }
 export function buildPet(breedId, density = .245, outfit, geometry) {
   const cfg = PET_MODELS[breedId] || PET_MODELS.siamese;
-  return cfg.builder(density,outfit,geometry);
+  return buildActor(cfg,density,outfit,geometry);
 }
 
 export function disposePet(pet) {
   if (!pet || !pet.group) return;
+  if(pet.avatar?.dispose){pet.group.removeFromParent();pet.avatar.dispose();return;}
   const geos = new Set();
   const mats = new Set();
   const maps = new Set();

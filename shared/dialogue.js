@@ -384,13 +384,13 @@
     const s = String(line || '').replace(/^\s*『[^』\n]{1,120}』\s*(?=\S)/u,'').replace(/[（(][^（）()\n]{1,80}[）)]/g,'').trim();
     if (!s) return '';
     if (
-      s.length > 90 ||
+      s.length > 240 ||
       /```|作为(?:一个)?(?:AI|人工智能)|(?:第一步|步骤一|证明如下|数据表明|分析如下|解题思路)|(?:^|\n)1[.、]|\\(?:begin|frac)|function\s*\w*\(|<think>|^#{1,3}\s/i.test(
         s
       )
     )
       return confused[breed][1];
-    return Array.from(s).slice(0, 40).join('');
+    return core.petText(s);
   }
 
   return { read, petLine };

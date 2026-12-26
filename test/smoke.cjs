@@ -35,14 +35,17 @@ try {
     }
     // Compare every shipping script and asset. A stale mesh worker,
     // portrait or update key can otherwise go unnoticed at boot.
-    for (const dir of ['assets','renderer','main','preload','shared']) {
+    for (const dir of ['assets','renderer','main','preload','shared','mobile']) {
       for (const file of fs.readdirSync(path.join(root,dir),{recursive:true})) {
+        if(dir==='mobile'&&file==='bridge.js')continue; // Android's native transport
         const name=path.join(dir,file);
         const local=path.join(root,name);
         if(fs.statSync(local).isFile())
           assert.ok(asar.extractFile(archive,name).equals(fs.readFileSync(local)),name);
       }
     }
+    const three=path.join('node_modules','three','build','three.module.min.js');
+    assert.ok(asar.extractFile(archive,three).equals(fs.readFileSync(path.join(root,three))),three);
     assert.ok(asar.extractFile(archive,'LICENSE').equals(fs.readFileSync(path.join(root,'LICENSE'))));
   }
   const child = spawnSync(exe, [...(packed ? [] : [root]), '--smoke'], {
@@ -79,6 +82,8 @@ try {
     assert.equal(res.sizes?.[size]?.ok, true, JSON.stringify(res.sizes));
   assert.deepEqual([res.winSize.w, res.winSize.h], res.sizes.medium.dims);
   assert.deepEqual(settings.sizeChoices, ['small', 'medium', 'large']);
+  const expectedVersion='v'+require('../package.json').version;
+  assert.deepEqual(settings.versions,[expectedVersion,expectedVersion]);
   assert.ok(res.lockedPet && res.rosterOk,'permanent slot guards');
   assert.ok(settings.hasNewControls && settings.breedBtns === 3 && settings.homeSlots>=3 && !settings.err, JSON.stringify(settings));
   assert.ok(data.cfgIsInQpet && data.hasRequest && data.hasResponse);

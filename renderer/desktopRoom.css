@@ -1,0 +1,106 @@
+/* Only enabled while the existing desktop window contains the room. */
+.touch.index.pc-world{
+  --titlebar:34px;
+  --edge:clamp(14px,2.6vw,38px);
+  --brow:calc(var(--titlebar) + clamp(9px,1.9vh,21px));
+  --bottom:clamp(15px,3.3vh,38px);
+}
+.touch.index.pc-world #room .room-top{max-width:none;left:var(--edge);right:var(--edge)}
+.touch.index.pc-world #room .room-rail{left:var(--edge)}
+.touch.index.pc-world #room .room-games{right:var(--edge);bottom:var(--bottom)}
+.touch.index.pc-world #room .room-top{pointer-events:none}
+.touch.index.pc-world #room .room-top>*{pointer-events:auto}
+.pc-world #worldTitlebar{
+  position:fixed;inset:0 0 auto;z-index:100;
+  display:flex;height:var(--titlebar);align-items:stretch;
+  background:repeating-linear-gradient(1deg,#91542109 0 1px,transparent 2px 5px),
+    linear-gradient(177deg,#fff2d5,#ffebc9 47%,#f4dab2);
+  box-shadow:inset 0 1px #fffbeb,inset 0 -1px #b78355,0 2px 7px #653b2826;
+  color:#64412d;user-select:none;touch-action:none;pointer-events:auto;
+}
+.pc-world .world-grip{
+  flex:auto;display:flex;align-items:center;gap:7px;padding-left:11px;
+  font:700 13px/1.25 system-ui,"Microsoft Yahei",sans-serif;
+  text-shadow:0 1px #fffbe4;letter-spacing:.035em;cursor:default;
+}
+.pc-world .world-grip>*{pointer-events:none}
+.pc-world .world-grip img{display:block;width:25px;height:25px;filter:drop-shadow(0 1px 1px #a3674533)}
+.pc-world .world-controls{display:flex;align-items:center}
+.touch.index.pc-world #room #worldTitlebar button{
+  background:transparent;color:inherit;box-shadow:none;border:none;border-radius:0;
+  width:45px;height:100%;margin:0;padding:0;transform:none;cursor:default;opacity:1;
+}
+.touch.index.pc-world #room #worldTitlebar button:focus-visible{outline-offset:-3px}
+.touch.index.pc-world #room #worldTitlebar button:hover{background:#8d4d261f}
+.touch.index.pc-world #room #worldTitlebar button:active{background:#8d4d2633}
+.touch.index.pc-world #room #worldTitlebar:not(.traffic) #worldClose:hover{background:#bc493e;color:white}
+.pc-world #worldTitlebar.traffic{flex-direction:row-reverse}
+.pc-world .traffic .world-grip{justify-content:center;padding:0 54px 0 0}
+.pc-world .traffic .world-grip img{width:22px;height:22px}
+.pc-world .traffic .world-controls{padding-left:10px;gap:2px}
+.touch.index.pc-world #room #worldTitlebar.traffic button{
+  position:relative;width:21px;height:27px;border-radius:50%;background:none;color:#472c27;
+}
+.touch.index.pc-world #room #worldTitlebar.traffic button::before{
+  content:"";position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;
+  box-shadow:inset 0 0 0 1px #713e2e36;background:var(--light);
+}
+.traffic #worldClose{--light:#ff625a}
+.traffic #worldMinimize{--light:#ffbf39}
+.pc-world .traffic button svg{width:10px;height:10px;z-index:1;opacity:0;stroke-width:2}
+.pc-world .traffic .world-controls:is(:hover,:focus-within) svg{opacity:1}
+.touch.index.pc-world #yarnScore{top:var(--brow)}
+.touch.index.pc-world #hud{top:max(var(--brow),9%);max-height:calc(100vh - var(--brow) - 8px);overflow:auto}
+.touch.index.pc-world:not(.floating) .bubble{top:calc(var(--brow) + 112px)}
+/* A transformed ancestor would trap the fixed bar inside the modal. */
+.pc-world #gardenBook[open]{animation:none;max-height:calc(100vh - var(--titlebar) - 16px)}
+.pc-world:has(#gardenBook[open]) .toast{visibility:hidden}
+.pc-world #placeSheet{top:var(--titlebar)}
+.pc-world #placeSheet .place-page{max-height:calc(100vh - var(--titlebar) - 18px)}
+@media(min-aspect-ratio:59/50){
+  .pc-world #gardenBook[open]{top:var(--titlebar)}
+}
+@media(min-aspect-ratio:5/4){
+  .pc-world #studio .drawer{top:var(--titlebar)}
+  .touch.index.pc-world:not(.floating) .bubble{top:var(--brow)}
+}
+.pc-world #stage:not(.orbiting){cursor:grab}
+.pc-world #stage.orbiting{cursor:grabbing}
+.pc-world #stage:active{cursor:grabbing}
+.touch.index.pc-world #toolFx{display:block!important}
+.touch.index.pc-world:is(.playing-yarn,.observing) #toolFx{display:none!important}
+.pc-world.tool-cursor #stage{cursor:none}
+.pc-world.tool-cursor:is(.playing-yarn,.observing) #stage{cursor:default}
+@media(max-width:850px){
+  .touch.index.pc-world #room #roomProfile b{max-width:130px}
+}
+@media(max-width:715px){
+  .touch.index.pc-world #room #roomProfile b{max-width:103px}
+}
+.pc-world #placeSheet{align-items:center;justify-items:end;padding-right:var(--edge)}
+.pc-world #placeSheet .place-page{
+  width:clamp(365px,39vw,516px);border-radius:28px;padding:14px 16px 18px;margin:0;
+  border-bottom:3px solid #ce9663;scrollbar-width:thin;scrollbar-color:#c68358 transparent;
+}
+.pc-world .place-page #visitList{display:grid;grid-template-columns:repeat(auto-fill,minmax(89px,1fr));overflow:visible}
+.touch.index.pc-world #room :is(#visitList,#catalog) button:not(.paintStrip button){min-width:0;max-width:100%;padding-inline:3px}
+.touch.index.pc-world #room :is(#zoneTiles,#catalog,#visitList) button:hover{box-shadow:0 1px 0 2px #b35f3a,inset 0 0 0 2px #fff9ed}
+.touch.index.pc-world #room :is(#zoneTiles,#catalog,#visitList) button span{
+  display:-webkit-box;max-width:100%;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15;
+}
+.pc-world #draftPad{cursor:grab}
+.pc-world #draftPad:active{cursor:grabbing}
+.touch.index.pc-world #room .bins{flex-wrap:wrap;justify-content:center;overflow:visible;padding-block:8px}
+.touch.index.pc-world #room .bins button{padding-inline:8px;font-size:12px}
+.touch.index.pc-world #room :is(.room-rail,.room-top,.room-games) button:hover{filter:brightness(1.04);box-shadow:0 0 0 2px #fff1c5,0 5px #b57a4c}
+@media(min-aspect-ratio:5/4) and (min-width:900px){
+  .touch.index.pc-world #room #catalog:not(.samples){grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px}
+  .pc-world #studio .drawer{padding:18px 14px;scrollbar-width:thin;scrollbar-color:#c68358 transparent}
+  .touch.index.pc-world #room #catalog.samples{gap:32px;padding:18px 0}
+  .touch.index.pc-world #room #catalog.samples .paintStrip{gap:10px}
+  .touch.index.pc-world #room #catalog.samples .paintStrip button{width:clamp(25px,2.9vw,42px);height:clamp(25px,2.9vw,42px)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pc-world .room-top,.pc-world .room-actions{animation:world-show .29s ease-out both}
+  @keyframes world-show{from{opacity:0}to{opacity:1}}
+}

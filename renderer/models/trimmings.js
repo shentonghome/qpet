@@ -47,11 +47,29 @@ export function trimHair(studio,head,face) {
   }
   if(S.outfit.head==='none')return null;
   const bow=S.outfit.head==='bow';
-  const x=york?0:-.54, y=york?.817:.693;
+  const wreath=S.outfit.head==='wreath';
+  const x=wreath||york?0:-.54,y=wreath?.87:york?.817:.693;
   const base=group(head,x,y,face.faceZ(x,y)+(york?.12:.065));
   base.rotation.set(-.39,york?0:-.29,york?-.052:.323);
-  if(york)base.scale.setScalar(1.384);
-  if(bow) {
+  if(york&&!wreath)base.scale.setScalar(1.384);
+  if(wreath){
+    // A low crescent fitted between the ear roots. Keep the individual
+    // petals under the socket so the existing sleep clearance still works.
+    base.rotation.set(-.48,0,-.037);
+    tube(base,[[-.71,-.126,-.14],[-.34,.028,.015],[0,.054,.05],[.33,.024,.015],[.71,-.128,-.14]],
+      t=>.027+.006*sin(t*TAU*6),0xc99655,fabric,28,6);
+    for(let i=-2;i<=2;i++){
+      const x=i*.285,y=.062-.036*i*i,z=.068-.033*i*i;
+      const r=i===0?.116:Math.abs(i)===2?.075:.094;
+      for(let j=0;j<7;j++){
+        const a=TAU*j/7+i*.16;
+        const tint=i%2===0?0xfff8dc:0xffbeaa;
+        oval(base,x+.79*r*sin(a),y+.79*r*cos(a),z+.022,.53*r,.86*r,.36*r,tint,velvet,12,9).rotation.z=-a;
+      }
+      oval(base,x,y,z+.068,.662*r,.625*r,.493*r,0xffae39,gold,14,9);
+      oval(base,x-r*.191,y+r*.19,z+.068+.45*r,.162*r,.142*r,.09*r,0xffedbd,smoothMat,9,6);
+    }
+  } else if(bow) {
     for(const s of [-1,1]) {
       const wing=oval(base,.188*s,.026,0,.173,.16,.086,
         p=>mix(tint,trim,.22+.66*smooth(-.12,.126,p.y)),fabric,36,24,

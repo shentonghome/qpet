@@ -1,0 +1,247 @@
+/* A little wooden camera, an embroidered collar patch and enamel buttons. */
+.touch.index{
+  --walnut:#684134;--caramel:#b4774c;--stitch:#d8b083;--jelly:#bc4f51;
+  --enamel:linear-gradient(177deg,#fffcf4,#fff5e2 60%,#ffebc9);
+  --sticker:0 1px 0 1px #a96c463d,0 3px 0 #c59067,0 5px 10px #77301529,inset 0 0 0 2px #fffaf1;
+  --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right),3vw);
+  --brow:max(12px,env(safe-area-inset-top),2.55vh);
+  --bottom:max(17px,env(safe-area-inset-bottom),3.2vh);
+  --paper:repeating-linear-gradient(91deg,#ac693607 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(#ac693606 0 1px,transparent 1px 4px),linear-gradient(165deg,#fffef4,#ffebc9);
+}
+.touch.index:not(.floating):not(.docked):not(.in-world){
+  background:radial-gradient(ellipse at 47% 44%,#fffdf6 4%,#fff9ebc0 38%,transparent 72%),
+    radial-gradient(ellipse at 10% 15%,#fff8eb,transparent 55%),linear-gradient(148deg,var(--room-tint,#ffdfc8),#ffedcf);
+}
+.touch.index.in-world:not(.floating):not(.docked){
+  background:linear-gradient(#9fcfe0,#ffecc9 58%,#c2d699);
+}
+.touch.index.in-world[data-sky=dusk]:not(.floating):not(.docked){background:linear-gradient(#af9cd0,#ffd3a1 48%,#e5b791)}
+.touch.index.in-world[data-sky=night]:not(.floating):not(.docked){background:radial-gradient(ellipse at 30% 60%,#cebada,#9295c4 56%,#475885)}
+.touch.index.in-world[data-sky=wet]:not(.floating):not(.docked){background:linear-gradient(#9bbaca,#e5eff0 65%,#aeccac)}
+.touch.index #room{color:var(--walnut);font:650 14px/1.3 system-ui,"Microsoft Yahei",sans-serif}
+.touch.index #room [hidden]{display:none!important}
+.touch.index #room button{color:inherit;cursor:pointer;position:relative;transition:transform .18s,box-shadow .2s}
+.touch.index #room button:focus-visible{outline:3px solid #b47646;outline-offset:2px}
+.touch.index #room button:disabled{opacity:.4}
+.touch.index #room button:not(:disabled):active{transform:translateY(2px) scale(.95)}
+.touch.index #room button svg{flex-shrink:0;pointer-events:none}
+.touch.index #room :is(.room-top,.room-rail,.room-games) button{
+  background:var(--enamel);border:1px solid #ba7e5266;box-shadow:var(--sticker);border-radius:18px;
+  padding:0 11px;min-height:42px;white-space:nowrap;gap:5px;
+}
+.touch.index #room .room-top{
+  top:var(--brow);left:var(--edge);right:var(--edge);gap:10px;max-width:720px;
+}
+.touch.index #room #roomProfile{
+  border-radius:24px 18px 18px 24px;padding:2px 11px 2px 2px;gap:7px;
+  min-height:52px;min-width:0;margin-right:auto;
+}
+#roomProfile b{font-size:15px;font-weight:800;max-width:min(27vw,154px)}
+#roomProfile small{font-size:10px;margin-top:2px;opacity:.9}
+#roomProfile img{width:42px;height:42px;border:1px solid #d3aa89;background:#ffefd5}
+.touch.index #room #roomPreferences{border-radius:50%;width:44px;height:44px}
+.touch.index #room #roomHeart{
+  min-width:46px;min-height:45px;color:#8f3948;background:linear-gradient(#ffe7dc,#ffd4cc);
+  box-shadow:inset 0 0 0 2px #fff3e2,0 3px #c47a72,0 5px 12px #843c2f2e;
+  flex-shrink:0;margin-left:auto;border-radius:22px 16px 21px 18px;gap:4px;font-size:12px;
+}
+#roomHeart svg{filter:drop-shadow(0 2px #fffaec)}
+#roomHeart i{width:9px;height:9px;background:#c49082;border-radius:50%;box-shadow:inset 0 1px 2px #5d2e315e,0 0 0 2px #fff0de;position:absolute;top:2px;right:2px}
+#roomHeart.connected i{background:#ff595e;box-shadow:0 0 0 2px #fff8db,0 0 8px 3px #ffc873}
+#roomHeart.connected svg{animation:soft-beat 3.2s ease-in-out infinite}
+@keyframes soft-beat{0%,23%,35%,100%{transform:scale(1)}17%,29%{transform:scale(1.1)}}
+.room-rail,.room-games{display:flex;position:absolute;z-index:9;align-items:center;gap:8px}
+.room-rail{left:max(var(--edge),calc(50% - 360px));top:calc(var(--brow) + 66px)}
+.touch.index #room .room-rail button{
+  min-height:36px;font-size:12px;gap:4px;padding:0 10px 0 7px;border-radius:19px;
+}
+.touch.index #room #places{padding-inline:10px}
+.touch.index #room #places i{width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:-3px 1px 0 1px}
+.touch.index #room #overview{padding:0;width:39px;height:37px}
+.touch.index #room #overview[aria-pressed=true]{background:#ffcb91}
+.touch.index #room #places svg{display:none}
+.touch.index #room .room-rail svg{width:22px;height:22px}
+.touch.index #room #seedBox .garden-art{width:27px;height:27px}
+.touch.index #room #seedBox.harvest:after{content:'';position:absolute;right:-1px;top:-2px;width:7px;height:7px;background:#e78039;border:2px solid #fff6e7;border-radius:50%}
+.touch.index #room.little-world .room-rail{gap:6px}
+@media(max-width:380px){
+  .touch.index #room.little-world #seedBox span{display:none}
+  .touch.index #room.little-world #seedBox{width:39px;padding:0}
+  .touch.index #room.little-world #places{padding-inline:8px}
+}
+.room-games{
+  flex-direction:column;right:max(var(--edge),calc(50% - 360px));
+  bottom:calc(var(--bottom) + 96px);gap:12px;
+}
+.touch.index #room .room-games :is(#roomYarn,#roomWalk,#furnish){
+  flex-direction:column;padding:4px 3px;width:54px;height:57px;gap:1px;min-height:45px;
+  margin:0;border-radius:48% 48% 17px 17px;font-size:10px;
+}
+#room .room-games :is(#roomYarn,#roomWalk,#furnish) span{display:block}
+.touch.index #room .room-games svg{width:26px;height:26px}
+.touch.index #room #furnish{background:linear-gradient(#ffe29d,#ffc769)}
+.touch.index #room .room-actions{
+  display:flex;bottom:var(--bottom);padding:6px;width:min(89%,365px);gap:6px;
+  border:2px solid #ab693f97;background:
+    repeating-linear-gradient(3deg,#9f572e14 1px,transparent 2px 6px),
+    linear-gradient(175deg,#fac88c,#d7965d);
+  box-shadow:inset 0 1px 1px 1px #ffe6b7,0 3px 0 #ad6b47,0 9px 18px #623c2c41;
+  border-radius:33px 28px 32px 26px;
+}
+.touch.index #room .room-actions button{
+  background:var(--enamel);color:#744735;border-radius:48px;gap:5px;
+  box-shadow:inset 0 1px 0 1px #fffdf1,0 2px 1px #97573490;
+  min-width:0;height:47px;padding:0 6px;
+}
+.touch.index #room .room-actions button span{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.touch.index #room .room-actions #roomMenu{background:linear-gradient(#e9896a,#c86047);color:#fffaf0;box-shadow:inset 0 1px 0 1px #ffa987,0 2px #994937}
+.touch.index #room #roomMenu svg{color:#713c32}
+.touch.index #room .room-actions button svg{width:24px;height:24px}
+.touch.index:not(.floating) .poop-btn{bottom:calc(var(--bottom) + 92px);left:var(--edge);right:auto}
+.touch.index:not(.floating) .bubble{
+  top:max(128px,16%);font-size:14px;color:#734535;border-color:#ba8059;
+  background:#fffbed;box-shadow:0 3px 0 #c17a513d,0 7px 24px #87492d1f;
+}
+.touch.index:not(.floating) .toast{z-index:57}
+.touch.index #room #waypoint{
+  position:absolute;bottom:calc(var(--bottom) + 86px);z-index:6;left:50%;transform:translateX(-50%);
+  pointer-events:none;padding:6px 13px;border-radius:16px;font-size:12px;background:#472d2ccc;color:#fff3d8;
+}
+#placeSheet,#studio{position:absolute;inset:0;z-index:26}
+#placeSheet{background:#39212440;display:grid;align-items:end}
+.place-page,.drawer{
+  background:var(--paper);border:2px solid #fffcdf;box-shadow:0 0 0 2px #b877529c,0 -7px 28px #51251327;
+  border-radius:32px 32px 0 0;border-bottom:0;padding:12px 16px var(--bottom);
+  width:min(100%,560px);margin-inline:auto;max-height:89vh;overflow:auto;
+  animation:linen-up .25s ease-out both;
+}
+@keyframes linen-up{from{transform:translateY(28px);opacity:.25}to{transform:translateY(0);opacity:1}}
+.place-page header{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
+.place-page header strong{font-size:18px}
+.place-page h3{font-size:15px;margin:17px 0 8px}
+#zoneTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.touch.index #room #zoneTiles button{
+  flex-direction:column;min-height:94px;gap:2px;color:#734637;
+  background:#ebc79d47;box-shadow:inset 0 2px 3px #6c432a25,0 1px #fff9eb;border-radius:17px;
+}
+.touch.index #room #zoneTiles button[aria-pressed=true]{background:#ffe2a6;box-shadow:inset 0 0 0 2px #d49657,0 1px #fff9eb}
+#zoneTiles button svg{position:absolute;top:4px;right:4px;width:19px;height:19px}
+#zoneTiles button span{font-size:13px}
+.touch.index #room #visitList #viewArea{gap:9px;background:#ffedca}
+#visitList :is(#viewArea,#goArea) span{white-space:normal;max-width:105px;line-height:1.1}
+.touch.index #room #waypoint{max-width:min(65%,420px);text-align:center;line-height:1.38}
+#visitList,#catalog,.bins{display:flex;gap:9px;overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:none;padding:4px 1px 7px}
+:is(#visitList,#catalog,.bins)::-webkit-scrollbar{display:none}
+.touch.index #room :is(#visitList,#catalog) button:not(.paintStrip button){
+  flex:none;min-width:85px;height:88px;padding:1px 9px 6px;flex-direction:column;gap:0;
+  border-radius:15px;color:#734330;background:#fffbeb;box-shadow:0 3px 0 #d4a778,0 0 0 1px #af6b3544;
+  touch-action:pan-x;font-size:12px;
+}
+#room .tile{
+  display:inline-block;width:69px;height:61px;flex:none;pointer-events:none;
+  background-image:url('./tiles.webp');background-repeat:no-repeat;background-size:800% 400%;
+}
+#catalog .tile+span+svg{
+  position:absolute;left:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd569;
+}
+.touch.index #room #visitList #goArea{background:#ab5840;color:#fff4d8;gap:9px}
+#studio{pointer-events:none}
+#studio>*{pointer-events:auto}
+#draftPad{position:absolute;inset:0;touch-action:none}
+.craftbar,.zone-select,#furnitureTools,.paintStrip{display:flex;align-items:center;gap:6px}
+.craftbar{position:absolute;top:var(--brow);left:var(--edge);right:var(--edge);margin:auto;max-width:600px;justify-content:space-between}
+.touch.index #room :is(.craftbar,.place-page header,#furnitureTools) button:not(.paintStrip button){
+  padding:4px;min-width:39px;height:39px;gap:3px;border-radius:20px;
+  background:var(--enamel);box-shadow:var(--sticker);
+}
+.touch.index #room #studio .craftbar #studioSave{padding:5px 10px;background:#b85142;color:#fff9e7;box-shadow:0 3px #903f32}
+.craftbar svg,#furnitureTools svg{width:22px;height:22px}
+.zone-select{background:var(--enamel);box-shadow:var(--sticker);border-radius:24px;gap:0;min-width:0}
+.zone-select b{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.touch.index #room #studio .craftbar .zone-select button{box-shadow:none;background:transparent;min-width:29px}
+.drawer{position:absolute;bottom:0;left:0;right:0;padding:8px 12px var(--bottom);overflow-x:hidden}
+.touch.index #room .bins{padding:3px 0 0;gap:4px}
+.touch.index #room .bins button{flex:none;min-height:32px;padding:4px 9px;font-size:13px;touch-action:pan-x}
+.touch.index #room .bins button[aria-pressed=true]{color:#fff8e7;background:#985e43}
+#editHint,#furnitureTools{min-height:40px;margin:0;justify-content:center;text-align:center;font-size:12px}
+#furnitureTools{gap:7px}
+#furnitureName{overflow:hidden;text-overflow:ellipsis;max-width:clamp(95px,23vw,150px);white-space:nowrap}
+#catalog.samples{justify-content:center;flex-direction:column;align-items:center;gap:8px;min-height:99px}
+.paintStrip b{margin-right:12px}
+.touch.index #room .paintStrip button{
+  flex:none;width:clamp(22px,6.7vw,33px);height:clamp(22px,6.7vw,33px);border-radius:50%;
+  box-shadow:0 1px 0 #fff9e9,inset 0 1px 3px #83411b73;
+  padding:0;background:linear-gradient(156deg,var(--halo),var(--paint));border:2px solid #fffaee;
+}
+.touch.index #room .paintStrip button[aria-pressed=true]{outline:2px solid #824536;outline-offset:0}
+.touch.index.arranging #room :is(.room-games,.room-rail,.room-top,.room-actions),
+.touch.index.arranging :is(.bubble,.poop-btn,#emote,.zzz,#invitation),
+.touch.index #room:not(.little-world) :is(#furnish,#places,#overview,#watchWorld),
+.touch.index:is(.docked,.floating,.playing-yarn,[data-parcel]) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint,#placeSheet,#studio),
+.touch.index:has(#settingsSheet.lab) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint),
+.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(.room-actions,.room-games,.room-rail),
+.touch.index:has(#firstSteps:not([hidden])) #room :is(.room-rail,.room-games){display:none!important}
+@media(max-width:372px){
+ .touch.index #room .room-top{gap:6px}
+ .touch.index #room #roomHeart{padding:0 7px;font-size:11px}
+ .touch.index #room .room-actions button span{font-size:12px}
+ .touch.index #room .room-actions button{gap:3px;padding-inline:4px}
+ #furnitureName{display:none}
+ .touch.index #room #studio .craftbar #studioSave{flex-shrink:0;font-size:12px;padding:5px 8px}
+ #studioSave svg{display:none}
+ .touch.index #room .craftbar{gap:3px}
+ #areaTitle{font-size:12px}
+ .touch.index #room #studio .zone-select button{min-width:21px;padding:0}
+ .touch.index #room .room-rail button{font-size:11px}
+}
+@media(max-height:610px){
+ .touch.index #room .room-rail{top:calc(var(--brow) + 57px)}
+ .touch.index #room .room-games{bottom:calc(var(--bottom) + 77px);gap:7px}
+ .touch.index #room .room-games :is(#roomYarn,#roomWalk,#furnish){height:47px;width:46px;border-radius:16px}
+ .touch.index:not(.floating) .bubble{top:105px}
+ .touch.index #room #roomProfile{min-height:44px}
+ #roomProfile img{width:38px;height:38px}
+}
+@media(orientation:landscape) and (min-aspect-ratio:5/4){
+ .touch.index #room .room-top{left:var(--edge);right:var(--edge);max-width:none}
+ .touch.index #room .room-actions{width:clamp(270px,54%,355px);transform:translateX(-50%);left:50%;bottom:var(--bottom);right:auto;flex-direction:row}
+ .touch.index #room .room-actions button{width:auto;height:42px;flex:1;gap:2px;flex-direction:row}
+ .touch.index #room .room-actions button span{font-size:12px}
+ .touch.index #room .room-games{bottom:var(--bottom);right:var(--edge)}
+ .touch.index:not(.floating) .bubble{top:10px;max-width:35vw}
+ #studio .drawer{left:auto;right:0;top:0;width:32%;border-radius:23px 0 0 23px;padding:9px 11px 14px}
+ #studio .craftbar{right:34%;max-width:460px}
+ #studio #catalog:not(.samples){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:7px 2px;touch-action:pan-y;overflow:visible}
+ .touch.index #room #catalog:not(.samples) button{font-size:11px;min-width:0;touch-action:pan-y}
+ #studio .drawer{max-height:100vh;touch-action:pan-y}
+ #studio #furnitureTools{flex-wrap:wrap;gap:5px}
+ #studio .paintStrip button{width:22px;height:22px}
+ #studio #catalog.samples .paintStrip{flex-wrap:wrap;justify-content:center}
+ #studio #catalog.samples b{width:100%;text-align:center}
+ .touch.index.arranging #room .paintStrip button{width:21px;height:21px}
+ .touch.index #room .room-rail{left:var(--edge)}
+}
+/* Let the owner orbit quietly while the household clock keeps running. */
+.touch.index #room #watchWorld{min-width:39px;padding-inline:7px}
+.touch.index #room .room-rail{max-width:calc(100% - 2 * var(--edge))}
+.touch.index #room :is(#places,#worldMode,#watchWorld,#seedBox) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.touch.index #room :is(#places,#worldMode,#seedBox){min-width:0}
+.touch.index #room :is(#worldMode,#seedBox) svg{flex-shrink:0}
+.touch.index #room.observing :is(.room-top,.room-games,.room-actions,#waypoint),
+.touch.index #room.observing .room-rail>:not(#watchWorld),
+.touch.index.observing :is(#poopBtn,.poop-btn,#invitation,#bubble.heartbeat,#curiosity,#toolFx,#emote){display:none!important}
+.touch.index #room.observing .room-rail{top:var(--brow);right:var(--edge);left:auto!important}
+.touch.index #room.observing #watchWorld{opacity:.6;transition:opacity .22s;background:#fff4dcda;box-shadow:0 1px 4px #93605038}
+.touch.index #room.observing #watchWorld:is(:hover,:focus-visible){opacity:1}
+@media(max-width:580px){
+  .touch.index #room.little-world:not(.observing) #watchWorld span{display:none}
+  .touch.index #room.little-world #seedBox span{display:none}
+  .touch.index #room.little-world #seedBox{width:39px;min-width:39px;padding:0}
+  .touch.index #room.little-world #overview{flex-shrink:0}
+}
+@media(max-width:360px){
+  .touch.index #room.little-world #worldMode{padding:0 6px}
+  .touch.index #room.little-world #worldMode svg{display:none}
+}
+@media(prefers-reduced-motion:reduce){#room *{animation:none!important;transition:none!important}}

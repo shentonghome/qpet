@@ -2285,6 +2285,22 @@
     soft_knead:.46,slow_blink:.36,gaze:.41,secret_look:.422,sunny_smile:.38,ear_scout:.45,
     shy:.42,sulk:.42,sniff_food:.474,herd_watch:.52
   });
+  // Keep a complete thought whenever possible. The renderer can turn a
+  // sentence into several small bubbles, so presentation never limits speech.
+  function petText(value, limit = 90) {
+    if (typeof value !== 'string') return '';
+    const text = value.trim();
+    if (text.length <= limit) return text;
+    const letters = Array.from(text);
+    if (letters.length <= limit) return text;
+    const part = letters.slice(0, limit - 1).join('');
+    const end = part.match(/^.*[。！？!?](?:[”」’"])?|^.*\.(?=\s)/su);
+    if (end && end[0].length >= Math.min(7, limit / 3)) return end[0];
+    const clause = part.match(/^.*(?=[，,、；;：:\s])/su);
+    const stem = clause && clause[0].length > part.length / 2 ? clause[0] : part;
+    return stem.trimEnd().replace(/[…，；、,:;。]+$/u, '') + '…';
+  }
+
   function normalizePlanSteps(rawSteps, opts) {
     opts = opts || {};
     const breed = opts.breed || 'siamese';
@@ -2387,7 +2403,7 @@
       if (cadence) sec = pacedSeconds(opts.state, id, sec);
       sec = Math.max(r[0], Math.min(r[2], sec));
       sec = Math.round(sec * 10) / 10;
-      const say = typeof raw.say === 'string' ? raw.say.trim().slice(0, 60) : '';
+      const say = petText(raw.say);
       const isQuiet = isQuietId;
       const last = steps.length ? steps[steps.length - 1] : null;
 
@@ -3751,6 +3767,7 @@
     arousalScore: arousalScore,
     pickQuietAction: pickQuietAction,
     localPlanSteps: localPlanSteps,
+    petText,
     normalizePlanSteps: normalizePlanSteps
   };
 });

@@ -181,7 +181,7 @@ function preferences(w = {}) {
   const om=w.openMeteo;
   const number=v=>Number.isFinite(v)?v:null;
   return {
-    enabled:w.enabled===true, mode:w.mode==='open-meteo'?'open-meteo':'manual',
+    enabled:w.enabled!==false, mode:w.mode==='manual'||(!w.mode&&w.manual)?'manual':'open-meteo',
     briefing:w.briefing!==false,
     manual:{condition:String(w.manual?.condition||'晴').slice(0,20), tempC:number(w.manual?.tempC)},
     openMeteo:{city:String(om?.city||'').trim().slice(0,60),lat:number(om?.lat),lon:number(om?.lon)},

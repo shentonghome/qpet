@@ -66,7 +66,16 @@
     for(const [code,label] of Object.entries(names))picker.add(new Option(label,code));
     picker.onchange=()=>apply(picker.value,true);
   }
-  window.addEventListener('storage',e=>{if(e.key===storageKey)apply(e.newValue||'zh-CN');});
+  // With a pet and its settings open together, config is authoritative.
+  // A storage echo may arrive before the owner saves the preference. If the
+  // pet accepted it, the next state tick could write the old language back.
+  // Keep the cache for first paint and for pages without the config bridge.
+  window.addEventListener('storage',e=>{
+    if(e.key!==storageKey||window.qpet?.onConfig)return;
+    let current=e.newValue;
+    try{current=localStorage.getItem(storageKey);}catch{}
+    apply(current||'zh-CN');
+  });
   window.qpetI18n=Object.freeze({t,get lang(){return lang;},apply});
   apply(lang);
 })();

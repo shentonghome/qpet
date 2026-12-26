@@ -329,7 +329,7 @@ export function createCompanion({geometry, ...S}) {
     american:[.721,.556,.699,.038], orange:[.755,.523,.699,.043],
     husky:[.777,.613,.739,.066], golden:[.754,.622,.727,.091],
     calico:[.768,.53,.736,.044],tuxedo:[.717,.572,.694,.036],devon:[.683,.642,.674,.074],
-    ragdoll:[.913,.68,.79,.162],bichon:[.769,.63,.756,.077],yorkie:[.699,.605,.69,.115],
+    ragdoll:[.875,.706,.79,.173],bichon:[.769,.63,.756,.077],yorkie:[.699,.605,.69,.115],
     shiba:[.764,.59,.745,.059],samoyed:[.875,.693,.784,.142],collie:[.741,.67,.731,.088]
   }[S.breed];
   const devon = S.breed==='devon';
@@ -368,10 +368,10 @@ export function createCompanion({geometry, ...S}) {
       d.x=1.176*p.x+.139*sin(p.y*17.2-p.x*8);
       d.y=-1.23+.096*cos(p.x*18);
       if(S.mane==='silk'){
-        d.y-=.63*side+.22*p.z;
+        d.y-=.855*side+.257*p.z;
         const feather=side*smooth(.432,-.028,p.y);
-        d.x+=p.x*(.121+.186*side);
-        return .754+.702*side+.562*feather+.217*smooth(-.085,-.52,p.y);
+        d.x-=p.x*(.244+.53*side);
+        return .86+.702*side+.365*feather+.313*smooth(-.085,-.52,p.y);
       }
       return .72+.562*side+.424*smooth(-.085,-.52,p.y);
     }
