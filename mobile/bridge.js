@@ -262,7 +262,11 @@
     // the sheet early so even a resize delivered before "floating" is safe.
     if (sheet) {
       const park=!!(surface.floating || (surface.keepFloating && surface.paused));
-      if (park && !sheet.hidden) sheet.contentDocument?.activeElement?.blur();
+      if (park && !sheet.hidden) {
+        const book=sheet.contentDocument;
+        book?.activeElement?.blur();
+        book?.getSelection()?.removeAllRanges();
+      }
       sheet.hidden=sheet.inert=park;
       sheet.classList.toggle('lab',lab && !park);
     }

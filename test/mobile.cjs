@@ -268,6 +268,20 @@ app.whenReady().then(async()=>{
   const frame="document.getElementById('settingsSheet').contentDocument";
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
+  assert.deepEqual(await inside(`['footer','main','input[type=text],input:not([type])'].map(s=>{
+    const el=$(s);
+    return [d.defaultView.getComputedStyle(el).userSelect,
+      el.dispatchEvent(new d.defaultView.Event('selectstart',{bubbles:true,cancelable:true}))];
+  })`),[['none',false],['none',false],['text',true]],'touch selection stays inside editable fields');
+  await js(`(()=>{
+    const canvas=document.getElementById('stage'),gl=canvas.getContext('webgl2')||canvas.getContext('webgl');
+    const clear=gl.clear;
+    window.sceneClears=0;
+    gl.clear=function(...args){window.sceneClears++;return clear.apply(this,args)};
+    window.endClearCheck=()=>{gl.clear=clear;delete window.sceneClears;delete window.endClearCheck};
+  })()`);
+  await wait(360);
+  assert.equal(await js('window.sceneClears'),0,'the opaque book must not repaint the hidden WebGL stage');
   await inside("$('#btnAbout').click()");
   const checkVersion=async()=>assert.deepEqual(await inside("[$('#version').textContent,$('#aboutVersion').textContent]"),['v'+version,'v'+version]);
   await checkVersion();
@@ -371,6 +385,8 @@ app.whenReady().then(async()=>{
   assert.equal(JSON.parse(save).config.experience.voice,false);
   assert.equal(JSON.parse(save).config.weather.enabled,false);
   assert.equal(JSON.parse(save).config.weather.openMeteo.lon,null);
+  await until('window.sceneClears>0');
+  await js('window.endClearCheck()');
   await wait(7800); // The blanket settles after the sleep entrance, not while standing.
   await snap('bedtime');
   const reload=once(wc,'did-finish-load');

@@ -830,6 +830,12 @@ async function boot() {
     visible[next].click();
   });
   if(config.capabilities.touch){
+    // Some WebViews start a selection on the root node, not the label that
+    // received the pointer. Keep real text fields and release notes copyable.
+    document.addEventListener('selectstart',event=>{
+      const target=event.target.nodeType===1?event.target:event.target.parentElement;
+      if(!target?.closest('input,textarea,[contenteditable="true"],#releaseNotes div'))event.preventDefault();
+    },true);
     const {swipePages}=await import('./swipe.js');
     swipePages($('main'),dir=>{
       if(!$('#debug').hidden)return;

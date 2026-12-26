@@ -583,7 +583,12 @@ function loop(timestamp = 0) {
   frameRequest = 0;
   if (config?.docked || config?.paused || document.hidden) return;
   frameRequest = requestAnimationFrame(loop);
-  const interval=prefs.quality==='battery'?47:
+  // Full-screen Android settings cover the main GL surface. Keep simulation,
+  // music and native frame acknowledgements alive, but let the fitting
+  // preview use the GPU alone. The split debug view still needs both.
+  const book=config?.capabilities.touch&&!config.floating&&document.getElementById('settingsSheet');
+  const covered=book&&!book.hidden&&!book.classList.contains('lab')&&!firstFrame;
+  const interval=covered?100:prefs.quality==='battery'?47:
     config?.capabilities.touch&&(prefs.quality!=='fine'||config?.floating)?30:0;
   if(timestamp&&timestamp-lastDraw<interval)return;
   lastDraw = timestamp;
@@ -696,6 +701,10 @@ function loop(timestamp = 0) {
     surprisesReady: presenceCtx.surprisesReady && !typingTarget.active, away: presenceCtx.away,
     scenery: prefs.scenery, busy: busyScene, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState || playdate)
   });
+  if(covered){
+    qpet.surfaceFrame?.(false,renderer.domElement,renderer.getPixelRatio());
+    return;
+  }
   const flight=atmosphere.feature?.flight;
   if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
   else renderer.render(scene, camera);
