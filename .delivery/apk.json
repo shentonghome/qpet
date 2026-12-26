@@ -1,0 +1,22 @@
+{
+  "file": "QPet-0.10.0-android.apk",
+  "bytes": 109422071,
+  "sha256": "f6199c22312a8f9a9d52d6378e529fab43d97237be99d7d20f6c3c785409f6f5",
+  "parts": [
+    {
+      "file": "QPet-0.10.0-android.apk.chunk01",
+      "bytes": 47185920,
+      "sha256": "90bce02137097242c3c864774e6db95007cd9e7c429eba3b2332f7787e427583"
+    },
+    {
+      "file": "QPet-0.10.0-android.apk.chunk02",
+      "bytes": 47185920,
+      "sha256": "3610fb5ff112a7b5d1bed0dd857d30a0949459ba240c5b742687af73d81cfa6b"
+    },
+    {
+      "file": "QPet-0.10.0-android.apk.chunk03",
+      "bytes": 15050231,
+      "sha256": "f42a1c4eb880baa7d1e457f9fc926ccee0cfa1fd5525122a2db06fc9292b9703"
+    }
+  ]
+}
