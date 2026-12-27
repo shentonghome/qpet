@@ -1,0 +1,1 @@
+af97a570dcfc5fbf4ced80914f552845b2c5ca7a0b0fe02bf0530ab045ab58ad  QPet-0.11.0-android.apk
