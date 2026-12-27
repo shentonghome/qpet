@@ -63,7 +63,16 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     const sender=e.sender;
     const data=method==='modelRequest'?{ok:true,content:'OK'}:
         {rows:[{at:Date.now()-20,model:'mock',kind:'test',input:1024,output:8,total:1032,cached:128,limit:8192}]};
-    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+JSON.stringify(JSON.stringify(data))+')'),30);
+    // Opening the model tab starts a history request, even if the test
+    // immediately closes the sheet and destroys its WebContents.
+    setTimeout(async()=>{
+      if(sender.isDestroyed())return;
+      try{
+        await sender.executeJavaScript('window.QPetSurface?.result('+value+','+JSON.stringify(JSON.stringify(data))+')');
+      }catch(error){
+        if(!sender.isDestroyed())throw error;
+      }
+    },30);
   }
   if(method==='update'){
     const sender=e.sender;
@@ -148,6 +157,7 @@ app.whenReady().then(async()=>{
     await js('window.QPetSurface.set('+JSON.stringify(surface)+')');
     await wait(80);
   };
+  const nestImage=()=>js("getComputedStyle(document.querySelector('#nestBackdrop')).backgroundImage");
   await w.loadURL(url+'renderer/welcome.html');
   w.show();
   await until("document.querySelectorAll('#choices button').length===15");
@@ -375,6 +385,25 @@ app.whenReady().then(async()=>{
   await touch('End');
   await until("document.querySelector('.radial:not(.hidden)')");
   assert.equal(await js("!!document.querySelector('#radialMenu [data-tool=pom]')"),false);
+  const meters=await js(`(async()=>{
+    const menu=document.getElementById('radialMenu');
+    const {updateCareLevels}=await import('./careLevels.js');
+    const controls=['feed','water'].map(id=>menu.querySelector('[data-func='+id+']'));
+    const read=()=>controls.map(button=>{
+      const fill=button.querySelector('[data-level]');
+      return [button.title,fill.getAttribute('visibility'),fill.transform.baseVal.getItem(0).matrix.f];
+    });
+    const initial=read();
+    updateCareLevels(menu,{fullness:50,hydration:0},s=>s);
+    const half=read();
+    updateCareLevels(menu,{fullness:-1,hydration:110},s=>s);
+    const full=read();
+    updateCareLevels(menu,(await qpet.getState()).stats,qpetI18n.t);
+    return {initial,half,full};
+  })()`);
+  assert.ok(meters.initial.every(([title])=>/\d+%$/.test(title)));
+  assert.deepEqual(meters.half,[['饱食 50%','visible',12.5],['水分 0%','hidden',22]]);
+  assert.deepEqual(meters.full,[['饱食 0%','hidden',21],['水分 100%','visible',2]]);
   await snap('wheel');
   await touch('Start',await middle('[data-func=sleep]'));
   await touch('End');
@@ -422,6 +451,10 @@ app.whenReady().then(async()=>{
   await until(frame+".querySelector('#updateText').textContent.includes('已打开')");
   await inside("$('#closeAbout').click()");
   assert.ok(await inside("!$('#tabletMode').hidden && !$('[data-tab=brain]').hidden && !$('#snapRow').hidden"));
+  assert.ok(await inside(`[...d.querySelectorAll('nav [data-tab]')].every(tab=>{
+    const svg=tab.querySelector('svg');
+    return svg?.childElementCount && svg.getBBox().width>0 && svg.getBBox().height>0;
+  })`),'All settings tabs, including the diary, have a visible icon');
   const adopted=(await api('getState()')).life;
   const petDate=adopted.birthYear+'-'+adopted.birthday;
   assert.equal(await inside("$('#petBirthday').value"),petDate);
@@ -844,10 +877,12 @@ app.whenReady().then(async()=>{
   await until(frame+".querySelector('#breedGrid .active').dataset.id==='british'");
   assert.deepEqual(JSON.parse(save).keeper.slots,['orange','british',null]);
   assert.equal(JSON.parse(save).state.pet.name,'端端');
+  assert.match(await nestImage(),/places\/british\.webp/);
   await snap('second');
   await inside("($('#breedGrid [data-id=orange]').click(),$('#btnSaveSettings').click())");
   await until("!document.querySelector('#settingsSheet')");
   assert.equal(JSON.parse(save).state.pet.name,'柚子');
+  assert.match(await nestImage(),/places\/orange\.webp/);
   await w.loadURL('about:blank');
   const home=JSON.parse(save);
   for(const fields of [{version:2},{slots:['orange','orange',null]}]) {
@@ -894,10 +929,78 @@ app.whenReady().then(async()=>{
   assert.equal(base.littleWorld,false);
   assert.equal(base.floatBedding,'off');
   assert.equal(base.bedding,'auto');
+  // Test the pixels passed to Android, not just the WebView's bounds.
+  // Pinching the app camera must not change the first visible overlay frame.
+  async function pinchToOverlay(near){
+    const apart=[[40,374],[350,374]],together=[[175,374],[215,374]];
+    await touch('Start',...(near?together:apart));
+    await touch('Move',...(near?apart:together));
+    await until("document.querySelector('#stage.orbiting')");
+    if(near)await touch('End');
+    await change({paused:true,focused:false});
+    if(!near)await touch('End');
+    await js(`(()=>{
+      const send=qpet.surfaceFrame;
+      window.overlayFrame=null;
+      qpet.surfaceFrame=(floating,stage,ratio)=>{
+        if(floating && innerWidth===88 && innerHeight===112 &&
+            Math.abs(stage.width/ratio-88)<2 && Math.abs(stage.height/ratio-112)<2){
+          qpet.surfaceFrame=send;
+          const gl=stage.getContext('webgl2'),w=stage.width,h=stage.height;
+          const pixels=new Uint8Array(w*h*4);
+          gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+          let covered=0,edge=0;
+          for(let i=0;i<w*h;i++){
+            if(pixels[4*i+3]<180)continue;
+            covered++;
+            if(i<w || i>=w*(h-1) || i%w===0 || i%w===w-1)edge++;
+          }
+          window.overlayFrame={fraction:covered/(w*h),edge,orbit:stage.classList.contains('orbiting')};
+        }
+        return send(floating,stage,ratio);
+      };
+    })()`);
+    if(near)await resize(88,112);
+    await change({floating:true,large:false,paused:false,focused:true});
+    if(!near)await resize(88,112);
+    await until("window.overlayFrame");
+    const frame=await js('window.overlayFrame');
+    assert.ok(!frame.orbit&&frame.fraction>.08&&frame.fraction<.66&&!frame.edge,JSON.stringify(frame));
+    await snap(near?'mini-from-near':'mini-from-far');
+    await change({floating:false});
+    await resize(390,825);
+  }
+  assert.equal(base.nestBackdrop,'auto');
+  assert.match(await nestImage(),/places\/siamese\.webp/);
+  await api("saveConfig({nestBackdrop:'plain'})");
+  assert.equal(await nestImage(),'none');
+  await api("saveConfig({nestBackdrop:'orange'})");
+  assert.match(await nestImage(),/places\/orange\.webp/);
+  await change({floating:true,large:false,paused:false});
+  assert.equal(await nestImage(),'none');
+  await change({floating:false});
+  assert.match(await nestImage(),/places\/orange\.webp/);
+  await api("saveConfig({nestBackdrop:'auto'})");
+  await pinchToOverlay(true);
   await click('#worldMode');
   await until("document.body.classList.contains('in-world')");
+  assert.equal(await nestImage(),'none');
+  // A new room can take a frame to appear on Android. Its night fallback
+  // should use the same neutral shadows as the 3D scene.
+  const twilight=await js(`(()=>{
+    const body=document.body,sky=body.dataset.sky;
+    body.dataset.sky='night';
+    const background=getComputedStyle(body).backgroundImage;
+    if(sky===undefined)delete body.dataset.sky;
+    else body.dataset.sky=sky;
+    return [...background.matchAll(/rgb\\((\\d+), (\\d+), (\\d+)\\)/g)].map(m=>m.slice(1).map(Number));
+  })()`);
+  assert.ok(twilight.length>=2&&twilight.every(([r,g,b])=>b-g<=10&&Math.min(r,b)-g<8),JSON.stringify(twilight));
   await wait(800);
   await snap('little-world');
+  await pinchToOverlay(false);
+  await click('#overview');
+  await click('#overview');
   await click('#seedBox');
   await until("document.querySelector('#gardenBook[open] [data-op=harvest]')");
   await wait(1100);
@@ -945,6 +1048,7 @@ app.whenReady().then(async()=>{
   await click('#placesClose');
   await click('#worldMode');
   assert.equal(JSON.parse(save).config.littleWorld,false);
+  assert.match(await nestImage(),/places\/siamese\.webp/);
   await click('#seedBox');
   await until("document.querySelector('#gardenBook[open][data-page=bag]')");
   await click('#gardenBook [data-recipe=pumpkinMeal]');

@@ -26,6 +26,8 @@ export class Journey {
     this.sequence=[];
   }
   get moving(){return !!this.sequence.length;}
+  get inTray(){return !!this.perch?.tray;}
+  get enteringTray(){return !!this.sequence[0]?.support?.tray;}
   get canRetarget(){
     return this.moving&&!this.perch&&this.at.y<.001&&['turn','walk'].includes(this.sequence[0].mode);
   }
@@ -41,11 +43,28 @@ export class Journey {
     this.cancel();
   }
   cancel(){
+    const landing=this.sequence[0]?.support;
+    const floor=landing?.tray?landing.back.at(-1):this.ground;
     this.sequence=[];
     this.perch=null;
     this.speed=0;
-    const at=this.space.anchor(this.ground||this.at);
+    const at=this.space.anchor(floor||this.at);
     this.at={...at,y:0};this.ground=null;
+  }
+  leaveTray(){
+    if(!this.inTray||this.moving)return;
+    const p=this.ground;
+    if(p&&this.space.free(p)){
+      // Jump back onto the known approach, then take a few clear steps.
+      // Trays against walls may only have room to leave sideways.
+      const yaw=Math.atan2(p.x-this.at.x,p.z-this.at.z);
+      for(const turn of [0,.78,-.78,1.57,-1.57]){
+        const target={x:p.x+.74*Math.sin(yaw+turn),z:p.z+.74*Math.cos(yaw+turn)};
+        if(this.space.clear(p,target)&&this.follow(target))return;
+      }
+      if(this.follow(p))return;
+    }
+    this.cancel();
   }
   follow(target,item,use,species,onDone,approach={}){
     if(this.moving&&!this.canRetarget)return false;
@@ -72,7 +91,7 @@ export class Journey {
       else if(levels.length&&levels.at(-1).y>.63)next.push({mode:'look',time:.43});
     }
     levels.forEach((to,i)=>leap(levels[i-1]||ground,to,
-      {id:item.id,back:[ground,...levels.slice(0,i)].reverse()}));
+      {id:item.id,tray:use==='dig',back:[ground,...levels.slice(0,i)].reverse()}));
     const yaw=Number.isFinite(approach.yaw)?approach.yaw:
       item&&levels.length?item.q*Math.PI/2:item&&H.solid(item)?null:
       item&&use==='ball'?Math.atan2(item.x-ground.x,item.z-ground.z):

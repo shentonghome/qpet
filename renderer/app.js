@@ -21,6 +21,7 @@ import {stroke} from './strokes.js';
 import { contactAt } from './contact.js';
 import { Accessories, lightProps } from './accessories.js';
 import { icon, handCursor } from './icons.js';
+import {careIcon,updateCareLevels} from './careLevels.js';
 import {Invitation,offeredPaw} from './invitation.js';
 import {Lab} from './lab.js';
 const lab=new Lab();
@@ -176,6 +177,13 @@ function stirSurface(ms=900){
 }
 let prefs = platform.preferences();
 function configureExperience() {
+  const view=config?.floating?overlayView:homeView;
+  if(view!==camCur){
+    orbit.interrupt();
+    camCur=view;
+    camCur.ready=false;
+    camera?.clearViewOffset();
+  }else if(config?.paused||config?.docked||document.hidden)orbit.interrupt();
   const previousQuality=styleFor(prefs,config,yarn?.inRoom);
   prefs = platform.preferences(config?.experience);
   if(renderer&&previousQuality!==styleFor(prefs,config,yarn?.inRoom))onResize();
@@ -351,9 +359,13 @@ function carryMotion(dx,dy){
   }
   dragFacing.active=true;
 }
-const camCur = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
-
-const orbit = new Orbit(camCur);
+// Android moves one WebView between hosts. Only the app owns the orbit
+// gestures. The overlay fits the current pose without borrowing its zoom,
+// pan or the previous host's interpolated shooting distance.
+const homeView = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
+const overlayView={...homeView,zoom:1,orbitYaw:0,orbitPitch:0};
+let camCur=homeView;
+const orbit = new Orbit(homeView);
 const pointer = { x: 0, y: 0 };
 const lastMouse = { x: 0, y: 120 };
 
@@ -389,6 +401,7 @@ function onResize() {
     stagePixelRatio(w,h,window.devicePixelRatio,!!config?.capabilities.touch,quality,world));
   if(config?.capabilities?.touch)miniDetail(pet,!!config.floating,quality,w,config.conserve);
   const size=renderer.getSize(drawingSize);
+  if(config?.capabilities?.touch&&(size.x!==w||size.y!==h))camCur.ready=false;
   if(size.x!==w||size.y!==h||renderer.getPixelRatio()!==ratio)
     renderer.setDrawingBufferSize(w,h,ratio);
   if(config?.floating)screenShadow?.park();
@@ -1034,6 +1047,7 @@ function updateHud() {
   modelLamp();
   updateRank();
   if (!state) return;
+  if(radialOpen)updateCareLevels($('#radialMenu'),state.stats,window.qpetI18n.t);
   const life = core.lifeSummary(state);
   const nickname=document.createElement('span');
   nickname.translate=false;
@@ -1548,13 +1562,14 @@ async function openRadialMenu(press) {
       b.classList.toggle('selected', id === currentTool);
     } else b.dataset.func = id;
     if (press.request===id)b.classList.add('requested');
-    b.innerHTML = icon(id) + `<span>${label}</span>`;
+    b.innerHTML = (careIcon(id)||icon(id)) + `<span>${label}</span>`;
     const angle = (2 * Math.PI * i) / entries.length;
     b.style.setProperty('--x', 111 * Math.sin(angle) + 'px');
     b.style.setProperty('--y', -111 * Math.cos(angle) + 'px');
     rm.append(b);
   });
   rm.style.setProperty('--slice', 360 / entries.length + 'deg');
+  updateCareLevels(rm,state.stats,window.qpetI18n.t);
   rm.classList.remove('hidden', 'aiming');
   if (press.touch) {
     rm.querySelector('small').textContent = '轻点选择 · 点中间收起';
@@ -1743,6 +1758,9 @@ function updateHover(e) {
 }
 
 function bindUi() {
+  window.addEventListener('qpet-language',()=>{
+    if(radialOpen)updateCareLevels($('#radialMenu'),state.stats,window.qpetI18n.t);
+  });
   const canvas = $('#stage');
   document.addEventListener('pointerdown', () => {stirSurface();sound.unlock();}, true);
   document.addEventListener('pointerdown',e=>{if(parcel&&e.target.id!=='skipParcel')meet(true);},true);
@@ -1751,7 +1769,7 @@ function bindUi() {
   window.addEventListener('pagehide', () => { sound.stop(); sound.music.stop(); });
   orbit.bind(canvas, {
     desktopWorld:()=>!!config.worldActive,
-    allowed: (e) => !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open &&
+    allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open &&
       (config.worldActive || e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
     empty:e=>yarn?.observing||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
       !overPetModel(e.clientX,e.clientY)&&!atmosphere?.at(e.clientX,e.clientY,canvas,false),
@@ -2273,7 +2291,7 @@ async function boot() {
         if(config?.floating||config?.docked||config?.paused)lens.free();
       },
       menu:mobileMenu,chat:openChat,hud:showHud,hideHud,interact:requestInteraction,toast:showToast,scene,
-      view:camCur,carryMotion,
+      view:homeView,carryMotion,
       snapshot:()=>({state,config,weather:weather?.outside,llm:llmStatus}),
       stage:(renderOnly=false)=>!!animator&&!parcel&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
         (renderOnly||!nook.opened&&!nook.purr)&&!animator.moment?.window&&!animator.moment?.story&&

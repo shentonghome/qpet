@@ -222,11 +222,11 @@ export class House {
   }
   get busy(){
     const c=this.ui.snapshot().config;
-    return this.walk.moving||(!(c.floating||c.paused)&&(this.active||!!this.calls.pending||!!this.effect?.script));
+    return this.walk.moving||(!(c.floating||c.paused)&&(this.active||!!this.calls.pending||!!this.effect?.script||this.walk.inTray));
   }
-  available(){
+  available(arriving=false){
     const {state:s,config:c}=this.ui.snapshot();
-    return this.enabled&&!this.active&&!this.calls.pending&&!this.effect?.script&&!c.docked&&!c.paused&&!c.floating&&!c.settingsOpen&&
+    return this.enabled&&(arriving||!this.walk.inTray)&&!this.active&&!this.calls.pending&&!this.effect?.script&&!c.docked&&!c.paused&&!c.floating&&!c.settingsOpen&&
       !document.hidden&&this.ui.stage()&&!s.sleeping&&!s.sick;
   }
   hear(kind){this.life.hear(kind);}
@@ -291,10 +291,11 @@ export class House {
   }
   invite(item,target,toy=false){
     this.tools.closeTray();
-    if(!this.canExplore()||this.active&&!this.redirectable)return;
+    if(this.walk.inTray||!this.canExplore()||this.active&&!this.redirectable)return;
     if(!item&&!target)return;
     const {state}=this.ui.snapshot();
     if(item&&!H.affordance(item,state.pet))return this.ui.toast('这是小猫专用的');
+    if(item?.type==='litter'&&!H.habits.trayReady(this.layout,state.pet))return this.tools.tell('等一会儿再叫我吧');
     const from=this.walk.ground||this.walk.at;
     if(!(item?this.walk.space.approach(from,item):this.walk.space.route(from,target,.73)))
       return this.ui.toast('换个能走到的地方试试');
@@ -310,8 +311,9 @@ export class House {
   move(item,target,callback,manual=false,options={}){
     const {state:s}=this.ui.snapshot();
     const species=getSpecies(s);
-    const use=item&&H.affordance(item,s.pet);
+    const use=item&&H.affordance(item,s.pet,this.layout);
     if(s.sleeping||s.sick||(this.walk.moving&&!(manual&&this.redirectable))||(!item&&!target)||item&&!use)return false;
+    if(this.walk.inTray||use==='dig'&&s.doze)return false;
     const breed=s.pet.breed;
     const plan=this.life.choose(item,options);
     const done=skip=>{
@@ -378,8 +380,9 @@ export class House {
   // A newer interaction, switch or layout edit always wins the race.
   nativeArrival(id,expected){
     const e=this.effect,{state}=this.ui.snapshot();
-    if(e!==expected||e?.item?.id!==id||!this.available()||!this.layout.items.includes(e.item))return;
+    if(e!==expected||e?.item?.id!==id||!this.available(true)||!this.layout.items.includes(e.item))return;
     this.atFurniture(e.item,e.use,e.nativePlan,getSpecies(state)==='dog');
+    if(e.use==='dig')this.effect.start=e.start;
   }
   effectFrame(actor){
     const effect=this.effect;
@@ -442,6 +445,11 @@ export class House {
     actor.treeScratch=false;
     this.age+=this.dt=dt=clamp(dt,.001,.09);
     const {state:s,config:c}=this.ui.snapshot();
+    if((this.walk.inTray||this.walk.enteringTray)&&
+       (!this.inRoom||this.tools.open||s.sleeping||s.sick||actor.mods.sleeping)){
+      this.life.stop();
+      this.walk.cancel();
+    }
     if(this.walk.moving&&(s.sleeping||s.sick))this.interrupt();
     if(!this.enabled){
       actor.homeYaw=0;actor.habitatGesture=null;
@@ -484,6 +492,12 @@ export class House {
         }
       }
       this.effectFrame(actor);
+      // The tray is a temporary support. Release it after the gesture, on
+      // a cancelled arrival, or at the first yawn, even in quiet mode.
+      if(this.walk.inTray&&!this.walk.moving&&(this.effect?.use!=='dig'||s.doze)){
+        this.life.stop();
+        this.walk.leaveTray();
+      }
       this.life.listen(actor,dt);
       this.calls.animate(this,actor);
     }

@@ -2,6 +2,41 @@ import {icon} from '../renderer/icons.js';
 import {welcomeTint} from '../renderer/atmosphere.js';
 import {House} from './house.js';
 import {charm} from './charms.js';
+import {places,placeImage} from '../renderer/places.js';
+import {daylight,outsideLight} from '../renderer/daylight.js';
+
+// Keep the illustration behind the transparent pet canvas. This also lets
+// the WebView discard its decoded image when it moves to the floating window.
+function attachNest(api,ui) {
+  const backdrop=document.createElement('div');
+  backdrop.id='nestBackdrop';
+  backdrop.setAttribute('aria-hidden','true');
+  document.body.prepend(backdrop);
+  let shown=null,minute=-1;
+  function update(config,breed,force=false){
+    const mode=config.nestBackdrop;
+    const place=Object.hasOwn(places,mode)?mode:breed;
+    const next=mode==='plain'||config.littleWorld||config.floating||config.docked||config.paused||
+      !Object.hasOwn(places,place)?null:place;
+    if(shown!==next){
+      shown=next;
+      backdrop.style.backgroundImage=placeImage(next);
+      backdrop.hidden=!next;
+      minute=-1;
+    }
+    if(!next)return;
+    const now=Math.floor(Date.now()/60000);
+    if(force||minute!==now){
+      minute=now;
+      backdrop.dataset.light=daylight(outsideLight(config,ui.snapshot().weather)).backdrop;
+    }
+  }
+  backdrop.hidden=true;
+  const refresh=config=>update(config,ui.snapshot().state.pet.breed,true);
+  api.onConfig(refresh);
+  api.onState(s=>update(ui.snapshot().config,s.pet.breed));
+  refresh(ui.snapshot().config);
+}
 
 export function attachRoom(api, state, ui) {
   const room = document.createElement('div');
@@ -212,6 +247,7 @@ export function attachRoom(api, state, ui) {
   api.onState(show);
   const house=new House(api,ui,room);
   if(handheld) {
+    attachNest(api,ui);
     $('.room-top').prepend($('#worldMode'),house.pouch);
     // Only measure when the card opens or its contents change. Reading
     // layout in the 3D render loop would wake a hidden WebView on every tick.

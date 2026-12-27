@@ -4,6 +4,15 @@ import * as T from './three.js';
 // x: edge intensity, y: twilight, z: local fire/lamp bounce, w: linear render target.
 export const portraitLight={value:new T.Vector4(.77,0,0,0)};
 export const windowKey={value:new T.Vector3(-.68,.68,-.36).normalize()};
+// The pet and its cushion are painted in display sRGB. Decode both before
+// mixing samples in the linear portrait buffer, never on a direct surface.
+export const paintedRGB=`
+  if(portraitLight.w>.5){
+    vec3 paint=max(gl_FragColor.rgb,vec3(0.));
+    gl_FragColor.rgb=mix(pow((paint+.055)/1.055,vec3(2.4)),paint/12.92,
+      vec3(lessThanEqual(paint,vec3(.04045))));
+  }
+`;
 export function outsideLight(config,kind,now=Date.now()){
   const w=config?.weatherStatus;
   if(!config?.weather?.enabled||!w?.hasData||w.error||!w.fetchedAt||
@@ -18,6 +27,6 @@ export function daylight(weather,hour){
   const wet=snow||rain,dusk=!night&&!wet&&(hour>=16||hour<7.5);
   const key=night?-.76:Math.max(-.84,Math.min(.84,(hour-12)*.17-.21));
   return {hour,night,dusk,rain,snow,wet,key,sun:night?.085:wet?.34:dusk?.73:1,
-    sky:night?'#989bc9':wet?'#c5cee4':dusk?'#ffce9b':'#fff8ef',
+    sky:night?'#a8bbc4':wet?'#c6d1d8':dusk?'#ffce9b':'#fff8ef',
     backdrop:night?'night':wet?'wet':dusk?'dusk':'day'};
 }

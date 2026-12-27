@@ -79,25 +79,28 @@ function panel(mats,wall,i,style){
 function floors(mats,layout){
   const p=new Craft(mats,'wood'),base=new T.Color(wood[layout.floor]);
   p.b(0,-.075,-.4,12.05,.138,8.025,'#a26846');
+  p.surface='plank';
   for(let row=0;row<25;row++){
     const z=-4.24+row*.32;
     for(let col=-1;col<9;col++){
       const start=1.6*col-6+.53*(row%3),a=Math.max(start,-6),b=Math.min(start+1.598,6);
       if(b<=a)continue;
-      const tint=base.clone().multiplyScalar(.914+.084*Math.cos(13*row+col*8));
+      const tint=base.clone().multiplyScalar(.941+.098*Math.cos(13*row+col*8));
       p.b((a+b)/2,-.006,z,b-a,.012,.317,tint);
-      for(let k=0;k<2;k++)p.b((a+b)/2,.0005,z+.109*Math.cos(3*k+row+2*col),
-        (b-a)*(.13+.16*k),.0005,.005,tint.clone().multiplyScalar(.91));
     }
   }
   // Hand-glazed tiles sit below the carpet and foot contact planes.
   p.surface='stone';
   p.b(4.15,.0014,-2.4,3.7,.001,4,'#af9983');
-  p.surface='glaze';
+  p.surface='tile';
   for(let x=0;x<8;x++)for(let z=0;z<9;z++){
     const a=2.3+(x+.5)*3.7/8,b=-4.4+(z+.5)*4/9;
     p.b(a,.0028,b,3.7/8-.007,.003,4/9-.007,(x+z)%2?'#f0e2c8':'#fff4d9');
-    if(x*z)p.b(a-3.7/16,.00443,b-2/9,.085,.001,.085,(x+z)%2?'#709f98':'#87afa4',0,0,.7854);
+    if(x*z){
+      p.surface='glaze';
+      p.b(a-3.7/16,.00443,b-2/9,.085,.001,.085,(x+z)%2?'#709f98':'#87afa4',0,0,.7854);
+      p.surface='tile';
+    }
   }
   p.surface='metal';
   p.b(2.3,.005,-1.86,.070,.009,1.523,'#d9a06d');
@@ -126,7 +129,8 @@ function garden(mats,trees){
   const leaf=['#799b57','#9bbb63','#689561','#bfd77a','#a2c45c'];
   let seed=3020;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  p.b(0,-.233,1,41,.39,38,'#87ab5a');
+  // Overscan past the hills for a rotated, fully zoomed out portrait view.
+  p.b(0,-.233,1,112,.39,112,'#87ab5a');
   p.b(0,-.097,6,12.3,.18,4.95,'#9ec265');
   // Low, hand-worn pavers. The footprints are shared with the audio map.
   for(const [i,{x,z,angle,cos,sin}] of H.stones.entries()){

@@ -1,4 +1,5 @@
 import { Blanket } from './blanket.js';
+import {paintedRGB,portraitLight} from './daylight.js';
 import * as T from './three.js';
 import { V, TAU, smooth, clamp } from './math.js';
 
@@ -42,6 +43,7 @@ void main(){
 }`;
 const fragment = `
 uniform vec3 dye,cord,thread;
+uniform vec4 portraitLight;
 uniform float height;
 varying vec3 fabric;
 varying float shadow;
@@ -73,7 +75,8 @@ void main(){
   float stitch=(1.-smoothstep(0.026,0.093,abs(y-0.356)))*smoothstep(-0.4,0.12,cos(a*67.));
   c=mix(c,thread,stitch);
   c*=1.-shadow*0.72;
-  gl_FragColor=vec4(c,1.);
+  gl_FragColor=vec4(c*(1.-.087*portraitLight.y),1.);
+  ${paintedRGB}
 }`;
 const pow = (a, p) => Math.sign(a) * Math.pow(Math.abs(a), p);
 const color = (n) => new T.Color(n).convertLinearToSRGB();
@@ -91,6 +94,7 @@ function build(breed) {
             ? { ICE: 1 }
             : {},
     uniforms: {
+      portraitLight,
       height: { value: h },
       dye: { value: color(base) },
       cord: { value: color(rim) },

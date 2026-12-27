@@ -23,9 +23,15 @@ export class Orbit {
     this.view.orbitYaw -= dx * TAU / Math.max(205, span * 1.37);
     this.view.orbitPitch = clamp(this.view.orbitPitch + dy * 2.39 / span, -0.24, 0.93);
   }
+  interrupt() {
+    if(this.points.size)this.finish?.();
+  }
   bind(canvas, { allowed, cancel, release, empty, tap, pan, center, desktopWorld }) {
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
-    const finish = () => {
+    const finish = this.finish = () => {
+      for(const id of this.points.keys()){
+        if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+      }
       this.points.clear();
       this.active = false;
       canvas.classList.remove('orbiting');
@@ -98,6 +104,6 @@ export class Orbit {
       stop(e);
       this.view.orbitYaw += clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 0.1 : 0.0036), -0.46, 0.46);
     }, { capture: true, passive: false });
-    window.addEventListener('blur', () => { if (this.points.size) finish(); });
+    window.addEventListener('blur', () => this.interrupt());
   }
 }

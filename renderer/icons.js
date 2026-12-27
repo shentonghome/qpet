@@ -1,5 +1,6 @@
 // Small two-tone line drawings sized for the transparent 240px window.
 const paths = {
+  diary:'<path d="M7 3h12v18H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" fill="#ffc89b"/><path d="M4 18a3 3 0 0 1 3-3h12v6H7a3 3 0 0 1-3-3Z" fill="#fff8e8"/><path d="M10 3v8l3-2 3 2V3" fill="#ff887d"/>',
   nook:'<path d="m2 11 10-9 10 9-2 1v8H4v-8z" fill="#ffc778"/><path d="M8 20v-5a4 4 0 0 1 8 0v5" fill="#fff5e5"/>',
   friends:'<path d="m2 7 4 2h4l4-2v8a6 6 0 0 1-12 0z" fill="#ffc48e"/><path d="M14 16c9 1 8-12 3-12h-7L7 1 5 8" fill="#e1d6ff"/><path d="M6 14h.1M10 14h.1"/>',
   shake_hands:'<path d="m3 12 6-5h4l8 6-6 6a4 4 0 0 1-5-.2L3 12ZM14 8l-4 4q-1 1-3-1l4-5q1-1 4 0l5 4M10 16l3 3m0-6 4 4" fill="#ffd9be"/>',

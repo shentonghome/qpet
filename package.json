@@ -1,6 +1,6 @@
 {
   "name": "qpet",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "QPet - 3D companion pets for desktop and Android",
   "main": "main/main.js",
   "author": "QPet",

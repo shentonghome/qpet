@@ -37,7 +37,9 @@ for (const file of fs.readdirSync(web, {recursive:true})) {
 }
 for (const file of ['assets/vosk-model-small-cn-0.22/am/final.mdl','lib/arm64-v8a/libvosk.so',
   'lib/arm64-v8a/libjnidispatch.so','assets/notices/Apache-2.0.txt','classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
-  'assets/assets/sounds/pawsteps.wav','assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3','assets/renderer/places/siamese.webp',
+  'assets/assets/sounds/pawsteps.wav','assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3',
+  'assets/renderer/places.js','assets/renderer/careLevels.js','assets/renderer/icons.js',
+  ...require('../shared/petCore.js').BREEDS.map(({id})=>'assets/renderer/places/'+id+'.webp'),
   'assets/assets/music/veranda.mp3','assets/assets/music/lantern.mp3','assets/assets/music/windpath.mp3',
   'assets/mobile/textures/linen.png','assets/mobile/textures/oak.png',
   'assets/mobile/textures/glaze.png','assets/mobile/textures/grass.png',

@@ -118,7 +118,7 @@ function clean(data){
   if(data.likes&&typeof data.likes==='object'){
     for(const [breed,values] of Object.entries(data.likes).slice(0,30)){
       if(!Object.hasOwn(breeds.byId,breed)||!values||typeof values!=='object'||!Object.hasOwn(data.likes,breed))continue;
-      layout.likes[breed]=Object.fromEntries(Object.entries(values).filter(([k])=>Object.hasOwn(catalog,k))
+      layout.likes[breed]=Object.fromEntries(Object.entries(values).filter(([k])=>Object.hasOwn(catalog,k)&&k!=='litter')
         .map(([k,v])=>[k,number(v,30)]));
     }
   }
@@ -129,8 +129,10 @@ function clean(data){
 }
 function noteVisit(layout,breed,item,action,now=Date.now()){
   if(!Object.hasOwn(breeds.byId,breed)||!item||!layout.items.some(i=>i.id===item.id&&i.type===item.type))return false;
-  const likes=layout.likes[breed]||={};
-  likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
+  if(item.type!=='litter'){
+    const likes=layout.likes[breed]||={};
+    likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
+  }
   habits.visit(layout,breed,item,now);
   traces.note(layout,breed,item,action);
   return true;
@@ -288,10 +290,10 @@ class Floor extends Clearance {
 }
 // The planner receives only this bounded vocabulary. No application data,
 // coordinates, free-form names or device signals are sent to a provider.
-function affordance(item,pet){
+function affordance(item,pet,layout,now){
   const {use}=catalog[item.type],dog=(pet.species||breeds.byId[pet.breed]?.species)==='dog';
-  if(dog){if(use==='dig')return null;
-    if(['perch','climb','high'].includes(use))return 'sniff';}
+  if(use==='dig'&&(dog||layout&&!habits.trayReady(layout,pet,now)))return null;
+  if(dog&&['perch','climb','high'].includes(use))return 'sniff';
   return use;
 }
 function choices(layout,pet,at,limit=12,now=Date.now(),perch){
@@ -299,7 +301,7 @@ function choices(layout,pet,at,limit=12,now=Date.now(),perch){
   const {favorite,changed,toy}=habits.interest(layout,pet,now);
   const rank=f=>gap(f,at)-(f.id===perch?80:changed?.includes(f.id)?36:f.id===favorite||f.id===toy?18:0);
   return layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
-    const use=affordance(f,pet);
+    const use=affordance(f,pet,layout,now);
     if(!use||used.has(f.type))return [];
     used.add(f.type);
     const visits=layout.memories?.[pet.breed]?.places.find(p=>p.id===f.id)?.n??fav[f.type]??0;
@@ -336,7 +338,7 @@ function investigate(layout,state,activity,at,random=Math.random){
   const curious=['lively','curious','mischievous','goofy'].includes(pet.personality);
   if(activity.kind==='decorate'){
     const changed=habits.news(layout,activity.at);
-    const item=layout.items.find(f=>changed?.includes(f.id)&&affordance(f,pet));
+    const item=layout.items.find(f=>changed?.includes(f.id)&&f.type!=='litter'&&affordance(f,pet));
     const chance=pet.breed==='american'?.91:curious?.56:.3;
     return item&&random()<chance?{item}:null;
   }
@@ -397,7 +399,7 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
   const fav=layout.likes[pet.breed]||{};
   const counts=new Map();
   for(const f of layout.items)counts.set(f.type,(counts.get(f.type)||0)+1);
-  const pool=layout.items.filter(f=>f.id!==last&&affordance(f,pet)).map(f=>{
+  const pool=layout.items.filter(f=>f.id!==last&&affordance(f,pet,layout,now)).map(f=>{
     const use=affordance(f,pet);
     let w=1;
     if(['rest','warm','soft','tent'].includes(use)) w=calm?6:1.05;
@@ -405,7 +407,12 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
 
     if(use==='sniff'&&breeds.byId[pet.breed]?.species==='dog')w*=1.65;
     if(use==='warm'&&state.roomC<19)w*=3;
-    if(use==='dig')w=state.poop?.has?1.6:.18;
+    // A fresh care event may cue burying. An uncleaned tray is not a
+    // persistent attraction and adding trays must not increase the urge.
+    if(use==='dig'){
+      const fresh=state.poop?.has&&now>=state.poop.at&&now-state.poop.at<600000;
+      return [f,calm?0:(fresh?1.6:.18)/counts.get(f.type)];
+    }
     if(use==='drink')w=stats.hydration<39?4.1:.65;
     if(f.type==='dish')w*=stats.fullness<42?3.8:pet.personality==='glutton'?1.6:.68;
     if(stats.boredom>58&&!calm&&['fish','climb','ball','hide'].includes(use))w*=1.94;

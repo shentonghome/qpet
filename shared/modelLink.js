@@ -72,7 +72,7 @@
       if(!Number.isInteger(item?.id)||item.id<=0||item.id>1e7||item.id===home.perch||typeof item.type!=='string'||
           !Object.hasOwn(habitat.catalog,item.type))return [];
       const use=habitat.affordance(item,s.pet);
-      if(!use||tired&&['perch','climb','high','ball','hide'].includes(use))return [];
+      if(!use||tired&&['perch','climb','high','ball','hide','dig'].includes(use))return [];
       const room=habitat.rooms.find(r=>r.id===item.room)?.name;
       const visits=Number.isInteger(item.visits)?Math.min(30,Math.max(0,item.visits)):0;
       return [{id:item.id,type:item.type,name:habitat.catalog[item.type].name,room,use,visits}];
@@ -137,6 +137,8 @@
   const examine=new Set([...resting,'stand','sniff','herd_watch','secret_look','welcome_wag','rub','nuzzle','flex_paw']);
   function appropriateAt(target,id) {
     if(!target)return true;
+    // The tray owns its brief dig-and-leave sequence, including the exit.
+    if(target.use==='dig')return false;
     if(travelMoves.has(id))return false;
     if(target.type==='mirror')return resting.has(id)||['pretty_pose','cheek_fluff'].includes(id);
     if(target.type==='hammock'||target.type==='piano')return resting.has(id);
@@ -195,7 +197,8 @@
         (kind==='awake'&&(body.安静陪伴||unavailable(attention.phase))?'现在需要安静，只返回 {"steps":[]}，不要说话或邀玩。':'')+
         (kind==='awake'&&attention.occasion===true?'有一份本地惊喜待送，请勿剧透。可选 occasionTiming 为 now 或 later（稍后再送）。':'')+
         actions+
-        (places.length?'在小窝探索时，优先考虑与当下变化、性格和需求有关的物件。会自动走过去，请勿重复走动。只写到达后的 steps，高处保持稳当。想用物件自带的玩法，steps 填 []。':''));
+        (places.length?'在小窝探索时，优先考虑与当下变化、性格和需求有关的物件。会自动走过去，请勿重复走动。只写到达后的 steps，高处保持稳当。想用物件自带的玩法，steps 填 []。':'')+
+        (places.some(f=>f.use==='dig')?'猫砂盆只供如厕，steps 填 []，随后自动离开。':''));
     if(brief){
       delete body.回忆;
       if(related.length)body.有关旧事=body.有关旧事.slice(0,1);
@@ -250,7 +253,7 @@
   const callDeadline=3350;
   const callChoices=['come','wait','stay'];
   const callGuide='你是有自己喜好的小宠物。主人邀请你，按性格、心情、体力、现在正做的事和邀请次数自己选。直觉只是参考。仅输出一个英文词：come 现在愿意，wait 稍等再去，stay 更想继续自己的事。';
-  function callTarget(layout,p,breed){
+  function callTarget(layout,p,breed,now){
     const room=habitat?.rooms.find(r=>r.id===p?.room);
     if(!room||!['place','spot'].includes(p.kind))return null;
     if(p.kind==='spot')return p.id==null?{房间:room.name,邀请:'到这里'}:null;
@@ -258,7 +261,7 @@
     const item=layout.items.find(f=>f?.id===p.id);
     if(typeof item?.type!=='string'||!Object.hasOwn(habitat.catalog,item.type)||
       !Number.isFinite(item.x)||!Number.isFinite(item.z)||habitat.roomAt(item.x,item.z)!==room)return null;
-    const use=habitat.affordance(item,{breed:breed.id,species:breed.species});
+    const use=habitat.affordance(item,{breed:breed.id,species:breed.species},layout,now);
     const visits=layout.likes?.[breed.id]?.[item.type];
     return use?{房间:room.name,邀请:habitat.catalog[item.type].name,玩法:use,
       去过几次:Number.isInteger(visits)?Math.max(0,Math.min(30,visits)):0}:null;
@@ -271,7 +274,7 @@
     if(!llm?.enabled||!callable(s,now)||!Number.isInteger(p?.recent)||p.recent<0||p.recent>4||
       !['moving','resting','curious','free'].includes(p.activity)||!callChoices.includes(p.leaning))return null;
     const breed=core.BREEDS.find(b=>b.id===s.pet.breed);
-    const target=breed&&callTarget(layout,p,breed);
+    const target=breed&&callTarget(layout,p,breed,now);
     if(!target)return null;
     const values=visibleStats(s.stats);
     const details={伙伴:breed.name,性格:core.PERSONALITIES[breed.temper].name,习惯:habitat.habits.character(breed.id),

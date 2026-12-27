@@ -2,6 +2,9 @@ QPetLocale.register(`
 QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de QPet
 桌宠画质|Desktop pet|デスクトップペット|데스크톱 펫|Mascota de escritorio|Compagnon de bureau
 小窝画质|Cozy nook|おうち|보금자리|Nido|Mon nid
+小窝背景|Nook scenery|おうちの背景|보금자리 배경|Fondo del nido|Décor du nid
+跟随伙伴|Match my pet|仲間に合わせる|친구에 맞게|Según mi mascota|Selon mon compagnon
+简洁底色|Plain backdrop|シンプルな背景|단색 배경|Fondo sencillo|Fond sobre
 小小世界画质|Little World|小さな世界|작은 세계|Pequeño mundo|Petit monde
 悬浮窗画质|Floating pet|フローティング|플로팅 펫|Mascota flotante|Compagnon flottant
 节能|Eco|省エネ|절전|Eco|Éco

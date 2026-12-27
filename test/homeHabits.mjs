@@ -14,6 +14,8 @@ import {PetAnimator} from '../renderer/animator.js';
 Object.assign(globalThis,{QPetHabitat:H,QPetCore:core,QPetPlatform:platform,document:{hidden:false}});
 const {Journey}=await import('../mobile/journey.js');
 const {HomeLife}=await import('../mobile/homeLife.js');
+globalThis.window={QPetHabitat:H,QPetCore:core,QPetPlatform:platform,QPetLocale:{register(){}}};
+const {House}=await import('../mobile/house.js');
 const noon=new Date(2026,10,12,13,5).getTime(),start={x:0,z:.4};
 const now=Date.now;
 Date.now=()=>noon;
@@ -108,7 +110,80 @@ function homeFor(breed,type){
   };
   return {house,state,config,layout,item,actions,cues,life:new HomeLife(house)};
 }
+
+function trayTrip(breed,scenario){
+  const state=core.createState(breed),layout=H.fresh(),tray=find(layout,'litter');
+  const config={experience:{quietNight:false}},walk=new Journey(layout,.29);
+  const actor={moves:{gait:{walkHz:1.16,stride:1.01}},mods:{},action:'stand',
+    avatar:{dimensions:()=>({step:.5,radius:.29})}};
+  const landings=[],visits=[];
+  const h=Object.assign(Object.create(House.prototype),{
+    age:0,enabled:true,layout,walk,book:{},game:{},world:{offset:new Vector3()},tools:{tell(){},closeTray(){}},
+    calls:{animate(){}},feet:{emit:(kind,l,w,a,p,s,id)=>landings.push(id)},
+    ui:{free:()=>true,stage:()=>true,snapshot:()=>({state,config})},
+    api:{homeMind:()=>false,homeLayout:()=>layout,homeMotion(){},homeIntent(){},
+      visitPlace(id,a){assert.equal(id,tray.id);visits.push(a);return H.noteVisit(layout,breed,tray,a);}}
+  });
+  h.life=new HomeLife(h);
+  const done=scenario==='stale'?()=>null:scenario==='desktop'?()=>true:undefined;
+  if(core.getBreed(breed).species==='dog'){
+    assert.equal(h.move(tray),false);
+    return;
+  }
+  assert.ok(h.move(tray,null,done,scenario==='call'));
+  let tick=0;
+  const frame=()=>{h.before(actor,1/30);assert.ok(++tick<760,breed+' '+scenario);};
+  while(walk.moving&&!walk.inTray)frame();
+  assert.ok(walk.inTray&&h.busy&&!h.available());
+  while(walk.moving&&walk.sequence[0].mode!=='arrive')frame();
+  frame();
+  const entered=h.age;
+  if(scenario==='desktop'){
+    const expected=h.effect;
+    for(let i=0;i<36;i++)frame();
+    h.nativeArrival(tray.id,expected);
+  }
+  if(scenario==='sleep')state.sleeping=true;
+  if(scenario==='ill')state.sick=true;
+  if(scenario==='doze')state.doze={start:noon,end:noon+12000};
+  if(scenario==='overlay')config.floating=true;
+  if(scenario==='quiet')state.preferences={quiet:true};
+  if(scenario==='touch')h.interrupt();
+  while(walk.moving||walk.inTray)frame();
+  assert.ok(h.age-entered<8,'tray trip failed to release the floor');
+  assert.equal(walk.at.y,0);
+  assert.ok(walk.space.free(walk.at)&&!walk.perch&&!h.effect);
+  assert.deepEqual(visits,scenario==='stale'?[]:['stand']);
+  if(['normal','call','desktop','quiet'].includes(scenario)){
+    assert.deepEqual(landings,[tray.id,undefined]);
+    assert.ok(H.gap(walk.at,tray)>1.2);
+    assert.ok(h.age-entered>=4.8);
+    assert.equal(h.move(tray),false);
+  }
+}
 try {
+  for(const {id,species} of core.BREEDS){
+    trayTrip(id,'normal');
+    if(species==='cat'){
+      for(const mode of ['call','desktop','stale','touch','sleep','ill','doze','overlay','quiet'])trayTrip(id,mode);
+    }
+  }
+  const old=H.fresh(),tray=find(old,'litter'),bed=find(old,'bed');
+  old.likes.siamese={litter:22,bed:3};
+  old.memories={siamese:{recent:[tray.id,bed.id],places:[{...tray,n:22},{...bed,n:3}]}};
+  const upgraded=H.clean(old),cat=core.createState('siamese');
+  assert.deepEqual(upgraded.likes.siamese,{bed:3});
+  assert.equal(H.habits.interest(upgraded,cat.pet,noon).favorite,bed.id);
+  H.noteVisit(upgraded,'siamese',tray,'stand',noon);
+  const loaded=H.clean(upgraded);
+  assert.deepEqual(loaded.likes.siamese,{bed:3});
+  assert.deepEqual(loaded.memories.siamese.recent,[bed.id]);
+  assert.ok(H.habits.trayReady(loaded,{breed:'british'},noon));
+  assert.ok(H.habits.trayReady(loaded,cat.pet,noon+1200000));
+  const trays={...loaded,items:[tray,{...tray,id:90,x:0}]};
+  assert.deepEqual(H.choices(trays,cat.pet,start,20,noon+1000),[]);
+  assert.equal(H.choose(trays,cat,start,null,()=>0,{now:noon+1000}),null);
+  assert.ok(H.choose(trays,cat,start,null,()=>0,{now:noon+1200000}));
   const archive=H.fresh();
   archive.items.pop();
   assert.equal(archive.items.length,32);
@@ -329,6 +404,9 @@ try {
   const notice=H.investigate(restored,session.state,{kind:'decorate',at:noon},start,()=>.78);
   assert.equal(notice.item.id,desk.id);
   assert.equal(H.investigate(restored,session.state,{kind:'decorate',at:noon},start,()=>.99),null);
+  assert.equal(session.visitPlace(tray.id,'lie',6),false);
+  assert.ok(session.visitPlace(tray.id,'stand',4.8));
+  assert.equal(session.visitPlace(tray.id,'stand',4.8),false);
 
   // Renderer-managed native routines and model-managed arrivals use different
   // first beats. Each route writes exactly once, stale acks write nothing.
@@ -362,6 +440,11 @@ try {
   assert.equal(world.sound,'cook');
   assert.equal(world.interest.sky,'cloud');
   assert.equal(fire('motion',{action:'roll',seconds:3}),false);
+  const trayPose=action=>fire('visit',{id:tray.id,action,seconds:4.8});
+  assert.equal(trayPose('loaf'),false);
+  assert.ok(trayPose('stand').ok);
+  assert.equal(trayPose('stand'),false);
+  assert.ok(!room.sense().items.some(f=>f.type==='litter'));
   room.set(false);
   assert.equal(room.sense(),undefined);
   console.log('Home life: 15 personalities, '+played.size+' furniture routines, gaze, motion, weather, memory, privacy, desktop arrivals and touch saves passed.');

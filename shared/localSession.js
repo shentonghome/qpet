@@ -22,6 +22,7 @@
       briefDay:typeof cfg.briefDay==='string'?cfg.briefDay.slice(0,10):'',
       bedding: ['always','off'].includes(cfg.bedding) ? cfg.bedding : 'auto',
       floatBedding:['auto','always'].includes(cfg.floatBedding)?cfg.floatBedding:'off',
+      nestBackdrop:cfg.nestBackdrop==='plain'||known(cfg.nestBackdrop)?cfg.nestBackdrop:'auto',
       littleWorld:cfg.littleWorld===true,
       roomMode: ['cool','normal','warm','custom'].includes(cfg.roomMode) ? cfg.roomMode : 'auto',
       roomTemp: Math.max(10,Math.min(36, Number(cfg.roomTemp)||23)),
@@ -181,7 +182,8 @@
     visitPlace(id,action,seconds=4,source='habitat'){
       const now=this.now(),s=this.state;
       const item=this.config.habitat.items.find(f=>f.id===id);
-      if(!item||!s||s.sleeping||s.sick||!habitat.affordance(item,s.pet)||
+      if(!item||!s||s.sleeping||s.sick||!habitat.affordance(item,s.pet,this.config.habitat,now)||
+          item.type==='litter'&&action!=='stand'||
           !Object.hasOwn(core.ACTIONS,action)||!core.planAllowed(s,action,now))return false;
       const ok=this.start({action,seconds,mode:core.ACTIONS[action].kind==='hold'?'hold':'once'},source,now,false);
       if(ok){this.notePlace(item,action);this.broadcast();}

@@ -4,6 +4,7 @@ import platform from '../shared/platform.js';
 import {FrameBudget,SurfaceFrames,styleFor,overlayRatio,overlayCadence} from '../renderer/frameBudget.js';
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
+import {portraitSamples} from '../renderer/portraitLens.js';
 import * as T from '../renderer/three.js';
 
 const upgrade=platform.preferences({quality:'fine'});
@@ -76,6 +77,12 @@ assert(!daylight({isDay:true},2).night);
 const config={weather:{enabled:true},weatherStatus:{hasData:true,fetchedAt:1000,data:{isDay:false}}};
 assert(daylight(outsideLight(config,'',1005),12).night);
 assert(!daylight(outsideLight(config,'',11000000),12).night);
+assert.equal(portraitSamples([4,2],440,640,false,false),4);
+assert.equal(portraitSamples([2],440,640,false,false),2);
+assert.equal(portraitSamples([],440,640,false,false),0);
+assert.equal(portraitSamples([4,2],900,1100,true,false),2);
+assert.equal(portraitSamples([4,2],900,1100,true,true),0);
+assert.equal(portraitSamples([4,2],2560,1600,false,false),0);
 
 globalThis.QPetHabitat=H;
 const {floorLift}=await import('../mobile/floorContact.js');

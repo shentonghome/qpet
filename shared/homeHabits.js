@@ -60,14 +60,16 @@ function clean(data,layout){
     if(!Array.isArray(row?.places))continue;
     const places=[];
     for(const p of row.places.slice(0,16)){
-      if(!items.has(p?.id)||items.get(p.id)!==p.type||places.some(q=>q.id===p.id)||
+      if(!items.has(p?.id)||items.get(p.id)!==p.type||p.type==='litter'||places.some(q=>q.id===p.id)||
           !Number.isSafeInteger(p.n)||p.n<=0)continue;
       places.push({id:p.id,type:p.type,n:Math.min(30,p.n),period:[0,1,2,3].includes(p.period)?p.period:0});
       if(places.length===8)break;
     }
-    if(!places.length)continue;
+    const lastTray=Number.isSafeInteger(row.lastTray)&&row.lastTray>0?row.lastTray:0;
+    if(!places.length&&!lastTray)continue;
     const recent=Array.isArray(row.recent)?[...new Set(row.recent.slice(0,8))].filter(k=>places.some(p=>p.id===k)).slice(0,4):[];
     memories[id]={places,recent};
+    if(lastTray)memories[id].lastTray=lastTray;
   }
   if(Object.keys(memories).length)layout.memories=memories;
   const changes=data.changes;
@@ -91,6 +93,8 @@ function news(layout,now){
 function visit(layout,breed,item,now){
   if(!Object.hasOwn(profiles,breed))return;
   const memory=((layout.memories||={})[breed]||={places:[],recent:[]});
+  // A bathroom trip does not make a favourite corner, even with several trays.
+  if(item.type==='litter'){memory.lastTray=now;return;}
   const past=memory.places.find(p=>p.id===item.id&&p.type===item.type);
   const mark={id:item.id,type:item.type,n:Math.min(30,(past?.n||0)+1),period:period(now)};
   // Keep a favourite even if the animal spends a whole afternoon exploring.
@@ -101,6 +105,10 @@ function visit(layout,breed,item,now){
   }
   memory.places=[mark,...places];
   memory.recent=[mark.id,...memory.recent.filter(i=>i!==mark.id&&places.some(p=>p.id===i))].slice(0,4);
+}
+function trayReady(layout,pet,now=Date.now()){
+  const last=layout.memories?.[pet.breed]?.lastTray;
+  return !last||now<last||now-last>=20*60000;
 }
 function interest(layout,pet,now,weather){
   const memory=layout.memories?.[pet.breed],favorite=memory?.places.filter(p=>p.n>=2).sort((a,b)=>b.n-a.n)[0];
@@ -199,5 +207,5 @@ const label=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id)?table[id]:
 const sound=id=>label(sounds,id),sceneName=id=>label(scenes,id);
 const domestic=new Set(Object.values(stories).flat().map(([action])=>action));
 function storyAction(id){return domestic.has(id);}
-return {sound,sceneName,weight,visit,clean,notice,news,character,interest,scene,availableScene,script,storyAction,sky,likes};
+return {sound,sceneName,weight,visit,clean,notice,news,character,interest,scene,availableScene,script,storyAction,sky,likes,trayReady};
 });

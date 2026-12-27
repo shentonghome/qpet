@@ -91,7 +91,7 @@ class DesktopWorld{
     if(custom===false){
       const use=approach(item,state.pet),dog=core.getBreed(state.pet.breed).species==='dog';
       const pose=['rest','soft','tent','warm'].includes(use)?dog?'lie':'loaf':
-        ['perch','high','climb'].includes(use)?'sit':use==='fish'?'look':use==='listen'?'listen':'sniff';
+        ['perch','high','climb'].includes(use)?'sit':use==='dig'?'stand':use==='fish'?'look':use==='listen'?'listen':'sniff';
       this.host.pose(pose,['lie','loaf','sit'].includes(pose)?14:4);
     }
     return withMemory===true?this.memory():true;
@@ -127,6 +127,7 @@ class DesktopWorld{
       const action=args.action;
       const story=Habitat.habits.storyAction(action)&&core.getBreedPlanToolActions(state.pet.breed).includes(action);
       if(op==='visit'&&(!approach(f,state.pet)||!places.has(action)&&!story))return false;
+      if(f?.type==='litter'&&(action!=='stand'||!Habitat.habits.trayReady(this.data.habitat,state.pet)))return false;
       if(op==='motion'&&!floorMotion.has(action)&&!story)return false;
       if(!model.canInWorld(action)||this.perch&&!model.canPerch(action)&&action!=='sharpen_claws'||
          !core.planAllowed(state,action))return false;

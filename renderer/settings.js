@@ -8,6 +8,7 @@ import {catalog} from './catalog.js';
 import { PetSound } from './sound.js';
 import { chooseTrack, tracks } from './music.js';
 import { installPickers } from './picker.js';
+import {places,placeImage} from './places.js';
 installPickers();
 const audition = new PetSound();
 const $ = (s) => document.querySelector(s);
@@ -84,7 +85,16 @@ function petDay(info) {
 function ownerDay() {
   return birthdayText(state.ownerDay?.date, state.ownerDay?.year);
 }
+function showNestSwatch() {
+  const mode=$('#inNestBackdrop').value;
+  const place=mode==='auto'?selectedBreed:mode;
+  const preview=$('#nestSwatch');
+  if(preview.dataset.place===place)return;
+  preview.dataset.place=place;
+  preview.style.backgroundImage=placeImage(place);
+}
 function updatePage() {
+  if(config.capabilities.touch)showNestSwatch();
   const b = breeds.find((item) => item.id === selectedBreed);
   const info = companions[b.id];
   const name = $('#inName').value.trim() || info.name;
@@ -357,6 +367,7 @@ function fill() {
   }
   updateSoundControls();
   selectedBreed = state.pet.breed;
+  if(touch)$('#inNestBackdrop').value=config.nestBackdrop||'auto';
   $('#ownerBirthday').value=ownerDay();
   fillLook();
   $('#inName').value = state.pet.name || '';
@@ -505,6 +516,7 @@ async function save({ floatAfterSave = false } = {}) {
     roomTemp: Number($('#inRoomTemp').value) || 23,
     petSize: $('#inPetSize input:checked').value,
     bedding: $('#inBedding').value,
+    ...(config.capabilities.touch?{nestBackdrop:$('#inNestBackdrop').value}:{}),
     ...($('#floatBeddingRow').hidden?{}:{floatBedding:$('#inFloatBedding').value}),
     autonomySeconds: Number($('#inAutoSec').value) || 45,
     sleepAutonomyMinutes: Number($('#inSleepAuto').value),
@@ -727,6 +739,12 @@ async function boot() {
   breeds = b.breeds;
   companions = b.companions;
   keeper=b.keeper;
+  if(config.capabilities.touch){
+    const backdrop=$('#inNestBackdrop');
+    for(const [breed,{title}] of Object.entries(places))backdrop.add(new Option(title,breed));
+    backdrop.onchange=showNestSwatch;
+    $('#nestBackdropRow').hidden=false;
+  }
   fill();
   let progressChanged=false,slotsChanged=false;
   function refreshProgress(){
@@ -847,7 +865,7 @@ async function boot() {
     updatePage();
   }
   qpet.onState(s=>{if(selectedBreed===s.pet.breed)refreshDiary();});
-  const tabs={family:'friends',diary:'yarn',comfort:'settings',brain:'hud',desktop:'nook'};
+  const tabs={family:'friends',diary:'diary',comfort:'settings',brain:'hud',desktop:'nook'};
   for(const el of document.querySelectorAll('nav [data-tab]'))
     el.insertAdjacentHTML('afterbegin',icon(tabs[el.dataset.tab]));
   for (const button of document.querySelectorAll('nav button'))

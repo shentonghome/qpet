@@ -2,7 +2,7 @@ import * as T from '../renderer/three.js';
 
 // Tileable relief maps. Furniture can mix a varnished foot, a fabric
 // seat and a brass button in the same geometry, using a byte per vertex.
-export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18});
+export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20});
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const value=value=>({value});
 function relief(name){
@@ -136,18 +136,25 @@ void main(){
   float strength=.26,contrast=.43;
   float id=floor(fabric+.5);
   vec3 data=vec3(0.);
-  if(id==1.||id==14.){
+  if(id==1.||id==14.||id==19.){
     vec2 grainUV=uv*vec2(.673,.98);
-    if(top&&world.y<.015)grainUV.x+=.136*floor((world.z+4.4)/.32);
+    // Offset each cut board independently, with the stagger from floors().
+    if(id==19.){
+      float row=floor((local.z+4.4)/.32);
+      float col=floor((local.x+6.-.53*mod(row,3.))/1.6);
+      grainUV+=row*vec2(.247,.123)+col*vec2(.189,.367);
+    }
     if(id==14.)grainUV=grainUV.yx;
     data=pattern(oak,grainUV);
-    strength=.37;contrast=1.27;spec=.089;shine=34.;
+    strength=.29;contrast=1.13;spec=.089;shine=34.;
+    if(id==19.){strength=.22;contrast=1.4;spec=.07+.088*data.z;shine=47.;}
     if(id==14.){strength=.62;contrast=1.1;spec=.015;}
   }else if(id==2.||id==12.||id==13.||id==17.){
     data=pattern(linen,uv*(id==13.?2.17:2.83));
-    if(id==12.)data=.22*data+.91*pattern(boucle,uv*2.66);
-    else if(id==13.)data+=.49*pattern(boucle,uv*2.36);
-    strength=.6;contrast=1.21;fiber=id==12.?.41:.28;
+    if(id==12.)data=.36*data+.74*pattern(boucle,uv*4.24);
+    else if(id==13.)data+=.34*pattern(boucle,uv*3.15);
+    strength=.48;contrast=id==12.?.77:1.09;fiber=id==12.?.45:.26;
+    spec=.0;
     if(id==12.||id==17.){
       vec3 gap=world-dent.xyz;float g=exp(-9.*dot(gap.xz,gap.xz))*(1.-smoothstep(.083,.21,abs(gap.y)));
       n.xz-=gap.xz*(21.*dent.w*g);
@@ -182,18 +189,43 @@ void main(){
     spec=id==5.?.73:id==3.?.24:.016;
     shine=id==5.?71.:42.;
     if(id==9.){contrast=.73;strength=.48;}
+    if(id==20.){
+      if(quality>.5)data+=.48*pattern(limestone,uv*.85);
+      contrast=.82;strength=.24;spec=.25;shine=58.;
+    }
     if(id==11.){data=pattern(limestone,uv*1.547);contrast=1.46;strength=.51;spec=.047+.39*climate.z*step(3.6,world.z);}
   }
   if(quality>.5){
     n=normalize(n+strength*(u*data.x+v*data.y));
   }
   vec3 tint=albedo*(1.+contrast*data.z);
+  if(top&&(id==19.||id==20.)){
+    // Round over only the last few millimetres. Fade out subpixel relief
+    // in the overview so a camera move cannot make grout or joints flicker.
+    bool tile=id==20.;
+    vec2 pitch=tile?vec2(3.7/8.,4./9.):vec2(1.6,.32);
+    vec2 grid=local.xz+vec2(tile?-2.3:6.,4.4);
+    if(!tile)grid.x-=.53*mod(floor(grid.y/.32),3.);
+    vec2 cell=fract(grid/pitch)-.5;
+    vec2 edge=(.5-abs(cell))*pitch;
+    vec2 pixel=fwidth(local.xz);
+    vec2 slope=(1.-smoothstep(vec2(.002),vec2(tile?.015:.009),edge))*
+      (1.-smoothstep(vec2(.003),vec2(.037),pixel));
+    float bevel=max(slope.x,slope.y);
+    n.xz+=sign(cell)*slope*(tile?.29:.19);
+    n=normalize(n);
+    tint*=1.-bevel*(tile?.14:.27);
+    spec*=1.+bevel*.84;
+  }
   vec3 eye=normalize(cameraPosition*meter+home-world);
   vec3 l=normalize(vec3(climate.xy,-1.08));
   float side=clamp(dot(n,l)*.59+.42,0.,1.);
   float facing=clamp(dot(eye,n),0.,1.);
   float gleam=pow(max(0.,dot(normalize(l+eye),n)),shine)*spec;
-  float indoors=1.-smoothstep(3.53,3.72,world.z);
+  // Bounds in metres. Orbiting or lifting the camera must not turn the
+  // house into distant scenery, even in the portrait editor.
+  vec2 outside=abs(world.xz-vec2(0.,-.4))-vec2(6.,4.);
+  float indoors=1.-smoothstep(-.09,.13,max(outside.x,outside.y));
   float direct=1.,shadow=0.,sunbeam=0.;
   vec3 tintSky=sky;
   if(placed>.5){
@@ -212,16 +244,20 @@ void main(){
     // Open-sky fill stays cool. Daylight filtering through the windows is
     // slightly amber, with a warmer, shallower beam towards dusk.
     float air=1.-indoors;
-    vec3 bounce=mix(vec3(.085,.037,.017),vec3(.13,.172,.234),.5+.5*n.y);
-    tintSky*=vec3(.482,.438,.489)+bounce+.098*air;
+    float night=1.-smoothstep(.1,.31,sun);
+    vec3 bounce=mix(vec3(.086,.047,.026),vec3(.144,.174,.192),.5+.5*n.y);
+    vec3 indoorSky=mix(sky,vec3(dot(sky,vec3(.21,.72,.07))),.82*night);
+    tintSky=mix(indoorSky,sky,air)*(vec3(.484,.45,.438)+bounce+.076*air);
+    tintSky+=indoors*night*vec3(.079,.061,.04);
     tintSky+=sunbeam*mix(vec3(.698,.47,.236),vec3(.679,.534,.334),air);
     tintSky+=.109*max(0.,n.z)+.042*side;
+    tintSky*=1.-air*night*vec3(.56,.39,.18);
     tintSky*=1.-shadow*(1.-smoothstep(.035,.56,world.y))*.7;
     if(air>.01){
       if(id==4.||id==16.){
         vec2 patchUV=world.xz*.137+vec2(.006*time,0.);
         float leafShade=smoothstep(-.168,.149,pattern(grass,patchUV).z);
-        tint*=.792+.245*leafShade;
+        tint*=mix(vec3(.68,.78,.82),vec3(1.12,1.04,.93),leafShade);
       }
       float snow=climate.w*smoothstep(.04,.73,n.y+data.z*.35)*(id==16.?.49:1.);
       tint=mix(tint,vec3(.806,.871,.952),snow*air*(id==6.?.18:.88));
@@ -237,26 +273,28 @@ void main(){
     for(int i=0;i<4;i++){
       vec3 delta=emitters[i]-world;
       float d=dot(delta,delta);
-      float fall=max(0.,1.-d*(i==0?.137:.245));
+      float fall=max(0.,1.-d*(i==0?.125:.178));
+      if(fall<=0.)continue;
       float flame=i==0?1.+.073*sin(time*6.5)+.048*sin(time*9.8):.86-.42*sun;
       vec3 dir=normalize(delta+vec3(.0001));
       float k=fall*fall*flame*(.134+.88*max(0.,dot(n,dir)));
-      diffuse+=k*vec3(.698,.235,.045)*(.193+tint);
+      vec3 bulb=i==0?vec3(.698,.235,.045):vec3(.666,.384,.141);
+      diffuse+=k*bulb*(.178+tint);
       gleam+=spec*flame*fall*pow(max(0.,dot(n,normalize(dir+eye))),shine*.68);
     }
   }
   // Window, ground and horizon reflected in ceramic glaze, glass and brass.
-  if(id==3.||id==5.||id==6.||id==15.){
+  if(id==3.||id==5.||id==6.||id==15.||id==20.){
     vec3 r=reflect(-eye,n);
     float horizon=smoothstep(-.21,.08,r.y);
     float stripe=softrect(r.x+.53*r.y-.38,.147,.071);
     vec3 reflected=mix(vec3(.29,.165,.104),vec3(.432,.638,.882),horizon)*sky;
-    reflected+=vec3(.77,.71,.56)*stripe*(.2+.8*max(0.,r.y));
+    reflected+=vec3(.77,.71,.56)*stripe*(.2+.8*max(0.,r.y))*(.19+.81*sun);
     if(id==5.)diffuse=diffuse*.62+reflected*tint*(.54+.54*rim);
     else diffuse=mix(diffuse,reflected,id==15.?.59:id==6.?.18+.61*rim:.032+.19*rim);
   }
   diffuse+=(.23+.89*sun*direct)*vec3(1.,.936,.853)*gleam;
-  if(id==1.&&top&&world.y<.03){
+  if(id==19.&&top){
     vec3 r=reflect(-eye,n);
     float bounce=softrect(r.x+.47*r.y-.166,.29,.197)*(.25+.75*direct);
     diffuse+=vec3(.13,.104,.072)*sun*bounce*pow(1.-facing,1.7);
@@ -288,8 +326,12 @@ void main(){
       diffuse*=1.-ao*vec3(.96,1.,.93)*smoothstep(.17,.88,n.y)*(1.-smoothstep(.0,.34,contact.z));
     }
   }
-  float haze=smoothstep(4.1,19.,length(cameraPosition*meter+home-world))*(.23+.25*climate.z+.26*climate.w);
-  if(placed>.5)diffuse=mix(diffuse,vec3(.68,.76,.89)*sky,haze);
+  if(placed>.5){
+    float border=max(abs(world.x)-6.2,abs(world.z-2.05)-6.61);
+    float haze=smoothstep(.0,9.,border)*(.275+.21*max(climate.z,climate.w));
+    vec3 horizon=mix(vec3(.075,.19,.235),vec3(.685,.751,.8),smoothstep(.1,.31,sun));
+    diffuse=mix(diffuse,horizon*sky,haze);
+  }
   gl_FragColor=vec4(diffuse,1.);
   #include <colorspace_fragment>
 }`;

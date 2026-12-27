@@ -93,6 +93,11 @@ const legacy=JSON.stringify({...old,companions:slots});
   assert.deepEqual(recovered.keeper.slots,keeper.slots);
   assert.equal(recovered.companions.golden.petState.pet.name,guest.pet.name);
   const plain=await archive.pack(room);
+  assert.equal((await archive.unpack(plain)).config.nestBackdrop,'auto');
+  for(const [choice,expected] of [['plain','plain'],['orange','orange'],['unknown','auto']]){
+    const packed=await archive.pack({...room,config:{...prefs,nestBackdrop:choice}});
+    assert.equal((await archive.unpack(packed)).config.nestBackdrop,expected);
+  }
   assert.doesNotMatch(plain,/秘密|私人记忆|不导出/);
   assert.equal((await archive.unpack(plain)).state.life.met,old.life.met);
   assert.deepEqual((await archive.unpack(plain)).keeper,keeper);

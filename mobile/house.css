@@ -16,8 +16,8 @@
 .touch.index.in-world:not(.floating):not(.docked){
   background:linear-gradient(#9fcfe0,#ffecc9 58%,#c2d699);
 }
-.touch.index.in-world[data-sky=dusk]:not(.floating):not(.docked){background:linear-gradient(#af9cd0,#ffd3a1 48%,#e5b791)}
-.touch.index.in-world[data-sky=night]:not(.floating):not(.docked){background:radial-gradient(ellipse at 30% 60%,#cebada,#9295c4 56%,#475885)}
+.touch.index.in-world[data-sky=dusk]:not(.floating):not(.docked){background:linear-gradient(#d99d74,#ffd3a1 48%,#e5b791)}
+.touch.index.in-world[data-sky=night]:not(.floating):not(.docked){background:linear-gradient(#273e46,#536467 42%,#8b704f 78%,#614f3b)}
 .touch.index.in-world[data-sky=wet]:not(.floating):not(.docked){background:linear-gradient(#9bbaca,#e5eff0 65%,#aeccac)}
 .touch.index #room{color:var(--walnut);font:650 14px/1.3 system-ui,"Microsoft Yahei",sans-serif}
 .touch.index #room [hidden]{display:none!important}

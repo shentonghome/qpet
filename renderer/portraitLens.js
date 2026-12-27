@@ -15,6 +15,20 @@ function buffer(w,h,type,depth=false){
   if(depth)rt.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
   return rt;
 }
+// Only matching counts for the colour and depth attachments are safe.
+// A driver's global MAX_SAMPLES may not apply to floating-point colour.
+function supportedSamples(gl,format){
+  const counts=f=>gl.getInternalformatParameter(gl.RENDERBUFFER,f,gl.SAMPLES)||[];
+  const colors=counts(format),depths=counts(gl.DEPTH_COMPONENT24);
+  return [4,2].filter(n=>colors.includes(n)&&depths.includes(n));
+}
+export function portraitSamples(counts,w,h,mobile,room){
+  // Bound the extra storage for the pet. The large world buffer instead
+  // uses its own resolution budget. The Android overlay bypasses this pass.
+  if(room)return 0;
+  const budget=mobile?2400000:5500000;
+  return counts.find(n=>n*w*h<=budget)||0;
+}
 // Downsample highlights in linear light. Two low-resolution passes keep the
 // radius in screen space, independently of the pet's size and device DPI.
 const filter=`
@@ -86,16 +100,15 @@ void main(){
   }
   vec3 halo=texture2D(light,uv0).rgb;
   rgb+=halo*bloom*(1.-min(1.,dot(rgb,vec3(.135))));
-  // Soft shoulder, honey highlights and subtly cooler shadows.
+  // Soft shoulder and a small amount of warmth in bright light.
   vec3 excess=max(vec3(0.),rgb-.76);
   rgb=min(rgb,vec3(.76))+excess/(1.+3.48*excess);
   rgb=max(vec3(.0),rgb);
   vec3 c=sRGBTransferOETF(vec4(rgb,1.)).rgb;
   float y=dot(c,vec3(.28,.59,.13));
-  c=mix(vec3(y),c,1.052);
-  c+=vec3(.021,.009,.002)*smoothstep(.41,.98,y);
-  c+=vec3(.011,.009,.034)*(1.-smoothstep(.0,.55,y));
-  c=(c-.42)*1.045+.422;
+  c=mix(vec3(y),c,1.018);
+  c+=vec3(.012,.007,.002)*smoothstep(.41,.98,y);
+  c=(c-.42)*1.022+.422;
   vec2 edge=uv0-.5;
   c*=1.-style.w*smoothstep(.089,.59,dot(edge,edge));
   // Electron and the Android overlay both composite premultiplied alpha.
@@ -110,6 +123,7 @@ export class PortraitLens{
       planes:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11)});
     this.supported=renderer.capabilities.isWebGL2;
     this.hdr=this.supported&&renderer.extensions.has('EXT_color_buffer_float');
+    this.samples=new Map();
   }
   free(){
     for(const target of [this.frame,this.a,this.b])target?.dispose();
@@ -117,11 +131,17 @@ export class PortraitLens{
     this.blur.material.uniforms.source.value=null;
     for(const key of ['source','depthMap','light'])this.out.material.uniforms[key].value=null;
   }
-  resize(w,h,rich){
-    if(this.frame&&this.frame.width===w&&this.frame.height===h&&this.rich===rich)return;
-    this.free();this.rich=rich;
+  resize(w,h,rich,mobile,room){
     const type=this.hdr&&rich?T.HalfFloatType:T.UnsignedByteType;
+    if(!room&&!this.samples.has(type)){
+      const gl=this.renderer.getContext();
+      this.samples.set(type,supportedSamples(gl,type===T.HalfFloatType?gl.RGBA16F:gl.RGBA8));
+    }
+    const samples=portraitSamples(this.samples.get(type),w,h,mobile,room);
+    if(this.frame&&this.frame.width===w&&this.frame.height===h&&this.rich===rich&&this.frame.samples===samples)return;
+    this.free();this.rich=rich;
     this.frame=buffer(w,h,type,true);
+    this.frame.samples=samples;
     const smallW=Math.max(2,Math.ceil(w/5)),smallH=Math.max(2,Math.ceil(h/5));
     this.a=buffer(smallW,smallH,type);this.b=buffer(smallW,smallH,type);
   }
@@ -141,7 +161,7 @@ export class PortraitLens{
     }
     const {x:w,y:h}=r.getDrawingBufferSize(this.size);
     if(!w||!h)return;
-    this.resize(w,h,rich);
+    this.resize(w,h,rich,mobile,room);
     const prev=r.getRenderTarget();
     try{
       u.w=1;
@@ -157,7 +177,8 @@ export class PortraitLens{
       }
       const c=this.out.material.uniforms;
       c.source.value=this.frame.texture;c.depthMap.value=this.frame.depthTexture;
-      c.light.value=this.b.texture;c.bloom.value=effect?(day.night?.167:day.dusk?.128:.097):0;
+      c.light.value=this.b.texture;
+      c.bloom.value=effect?(room?(day.night?.097:day.dusk?.112:.087):.058):0;
       c.pixel.value.set(1/w,1/h);c.planes.value.set(camera.near,camera.far);
       const distance=room?room.range/room.scale:camera.position.length();
       c.style.value.set(distance,room?.aperture&&effect?Math.min(14,h*(rich?.009:.005))*room.aperture:0,

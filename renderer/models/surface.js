@@ -1,6 +1,6 @@
 import * as T from '../three.js';
 import {coatPlan} from '../miniDetail.js';
-import {portraitLight,windowKey} from '../daylight.js';
+import {paintedRGB,portraitLight,windowKey} from '../daylight.js';
 import { V, TAU, PI, clamp, lerp } from '../math.js';
 const { sin, cos, abs, sqrt, max, pow, min } = Math;
 
@@ -54,7 +54,7 @@ export function makeStudio(S, transfer) {
     // scene-linear lens. Tiny windows without an offscreen pass stay direct.
     const i=f.lastIndexOf('}');
     const fragmentShader='uniform vec4 portraitLight; uniform vec3 windowKey;\n'+f.slice(0,i)+`
-      if(portraitLight.w>.5)gl_FragColor.rgb=pow(max(vec3(0.),gl_FragColor.rgb),vec3(2.18));
+      ${paintedRGB}
     }`;
     return new T.ShaderMaterial({vertexShader:v,fragmentShader,uniforms:{...uniforms,portraitLight,windowKey},...more});
   }
@@ -295,11 +295,13 @@ void main(){
  float golden=pow(clamp(dot(n,windowDir)*.7+.32,0.,1.),2.45);
  float blue=pow(max(0.,dot(n,normalize(vec3(-windowDir.x,.4,-.53)))),2.);
  float shade=1.-smoothstep(-.48,.81,dot(n,normalize(vec3(windowDir.x,.73,.43))));
- c*=mix(vec3(1.025,1.,.98),vec3(.835,.874,.98),shade*(.58+moon*.35));
- c*=mix(vec3(1.),vec3(.766,.749,.902),moon);
+ // Indoor fill stays neutral at night. Confine cool skylight to the rim
+ // so that a white coat stays white even on the shaded side.
+ c*=mix(vec3(1.022,1.,.978),vec3(.866,.887,.904),shade*(.58+moon*.11));
+ c*=1.-.124*moon;
  c+=portraitLight.x*(vec3(1.,.68,.335)*(.051+edgeLight*.59)*golden+
-      vec3(.392,.765,1.)*blue*(.077+.19*moon+edgeLight*.113));
- c+=vec3(.177,.062,.013)*portraitLight.z*(.35+.65*golden)+vec3(.033,.011,.008)*moon*(1.-shade);
+      vec3(.627,.859,1.)*blue*(.035+edgeLight*(.105+.06*moon)));
+ c+=vec3(.177,.062,.013)*portraitLight.z*(.35+.65*golden)+vec3(.024,.018,.012)*moon*(1.-shade);
  #ifdef HAIR
   // White undercoats pick up the window, sky and backlight at once.
   // Roll off bright neutral fibres before conversion, including direct
@@ -605,7 +607,7 @@ void main(){
  c+=vec3(.41,.36,.27)*pow(max(0.,dot(r,normalize(vec3(.75,.3,.56)))),22.);
  c+=vec3(.62,.55,.36)*pow(1.-f,3.);
  c*=.9+.1*n.y;
- c*=mix(vec3(1.),vec3(.91,.88,1.04),portraitLight.y);
+ c*=1.-.094*portraitLight.y;
  c+=vec3(.54,.277,.064)*portraitLight.z*pow(max(0.,r.z),4.);
  gl_FragColor=vec4(c,1.);
 }`,

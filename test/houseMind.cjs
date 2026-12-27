@@ -96,6 +96,14 @@ for(const breed of core.BREEDS){
   // Species, body state and the current view are authoritative even when
   // a response references furniture from an earlier visit.
   assert.equal(run(s,proposal('litter',[])).destination,dog?undefined:target('litter'));
+  if(!dog){
+    for(const kind of ['awake','chat']){
+      const bad={destination:target('litter'),steps:['stand','sit','lie','loaf','sleep','knead'],reply:'好呀'};
+      const plan=performance(JSON.stringify(bad),s,kind,midday,45,{},home);
+      assert.equal(plan.destination,target('litter'));
+      assert.deepEqual(plan.steps,[],'a tray always uses its own short visit');
+    }
+  }
   const moves=['run','come','wander','hop','head_tilt'];
   for(const name of ['tree','desk','fridge','sofa']){
     const reply=JSON.stringify({destination:target(name),steps:moves,watch:'chat',onReply:'run'});

@@ -30,6 +30,33 @@ html,body.touch {
     linear-gradient(165deg, var(--room-tint, #dfede5), #fffbef 82%);
 }
 .touch.index #toolFx { display: none !important; }
+#nestBackdrop { display:none; }
+.touch.index:not(.floating):not(.docked):not(.in-world):not(.pc-world) #nestBackdrop:not([hidden]) {
+  display:block;position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-position:50% 54%;background-size:cover;background-repeat:no-repeat;
+}
+#nestBackdrop::after{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(#ffedc30a,#fff2d62e 42%,#fff1da1c);
+}
+#nestBackdrop[data-light=dusk]::after{
+  background:linear-gradient(#b9562324,#ffb75029 44%,#65381921);
+}
+#nestBackdrop[data-light=night]::after{
+  background:linear-gradient(#12283199,#22343973 47%,#3f301d4a 74%,#382d2366);
+}
+#nestBackdrop[data-light=wet]::after{
+  background:linear-gradient(#385c683d,#e6f0f130 66%,#e9e4d824);
+}
+.touch.settings #nestBackdropRow:not([hidden]){
+  display:grid;grid-template-columns:70px minmax(0,1fr);gap:5px 13px;align-items:center;
+}
+.touch.settings #nestSwatch{
+  grid-row:span 2;width:70px;height:78px;border-radius:12px;
+  border:3px solid #fffdf2;box-shadow:0 0 0 1px #c69869,0 2px 4px #63331525;
+  background:linear-gradient(#fffaf0,#fae5ca) 50% 20%/cover;
+}
+.touch.settings #inNestBackdrop{min-width:0;margin:0}
 .touch.index #room { color: #215649; }
 .touch.index #room button {
   font: inherit;
