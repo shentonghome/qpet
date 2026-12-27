@@ -5,3 +5,6 @@ check success
 windows success
 mac success
 linux success
+publish=failure
+see run=52104319657
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":null,"failed":["Match APK, verify release draft digests and publish"],"name":"publish"}]
