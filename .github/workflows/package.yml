@@ -1,189 +1,88 @@
-name: QPet 0.11.0 desktop and Android
+name: Finalize QPet 0.11.0 signed release
 on:
   push:
-    branches: ['qpet-ship-v0110-1']
-    paths-ignore: ['.delivery/SHA256SUMS.txt.sig']
+    branches: ['qpet-ship-v0110-2']
 permissions:
   contents: read
-defaults:
-  run:
-    shell: bash
-env:
-  SOURCE: 8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1
 jobs:
-  start:
+  publish:
     if: github.event.created && github.repository == 'shentonghome/qpet'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          fetch-depth: 2
-      - name: Confirm exact source and signed APK
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$SOURCE"
-          git diff --exit-code "$SOURCE" HEAD -- . ':(exclude).delivery' ':(exclude).github/workflows/package.yml'
-          test "$GITHUB_REF_NAME" = 'qpet-ship-v0110-1'
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$SOURCE"
-          test -z "$(git ls-remote origin refs/tags/v0.11.0)"
-          python3 -B .delivery/apk.py join-signed "$RUNNER_TEMP/QPet-0.11.0-android.apk"
-          (cd "$RUNNER_TEMP" && sha256sum -c "$GITHUB_WORKSPACE/.delivery/expected.txt")
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          printf 'source=%s\nrun=%s\n' "$SOURCE" "$GITHUB_RUN_ID" > .delivery/receipt
-          git add .delivery/receipt
-          git commit -m "Start native release builds"
-          git push origin HEAD:refs/heads/qpet-ship-v0110-1
-  check:
-    needs: start
-    runs-on: ubuntu-24.04
-    timeout-minutes: 48
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '22.x'
-          package-manager-cache: false
-      - name: Build and verify check
-        id: run
-        run: |
-          export LC_ALL=C
-          bash .delivery/build.sh check
-  windows:
-    needs: start
-    runs-on: windows-2022
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '22.x'
-          package-manager-cache: false
-      - name: Build and verify windows
-        id: run
-        run: |
-          export LC_ALL=C
-          bash .delivery/build.sh windows
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qpet-windows
-          path: out/QPet-*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-  mac:
-    needs: start
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '22.x'
-          package-manager-cache: false
-      - name: Build and verify mac
-        id: run
-        run: |
-          export LC_ALL=C
-          bash .delivery/build.sh mac
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qpet-mac
-          path: out/QPet-*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-  linux:
-    needs: start
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '22.x'
-          package-manager-cache: false
-      - name: Build and verify linux
-        id: run
-        run: |
-          export LC_ALL=C
-          bash .delivery/build.sh linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: qpet-linux
-          path: out/QPet-*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-  publish:
-    if: always() && needs.start.result == 'success'
-    needs: [start,check,windows,mac,linux]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: qpet-ship-v0110-1
           fetch-depth: 2
-      - name: Verify build statuses
+      - name: Verify existing build, signed SHA-256 list and draft archives
+        shell: bash
         env:
-          BUILDS: ${{ toJSON(needs) }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$GITHUB_SHA"
-          git diff --exit-code "$GITHUB_SHA" HEAD -- . ':(exclude).delivery/receipt'
+          repo=shentonghome/qpet
+          test "$(git rev-parse HEAD^)" = 'cbed99a870b9bb309987b40ac105fd76625cb93a'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --exit-code HEAD^ HEAD -- . ':(exclude).github/workflows/package.yml' ':(exclude).delivery/SHA256SUMS.txt.sig'
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = '8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1'
+          test -z "$(git ls-remote origin refs/tags/v0.11.0)"
+          gh api repos/$repo/actions/runs/52104319657 --jq .head_sha | grep -Fx '013960c774dfe4a62bb020fe7358be2c1ec7cb51'
+          gh api repos/$repo/actions/runs/52104319657/jobs > "$RUNNER_TEMP/jobs.json"
+          jq -e '[.jobs[]|select(.conclusion=="success")|.name]|sort==["check","linux","mac","start","windows"]' "$RUNNER_TEMP/jobs.json"
+          cd .delivery
+          openssl dgst -sha256 -verify ../assets/release-public.pem -signature SHA256SUMS.txt.sig <(printf 'QPet update for shentonghome/qpet v0.11.0\n'; cat SHA256SUMS.txt)
+          gh api repos/$repo/releases/499507226 > "$RUNNER_TEMP/current.json"
           python3 - <<'PY'
-          import json,os
-          status=json.loads(os.environ["BUILDS"])
-          with open(".delivery/receipt","a") as out:
-              for key,v in status.items():
-                  print(key,v['result'],file=out)
-          assert all(x['result']=='success' for x in status.values())
+          import hashlib,json,subprocess,pathlib,os
+          p=pathlib.Path
+          meta=json.loads((p(os.environ['RUNNER_TEMP'])/'current.json').read_text())
+          draft=json.loads(p('draft.json').read_text())
+          assert meta['author']['login']=='github-actions[bot]' and meta['id']==499507226==draft['id']
+          assert meta['tag_name']=='v0.11.0' and meta['draft'] and not meta['prerelease']
+          assert meta['target_commitish']=='8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1' and meta['name']=='QPet 0.11.0'
+          assert meta['body'].replace('\r\n','\n').strip()==p('notes.md').read_text().strip()
+          expected={a['name']:a for a in draft['assets']}
+          assert len(expected)==len(meta['assets'])==7
+          checks={l[66:]:l[:64] for l in p('SHA256SUMS.txt').read_text().splitlines()}
+          assert len(checks)==6
+          checks['SHA256SUMS.txt']=hashlib.sha256(p('SHA256SUMS.txt').read_bytes()).hexdigest()
+          assert set(expected)==set(checks)=={a['name'] for a in meta['assets']}
+          for a in meta['assets']:
+              n=a['name']
+              assert all(a[k]==v for k,v in expected[n].items())
+              assert a['state']=='uploaded' and a['digest']=='sha256:'+checks[n]
+              raw=subprocess.check_output(['gh','api','repos/shentonghome/qpet/releases/assets/'+str(a['id']),'-H','Accept: application/octet-stream'])
+              assert len(raw)==a['size'] and hashlib.sha256(raw).hexdigest()==checks[n]
+              print('Verified',n,flush=True)
           PY
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          pattern: qpet-*
-          merge-multiple: true
-          path: out
-      - name: Match APK, verify release draft digests and publish
-        id: deliver
+      - name: Add signature, check all eight assets, publish verified draft
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          bash .delivery/build-publish.sh 2>&1 | tee "$RUNNER_TEMP/publish.log"
-      - name: Record results
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUTCOME: ${{ steps.deliver.outcome }}
-        run: |
-          set -euo pipefail
-          echo "publish=$OUTCOME" >> .delivery/receipt
-          if test -s .delivery/released; then
-            cat .delivery/released >> .delivery/receipt
-            cat out/SHA256SUMS.txt >> .delivery/receipt
-          else
-            printf 'see run=%s\n' "$GITHUB_RUN_ID" >> .delivery/receipt
-          fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '[.jobs[] | {name,conclusion,failed:[.steps[]|select(.conclusion=="failure")|.name]}]' >> .delivery/receipt || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .delivery/receipt
-          git commit -m "Record native release checks and digests"
-          git push origin HEAD:refs/heads/qpet-ship-v0110-1
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = '8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1'
+          test -z "$(git ls-remote origin refs/tags/v0.11.0)"
+          gh release upload v0.11.0 .delivery/SHA256SUMS.txt.sig
+          api=repos/shentonghome/qpet/releases/499507226
+          gh api "$api" > "$RUNNER_TEMP/signed.json"
+          python3 - <<'PY'
+          import os,pathlib,hashlib,json
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          current=json.loads((root/'current.json').read_text())
+          signed=json.loads((root/'signed.json').read_text())
+          assert all(signed[k]==current[k] for k in ['id','tag_name','draft','prerelease','target_commitish','body'])
+          assets={a['name']:a for a in signed['assets']}
+          assert len(signed['assets'])==len(assets)==8
+          for a in current['assets']:
+              assert all(assets[a['name']][k]==a[k] for k in ['state','id','digest','size'])
+          b=pathlib.Path('.delivery/SHA256SUMS.txt.sig').read_bytes()
+          sig=assets['SHA256SUMS.txt.sig']
+          assert sig['state']=='uploaded' and sig['size']==len(b)==384 and sig['digest']=='sha256:'+hashlib.sha256(b).hexdigest()
+          PY
+          gh api -X PATCH "$api" -F draft=false -f make_latest=true --jq '.html_url'
+          gh api repos/shentonghome/qpet/releases/tags/v0.11.0 --jq '{tag_name,draft,prerelease,target_commitish,html_url,assets:[.assets[]|{name,size,digest,state}]}' > "$RUNNER_TEMP/receipt.json"
+          jq -e '.draft==false and .prerelease==false and .target_commitish=="8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1" and (.assets|length==8)' "$RUNNER_TEMP/receipt.json"
+          test "$(git ls-remote origin refs/tags/v0.11.0 | cut -f1)" = '8fbfa95cb00f6ed658bc32d04d18abaf59e8ddc1'
