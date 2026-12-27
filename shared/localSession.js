@@ -163,18 +163,20 @@
     gardenAct(req){return garden.act(this,req);}
     furnish(draft){
       if(!this.state||draft?.version!==1||!Array.isArray(draft.items))return false;
-      const layout=habitat.clean(draft);
+      // Visits may have landed after the editor opened. Preserve the live
+      // memories, while accepting a deliberate cleanup of visual traces.
+      const old=this.config.habitat;
+      const layout=habitat.clean({...draft,likes:old.likes,memories:old.memories,changes:old.changes});
       if(layout.items.length!==draft.items.length||!new habitat.Floor(layout,.36).connected())return false;
       if(layout.items.filter(f=>f.type==='hammock').length>this.config.garden.stock.hammock)return false;
-      const old=this.config.habitat;
+      habitat.habits.notice(layout,old,this.now());
       this.config.habitat=layout;
       if(!this.persist(true)){this.config.habitat=old;return false;}
       this.invalidateMind();
       return true;
     }
-    notePlace(item){
-      const likes=this.config.habitat.likes[this.state.pet.breed]||={};
-      likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
+    notePlace(item,action){
+      habitat.noteVisit(this.config.habitat,this.state.pet.breed,item,action,this.now());
     }
     visitPlace(id,action,seconds=4,source='habitat'){
       const now=this.now(),s=this.state;
@@ -182,7 +184,7 @@
       if(!item||!s||s.sleeping||s.sick||!habitat.affordance(item,s.pet)||
           !Object.hasOwn(core.ACTIONS,action)||!core.planAllowed(s,action,now))return false;
       const ok=this.start({action,seconds,mode:core.ACTIONS[action].kind==='hold'?'hold':'once'},source,now,false);
-      if(ok){this.notePlace(item);this.broadcast();}
+      if(ok){this.notePlace(item,action);this.broadcast();}
       return ok;
     }
     surroundings(){
@@ -210,7 +212,7 @@
         if(!this.queue.length)return false;
         const acted=this.performNext(this.now(),source);
         const item=this.config.habitat.items.find(f=>f.id===plan.destination);
-        if(acted&&item)this.notePlace(item);
+        if(acted&&item)this.notePlace(item,this.active?.action);
         this.broadcast();
         return acted;
       });
@@ -332,30 +334,33 @@
       if(changed||res.ok)this.broadcast();
       return res;
     }
-    startToy(mode) {
+    startToy(id) {
+      const item=this.config.habitat.items.find(f=>f.id===id);
+      if(!item||habitat.catalog[item.type].use!=='ball'||!this.home?.inRoom)return false;
       this.revision++;
       const now=this.now(), s=this.state;
       core.mind.resolveOffer(s,now,'play');
       agency.observe(s,'play',now);
       core.noteInteraction(s,now);
       this.queue=[];
-      this.start({action:mode==='stroll'?'stand':'sit',seconds:100,mode:'hold'},'toy',now,false);
+      this.start({action:'sit',seconds:100,mode:'hold'},'toy',now,false);
+      this.notePlace(item,'sit');
       this.broadcast();
+      return true;
     }
-    endToy(hits,mode) {
+    endToy(hits) {
       const now=this.now(), s=this.state;
-      const played=hits>=(mode==='stroll'?5:1) && !s.sleeping && !s.sick;
+      const played=hits>=1 && !s.sleeping && !s.sick;
       if (played) {
         this.credit('play',now);
-        this.notice(mode==='stroll'?'一起散步结束了':'和主人玩完了毛球',now);
+        this.notice('和主人玩完了球',now);
       }
       if (played && now-(s.life.lastCare.play||0)>90000) {
         core.recordCare(s,'play',now);
         s.stats.boredom=Math.max(0,s.stats.boredom-9);
         s.stats.mood=Math.min(100,s.stats.mood+4);
         s.stats.energy=Math.max(0,s.stats.energy-2);
-        core.pushEvent(s,mode==='stroll'? '跟着你的方向，一起散了会儿步' :
-          '和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
+        core.pushEvent(s,'和你把球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
       }
       if (s.behavior?.source==='toy') {
         this.active=null;

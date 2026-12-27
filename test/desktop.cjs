@@ -33,11 +33,17 @@ function launch() {
     for (const phase of ['save', 'restore']) {
       const child = spawnSync(require('electron'), [__filename], {
         env: { ...process.env, QPET_TEST_ROOT: root, QPET_TEST_PHASE: phase },
-        timeout: 100000,
+        // The save pass plays complete guest and comfort animations and
+        // restarts the rig several times. Allow the same process watchdog
+        // as the welcome suite, without relaxing any interaction deadlines.
+        timeout: 180000,
         encoding: 'utf8',
         windowsHide: true
       });
-      if (child.error) throw child.error;
+      if (child.error) {
+        console.error(phase,child.stdout,child.stderr);
+        throw child.error;
+      }
       assert.equal(child.status, 0, phase + ': ' + child.stdout + '\n' + child.stderr);
       assert.ok(fs.existsSync(path.join(root, phase + '.ok')), phase + ' did not finish');
       const data = JSON.parse(fs.readFileSync(record, 'utf8'));
@@ -82,7 +88,13 @@ function launch() {
 
 async function check(win, phase) {
   win.webContents.setAudioMuted(true);
-  const run = (js) => win.webContents.executeJavaScript(js);
+  const run = async (js) => {
+    try {return await win.webContents.executeJavaScript(js);}
+    catch(error){
+      console.error('Desktop renderer failed in',phase,js.trim().slice(0,128));
+      throw error;
+    }
+  };
   const api = (js) => run('window.qpet.' + js);
   async function checkSounds() {
     const out = await win.webContents.executeJavaScript(`(async()=>{
@@ -178,10 +190,16 @@ async function check(win, phase) {
       clickCount: 1
     });
     const wait = require('node:timers/promises').setTimeout;
-    await wait(810);
+    // The 560 ms hold is followed by a main-process window resize. Wait
+    // for the visible menu, not header nodes left over from a previous hold.
+    const deadline=Date.now()+1900;
+    await wait(580);
+    while(Date.now()<deadline&&!await run("!!document.querySelector('#radialMenu:not(.hidden) header')"))
+      await wait(40);
+    await wait(170);
     const info = await run(`(()=>{
       const panel=document.querySelector('#radialMenu');
-      if (!panel.querySelector('header')) return {error:'no menu', expected:'${expected}', classes:document.body.className, dim:[innerWidth,innerHeight], message:document.getElementById('err').textContent};
+      if (panel.classList.contains('hidden')||!panel.querySelector('header')) return {error:'no menu',hold:!document.getElementById('holdRing').classList.contains('hidden'),focus:document.hasFocus(), expected:'${expected}', classes:document.body.className, dim:[innerWidth,innerHeight], message:document.getElementById('err').textContent};
       const items=Array.from(panel.querySelectorAll('.radial-item'));
       const center=panel.querySelector('header').getBoundingClientRect();
       const origin=[center.x+center.width/2,center.y+center.height/2];

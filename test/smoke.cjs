@@ -55,7 +55,8 @@ try {
     stdio: 'inherit'
   });
   if (child.error) throw child.error;
-  assert.ok(fs.statSync(report).mtimeMs > before, 'missing new smoke report');
+  assert.ok(fs.existsSync(report) && fs.statSync(report).mtimeMs > before,
+    'missing new smoke report (exit '+child.status+', signal '+child.signal+')');
   const { res, settings, brain, data, logs } = JSON.parse(fs.readFileSync(report, 'utf8'));
   assert.ok(!brain?.error, brain?.error);
   assert.equal(res?.errAfter, '', res?.error || res?.err);

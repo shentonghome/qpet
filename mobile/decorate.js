@@ -1,5 +1,6 @@
 import {palette} from './craft.js';
 import {charm} from './charms.js';
+import './traceLabels.js';
 const H=window.QPetHabitat;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const categories=['休息','陈设','厨房','玩乐','花园','地毯','墙和地板'];
@@ -53,7 +54,9 @@ export class Decorate{
             <div class="paintStrip">${swatches('color')}</div>
             ${frame('studioTurn','turn','旋转')}${frame('studioStore','storage','收起来')}
           </div>
-          <p id="editHint">拖动家具摆放，点下方添加</p>
+          <div id="editHint"><span>拖动家具摆放，点下方添加</span>
+            <button type="button" id="studioTidy" hidden>${charm('tidy')}<span>打扫一下</span></button>
+          </div>
           <div class="bins">${categories.map((c,i)=>'<button type="button" data-cat="'+i+'">'+c+'</button>').join('')}</div>
           <div id="catalog"></div>
         </div>
@@ -72,6 +75,7 @@ export class Decorate{
     $('#studioCancel').onclick=()=>this.discard();
     $('#studioSave').onclick=()=>this.save();
     $('#studioUndo').onclick=()=>this.undo();
+    $('#studioTidy').onclick=()=>this.tidy();
     $('#studioTurn').onclick=()=>this.turn();
     $('#studioStore').onclick=()=>this.store();
     $('.bins').onclick=e=>{
@@ -182,6 +186,8 @@ export class Decorate{
     this.home.effect=null;
     this.closeTray();this.tell(null);
     this.draft=clone(this.home.layout);
+    this.breed=this.ui.snapshot().state.pet.breed;
+    this.swept=false;
     this.originalSupport=this.home.layout.items.find(f=>f.id===this.home.walk.perch?.id);
     this.history=[];
     this.open=true;
@@ -195,7 +201,14 @@ export class Decorate{
     const active=!!(this.open&&!config.floating&&!config.paused&&!config.docked);
     document.body.classList.toggle('arranging',active);
     this.$('#studio').hidden=!active;
-    this.drag=null;
+    if(!active){
+      if(this.drag?.target){
+        this.world.position(this.drag.target);
+        this.world.select(this.drag.target);
+      }
+      this.contacts?.clear();
+      this.drag=null;
+    }
   }
   discard(){
     if(!this.open)return;
@@ -217,6 +230,7 @@ export class Decorate{
     if(!this.open||saving!==this.draft)return;
     if(!ok)return this.ui.toast('没有保存成功，请再试一次');
     if(this.history.length)this.ui.foley?.('finish');
+    if(this.swept)this.world.traces?.trail.reset();
     this.home.owner={kind:'decorate',at:Date.now()};
     this.home.layout=this.api.homeLayout();
     const j=this.home.walk;
@@ -240,7 +254,10 @@ export class Decorate{
     this.world.select(f);
     const $=this.$;
     $('#furnitureTools').hidden=!f;$('#editHint').hidden=!!f;
-    if(!f)return;
+    if(!f){
+      $('#studioTidy').hidden=!this.draft||this.swept||!(this.draft.traces?.[this.breed]||this.world.traces?.trail.marks.length);
+      return;
+    }
     $('#furnitureName').textContent=H.catalog[f.type].name;
     for(const b of this.root.querySelectorAll('[data-color]'))b.setAttribute('aria-pressed',String(+b.dataset.color===f.color));
     $('#studioTurn').disabled=H.catalog[f.type].type==='round';
@@ -260,22 +277,37 @@ export class Decorate{
     }
   }
   change(){
-    this.history.push(clone(this.draft));
+    this.history.push({draft:clone(this.draft),swept:this.swept});
     if(this.history.length>36)this.history.shift();
     this.$('#studioUndo').disabled=false;
   }
   undo(){
     if(!this.history.length)return;
-    this.draft=this.history.pop();
+    const previous=this.history.pop();
+    this.draft=previous.draft;this.swept=previous.swept;
     this.world.setLayout(this.draft);this.select(null);
     this.tab(this.category);
     this.$('#studioUndo').disabled=!this.history.length;
     this.ui.foley?.('store');
   }
+  tidy(){
+    if(!this.open||this.saving||this.swept||this.breed!==this.ui.snapshot().state.pet.breed)return;
+    this.change();
+    window.QPetTraces.tidy(this.draft,this.breed);
+    this.swept=true;
+    this.select(null);
+    this.ui.foley?.('paint');
+    this.ui.toast('毛毛和脚印扫好了，玩偶也收好啦');
+  }
   store(){
     if(!this.selection)return;
     this.change();
     this.draft.items=this.draft.items.filter(i=>i!==this.selection);
+    if(this.draft.traces){
+      const marks=window.QPetTraces.clean(this.draft.traces,this.draft);
+      if(marks)this.draft.traces=marks;
+      else delete this.draft.traces;
+    }
     this.select(null);
     this.world.setLayout(this.draft);
     this.ui.foley?.('store');
@@ -335,7 +367,7 @@ export class Decorate{
     this.ui.foley?.('paint');
   }
   bind(pad){
-    const points=new Map();
+    const points=this.contacts=new Map();
     const status=()=>{
       const [a,b]=points.values();
       return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,r:Math.max(20,Math.hypot(a.x-b.x,a.y-b.y))};

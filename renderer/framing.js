@@ -5,7 +5,14 @@ import { windowAngle } from './windowWatch.js';
 import { retrieves, discFlight, discRadius } from './disc.js';
 
 // The welcome carousel and room share the same GPU budget on large tablets.
-export function stagePixelRatio(width, height, dpr, touch, quality='auto') {
+export function stagePixelRatio(width, height, dpr, touch, quality='auto',world=false) {
+  // The floating window is tiny. An indoor scene on a large PC monitor is
+  // not a phone surface and should be allowed a native-resolution floor.
+  if(world&&!touch){
+    const [scale,ceiling,mp]=({battery:[1,1.2,1.45],auto:[1.21,2,3.7],fine:[1.56,2.4,6.2],ultra:[2,3,9.2]})[quality]||[1.21,2,3.7];
+    return Math.min((dpr||1)*scale,ceiling,Math.sqrt(mp*1e6/(width*height)));
+  }
+  if(quality==='ultra')return Math.min((dpr||1)*(touch?1.25:2.1),3.5,Math.sqrt((touch?4350000:7200000)/(width*height)));
   if(quality==='battery')return Math.min(dpr||1,1.2,Math.sqrt(540000/(width*height)));
   if(quality==='fine')return Math.min((dpr||1)*(touch?1:1.65),2.5,Math.sqrt(2550000/(width*height)));
   if (!touch) return Math.min((dpr || 1) * 1.45, 2);

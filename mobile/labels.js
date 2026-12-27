@@ -1,12 +1,9 @@
 window.QPetLocale.register(`
-拖动毛线球，或点击传球|Drag the yarn or click to pass|毛糸をドラッグ、またはクリックでパス|털실을 끌거나 클릭해서 패스|Arrastra el ovillo o haz clic para pasarlo|Fais glisser la pelote ou clique pour la lancer
-手指拨球，或轻点传球|Flick or tap to pass|指ではじくかタップでパス|손으로 굴리거나 톡 눌러 패스|Desliza o toca para pasar|Fais rouler la pelote ou touche pour la lancer
+拖动球，或点击传球|Drag the ball or click to pass|ボールをドラッグ、またはクリックでパス|공을 끌거나 클릭해서 패스|Arrastra la pelota o haz clic para pasarla|Fais glisser la balle ou clique pour la lancer
+手指拨球，或轻点传球|Flick or tap to pass|指ではじくかタップでパス|손으로 굴리거나 톡 눌러 패스|Desliza o toca para pasar|Fais rouler la balle ou touche pour la lancer
 轻轻倾斜，或轻点传球|Tilt gently or tap to pass|そっと傾けるかタップでパス|살짝 기울이거나 톡 눌러 패스|Inclina un poco o toca para pasar|Incline doucement ou touche pour lancer
 接球 {0} 次|Catches · {0}|キャッチ {0} 回|공 잡기 {0}회|Atrapadas · {0}|Réceptions · {0}
-一起走了 {0} 步|Steps together · {0}|一緒に {0} 歩|함께 {0}걸음|Pasos juntos · {0}|Pas ensemble · {0}
-轻倾设备带路，也可以点地面|Tilt or tap the ground|端末を傾けるか地面をタップ|기울이거나 바닥을 눌러요|Inclina o toca el suelo|Incline ou touche le sol
-点点地面，带它走一走|Tap the ground to walk|地面をタップしてお散歩|바닥을 눌러 산책해요|Toca el suelo para pasear|Touche le sol pour te promener
-点地面带伙伴散步|Tap the ground to walk together|地面をタップして一緒にお散歩|바닥을 눌러 함께 산책해요|Toca el suelo para pasear juntos|Touche le sol pour te promener avec ton ami
+一起接了 {0} 次球|Catches together · {0}|一緒に {0} 回キャッチ|함께 공을 {0}번 받았어요|Atrapadas en equipo · {0}|Réceptions ensemble · {0}
 花圃|Garden|花畑|텃밭|Huerto|Potager
 花圃与制作|Garden & crafts|畑と手作り|텃밭과 만들기|Huerto y taller|Potager et atelier
 没有这个配方|Recipe not found|レシピが見つかりません|레시피가 없어요|No existe esa receta|Recette introuvable
@@ -33,7 +30,7 @@ window.QPetLocale.register(`
 请在布置里找个空位放吊床|Make room for the hammock in Decorate|模様替えでハンモックの場所を空けてね|꾸미기에서 해먹 자리를 비워 주세요|Haz sitio para la hamaca en Decorar|Fais de la place pour le hamac dans Décorer
 吊床已经摆好了|The hammock is ready|ハンモックを置いたよ|해먹을 놓았어요|La hamaca está lista|Le hamac est prêt
 小小世界|Little World|小さな世界|작은 세계|Pequeño mundo|Petit monde
-回小窝|Cozy nook|おうちに戻る|보금자리로|Al nido|Mon nid
+回小窝|Cozy nook|おうち|보금자리로|Al nido|Mon nid
 暖炉客厅|Fireside|暖炉の居間|거실|Salón|Salon
 云朵卧室|Bedroom|雲の寝室|침실|Dormitorio|Chambre
 奶油厨房|Kitchen|キッチン|주방|Cocina|Cuisine
@@ -56,9 +53,6 @@ window.QPetLocale.register(`
 让我歇歇嘛|Let me rest a bit|ひと休みさせてね|좀 쉴래요|Quiero descansar|Je me repose un peu
 耳朵听见了，爪爪没动|I heard you. My paws didn’t.|耳には届いたけど、足はまだだよ|귀는 들었는데 발은 그대로예요|Te oí, mis patas aún no|Mes oreilles ont compris, mes pattes hésitent
 我还想在这里待一会儿|I’ll stay here a little longer|もう少しここにいるね|여기 조금 더 있을래요|Me quedo un poco más|Je reste encore un peu
-停下来闻一闻|Stopping to sniff|ちょっとクンクン|잠깐 킁킁|Olfateando|Je renifle
-轻倾或点地面，唤它来散步|Tilt or tap the floor to call|傾けるか床をタップして呼ぶ|기울이거나 바닥을 눌러 불러요|Inclina o toca para llamar|Incline ou touche le sol pour appeler
-点点地面，唤它来散步|Tap the floor to call|床をタップして呼ぶ|바닥을 눌러 불러요|Toca para llamar|Touche le sol pour appeler
 俯瞰房间|Room view|見渡す|한눈에 보기|Vista general|Vue d’ensemble
 布置|Decorate|模様替え|꾸미기|Decorar|Décorer
 取消|Cancel|キャンセル|취소|Cancelar|Annuler
@@ -97,6 +91,7 @@ window.QPetLocale.register(`
 小熊窝|Bear bed|くまのベッド|곰돌이 집|Cuna de oso|Lit ourson
 花瓣软垫|Petal cushion|花びらクッション|꽃잎 방석|Cojín de flor|Coussin fleur
 长凳|Bench|ベンチ|벤치|Banco|Banc
+落地镜|Standing mirror|姿見|전신 거울|Espejo de pie|Miroir sur pied
 橡木圆桌|Oak table|丸テーブル|참나무 탁자|Mesa de roble|Table en chêne
 写字台|Desk|机|책상|Escritorio|Bureau
 绘本书架|Bookshelf|本棚|책장|Estantería|Bibliothèque

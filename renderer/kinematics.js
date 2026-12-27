@@ -421,10 +421,11 @@ export function poseRig(rig, p, t, phase, motion) {
     }
   }
   // Transfer weight from the outer paws to the shoulder before inverting.
+  const tumble=S.dog&&p.tumbling?p.tumbling*smooth(.052,.229,weight)*clamp(fold):0;
   if (weight > 0.00001) {
     kit.position.y = max(
       kit.position.y,
-      face.supportHeight(kit.quaternion),
+      face.supportHeight(kit.quaternion)-.048*tumble,
       0.613 * abs(sin(angle)) + 0.172 * weight
     );
   }
@@ -437,7 +438,13 @@ export function poseRig(rig, p, t, phase, motion) {
   // settle the spine into the floor independently of the head's pivot.
   const settle = smooth(0.28, 0.676, weight) * reclining;
   const above = kit.position.y + torso.position.x * sin(angle) + torso.position.y * cos(angle);
-  const drop = settle * max(0, above - (0.897 + 0.71 * (width - 1) - 0.109 * p.bellyUp));
+  let drop = settle * max(0, above - (0.897 + 0.71 * (width - 1) - 0.109 * p.bellyUp));
+  if(tumble){
+    // Carve out just enough space to compress the coat. The head and back
+    // share weight independently without stretching the neck or lifting paws.
+    const coat=S.breed==='samoyed'||S.breed==='bichon'?.048:.023;
+    drop=lerp(drop,max(0,above-rig.back.supportRadius(angle)-coat),tumble);
+  }
   const lower = V(-sin(angle) * drop, -cos(angle) * drop, 0);
   if (drop > 0) {
     for (const pos of [front, rear, chest.position, torso.position, ribbon.position]) pos.add(lower);

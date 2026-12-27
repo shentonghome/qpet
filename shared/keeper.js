@@ -33,7 +33,7 @@
   const types={
     pet:'touch',pat:'touch',nuzzle:'touch',rub:'touch',nose_touch:'touch',
     shake_hands:'handshake',highfive:'handshake',uncover:'touch',
-    tease:'play',pom:'play',bat_ball:'play',duck:'play',hide_box:'play',stroll:'play',yarn:'play'
+    tease:'play',pom:'play',bat_ball:'play',duck:'play',hide_box:'play',yarn:'play'
   };
   const group=id=>Object.hasOwn(types,id)?types[id]:Object.hasOwn(groups,id)?id:'trick';
   function today(day=0) {

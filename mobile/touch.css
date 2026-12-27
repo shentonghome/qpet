@@ -67,26 +67,17 @@ html,body.touch {
 }
 #roomProfile small { font-size: 12px; margin-top: 4px; opacity: 0.85; }
 #room #roomPreferences { width: 46px; height: 46px; background: #fffef6cc; }
-.touch.index #room :is(#roomYarn,#roomWalk) {
-  height: 43px; padding: 0 13px; gap: 5px; margin: 0 7px 0 auto; background:#fffef6cc;
-  font-size:13px; font-weight:600;
-}
 #room #roomProfile { min-width:0; gap:5px; }
 #roomProfile > span { min-width:0; }
 #roomProfile small { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
-.touch.index #room #roomWalk { margin-left:0; }
-.touch.index #room :is(#roomYarn,#roomWalk,#roomPreferences) { flex-shrink:0; }
-:is(#roomYarn,#roomWalk) svg { width:23px; height:23px; }
+.touch.index #room #roomPreferences { flex-shrink:0; }
 @media (max-width:421px) {
-  #room :is(#roomYarn,#roomWalk) span { display:none; }
-  .touch.index #room :is(#roomYarn,#roomWalk) { width:43px; padding:0; }
   #roomProfile b { max-width:38vw; }
 }
 #yarnPad, #yarnScore, #yarnHint,
 .playing-yarn .room-top, .playing-yarn .room-actions,
 .touch.index[data-parcel] :is(.room-top,.room-actions),
-.touch.index.playing-yarn :is(.poop-btn, #emote, #bubble), .touch.index:has(#firstSteps:not([hidden])) #room :is(#roomYarn,#roomWalk),
-.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(#roomYarn,#roomWalk) { display:none; }
+.touch.index.playing-yarn :is(.poop-btn, #emote, #bubble) { display:none; }
 .playing-yarn #yarnPad {
   display:block; position:absolute; inset:0; z-index:12; touch-action:none; outline:none;
 }

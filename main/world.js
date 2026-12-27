@@ -6,6 +6,7 @@ const Habitat=require('../shared/habitat');
 const Garden=require('../shared/garden');
 const {LocalSession}=require('../shared/localSession');
 const model=require('../shared/modelLink');
+const core=require('../shared/petCore');
 const clone=value=>JSON.parse(JSON.stringify(value));
 const activities=new Set(['plant','waterPlants','harvest','cook','craft','serve','decorate']);
 const floorMotion=new Set(['stand','look','sharpen_claws','sniff','listen']);
@@ -35,7 +36,7 @@ class DesktopWorld{
     this.reset();
   }
   reset(){
-    this.arrival=null;this.serial++;
+    this.arrival=null;this.serial++;this.story=null;this.heard=null;
     this.location={x:0,z:.4};
     this.perch=null;this.occupied=false;this.activity=null;this.toy=null;
   }
@@ -60,8 +61,8 @@ class DesktopWorld{
     if(!state)return;
     const {x,z}=this.location;
     const ownerActivity=this.activity?.until>Date.now()?this.activity.id:'';
-    return {room:Habitat.roomAt(x,z).id,perch:this.perch||undefined,ownerActivity,
-      items:Habitat.choices(this.data.habitat,state.pet,{x,z},28)};
+    return Habitat.sense(this.data.habitat,state.pet,{x,z},{perch:this.perch||undefined,ownerActivity,
+      weather:this.host.weather?.(),story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
   }
   requestVisit(id,windowEnd,callback){
     const {state}=this.host.current();
@@ -73,7 +74,7 @@ class DesktopWorld{
     this.host.send({type:'visit',token,id,serial:this.serial});
     return true;
   }
-  finishVisit({token,success,id}){
+  finishVisit({token,success,id,withMemory}){
     const job=this.arrival,{state}=this.host.current();
     if(!job||job.token!==token)return false;
     this.arrival=null;
@@ -81,21 +82,31 @@ class DesktopWorld{
     if(!success||id!==job.id||!this.active||Date.now()>job.until||state.sleeping||state.sick||
       state.pet.breed!==job.breed||!approach(item,state.pet)||!this.host.connected()||!this.host.present())return false;
     this.occupied=false;
-    this.note(item,state);
-    if(job.callback()===false){
-      const use=approach(item,state.pet),dog=require('../shared/petCore').getBreed(state.pet.breed).species==='dog';
+    const custom=job.callback();
+    if(withMemory===true&&custom==null)return false;
+    // Renderer-managed native choreography records its own first accepted
+    // beat. Neither retries nor later beats may increment the visit count.
+    if(custom===false&&withMemory===true)return {ok:true,native:true};
+    this.note(item,state,state.activity);
+    if(custom===false){
+      const use=approach(item,state.pet),dog=core.getBreed(state.pet.breed).species==='dog';
       const pose=['rest','soft','tent','warm'].includes(use)?dog?'lie':'loaf':
         ['perch','high','climb'].includes(use)?'sit':use==='fish'?'look':use==='listen'?'listen':'sniff';
       this.host.pose(pose,['lie','loaf','sit'].includes(pose)?14:4);
     }
-    return true;
+    return withMemory===true?this.memory():true;
   }
-  note(item,state){
-    const prior=this.data.habitat.likes[state.pet.breed]||={};
-    prior[item.type]=Math.min(30,1+(prior[item.type]||0));
+  memory(){
+    const {likes,memories,traces}=this.data.habitat;
+    return {ok:true,records:{likes,memories,traces}};
+  }
+  note(item,state,action){
+    Habitat.noteVisit(this.data.habitat,state.pet.breed,item,action);
     this.host.changed();
   }
-  report({x,z,perch,occupied}){
+  report({x,z,perch,occupied,story,sound}){
+    if(Habitat.habits.sound(sound))this.heard={id:sound,until:Date.now()+30000};
+    this.story=typeof story==='string'&&Habitat.habits.script(story)?story:null;
     if(Number.isFinite(x)&&Number.isFinite(z)&&x>=-6&&x<=6&&z>=-4.4&&z<=8.4)this.location={x,z};
     this.perch=this.data.habitat.items.find(f=>f.id===perch)?.id||null;
     this.occupied=occupied===true;
@@ -113,18 +124,25 @@ class DesktopWorld{
     if(op==='motion'||op==='visit'){
       if(state.sleeping||state.sick||!Number.isFinite(args.seconds))return false;
       const f=op==='visit'&&this.data.habitat.items.find(i=>i.id===args.id);
-      if(op==='visit'&&(!approach(f,state.pet)||!places.has(args.action)))return false;
-      if(op==='motion'&&!floorMotion.has(args.action))return false;
-      if(!model.canInWorld(args.action))return false;
-      if(f)this.note(f,state);
-      this.host.pose(args.action,Math.min(40,Math.max(1,args.seconds)));
-      return true;
+      const action=args.action;
+      const story=Habitat.habits.storyAction(action)&&core.getBreedPlanToolActions(state.pet.breed).includes(action);
+      if(op==='visit'&&(!approach(f,state.pet)||!places.has(action)&&!story))return false;
+      if(op==='motion'&&!floorMotion.has(action)&&!story)return false;
+      if(!model.canInWorld(action)||this.perch&&!model.canPerch(action)&&action!=='sharpen_claws'||
+         !core.planAllowed(state,action))return false;
+      if(this.host.pose(action,Math.min(40,Math.max(1,args.seconds)))===false)return false;
+      if(f)this.note(f,state,action);
+      return f&&args.withMemory===true?this.memory():true;
     }
     if(op==='toy'){
-      if(!['stroll','yarn'].includes(args.mode))return false;
+      if(args.mode!=='yarn')return false;
       if(args.start===true){
-        if(this.toy||state.sleeping||state.sick)return false;
+        const item=this.data.habitat.items.find(f=>f.id===args.id);
+        if(!item||Habitat.catalog[item.type].use!=='ball'||this.toy||state.sleeping||state.sick||
+            state.doze||state.stats.energy<16)return false;
         this.toy=args.mode;this.host.intent();this.host.toy(true,args.mode,0);
+        this.note(item,state,'sit');
+        if(args.withMemory===true)return this.memory();
       }else{
         if(!this.toy||args.mode!==this.toy)return false;
         this.toy=null;

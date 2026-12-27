@@ -97,6 +97,25 @@ async function nativeFrame(w,label,exercise=false) {
       return button.width>0&&button.bottom<=innerHeight&&document.body.scrollWidth<=innerWidth;
     })()`);
     assert.equal(ok,true,'small-screen adoption controls');
+    // A narrow desktop can use the stacked card. Both the irreversible
+    // adoption notice and the action must fit without a hidden scrollbar.
+    if(content.height>=570){
+      const minimum=w.getMinimumSize();
+      try{
+        w.setMinimumSize(490,400);
+        w.setContentSize(584,570);
+        await waitUntil(()=>Math.abs(w.getContentBounds().width-584)<=2&&
+          Math.abs(w.getContentBounds().height-570)<=2,'narrow album');
+        await w.webContents.executeJavaScript('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))))');
+        await snap(w,'welcome-narrow');
+        const visible=await w.webContents.executeJavaScript(`['#slotTerms','#adopt'].every(id=>{
+          const el=document.querySelector(id),r=el.getBoundingClientRect();
+          return el.textContent.trim()&&r.width>0&&r.height>0&&r.top>=0&&r.bottom<=innerHeight&&
+            r.left>=0&&r.right<=innerWidth&&document.body.scrollWidth<=innerWidth;
+        })`);
+        assert.equal(visible,true,'narrow adoption notice and controls');
+      }finally{w.setMinimumSize(...minimum);}
+    }
     w.setBounds(bounds);
   }
 }

@@ -183,12 +183,44 @@ function fillLook() {
      (info.birthZone?' 初遇时区 '+info.birthZone:'');
   previewLook();
 }
+let fittingParked=false;
+// Android keeps the entire settings iframe (including unsaved inputs) while
+// the WebView moves to the overlay. Its document may still report visible.
+const panelChecks=new Set();
+function syncPanels(){for(const check of panelChecks)check();}
+function watchPanel(panel,resume,pause){
+  let active=false;
+  const visible=()=>!panel.hidden&&!document.hidden&&!window.frameElement?.hidden&&
+    !fittingParked&&!config?.paused&&!config?.floating;
+  const check=()=>{
+    const now=visible();
+    if(now===active)return;
+    active=now;
+    if(active)resume();
+    else pause?.();
+  };
+  panelChecks.add(check);
+  new MutationObserver(check).observe(panel,{attributeFilter:['hidden']});
+  queueMicrotask(check);
+  return ()=>active&&visible();
+}
+document.addEventListener('visibilitychange',syncPanels);
+window.parkFitting=hidden=>{
+  if(hidden===fittingParked)return;
+  fittingParked=hidden;
+  if(hidden){
+    clearTimeout(renderLookTimer);
+    fitting?.dispose();
+    fitting=null;
+  }else previewLook();
+  syncPanels();
+};
 function previewLook() {
   clearTimeout(renderLookTimer);
-  if($('#family').hidden||!selectedBreed)return;
+  if(fittingParked||window.frameElement?.hidden||$('#family').hidden||!selectedBreed)return;
   renderLookTimer=setTimeout(async()=>{
     const module=await import('./fitting.js');
-    if($('#family').hidden||!selectedBreed)return;
+    if(fittingParked||window.frameElement?.hidden||$('#family').hidden||!selectedBreed)return;
     if(performance.now()<holdFittingUntil){previewLook();return;}
     fitting ||= module.createFitting($('#fitting'));
     fitting.tryOn(selectedBreed,currentLook());
@@ -314,6 +346,10 @@ async function listen() {
 
 function fill() {
   const prefs = window.QPetPlatform.preferences(config.experience);
+  const touch=!!config.capabilities.touch;
+  $('#floatingQualityRow').hidden=!touch;
+  $('#petQualityRow span').textContent=touch?'小窝画质':'桌宠画质';
+  $('#petQualityRow select').setAttribute('aria-label',touch?'小窝画质':'桌宠画质');
   window.qpetI18n.apply(prefs.language,true);
   for (const el of preferenceFields) {
     if (el.type !== 'checkbox') el.value = prefs[el.dataset.pref];
@@ -692,11 +728,18 @@ async function boot() {
   companions = b.companions;
   keeper=b.keeper;
   fill();
+  let progressChanged=false,slotsChanged=false;
+  function refreshProgress(){
+    if(slotsChanged)buildBreedGrid();
+    else if(progressChanged)family.rank(keeper);
+    progressChanged=slotsChanged=false;
+  }
+  const familyOpen=watchPanel($('#family'),refreshProgress);
   qpet.onProgress?.(receipt=>{
-    const grew=receipt.progress.slots.length!==keeper.slots.length;
+    if(receipt.progress.slots.length!==keeper.slots.length)slotsChanged=true;
     keeper=receipt.progress;
-    if(grew)buildBreedGrid();
-    else family.rank(keeper);
+    progressChanged=true;
+    if(familyOpen())refreshProgress();
   });
   setupAbout(qpet,config.version);
   if(qpet.backup) {
@@ -768,7 +811,7 @@ async function boot() {
   $('#voiceMood').onchange=()=>{ $('#hearVoice').textContent='听叫声'; };
   $('#hearMusic').onclick = listenMusic;
   setupLab();
-  setupUsage(qpet);
+  setupUsage(qpet,watchPanel);
   window.addEventListener('pagehide', () => { audition.stop(); endMusic(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { audition.stop(); endMusic(); }
@@ -783,17 +826,27 @@ async function boot() {
     }
     if (c.debug.enabled !== config.debug.enabled) $('#inDebugEnabled').checked = c.debug.enabled;
     if (c.debug.camera !== config.debug.camera) $('#inDebugCamera').checked = c.debug.camera;
+    const visibilityChanged=c.floating!==config.floating||c.paused!==config.paused;
     config = c;
+    if(visibilityChanged)queueMicrotask(syncPanels);
     $('#debugLink').hidden=!config.debug?.unlocked;
   });
-  qpet.onState((s) => {
-    if (!$('#diary').hidden && selectedBreed === s.pet.breed) {
-      qpet.bootstrap().then((b) => {
-        companions = b.companions;
-        updatePage();
-      });
+  let diaryRequest=0;
+  const diaryOpen=watchPanel($('#diary'),refreshDiary);
+  async function refreshDiary(){
+    if(!diaryOpen())return;
+    const id=++diaryRequest;
+    let data;
+    try{data=await qpet.bootstrap();}
+    catch(error){
+      if(id===diaryRequest&&diaryOpen())showErr(error);
+      return;
     }
-  });
+    if(id!==diaryRequest||!diaryOpen())return;
+    companions=data.companions;
+    updatePage();
+  }
+  qpet.onState(s=>{if(selectedBreed===s.pet.breed)refreshDiary();});
   const tabs={family:'friends',diary:'yarn',comfort:'settings',brain:'hud',desktop:'nook'};
   for(const el of document.querySelectorAll('nav [data-tab]'))
     el.insertAdjacentHTML('afterbegin',icon(tabs[el.dataset.tab]));
@@ -812,11 +865,6 @@ async function boot() {
       $('main').scrollTop = 0;
       if(button.dataset.tab==='family')previewLook();
       button.scrollIntoView({block:'nearest',inline:'nearest'});
-      if (button.dataset.tab === 'diary')
-        qpet.bootstrap().then((x) => {
-          companions = x.companions;
-          updatePage();
-        });
     };
   $('nav').addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -844,7 +892,7 @@ async function boot() {
       if(i>=0)visible[i+dir]?.click();
     });
   }
-  modelDraft=connection(qpet,b);
+  modelDraft=connection(qpet,b,watchPanel);
   $('#btnSaveSettings').onclick = () => save();
   $('#showGuide').onclick = () => qpet.showGuide();
   const close=async()=>{await window.flushPreferences();qpet.closeSettings();};

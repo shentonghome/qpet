@@ -26,6 +26,10 @@ final class ModelUsage extends SQLiteOpenHelper {
         return n;
     }
     private static Long first(Long one, Long two){return one==null?two:one;}
+    // Records are occasional and both entry points run on worker threads.
+    // Close the helper after each operation: an all-day overlay should not
+    // keep the SQLite page cache or open file handles while the UI is idle.
+    // SQLiteOpenHelper reopens on the next call, after releasing this lock.
     synchronized void record(long at,JSONObject cfg,String kind,JSONObject u) {
         try {
             JSONObject row=new JSONObject().put("at",at).put("model",cfg.getString("model")).put("kind",kind)
@@ -44,6 +48,7 @@ final class ModelUsage extends SQLiteOpenHelper {
             db.delete("calls","stamp<=?",new String[]{String.valueOf(at-WEEK)});
             db.execSQL("INSERT INTO calls VALUES(?,?)",new Object[]{at,row.toString()});
         }catch(Exception ignored){unsaved=true;}
+        finally{close();}
     }
 
     synchronized JSONObject read(){
@@ -57,5 +62,6 @@ final class ModelUsage extends SQLiteOpenHelper {
             }
             return report.put("rows",rows).put("unsaved",unsaved);
         }catch(Exception ignored){return null;}
+        finally{close();}
     }
 }

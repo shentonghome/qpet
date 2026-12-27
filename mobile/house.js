@@ -1,6 +1,7 @@
 import './labels.js';
 import {Journey} from './journey.js';
-import {Calls,willingToFollow} from './invitation.js';
+import {HomeLife} from './homeLife.js';
+import {Calls} from './invitation.js';
 import {Footfalls} from './footfalls.js';
 import {HomeView} from './homeView.js';
 import {Decorate} from './decorate.js';
@@ -35,6 +36,7 @@ export class House {
     this.ui=ui;this.api=api;this.root=root;
     this.layout=api.homeLayout();
     this.calls=new Calls();
+    this.life=new HomeLife(this);
     this.feet=new Footfalls(ui);
     this.walk=new Journey(this.layout,.29);
     this.world=new HomeView(ui.scene,this.layout,ui.view);
@@ -72,8 +74,6 @@ export class House {
       this.api.saveConfig({littleWorld:this.enabled});
     };
     root.querySelector('#roomHeart').onclick=()=>api.openSettings('brain');
-    root.querySelector('#roomWalk').onclick=()=>this.start('stroll');
-    root.querySelector('#roomYarn').onclick=()=>this.start('yarn');
     api.connectHome(this);
     api.onReset(p=>{
       if(p?.outfitOnly)return;
@@ -83,14 +83,22 @@ export class House {
       this.walk=new Journey(this.layout,.29);
       this.recenter();
       this.effect=null;this.lastId=null;this.owner=null;this.lastDoze=0;
+      this.life.reset();
       this.delay=42;
     });
     api.onConfig(c=>{
+      if(c.floating||c.docked||c.paused){
+        this.shedRoom(c.floating||c.docked?4000:14000);
+      }else if(this.enabled){
+        clearTimeout(this.unload);
+        this.unload=null;
+      }
       if(this.tools.open)this.tools.pause(c);
       if(c.settingsOpen||c.paused||c.floating||c.docked){
         this.calls.cancel();if(this.observing)this.observe(false);
       }
       if(c.paused||c.floating||c.docked){
+        this.life.stop();this.life.reset();
         this.world.hide();
         if(this.lens){this.lens.clearViewOffset();this.lens=null;}
         this.book.close();
@@ -99,11 +107,11 @@ export class House {
     });
     api.onAction(p=>{
       if(p.source==='habitat'||!p.actionId)return;
-      if(p.directed||['ui','command','chat'].includes(p.source)||p.actionId==='sleep'){
+      if(this.effect?.script||p.directed||['ui','command','chat'].includes(p.source)||p.actionId==='sleep'){
         this.calls.cancel();
         if(this.walk.moving)this.interrupt();
         this.delay=40;
-        this.effect=null;
+        this.life.stop();
       }
     });
   }
@@ -122,7 +130,21 @@ export class House {
     this.watchButton.querySelector('span').textContent=on?'退出观察':'观察';
     if(on)this.recenter();
   }
+  shedRoom(delay){
+    if(!this.world.room||this.unload&&this.unloadBy<=Date.now()+delay)return;
+    clearTimeout(this.unload);
+    this.unloadBy=Date.now()+delay;
+    this.unload=setTimeout(()=>{
+      this.unload=null;
+      if(this.inRoom||this.world.group.visible)return;
+      this.world.unload();
+      this.nextPlants=0;
+      this.ui.releaseRoom?.();
+    },delay);
+  }
   setMode(on){
+    if(on)this.ui.enterRoom?.();
+    else this.game.finish(true);
     if(this.observing)this.observe(false);
     this.calls.cancel();
     this.enabled=on;
@@ -136,13 +158,14 @@ export class House {
     this.root.querySelector('#worldMode').setAttribute('aria-pressed',String(on));
     this.recenter();
     clearTimeout(this.unload);
-    if(on&&!this.ui.snapshot().config.floating)this.world.setLayout(this.layout);
+    this.unload=null;
+    if(on&&this.inRoom)this.world.setLayout(this.layout);
     if(!on){
       this.world.hide();
       // Short visits reuse the meshes. A background desktop pet should
       // release the heavy room geometry after the user has gone back.
-      this.unload=setTimeout(()=>{if(!this.enabled)this.world.unload();},45000);
-      this.effect=null;this.walk.heading=0;
+      this.shedRoom(this.api.desktop?45000:14000);
+      this.life.stop();this.life.reset();this.walk.heading=0;
     }
   }
   get inRoom(){
@@ -199,18 +222,27 @@ export class House {
   }
   get busy(){
     const c=this.ui.snapshot().config;
-    return this.walk.moving||(!(c.floating||c.paused)&&(this.active||!!this.calls.pending));
+    return this.walk.moving||(!(c.floating||c.paused)&&(this.active||!!this.calls.pending||!!this.effect?.script));
   }
   available(){
     const {state:s,config:c}=this.ui.snapshot();
-    return this.enabled&&!this.active&&!this.calls.pending&&!c.docked&&!c.paused&&!c.floating&&!c.settingsOpen&&
+    return this.enabled&&!this.active&&!this.calls.pending&&!this.effect?.script&&!c.docked&&!c.paused&&!c.floating&&!c.settingsOpen&&
       !document.hidden&&this.ui.stage()&&!s.sleeping&&!s.sick;
   }
+  hear(kind){this.life.hear(kind);}
+  readMemory(){
+    const live=this.api.homeLayout();
+    for(const key of ['likes','memories','traces']){
+      if(live[key])this.layout[key]=live[key];
+      else delete this.layout[key];
+    }
+  }
   sense(){
-    const {state}=this.ui.snapshot();
+    const {state,weather}=this.ui.snapshot();
     const {x,z}=this.walk.at;
     const ownerActivity=this.owner&&Date.now()-this.owner.at<60000?this.owner.kind:'';
-    return {room:H.roomAt(x,z).id,perch:this.walk.perch?.id,ownerActivity,items:H.choices(this.layout,state.pet,this.walk.at,28)};
+    return H.sense(this.layout,state.pet,{x,z},{perch:this.walk.perch?.id,ownerActivity,weather,
+      story:this.life.story?.id,sound:this.life.sound});
   }
   recenter(){this.focus=false;this.world.reset();}
   pan(dx,dy){
@@ -228,29 +260,8 @@ export class House {
   }
   interrupt(){
     this.walk.interrupt();
-    this.lastGoal=null;
+    this.life.stop();
     this.delay=35;
-  }
-  start(mode='yarn'){
-    if(!this.enabled)return this.game.start(mode);
-    if(!this.visible||this.game.active||this.tools.open||this.book.open)return;
-    this.tools.closeTray();
-    if(!this.canExplore())return;
-    this.calls.offer(this,mode,null,null,()=>this.playTogether(mode));
-  }
-  playTogether(mode){
-    const play=()=>{
-      if(this.owner)this.owner.after=0;
-      this.recenter();this.effect=null;
-      this.walk.heading=0;this.game.start(mode);
-      this.mark=this.walk.steps;
-      this.delay=54;
-    };
-    if(this.walk.canRetarget)this.interrupt();
-    if(this.walk.moving)return this.ui.toast('等它停下脚步再一起玩吧');
-    this.api.homeIntent();
-    if(this.walk.perch)this.move(null,this.walk.ground,()=>{play();return true;});
-    else if(!this.walk.moving)play();
   }
   finish(...args){
     this.game.finish(...args);
@@ -264,19 +275,21 @@ export class House {
   floorTap(x,y){
     if(this.observing)return;
     if(!this.visible||(this.active&&!this.redirectable)||!this.ui.free())return;
+    if(this.life.shoo(x,y))return;
     const patch=this.world.plotAt(x,y);
     if(patch>=0){
       this.calls.cancel();
       if(!this.walk.moving)this.api.homeIntent();
       this.book.show('plots',patch);return;
     }
-    const obj=this.world.pick(x,y);
+    const toy=this.world.traces?.toyAt(x,y);
+    const obj=(toy&&this.layout.items.find(f=>f.id===toy))||this.world.pick(x,y,!!this.ui.snapshot().config.capabilities?.touch);
     // A tap invites the animal to investigate. A carpet is also a path.
     const p=this.world.homePoint(x,y);
-    if(obj&&(H.catalog[obj.type].category!==5||p&&H.gap(p,obj)<.48))this.invite(obj);
+    if(obj&&(toy||H.catalog[obj.type].category!==5||p&&H.gap(p,obj)<.48))this.invite(obj,null,!!toy);
     else if(p)this.invite(null,p);
   }
-  invite(item,target){
+  invite(item,target,toy=false){
     this.tools.closeTray();
     if(!this.canExplore()||this.active&&!this.redirectable)return;
     if(!item&&!target)return;
@@ -286,7 +299,7 @@ export class House {
     if(!(item?this.walk.space.approach(from,item):this.walk.space.route(from,target,.73)))
       return this.ui.toast('换个能走到的地方试试');
     return this.calls.offer(this,item?'place':'spot',item,target,()=>{
-      if(!this.move(item,target,null,true))this.ui.toast('换个能走到的地方试试');
+      if(!this.move(item,target,null,true,{toy}))this.ui.toast('换个能走到的地方试试');
     });
   }
   visit(id,callback){
@@ -294,22 +307,23 @@ export class House {
     if(!item||!this.available())return false;
     return this.move(item,null,callback);
   }
-  move(item,target,callback,manual=false){
+  move(item,target,callback,manual=false,options={}){
     const {state:s}=this.ui.snapshot();
     const species=getSpecies(s);
     const use=item&&H.affordance(item,s.pet);
     if(s.sleeping||s.sick||(this.walk.moving&&!(manual&&this.redirectable))||(!item&&!target)||item&&!use)return false;
     const breed=s.pet.breed;
+    const plan=this.life.choose(item,options);
     const done=skip=>{
       const {state,config}=this.ui.snapshot();
-      if(skip||state.pet.breed!==breed||state.sleeping||state.sick)return;
+      if(skip||!this.inRoom||state.pet.breed!==breed||state.sleeping||state.sick)return;
       const planned=callback?.();
       if(callback&&planned==null)return;
       if(planned){
         if(item){
           this.lastId=item.id;
-          this.layout.likes=this.api.homeLayout().likes;
-          this.effect={item,use,start:this.age,duration:use==='ball'?2.8:5};
+          this.readMemory();
+          this.effect={item,use,start:this.age,duration:use==='ball'?2.8:5,nativePlan:plan};
         }
         return;
       }
@@ -326,18 +340,16 @@ export class House {
         this.api.interact(action).then(v=>{if(v?.reply)this.ui.toast(v.reply);});
         return;
       }
-      if(manual&&use==='ball'&&!config.floating){
-        this.playTogether('yarn');return;
+      // Only a real, accepted invitation can open the pass game. A pet
+      // exploring by itself nudges the same object and carries on.
+      if(manual&&use==='ball'&&!config.floating&&this.game.start(item)){
+        this.recenter();this.delay=54;this.readMemory();
+        return;
       }
-      const pose=pickGesture(use,item.type,dog);
-      const seconds=['rest','tent','soft','warm','high','perch','climb'].includes(use)?12+Math.random()*14:
-        use==='dig'?4.8:use==='ball'?2.8:use==='fish'?7.8:4.6;
-      if(!this.api.visitPlace(item.id,pose,seconds))this.api.visitPlace(item.id,'sit',seconds);
-      this.layout.likes=this.api.homeLayout().likes;
-      this.effect={item,use,start:this.age,duration:seconds};
-      if(item.type==='piano')this.ui.hit();
+      this.atFurniture(item,use,plan,dog);
     };
-    const ok=this.walk.follow(target,item,use,species,done);
+    const yaw=plan?.id==='sill'?Math.atan2(-5.85-item.x,1.73-item.z):undefined;
+    const ok=this.walk.follow(target,item,use,species,done,{yaw,swift:options.swift});
     if(ok){
       if(manual){
         this.api.homeIntent();
@@ -347,82 +359,46 @@ export class House {
         this.world.offset.set(0,0,0);
         this.focus=false;
       }
-      this.effect=null;this.delay=H.pause(s);
+      this.life.stop();this.delay=H.pause(s);
       this.api.homeMotion('stand',18);
       if(!this.observing)this.tools.tell(item?H.catalog[item.type].name:null);
     }
     return ok;
   }
-  directWalk(x,y){
-    const goal=this.world.homePoint(x,y);
-    if(goal)this.walkTo(goal);
+  atFurniture(item,use,plan,dog){
+    if(this.life.start(item,use,plan))return;
+    const pose=pickGesture(use,item.type,dog);
+    const seconds=['rest','tent','soft','warm','high','perch','climb'].includes(use)?12+Math.random()*14:
+      use==='dig'?4.8:use==='ball'?2.8:use==='fish'?7.8:4.6;
+    if(!this.api.visitPlace(item.id,pose,seconds))this.api.visitPlace(item.id,'sit',seconds);
+    this.readMemory();
+    this.effect={item,use,start:this.age,duration:seconds};
   }
-  walkTo(goal){
-    const walk=this.walk,free=walk.space.anchor(goal);
-    if(!free||H.gap(free,goal)>.84)return;
-    if(this.lastGoal&&H.gap(this.lastGoal,free)<.12&&walk.moving)return;
-    const pad=this.game.walk;
-    if(!pad||pad.time<(pad.checkAt||0))return;
-    pad.checkAt=pad.time+.25;
-    if(!willingToFollow(this.ui.snapshot().state,pad,free,walk.at,!!this.actor?.rig.S.dog)){
-      if(pad.pauseUntil!==pad.lastPause){
-        pad.lastPause=pad.pauseUntil;
-        this.game.counter.textContent='停下来闻一闻';
-        this.game.previousSteps=-1;
-        pad.pauseFrom=pad.time;
-      }
-      return;
-    }
-    if(walk.follow(free,null,null,null,()=>{this.lastGoal=null;}))this.lastGoal=free;
-  }
-  guided(actor,dt,pad,marker){
-    pad.time+=dt;
-    if(pad.time-pad.signal<.33&&pad.time>(pad.again||0)&&Math.hypot(pad.dx,pad.dz)>.18){
-      pad.again=pad.time+.36;
-      const d=Math.hypot(pad.dx,pad.dz),x=pad.dx/d,z=pad.dz/d;
-      for(const len of [1,.6,.36]){
-        const at={x:this.walk.at.x+x*len,z:this.walk.at.z+z*len};
-        if(this.walk.space.free(at)&&this.walk.space.clear(this.walk.at,at)){this.walkTo(at);break;}
-      }
-    }
-    this.walk.advance(actor,dt,()=>{});
-    pad.steps=Math.max(0,this.walk.steps-this.mark);
-    marker.visible=!!this.lastGoal;
-    if(this.lastGoal){
-      const goal=this.lastGoal,p=this.walk.at,m=actor.avatar.dimensions().meter;
-      marker.position.set((goal.x-p.x)/m,.135,(goal.z-p.z)/m);
-      marker.scale.setScalar(1+.15*Math.sin(pad.time*4.6));
-    }
-  }
-  endGuide(){
-    this.lastGoal=null;
-    this.walk.cancel();
+  // An Electron arrival is validated by the owner process asynchronously.
+  // A newer interaction, switch or layout edit always wins the race.
+  nativeArrival(id,expected){
+    const e=this.effect,{state}=this.ui.snapshot();
+    if(e!==expected||e?.item?.id!==id||!this.available()||!this.layout.items.includes(e.item))return;
+    this.atFurniture(e.item,e.use,e.nativePlan,getSpecies(state)==='dog');
   }
   effectFrame(actor){
     const effect=this.effect;
     actor.habitatGesture=null;
-    this.world.hiddenItem=this.game.ball&&this.game.group?
-      this.layout.items.find(f=>H.catalog[f.type].use==='ball'&&H.gap(f,this.walk.at)<.7)?.id:undefined;
+    this.world.hiddenItem=undefined;
     if(!effect)return;
     const {item,start,duration,use}=effect,age=this.age-start;
-    if(age>=duration||this.walk.moving||actor.mods.sleeping||this.tools.open){
-      if(use==='ball')this.world.position(item);
-      this.effect=null;return;
-    }
+    if(this.walk.moving||actor.mods.sleeping||this.tools.open){this.life.stop();return;}
+    if(age>=duration){this.life.finish(effect);return;}
+    if(effect.script){this.life.perform(actor,effect,age);return;}
     if(use==='bowl')this.world.hiddenItem=item.id;
-    const t=age/duration;
     if(use==='dig'||use==='fish'){
       actor.habitatGesture={use,age,weight:Math.min(1,age*3,(duration-age)*3)};
     }
-    if(use==='ball'){
-      const g=this.world.furniture.get(item.id);
-      g.position.z=item.z+.5*Math.sin(t*Math.PI);
-      g.position.x=item.x+.22*Math.sin(t*Math.PI*2);
-      g.rotation.x=(g.position.z-item.z)*6;
-    }
+    if(use==='ball')this.life.roll(effect,age);
   }
   reactToOwner(state,dt){
     const event=this.owner;
+    if(event?.kind==='decorate'&&event.after==null)event.after=2.6;
     if(!event||!event.after||Date.now()-event.at>60000)return false;
     if((event.after-=dt)>0)return false;
     event.after=0;
@@ -469,7 +445,6 @@ export class House {
     if(this.walk.moving&&(s.sleeping||s.sick))this.interrupt();
     if(!this.enabled){
       actor.homeYaw=0;actor.habitatGesture=null;
-      if(this.game.group)this.game.before(actor,dt);
       return;
     }
     const dims=actor.avatar.dimensions();
@@ -491,29 +466,36 @@ export class House {
         this.settleForNight(s,Date.now());
       }else if(this.ui.free()&&this.available()&&s.stats.energy>19&&!s.waking&&!s.doze&&
         !s.preferences?.quiet&&!s.pendingOffer&&!window.QPetPlatform.night(c.experience)){
-        if(!this.api.homeMind()){
-          // Time passes while looking into a different room too. Wait for
-          // a natural break in a pose before taking the next little trip.
-          this.delay-=dt;
-          if(!this.effect&&quietPoses.has(actor.action)&&!this.reactToOwner(s,dt)&&this.delay<=0){
+        const {llm,weather}=this.ui.snapshot(),now=Date.now();
+        const online=this.api.homeMind();
+        const deliberate=online&&(llm?.busy||s.behavior?.source==='llm'&&s.behavior.endsAt>now);
+        // Quiet ears and eyes stay active even when a model is thinking.
+        // A fresh plan owns the body. A long gap between plans allows a
+        // short, unscripted local trip instead of freezing in one spot.
+        this.delay-=dt;
+        if(!this.effect&&!deliberate){
+          const followed=this.life.continueTrip();
+          if(!followed&&quietPoses.has(actor.action)&&!this.reactToOwner(s,dt)&&this.delay<=0&&
+              (!online||now-(llm?.lastAt||0)>52000)){
             this.delay=26;
-            const item=H.choose(this.layout,s,this.walk.at,this.lastId);
+            const item=H.choose(this.layout,s,this.walk.at,this.lastId,Math.random,{weather,now});
             if(item)this.move(item);
           }
         }
       }
       this.effectFrame(actor);
+      this.life.listen(actor,dt);
       this.calls.animate(this,actor);
     }
-    if(!this.game.ball||!this.game.group){
-      if(!this.walk.moving&&!this.effect&&!s.sleeping&&!this.walk.perch)
-        this.walk.heading*=Math.exp(-dt*2.6);
-      actor.homeYaw=this.ui.stage()&&!actor.drag?.active?this.walk.heading:0;
-    }
+    if(!this.game.group&&!this.walk.moving&&!this.effect&&!s.sleeping&&!this.walk.perch)
+      this.walk.heading*=Math.exp(-dt*2.6);
+    actor.homeYaw=this.ui.stage(true)&&!actor.drag?.active?this.walk.heading:0;
   }
   // Compose the subject into the space left by the book. An off-axis
   // projection keeps the ground under the pet and avoids moving the canvas
   // relative to touch coordinates. Planting has its own garden camera.
+  cardX=0;
+  cardY=0;
   frameBook(camera,c){
     if(this.book.open&&this.book.tab!=='plots'&&!c.floating&&!c.docked&&!c.paused){
       const sheet=this.book.sheet,w=innerWidth,h=innerHeight,wide=w/h>=1.18;
@@ -522,7 +504,23 @@ export class House {
       const k=Math.min(1,wide?x/h*1.09:y/w*.99,wide?1:y/h*1.94);
       camera.setViewOffset(w*k,h*k,(w*k-x)/2,(h*k-y)/2,w,h);
       this.lens=camera;
-    }else if(this.lens){
+      this.cardX=this.cardY=0;
+      return;
+    }
+    if(this.statusSpace||this.cardX||this.cardY){
+      const inset=this.statusSpace,reset=c.floating||c.paused||c.docked||this.book.open;
+      const k=reset||this.reducePeek?1:1-Math.exp(-this.dt*18);
+      const to=(v,target=0)=>Math.abs(target-v)<.5?target:v+(target-v)*k;
+      this.cardX=reset?0:to(this.cardX,inset?.x);
+      this.cardY=reset?0:to(this.cardY,inset?.y);
+      if(this.cardX||this.cardY){
+        // Shift the projection, never the orbit, the world or the touch plane.
+        camera.setViewOffset(innerWidth,innerHeight,this.cardX,this.cardY,innerWidth,innerHeight);
+        this.lens=camera;
+        return;
+      }
+    }
+    if(this.lens){
       this.lens.clearViewOffset();this.lens=null;
     }
   }
@@ -531,15 +529,18 @@ export class House {
     this.frameBook(camera,c);
     if(!this.enabled){
       if(!c.floating)this.tools.update(this.walk.at,llm);
-      this.game.frame(camera);
       return;
     }
-    if(!this.actor||c.docked||c.floating||c.paused||!this.ui.stage()){
+    if(!this.actor||c.docked||c.floating||c.paused||!this.ui.stage(true)){
       this.world.hide();return;
     }
+    if(!this.world.room){
+      // An unfinished decorating session owns a small data draft, never a
+      // second copy of the scene. Resume it at the current zoom/selection.
+      this.world.setLayout(this.tools.open&&this.tools.draft||this.layout);
+      if(this.tools.open)this.world.select(this.tools.selection);
+    }
     this.tools.update(this.walk.at,llm);
-    if(!this.world.room)this.world.setLayout(this.layout);
-    if(!document.hidden)this.feet.sample(this.layout,this.walk,this.actor);
     if(this.age>=this.nextPlants){
       this.nextPlants=this.age+2;
       const {plots}=this.gardenInfo();
@@ -547,11 +548,10 @@ export class House {
       this.pouch.classList.toggle('harvest',plots.some(p=>p.ready));
     }
     this.world.update(camera,this.actor,this.walk,this.dt,{
-      edit:this.tools.open,roam:!!this.game.walk,focus:this.tools.open?this.tools.zone:this.focus,
-      tend:this.book.open&&this.book.tab==='plots'?this.book:null,weather,quality:c.experience.quality,perch:this.walk.perch?.id,
-      calling:this.calls.voice,age:this.age,observing:this.observing
+      edit:this.tools.open,playing:this.game.group?.position,focus:this.tools.open?this.tools.zone:this.focus,
+      tend:this.book.open&&this.book.tab==='plots'?this.book:null,weather,quality:c.experience.worldQuality||c.experience.quality,perch:this.walk.perch?.id,
+      calling:this.calls.voice,age:this.age,observing:this.observing,config:c,story:this.life.story
     });
-    if(this.game.walk)this.game.camera=camera;
-    else this.game.frame(camera);
+    if(!document.hidden)this.feet.sample(this.layout,this.walk,this.actor);
   }
 }

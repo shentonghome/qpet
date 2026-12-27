@@ -24,6 +24,7 @@ import { facePhrase, dreamPose } from './expressions/fragments.js';
 import { liftPose } from './moves/littleThings.js';
 import { attentionPose } from './attention.js';
 import { Habits } from './habits.js';
+import {homeGesture} from './atHome.js';
 import { smooth, clamp, lerp } from './math.js';
 
 const MOVES = {
@@ -104,7 +105,7 @@ const faceLocks = new Set([
   'play'
 ]);
 const bodyLocks = new Set([...faceLocks, 'hop', 'come', 'tailplay', 'play_bow', 'wave']);
-const channels = `cheekBrush airTap tapKeys joinPaws prayerDip handshake offerSide offerHeight lifted suspendedSwing cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip pitch land jump tuck
+const channels = `cheekBrush airTap tapKeys joinPaws prayerDip handshake offerSide offerHeight lifted suspendedSwing cuffs sideRest restRoll restHips restRelease restHead sideSleep sun hideEyes dropPaw ballAim shift riseOnHinds hipShift forward snuffle claw knock press closeUp nest bellyUp arch dine sip bite stand lie loaf bow reach curl sleep walk run yaw x z sway bounce flip tumbling pitch land jump tuck
  headX headY headZ look nod tilt pawL pawR digReach digLift swatL swatR give wash lick scratch itch wave waveShift waveReach wrist ripple
  eyes smile jaw tongue brow corners pupil wink ears earBack earL earR ask gazeX gazeY wag tailLift tailFan breath`;
 const neutral = Object.fromEntries(channels.split(/\s+/).map((k) => [k, 0]));
@@ -617,6 +618,8 @@ export class PetAnimator {
     attentionPose(this,p,dt,ctx,age);
     brushShake(this,p,ctx);
     startledPose(p,this.flight);
+    // Ground support must fade with the rolling pose when it is interrupted.
+    p.tumbling=anim==='roll'?1:0;
     const b = this.blendFrom;
     if (b) {
       const f = smooth(0, this.blendDur, t - this.blendStart);
@@ -668,7 +671,8 @@ export class PetAnimator {
     }
     if(this.habitatGesture&&awake&&!this.stroll){
       const {use,age,weight:k}=this.habitatGesture;
-      if(use==='call'){
+      if(use==='home'||use==='heard')homeGesture(p,this.habitatGesture,this,anim);
+      else if(use==='call'){
         // One ear picks up the call before the head follows. A reluctant
         // animal turns its gaze back to what it was doing without getting up.
         const {towards:x,stay}=this.habitatGesture;
@@ -692,7 +696,12 @@ export class PetAnimator {
     if (this.yarn && awake) {
       const {x,z,paw,focus}=this.yarn;
       p.pupil += 0.45*focus;
-      p.nod = lerp(p.nod,0.025+0.095*smooth(5.4,1.5,z),focus);
+      // Track the rolling toy in pet-local space. Camera or cursor gaze
+      // must not twist the shoulders away from a paw already reaching.
+      const bearing=Math.atan2(x,Math.max(.6,z-.58));
+      p.yaw*=1-focus;
+      p.look=lerp(p.look,lerp(this.lastPose?.look||0,.77*bearing,1-Math.exp(-dt*11)),focus);
+      p.nod=lerp(p.nod,.112+.127*smooth(5.4,1.5,z),focus);
       p.gazeX = lerp(p.gazeX,clamp(0.38*x,-0.76,0.76),focus);
       p.gazeY = lerp(p.gazeY,-0.46,focus);
       if (paw) {
@@ -736,6 +745,12 @@ export class PetAnimator {
     p.besideToy=Number(nap==='beside');
     if(this.carried>.01||this.encounter||this.stroll||this.yarn)p.lovie=0;
     p.carryToy=cuddle?1-down:0;
+    if(this.stroll?.carry&&awake&&this.carried<.01&&!this.encounter&&!this.yarn){
+      // The existing muzzle attachment follows the jaw through turns, with
+      // no second copy at the toy's resting spot while it is being carried.
+      p.lovie=this.stroll.carry;p.carryToy=1;
+      p.jaw=.145*p.lovie;p.lick=p.tongue=0;
+    }
     if(p.lovie>0){
       const hug=cuddle?down:nap==='hug'?smooth(.54,.98,p.sleep):0;
       p.cradle=p.lovie*hug*(1-smooth(.03,.56,Math.max(p.nest,p.sideRest,Math.abs(p.flip))));

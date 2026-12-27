@@ -118,13 +118,32 @@
   </section>
   <section id="comfort" hidden>
     <label class="language-line"><span>语言</span><select data-pref="language" data-language aria-label="语言" title="语言" translate="no"></select></label>
-    <label class="language-line"><span>画质</span>
-      <select data-pref="quality" aria-label="画质">
-        <option value="auto">自动</option>
-        <option value="battery">省电</option>
-        <option value="fine">精细</option>
+    <h3>画质</h3>
+    <label id="petQualityRow" class="language-line"><span>桌宠画质</span>
+      <select data-pref="quality" aria-label="桌宠画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
       </select>
     </label>
+    <label class="language-line"><span>小小世界画质</span>
+      <select data-pref="worldQuality" aria-label="小小世界画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
+      </select>
+    </label>
+    <label id="floatingQualityRow" hidden class="language-line"><span>悬浮窗画质</span>
+      <select data-pref="floatingQuality" aria-label="悬浮窗画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
+      </select>
+    </label>
+    <div class="hint">均衡会根据设备负载调整清晰度。极致适合近看毛发和房间细节，会消耗更多电量。</div>
     <h3>陪伴音乐</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
@@ -183,7 +202,7 @@
     <h3>画面与互动</h3>
     <div class="weather-box">
       <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">只用手指摸摸和拍拍，隐藏画面里的手</label>
-      <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">使用重力感应引导散步和拨球</label>
+      <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">在小小世界轻倾手机拨球</label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>
@@ -356,7 +375,7 @@
   <div id="tabletMode" hidden>
     <h3>悬浮陪伴</h3>
     <div class="weather-box">
-      <p>第一次打开需要允许 QPet 显示在其他应用上层。手机默认超迷你，平板稍大。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回到小窝时暂时收起，回到桌面后恢复。</p>
+      <p>首次使用请允许 QPet 显示在其他应用上层。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回小窝会暂时收起，回桌面会恢复。从最近任务划掉 QPet 默认保留小窗，锁屏暂停。</p>
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
       <label class="check" id="signalRow" hidden><input type="checkbox" id="windowSignals">小窗一起看</label>
       <p id="signalHint" hidden>翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。</p>

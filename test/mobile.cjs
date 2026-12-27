@@ -128,8 +128,8 @@ app.whenReady().then(async()=>{
   const js=(code)=>wc.executeJavaScript(code,true);
   const api=expr=>js('window.qpet.'+expr);
   const click=sel=>js('document.querySelector('+JSON.stringify(sel)+').click()');
-  async function until(code) {
-    for(let n=0;n<80;n++){
+  async function until(code,retries=80) {
+    for(let n=0;n<retries;n++){
       if(await js('!!('+code+')')) return;
       await wait(90);
     }
@@ -224,6 +224,123 @@ app.whenReady().then(async()=>{
     });
     await wait(68);
   }
+  const middle = selector => js("(()=>{const b=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()");
+  const tap=async selector=>{
+    await touch('Start',await middle(selector));
+    await touch('End');
+  };
+  const checkStrip=async()=>{
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.room-actions button'),e=>e.id)"),
+      ['roomFeed','roomWater','roomProfile','roomMenu','roomChat']);
+    assert.ok(await js(`Array.from(document.querySelectorAll('.room-actions button')).every(b=>{
+      const r=b.getBoundingClientRect();
+      return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===b;
+    })`),'five reachable touch targets');
+    assert.ok(!await js("document.querySelector('#roomYarn,#roomWalk')!==null"));
+  };
+  await checkStrip();
+  const [px,py]=await middle('#roomProfile');
+  assert.ok(Math.abs(px-195)<2 && py>700,'portrait is in the thumb area');
+  const stats=await api('getState()');
+  await tap('#roomProfile');
+  const hudOpen="document.querySelector('#roomProfile').getAttribute('aria-expanded')==='true' && !!document.querySelector('#hud:not(.hidden)')";
+  await until(hudOpen);
+  await snap('thumb-status');
+  await tap('#hud .row');
+  assert.ok(await js(hudOpen),'reading the card does not close it');
+  await tap('#roomFeed');
+  await until("document.querySelector('#hud.hidden')");
+  assert.equal((await api('getState()')).life.lastCare.feed,stats.life.lastCare.feed,'tap outside never feeds');
+  await tap('#roomProfile');
+  await tap('#roomProfile');
+  await until("document.querySelector('#hud.hidden')");
+  await tap('#roomProfile');
+  await touch('Start',[194,387]);
+  await touch('End');
+  await until("document.querySelector('#hud.hidden')");
+  assert.equal((await api('getState()')).petStreak?.count,stats.petStreak?.count,'tap outside never pets');
+  await tap('#roomProfile');
+  await js('QPetSurface.back()');
+  await until("document.querySelector('#hud.hidden')");
+  await tap('#roomWater');
+  await until("window.qpet && document.querySelector('#roomProfile').getAttribute('aria-expanded')==='false'");
+  assert.ok((await api('getState()')).life.lastCare.water>(stats.life.lastCare.water||0));
+  // Invite at the real ball. Seed just the animal's acceptance draw, not
+  // its route, the collision detection, the camera or the user's pass.
+  assert.ok(!sensing);
+  await click('#worldMode');
+  await until("document.body.classList.contains('in-world')");
+  await wait(1200);
+  await snap('ball-in-room');
+  const wool=(await api('homeLayout()')).items.find(f=>f.type==='wool');
+  let previousInvite=0;
+  async function inviteBall(){
+    await wait(Math.max(0,2300-(Date.now()-previousInvite)));
+    await click('#places');
+    await until("document.querySelector('#placeSheet:not([hidden]) #zoneTiles [data-zone]')");
+    const selector='#visitList [data-visit="'+wool.id+'"]';
+    if(!await js('!!document.querySelector('+JSON.stringify(selector)+')')) await click('[data-zone="0"]');
+    await until('document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
+    previousInvite=Date.now();
+    await js(`(()=>{const original=Math.random;
+      try{Math.random=()=>.01;document.querySelector(${JSON.stringify(selector)}).click();}
+      finally{Math.random=original;}
+    })()`);
+    try {
+      await until("document.body.classList.contains('playing-yarn')",155);
+    } catch(err) {
+      await snap('ball-invite-failed');
+      const {activity,stats,sleeping,sick,doze,waking,behavior}=await api('getState()');
+      console.error('Ball invitation',await js("['#waypoint','#toast','#bubble'].map(s=>document.querySelector(s).textContent)"),
+        {activity,energy:stats.energy,sleeping,sick,doze:!!doze,waking:waking?.end-Date.now(),action:behavior.actionId});
+      throw err;
+    }
+    await wait(740);
+    assert.deepEqual((await api('homeLayout()')).items.find(f=>f.id===wool.id),wool);
+  }
+  await inviteBall();
+  assert.ok(sensing);
+  await snap('world-yarn');
+  await touch('Start',[194,408]);
+  await touch('End');
+  await until("document.querySelector('#yarnHits').textContent.includes('1 次')");
+  await js("QPetSurface.tilt(0.42,-0.76)");
+  await snap('pass');
+  await change({paused:true});
+  assert.ok(!sensing);
+  assert.ok(!await js("document.body.classList.contains('playing-yarn')"));
+  await change({paused:false});
+  assert.ok(JSON.parse(save).state.life.lastCare.play>0);
+  await resize(850,620);
+  await change({tablet:true});
+  await checkStrip();
+  await inviteBall();
+  assert.ok(sensing);
+  await snap('yarn-wide');
+  await js("QPetSurface.back()");
+  assert.ok(!sensing);
+  await change({tilt:false});
+  await resize(712,340);
+  await checkStrip();
+  await tap('#roomProfile');
+  await until(hudOpen);
+  await snap('landscape-status');
+  await js("QPetSurface.back()");
+  await until("document.querySelector('#hud.hidden')");
+  assert.ok(await js("document.body.classList.contains('in-world')"));
+  await inviteBall();
+  assert.ok(!sensing);
+  await touch('Start',[320,204]);
+  await touch('End');
+  await until("/[1-9]/.test(document.querySelector('#yarnHits').textContent)");
+  await click('#yarnStop');
+  assert.deepEqual((await api('homeLayout()')).items.find(f=>f.id===wool.id),wool,'rolling never rewrites the room');
+  await resize(850,620);
+  await click('#worldMode');
+  await until("!document.body.classList.contains('in-world')");
+  await resize(390,825);
+  await change({tablet:false,tilt:true});
   // The end of a visit can randomly leave the host gazing at us. A face
   // tap then offers a nose touch by design. Start from a known pose so a
   // single tap and a stroke test only the gesture they are meant to test.
@@ -257,11 +374,13 @@ app.whenReady().then(async()=>{
   await wait(850);
   await touch('End');
   await until("document.querySelector('.radial:not(.hidden)')");
+  assert.equal(await js("!!document.querySelector('#radialMenu [data-tool=pom]')"),false);
   await snap('wheel');
-  const middle = selector => js("(()=>{const b=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()");
   await touch('Start',await middle('[data-func=sleep]'));
   await touch('End');
   assert.ok((await api('getState()')).sleeping);
+  assert.equal(await js("document.querySelector('#roomWater span').textContent"),'摸摸');
+  assert.equal(await js("document.querySelector('#roomFeed span').textContent"),'盖毯');
   await click('#roomFeed');
   assert.ok((await api('getState()')).blanket);
   await click('#roomPreferences');
@@ -490,54 +609,18 @@ app.whenReady().then(async()=>{
   assert.ok(await js("document.querySelector('#voiceCaption').clientHeight>0 && document.querySelector('#voiceCaption').textContent==='来只蝴蝶'"));
   await until("document.querySelector('#voiceCaption').hidden && !document.querySelector('#voiceCaption').textContent");
   await api("saveConfig({experience:{voiceCaptions:false}})");
-  await click('#roomYarn');
-  await until("document.body.classList.contains('playing-yarn')");
-  assert.ok(sensing);
-  await wait(720);
-  await snap('yarn');
-  await touch('Start',[194,408]);
-  await touch('End');
-  await until("document.querySelector('#yarnHits').textContent.includes('1 次')");
-  await js("QPetSurface.tilt(0.42,-0.76)");
-  await snap('pass');
-  await change({paused:true});
-  assert.ok(!sensing);
-  assert.ok(!await js("document.body.classList.contains('playing-yarn')"));
-  await change({paused:false});
-  assert.ok(JSON.parse(save).state.life.lastCare.play>0);
-  await click('#roomWalk');
-  await until("document.body.classList.contains('playing-yarn')");
-  assert.equal((await api('getState()')).behavior.actionId,'stand');
-  assert.ok(sensing);
-  await js("window.walkTest=setInterval(()=>QPetSurface.tilt(.58,-.85),75)");
-  await until("document.querySelector('#yarnHits').textContent.includes('步') && /[1-9]/.test(document.querySelector('#yarnHits').textContent)");
-  await snap('walk');
-  await js("clearInterval(window.walkTest)");
-  await change({paused:true});
-  assert.ok(!sensing && !(await js("document.body.classList.contains('playing-yarn')")));
-  await change({paused:false});
+  // Switching immediately after a spoken butterfly request must restore
+  // actual furniture and the room picker, even while the visitor is nearby.
+  await click('#worldMode');
+  await until("document.body.classList.contains('in-world')");
+  await wait(580);
+  await click('#places');
+  await until("document.querySelector('#placeSheet:not([hidden]) [data-visit]')");
+  await click('#placesClose');
+  await click('#worldMode');
+  await until("!document.body.classList.contains('in-world')");
   await resize(850,620);
-  await change({tablet:true});
-  await click('#roomYarn');
-  await wait(600);
-  assert.ok(sensing);
-  await snap('yarn-wide');
-  await js("QPetSurface.back()");
-  assert.ok(!sensing);
-  await change({tilt:false});
-  await click('#roomWalk');
-  await until("document.body.classList.contains('playing-yarn')");
-  await wait(825);
-  assert.ok(!sensing);
-  await touch('Start',[320,407]);
-  await touch('End');
-  await until("/[1-9]/.test(document.querySelector('#yarnHits').textContent)");
-  await snap('walk-wide');
-  await click('#yarnStop');
-  await click('#roomYarn');
-  await until("document.body.classList.contains('playing-yarn')");
-  assert.ok(!sensing);
-  await click('#yarnStop');
+  await change({tablet:true,tilt:false});
   await click('#roomPreferences');
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   await inside("$('[data-tab=desktop]').click()");
@@ -557,15 +640,20 @@ app.whenReady().then(async()=>{
   assert.equal(prefs.volume,18);
   assert.equal(prefs.remindWater,false);
   assert.equal(prefs.voice,false);
+  await click('#roomProfile');
+  await until(hudOpen);
   await resize(168,224);
   await change({floating:true});
+  assert.ok(await js("document.querySelector('#hud').classList.contains('hidden') && !document.querySelector('#roomShade').getClientRects().length"));
   assert.equal((await api('bootstrap()')).config.version,version);
   await js("window.presenceEvents=[]; window.stopPresence=qpet.onPresence(v=>presenceEvents.push(v)); true");
   await change({locked:true,paused:true});
   assert.deepEqual(await js("presenceEvents.at(-1)"),{away:true,surprisesReady:false});
   await change({locked:true,paused:false});
   assert.equal((await api('bootstrap()')).presence.away,true);
+  assert.equal((await api('bootstrap()')).config.paused,true);
   await change({locked:false});
+  assert.equal((await api('bootstrap()')).config.paused,false);
   assert.deepEqual(await js("presenceEvents.at(-1)"),{away:false,surprisesReady:false});
   await js("stopPresence()");
   assert.equal(await js("getComputedStyle(document.querySelector('.float-controls')).display"),'none');
@@ -585,6 +673,7 @@ app.whenReady().then(async()=>{
   await change({docked:'left'});
   assert.deepEqual((await api('bootstrap()')).presence,{away:true,surprisesReady:false});
   await snap('edge');
+  assert.equal(await js("getComputedStyle(document.querySelector('#edgeTab svg')).animationName"),'none');
   assert.equal(await js("getComputedStyle(document.querySelector('#stage')).display"),'none');
   // Exercise Chromium's mobile visual viewport, not just a desktop window
   // resized to phone dimensions. Native surface and layout notifications
@@ -636,7 +725,7 @@ app.whenReady().then(async()=>{
   // closing its modal dialogs. Exercise both orders of resize and resume.
   // DevTools touch input sets screenX/Y to zero. Supply the missing screen
   // coordinates for this stationary mock window while keeping real hit tests.
-  await js(`for (const event of ['pointerdown','pointermove']) {
+  await js(`for (const event of ['pointerdown','pointermove','pointerup']) {
     document.getElementById('floatTouch').addEventListener(event,e=>{
       if(!e.screenX && !e.screenY) Object.defineProperties(e,{
         screenX:{value:100+e.clientX},screenY:{value:200+e.clientY}
@@ -670,13 +759,26 @@ app.whenReady().then(async()=>{
     await snap(lab?'floating-from-debug':'floating-from-about');
     dragEvents.length=0;
     await js(`window.__gripTrace=[];for (const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])
-      window.addEventListener(t,e=>__gripTrace.push([e.type,e.target.id,e.isPrimary,e.clientX,e.clientY,Math.round(performance.now())]),true);true`);
+      window.addEventListener(t,e=>__gripTrace.push([e.type,e.target.id,e.isPrimary,e.clientX,e.clientY,e.screenX,e.screenY,Math.round(performance.now())]),true);true`);
     await touch('Start',[34,40]);
     await touch('Move',[60,68]);
     await touch('End');
-    assert.deepEqual(dragEvents.map(e=>e[0]),['beginDragAt','dragBy','endDrag'],JSON.stringify(await js('__gripTrace')));
+    assert.deepEqual(dragEvents.map(e=>e[0]),['beginDragAt','dragBy','endDrag'],JSON.stringify([await js('__gripTrace'),dragEvents]));
     assert.equal(dragEvents[0][1],34);
     assert.deepEqual(dragEvents[1].slice(1),[26,28]);
+    // A quick release can be farther out than the last Android move.
+    dragEvents.length=0;
+    await js(`document.getElementById('floatTouch').addEventListener('pointerdown',
+      e=>{window.__origin=[e.pointerId,e.screenX,e.screenY];},{once:true});true`);
+    await touch('Start',[39,41]);
+    await touch('Move',[18,47]);
+    await js(`(()=>{const [pointerId,x,y]=window.__origin;
+      document.getElementById('floatTouch').onpointerup({
+        type:'pointerup',pointerId,screenX:x-39,screenY:y+6,clientX:0,clientY:47});
+    })()`);
+    await touch('End');
+    assert.deepEqual(dragEvents.map(e=>e[0]),['beginDragAt','dragBy','dragBy','endDrag']);
+    assert.deepEqual(dragEvents[2].slice(1),[-39,6]);
     await touch('Start',[44,50]);
     await until("document.querySelector('.float-controls.open')");
     await touch('End');
@@ -823,7 +925,7 @@ app.whenReady().then(async()=>{
     await sprite.decode();
     return sprite.naturalWidth>100&&sprite.naturalHeight>100;
   })()`));
-  assert.equal(JSON.parse(save).config.habitat.items.length,32);
+  assert.equal(JSON.parse(save).config.habitat.items.length,33);
   await change({floating:true,large:false,paused:false});
   await resize(88,112);
   assert.ok(await js("['#studio','#worldMode','#waypoint','#roomHeart','#places'].every(s=>!document.querySelector(s).getClientRects().length)"));
@@ -834,7 +936,7 @@ app.whenReady().then(async()=>{
   await click('#studioSave');
   await until("!document.body.classList.contains('arranging')");
   const savedHouse=JSON.parse(save).config.habitat;
-  assert.equal(savedHouse.items.length,33);
+  assert.equal(savedHouse.items.length,34);
   assert.equal(savedHouse.items.at(-1).color,3);
   assert.equal(savedHouse.items.at(-1).q,1);
   await click('#places');
@@ -850,7 +952,7 @@ app.whenReady().then(async()=>{
   await until("!document.querySelector('#gardenBook').open");
   assert.equal(JSON.parse(save).config.garden.stock.pumpkinMeal,0);
   assert.equal(JSON.parse(save).config.garden.stock.pumpkin,2);
-  assert.equal(JSON.parse(save).config.habitat.items.length,33);
+  assert.equal(JSON.parse(save).config.habitat.items.length,34);
   await click('#roomHeart');
   await until(frame+".querySelector('[data-tab=brain].active')");
   assert.deepEqual(errors,[]);

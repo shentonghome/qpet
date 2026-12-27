@@ -74,11 +74,11 @@
   flex-direction:column;right:max(var(--edge),calc(50% - 360px));
   bottom:calc(var(--bottom) + 96px);gap:12px;
 }
-.touch.index #room .room-games :is(#roomYarn,#roomWalk,#furnish){
+.touch.index #room .room-games #furnish{
   flex-direction:column;padding:4px 3px;width:54px;height:57px;gap:1px;min-height:45px;
   margin:0;border-radius:48% 48% 17px 17px;font-size:10px;
 }
-#room .room-games :is(#roomYarn,#roomWalk,#furnish) span{display:block}
+#room .room-games #furnish span{display:block}
 .touch.index #room .room-games svg{width:26px;height:26px}
 .touch.index #room #furnish{background:linear-gradient(#ffe29d,#ffc769)}
 .touch.index #room .room-actions{
@@ -165,6 +165,14 @@
 .touch.index #room .bins button{flex:none;min-height:32px;padding:4px 9px;font-size:13px;touch-action:pan-x}
 .touch.index #room .bins button[aria-pressed=true]{color:#fff8e7;background:#985e43}
 #editHint,#furnitureTools{min-height:40px;margin:0;justify-content:center;text-align:center;font-size:12px}
+#editHint{display:flex;align-items:center;gap:10px}
+.touch.index #room #editHint #studioTidy{
+  flex:none;display:inline-flex;gap:4px;align-items:center;max-width:48%;min-height:34px;
+  padding:4px 9px;border-radius:17px;background:#ffe5ad;color:#74402e;font-size:12px;
+  box-shadow:inset 0 1px 0 #fff8d5,0 2px #c59560;
+}
+.touch.index #room #editHint #studioTidy[hidden],.touch.index #room #editHint[hidden]{display:none}
+#studioTidy svg{width:21px;height:21px;flex:none}
 #furnitureTools{gap:7px}
 #furnitureName{overflow:hidden;text-overflow:ellipsis;max-width:clamp(95px,23vw,150px);white-space:nowrap}
 #catalog.samples{justify-content:center;flex-direction:column;align-items:center;gap:8px;min-height:99px}
@@ -198,7 +206,7 @@
 @media(max-height:610px){
  .touch.index #room .room-rail{top:calc(var(--brow) + 57px)}
  .touch.index #room .room-games{bottom:calc(var(--bottom) + 77px);gap:7px}
- .touch.index #room .room-games :is(#roomYarn,#roomWalk,#furnish){height:47px;width:46px;border-radius:16px}
+ .touch.index #room .room-games #furnish{height:47px;width:46px;border-radius:16px}
  .touch.index:not(.floating) .bubble{top:105px}
  .touch.index #room #roomProfile{min-height:44px}
  #roomProfile img{width:38px;height:38px}
@@ -245,3 +253,222 @@
   .touch.index #room.little-world #worldMode svg{display:none}
 }
 @media(prefers-reduced-motion:reduce){#room *{animation:none!important;transition:none!important}}
+
+/* Handheld devices keep a reserved area for the pet. Room tools live by
+   the scene selector, while care and the status portrait stay by the thumb. */
+.touch.index #room.handheld .room-top,
+.touch.index #room.handheld .room-rail{
+  gap:clamp(5px,1.8vw,11px);pointer-events:none;
+}
+.touch.index #room.handheld :is(.room-top,.room-rail) button{
+  pointer-events:auto;min-height:44px;min-width:44px;gap:4px;padding:0 9px;font-size:12px;
+}
+.touch.index #room.handheld .room-top #roomPreferences{padding:0}
+.touch.index #room.handheld .room-top #worldMode svg{width:23px;height:23px;display:block}
+.touch.index #room.handheld .room-top #seedBox{min-width:44px;width:auto;padding:0 8px}
+.touch.index #room.handheld .room-top #seedBox span{display:block}
+.touch.index #room.handheld .room-top #roomHeart{min-width:44px;flex-shrink:0}
+.touch.index #room.handheld .room-top #roomHeart span,
+.touch.index #room.handheld .room-rail #furnish span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.touch.index #room.handheld:not(.observing) .room-rail{
+  top:calc(var(--brow) + 56px);left:max(var(--edge),calc(50% - 360px));right:auto;
+}
+.touch.index #room.handheld .room-rail #overview,
+.touch.index #room.handheld .room-rail #watchWorld{height:44px;min-width:44px;padding-inline:6px}
+.touch.index #room.handheld .room-rail #furnish{min-width:44px;flex-shrink:0}
+.touch.index #room.handheld .room-rail #places{padding-inline:10px}
+.touch.index #room.handheld .room-rail #places i{flex-shrink:0}
+.touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden),#firstSteps:not([hidden])) #room.handheld :is(#worldMode,#seedBox){display:none}
+.touch.index #room.handheld .room-actions{
+  width:min(calc(100% - var(--edge) * 2),432px);left:50%;right:auto;transform:translateX(-50%);
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) clamp(62px,18vw,76px) repeat(2,minmax(0,1fr));
+  padding:5px 6px 6px;gap:clamp(3px,1.2vw,8px);
+  border-radius:39px;bottom:var(--bottom);overflow:visible;
+}
+.touch.index #room.handheld .room-actions :is(button,#roomMenu){
+  flex-direction:column;width:100%;height:58px;gap:1px;padding:2px;
+  background:var(--enamel);color:var(--walnut);border-radius:21px;
+  box-shadow:inset 0 1px 0 1px #fffdf1,0 2px 1px #97573490;
+}
+.touch.index #room.handheld .room-actions #roomFeed{border-radius:29px 20px 20px 29px}
+.touch.index #room.handheld .room-actions #roomChat{border-radius:20px 29px 29px 20px}
+.touch.index #room.handheld .room-actions button span{
+  font-size:clamp(11px,3.05vw,13px);font-weight:700;max-width:100%;line-height:1.25;
+}
+.touch.index #room.handheld .room-actions button svg{width:29px;height:29px;filter:drop-shadow(0 1px #fff)}
+.touch.index #room.handheld .room-actions #roomProfile{
+  background:transparent;box-shadow:none;min-width:0;padding:0;margin:0;position:relative;isolation:isolate;
+}
+.touch.index #room.handheld #roomProfile img{
+  position:absolute;width:61px;height:61px;bottom:13px;padding:0 1px 2px;border-radius:50%;
+  border:3px solid #fff6dc;background:radial-gradient(ellipse at 50% 75%,#fff7d3,#ffcc94);
+  box-shadow:0 0 0 2px #c27a45,0 0 0 4px #ffdb9b,0 0 0 5px #af6a4285,0 3px 8px #76351850;
+  transition:transform .19s ease-out;
+}
+.touch.index #room.handheld #roomProfile[aria-expanded=true] img{transform:translateY(-3px)}
+.touch.index #room.handheld #roomProfile>span{
+  position:absolute;bottom:0;width:100%;max-width:74px;text-align:center;padding:2px 5px 3px;
+  color:#fff8e6;text-shadow:0 1px #8e4333;background:linear-gradient(#d97156,#bb503c);
+  border-radius:8px 8px 13px 13px;border:1px solid #a14d37;
+  box-shadow:inset 0 1px #ffba98,0 2px 1px #97573485;
+}
+.touch.index #room.handheld #roomProfile b{font-size:12px;max-width:100%;line-height:1.17}
+.touch.index #room.handheld #roomProfile small{display:none}
+.touch.index #room.handheld #roomProfile::after{
+  content:'';position:absolute;top:7px;right:2px;width:7px;height:7px;pointer-events:none;
+  background:#fff8e8;border:1px solid #a8673f;border-radius:50%;padding:4px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 10 4-4 4 4' stroke='%23965635' stroke-width='2.25' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.touch.index #room.handheld #roomProfile[aria-expanded=true]::after{transform:rotate(180deg)}
+.touch.index:not(.pc-world):not(.floating) .poop-btn{bottom:calc(var(--bottom) + 103px)}
+.touch.index:not(.pc-world):not(.floating) #firstSteps{bottom:calc(var(--bottom) + 108px)}
+.touch.index:not(.pc-world):not(.floating) .bubble{top:max(calc(var(--brow) + 61px),12%)}
+.touch.index.in-world:not(.pc-world):not(.floating) .bubble{top:max(calc(var(--brow) + 114px),16%)}
+
+/* Use the same card as the tray peek, with an explicit dismissal surface.
+   Reading a name, a warning or progress must not spend a second tap. */
+#roomShade{display:none}
+.touch.index:not(.floating):not(.docked) #hud:not(.hidden) + #roomShade{
+  display:block;position:fixed;inset:0;border:0;z-index:58;touch-action:none;
+  background:linear-gradient(0deg,#4620132e,#4620130f);padding:0;cursor:default;
+}
+.touch.index:not(.pc-world):not(.floating) #hud{
+  top:auto;bottom:calc(var(--bottom) + 110px);right:auto;z-index:59;
+  max-height:calc(100% - var(--bottom) - var(--brow) - 120px);
+  width:min(91%,352px);padding:16px 18px 18px;gap:11px;
+  color:var(--walnut);border:1px solid #c38753;border-radius:26px;
+  background:var(--paper);box-shadow:inset 0 0 0 3px #fffaf0,0 4px #bb8256,0 12px 28px #4a201d40;
+  overflow-y:auto;overscroll-behavior:contain;cursor:default;touch-action:pan-y;
+}
+.touch.index:not(.pc-world) #hud header{padding-bottom:10px;border-color:#cc9e6d57;gap:9px}
+.touch.index:not(.pc-world) #hud header img{
+  width:42px;height:42px;border:1px solid #d59a67;background:#ffebc7;border-radius:50%;
+}
+.touch.index:not(.pc-world) #hud header div{min-width:0}
+.touch.index:not(.pc-world) #hud header strong,
+.touch.index:not(.pc-world) #hud header small{display:block;overflow-wrap:anywhere;white-space:normal}
+.touch.index:not(.pc-world) #hud header small{font-size:12px;color:#96634e}
+.touch.index:not(.pc-world) #hud .keeper-line{font-size:12px}
+.touch.index:not(.pc-world) #hud .row{gap:8px;font-size:13px}
+.touch.index:not(.pc-world) #hud .row .lb{
+  width:6.6em;white-space:nowrap;align-items:center;gap:6px;line-height:1.35;
+}
+.touch.index:not(.pc-world) #hud .row .ico{display:flex}
+.touch.index:not(.pc-world) #hud .ico svg{width:21px;height:21px}
+.touch.index:not(.pc-world) #hud .bar{height:10px;background:#efdbbb;box-shadow:inset 0 1px 2px #814f2829}
+.touch.index:not(.pc-world) #hud .bar i{box-shadow:inset 0 2px #ffffff5e,inset 0 -2px #5b342519}
+.touch.index:not(.pc-world) #hud .val{width:26px;font-weight:700}
+
+@media(max-width:454px),(orientation:landscape) and (max-width:535px){
+  .touch.index:not(:lang(zh)) #room.handheld .room-top #seedBox{width:44px;padding:0;flex-shrink:0}
+  .touch.index:not(:lang(zh)) #room.handheld .room-top #seedBox span{display:none}
+}
+@media(max-width:393px){
+  .touch.index:lang(es) #room.handheld .room-top #worldMode svg{display:none}
+}
+@media(max-width:374px){
+  .touch.index #room.handheld .room-top #seedBox{width:44px;padding:0;flex-shrink:0}
+  .touch.index #room.handheld .room-top #seedBox span{display:none}
+  .touch.index #room.handheld .room-top :is(#roomHeart,#worldMode){padding:0 6px;font-size:11px}
+  .touch.index #room.handheld .room-actions{gap:3px;padding-inline:4px}
+  .touch.index #room.handheld #roomProfile img{width:54px;height:54px}
+  .touch.index:not(.pc-world) #hud{padding:14px;gap:9px}
+}
+@media(max-width:340px){
+  .touch.index #room.handheld .room-top #worldMode svg{display:none}
+  .touch.index:not(:lang(zh)) #room.handheld .room-top :is(#worldMode,#roomHeart) span{white-space:normal;line-height:1.1;overflow-wrap:anywhere}
+}
+@media(max-height:650px){
+  .touch.index:not(.pc-world):not(.floating) #hud{padding:10px 14px 12px;gap:6px;border-radius:20px}
+  .touch.index:not(.pc-world) #hud header{padding-bottom:5px}
+  .touch.index:not(.pc-world) #hud header img{width:35px;height:35px}
+  .touch.index:not(.pc-world) #hud header strong{font-size:14px}
+  .touch.index:not(.pc-world) #hud .ico svg{width:18px;height:18px}
+  .touch.index:not(.pc-world) #hud .bar{height:8px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  .touch.index #room.handheld .room-top{right:calc(var(--edge) + 81px);left:var(--edge);max-width:none}
+  .touch.index #room.handheld:not(.observing) .room-rail{left:var(--edge);max-width:calc(50vw - 36px)}
+  .touch.index #room.handheld .room-actions{
+    --cell:clamp(44px,calc((100vh - 66px) / 5),61px);
+    right:var(--edge);top:50%;left:auto;bottom:auto;transform:translateY(-50%);
+    width:68px;padding:5px;gap:4px;grid-template-columns:1fr;grid-auto-rows:var(--cell);
+  }
+  .touch.index #room.handheld .room-actions :is(button,#roomMenu,#roomFeed,#roomChat){
+    height:var(--cell);border-radius:18px;gap:0;padding:1px;
+  }
+  .touch.index #room.handheld .room-actions button svg{width:min(28px,7.2vh);height:min(28px,7.2vh)}
+  .touch.index #room.handheld .room-actions button span{font-size:11px}
+  .touch.index #room.handheld #roomProfile img{width:min(55px,var(--cell));height:min(55px,var(--cell));bottom:auto}
+  .touch.index #room.handheld #roomProfile>span{display:none}
+  .touch.index #room.handheld #roomProfile::after{top:calc(50% - 8px);right:auto;left:-4px;transform:rotate(-90deg)}
+  .touch.index #room.handheld #roomProfile[aria-expanded=true]::after{transform:rotate(90deg)}
+  .touch.index:not(.pc-world):not(.floating) #hud{
+    right:calc(var(--edge) + 84px);top:50%;bottom:auto;left:auto;transform:translateY(-50%);
+    width:clamp(240px,30%,325px);max-height:calc(100% - var(--brow) - var(--bottom));
+  }
+  .touch.index:not(.pc-world) #hud .row .lb{width:5.95em}
+  .touch.index:not(.pc-world):not(.floating) #firstSteps{
+    left:var(--edge);bottom:var(--bottom);width:min(55vw,325px);transform:none
+  }
+  .touch.index:not(.pc-world):not(.floating) #bubble{
+    top:auto;bottom:var(--bottom);max-width:min(52vw,350px);left:47%
+  }
+  .touch.index:not(.pc-world):not(.floating) .poop-btn{bottom:var(--bottom)}
+}
+@media(orientation:landscape) and (max-height:520px) and (max-width:700px){
+  .touch.index #room.handheld .room-rail #furnish span,
+  .touch.index #room.handheld .room-rail #watchWorld[aria-pressed=false] span{display:none}
+  .touch.index #room.handheld:not(.observing) .room-rail{max-width:calc(64vw - 24px)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .touch.index:not(.pc-world):not(.floating) #hud:not(.hidden){animation:card-arrives .18s ease-out}
+}
+@keyframes card-arrives{from{opacity:.2;margin-bottom:-8px}to{opacity:1;margin-bottom:0}}
+
+/* Same painted porcelain as the dock. The centre remains the cancel zone. */
+.touch.index:not(.pc-world) .radial{
+  background:radial-gradient(circle closest-side,#fff5dd 53%,#d09f6c 53.7%,#ffe4ba 54%,#eab378 96%,#fff1c9 97%);
+  color:var(--walnut);box-shadow:inset 0 0 0 1px #ad653c,0 3px #9a5d39,0 9px 21px #4f23193d;
+}
+.touch.index:not(.pc-world) .radial header{
+  background:var(--paper);border:1px dashed #dca779;gap:4px;
+}
+.touch.index:not(.pc-world) .radial header img{
+  border:1px solid #dfa575;background:linear-gradient(#ffdaa0,#fff2d4);
+}
+.touch.index.playing-yarn #room #yarnStop{
+  min-height:44px;background:linear-gradient(#db775a,#b4523d);color:#fff8ec;
+  border:1px solid #a44b36;box-shadow:inset 0 1px 1px #ffb294,0 2px #914a36;
+}
+.touch.index.playing-yarn #room :is(#yarnHint,#yarnHits){
+  background:var(--paper);box-shadow:var(--sticker);color:var(--walnut);
+  max-width:90vw;white-space:normal;text-align:center;line-height:1.25;
+}
+.touch.index.playing-yarn #room #yarnHits{max-width:47vw}
+.touch.index.playing-yarn #room #yarnScore{top:var(--brow)}
+.touch.index.playing-yarn #room #yarnHint{bottom:var(--bottom);width:max-content}
+.touch.index:not(.pc-world) .radial header small{
+  max-width:118px;white-space:normal;line-height:1.16;font-size:10.5px;color:#885744;
+}
+.touch.index:not(.pc-world) .radial-item{
+  background:var(--enamel);color:var(--walnut);box-shadow:var(--sticker);border:1px solid #bd7b4466;
+}
+.touch.index:not(.pc-world) .radial-item span{max-width:96%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.touch.index:not(.pc-world) .radial-item.link{background:#ffe1a2}
+.touch.index:not(.pc-world) .radial-item.selected{
+  background:linear-gradient(#df755e,#bc4f3b);color:#fff8e8;box-shadow:inset 0 2px #f79b7c,0 2px #8d4732;
+}
+.touch.index:not(.pc-world) .radial-item:is(.aimed,.requested){
+  background:#ffe39d;box-shadow:0 0 0 2px #ae532e,0 0 10px #ed913999;color:var(--walnut)
+}
+
+.touch.index:not(.pc-world):not(.floating):not(.docked):has(#hud:not(.hidden)) #room.handheld :is(.room-top,.room-rail){
+  visibility:hidden;
+}
+.touch.index:not(.pc-world):not(.floating):not(.docked):has(#hud:not(.hidden)) :is(.toast,#invitation,.poop-btn){visibility:hidden}
+@media(orientation:portrait),(min-height:521px){
+  .touch.index:not(.pc-world):not(.floating):not(.docked) #toast{
+    bottom:calc(var(--bottom) + 103px);max-width:min(90vw,430px);
+  }
+}

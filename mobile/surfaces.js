@@ -1,8 +1,8 @@
 import * as T from '../renderer/three.js';
 
-// Four tileable relief maps. Furniture can mix a varnished foot, a fabric
+// Tileable relief maps. Furniture can mix a varnished foot, a fabric
 // seat and a brass button in the same geometry, using a byte per vertex.
-export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10});
+export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18});
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const value=value=>({value});
 function relief(name){
@@ -25,14 +25,42 @@ varying float fabric;
 uniform vec3 home;
 uniform float meter;
 uniform float sag;
+uniform sampler2D shade;
+uniform float time;
+uniform vec4 dent;
+uniform vec4 climate;
 void main(){
   albedo=color.rgb;
   vec3 displaced=position;
-  bool sling=finish>9.5;
+  bool sling=finish>9.5&&finish<10.5;
   fabric=sling?2.:finish;
+  if(finish==8.){
+    vec3 anchor=(modelMatrix*vec4(position,1.)).xyz*meter+home;
+    float wind=sin(time*1.46+anchor.z*1.34+anchor.x*1.069)+.36*sin(time*2.77+anchor.z*2.89);
+    float breeze=smoothstep(.04,1.62,position.y)*(.013+.016*climate.z);
+    displaced.x+=wind*breeze;displaced.z+=breeze*.37*cos(time+anchor.x);
+  }
   if(sling)displaced.y-=sag*max(0.,1.-position.x*position.x*1.75);
   vec4 wm=modelMatrix*vec4(displaced,1.);
   world=wm.xyz*meter+home;
+  if(finish==16.){
+    vec2 tex=(world.xz+vec2(6.,4.4))/12.8;
+    float mask=texture2D(shade,clamp(tex,0.,1.)).g;
+    float lengthen=smoothstep(-.012,.125,position.y);
+    vec2 delta=world.xz-home.xz;
+    float underfoot=exp(-9.5*dot(delta,delta))*step(home.y,.19);
+    float wind=sin(time*2.04+world.z*2.+world.x*.836)+.38*sin(time*3.65+world.x*3.);
+    vec3 bend=vec3(lengthen*wind*(.024+.018*climate.z),-mask*.25,0.);
+    bend.xz+=delta*underfoot*lengthen*.38;
+    bend.y-=lengthen*underfoot*.062;
+    world+=bend;wm.xyz+=bend/meter;
+  }
+  if((finish==12.||finish==17.)&&dent.w>.0001){
+    vec3 gap=world-dent.xyz;
+    float scale=exp(-10.5*dot(gap.xz,gap.xz))*(1.-smoothstep(.08,.21,abs(gap.y)));
+    wm.y-=scale*dent.w/meter;
+    world.y-=scale*dent.w;
+  }
   local=position;
   localNorm=normal;
   norm=normalize((vec4(normalMatrix*normal,0.)*viewMatrix).xyz);
@@ -50,10 +78,21 @@ varying vec3 tangentX;
 varying vec3 tangentZ;
 varying float fabric;
 uniform sampler2D oak;
+uniform sampler2D limestone;
+uniform sampler2D boucle;
 uniform sampler2D linen;
 uniform sampler2D glaze;
 uniform sampler2D grass;
 uniform sampler2D shade;
+uniform sampler2D sunDepth;
+uniform mat4 toSun;
+uniform float sunTexel;
+uniform vec4 climate;
+uniform vec3 feet[4];
+uniform vec3 contact;
+uniform vec3 trunk;
+uniform vec3 cheek;
+uniform vec4 dent;
 uniform vec3 sky;
 uniform vec3 home;
 uniform vec3 emitters[4];
@@ -66,6 +105,21 @@ uniform float placed;
 vec3 pattern(sampler2D tex,vec2 uv){
   vec3 m=texture2D(tex,uv).rgb;
   return vec3(m.xy*2.-1.,m.z-.5255);
+}
+float sunlight(vec3 point,vec3 n){
+  vec3 proj=(toSun*vec4(point+n*.012,1.)).xyz*.5+.5;
+  if(max(abs(proj.x-.5),abs(proj.y-.5))>.49)return 1.;
+  float shadeSum=0.;
+  for(int i=0;i<9;i++){
+    vec2 jitter=vec2(mod(float(i),3.)-1.,floor(float(i)/3.)-1.);
+    #if __VERSION__ >= 300
+      float z=textureLod(sunDepth,proj.xy+jitter*sunTexel*1.21,0.).r;
+    #else
+      float z=texture2D(sunDepth,proj.xy+jitter*sunTexel*1.21).r;
+    #endif
+    shadeSum+=smoothstep(-.00072,.00072,proj.z-z-.00047);
+  }
+  return 1.-shadeSum/9.;
 }
 float softrect(float x,float edge,float blur){
   return 1.-smoothstep(edge-blur,edge+blur,abs(x));
@@ -82,64 +136,160 @@ void main(){
   float strength=.26,contrast=.43;
   float id=floor(fabric+.5);
   vec3 data=vec3(0.);
-  if(id==1.){
-    data=pattern(oak,uv*vec2(.78,1.44));
-    strength=.28;contrast=.76;spec=.075;shine=38.;
-  }else if(id==2.){
-    data=pattern(linen,uv*3.9);
-    strength=.45;contrast=.87;fiber=.22;
+  if(id==1.||id==14.){
+    vec2 grainUV=uv*vec2(.673,.98);
+    if(top&&world.y<.015)grainUV.x+=.136*floor((world.z+4.4)/.32);
+    if(id==14.)grainUV=grainUV.yx;
+    data=pattern(oak,grainUV);
+    strength=.37;contrast=1.27;spec=.089;shine=34.;
+    if(id==14.){strength=.62;contrast=1.1;spec=.015;}
+  }else if(id==2.||id==12.||id==13.||id==17.){
+    data=pattern(linen,uv*(id==13.?2.17:2.83));
+    if(id==12.)data=.22*data+.91*pattern(boucle,uv*2.66);
+    else if(id==13.)data+=.49*pattern(boucle,uv*2.36);
+    strength=.6;contrast=1.21;fiber=id==12.?.41:.28;
+    if(id==12.||id==17.){
+      vec3 gap=world-dent.xyz;float g=exp(-9.*dot(gap.xz,gap.xz))*(1.-smoothstep(.083,.21,abs(gap.y)));
+      n.xz-=gap.xz*(21.*dent.w*g);
+      if(id==17.){
+        // Diamond quilting, tiny perforations and a two-tone woven thread.
+        vec2 cell=vec2(local.x+local.z,local.x-local.z)*3.58;
+        vec2 line=abs(fract(cell)-.5);
+        float fold=min(line.x,line.y);
+        float seam=1.-smoothstep(.0,.089,fold);
+        n.xz+=.054*vec2(sin(6.283*cell.x)+sin(6.283*cell.y),sin(6.283*cell.x)-sin(6.283*cell.y));
+        float thread=step(.29,fract((line.x<line.y?cell.y:cell.x)*6.));
+        data.z-=.114*seam;
+        data.z+=thread*.167*(1.-smoothstep(.0,.021,fold))*smoothstep(.53,.81,abs(n.y));
+      }
+    }
+  }else if(id==16.){
+    strength=0.;contrast=0.;fiber=.154;spec=0.;
   }else if(id==4.||id==8.){
     data=pattern(grass,uv*(id==4.?1.05:2.53));
-    strength=.37;contrast=.68;fiber=.092;
+    strength=.59;contrast=.94;fiber=.14;
   }else if(id==6.){
     vec2 w=vec2(.042,-.033)*time;
     data=pattern(grass,uv*.6+w);
-    strength=.18;contrast=.31;spec=.54;shine=85.;
-  }else if(id!=7.){
+    vec2 pool=local.xz;
+    float wave=length(pool-vec2(.16,-.13))*45.-time*3.68;
+    vec2 ripple=sin(uv*vec2(31.,21.)+time*vec2(-.84,1.4));
+    data.xy+=.264*ripple+.093*cos(wave);
+    data.z+=.17*pow(max(.0,.5+.5*sin(uv.x*26.+ripple.y+time)*cos(uv.y*36.+ripple.x*.85)),4.);
+    strength=.21;contrast=.66;spec=.551;shine=87.;
+  }else if(id!=7.&&id!=18.){
     data=pattern(glaze,uv*1.85);
     spec=id==5.?.73:id==3.?.24:.016;
     shine=id==5.?71.:42.;
     if(id==9.){contrast=.73;strength=.48;}
+    if(id==11.){data=pattern(limestone,uv*1.547);contrast=1.46;strength=.51;spec=.047+.39*climate.z*step(3.6,world.z);}
   }
   if(quality>.5){
     n=normalize(n+strength*(u*data.x+v*data.y));
   }
   vec3 tint=albedo*(1.+contrast*data.z);
   vec3 eye=normalize(cameraPosition*meter+home-world);
-  vec3 l=normalize(vec3(-.47,.84,.38));
-  float side=clamp(dot(n,l)*.54+.45,0.,1.);
-  float facing=max(dot(eye,n),0.);
+  vec3 l=normalize(vec3(climate.xy,-1.08));
+  float side=clamp(dot(n,l)*.59+.42,0.,1.);
+  float facing=clamp(dot(eye,n),0.,1.);
   float gleam=pow(max(0.,dot(normalize(l+eye),n)),shine)*spec;
-  vec3 light=mix(vec3(.57,.492,.50),vec3(1.119,1.058,1.),side);
-  light+=vec3(.031,.057,.084)*max(0.,n.y);
-  // Woven edges scatter light toward the eye.
-  float rim=pow(1.-facing,3.)*fiber;
   float indoors=1.-smoothstep(3.53,3.72,world.z);
+  float direct=1.,shadow=0.,sunbeam=0.;
+  vec3 tintSky=sky;
   if(placed>.5){
-    vec2 q=world.xz+vec2(.36,1.)*(world.y-.05);
-    float windows=mod(q.x+.42*q.y+2.,4.)-2.;
-    float sill=softrect(q.y+2.04,1.46,.34);
-    float glass=softrect(windows,.97,.085)*(1.-.87*softrect(windows,.055,.041));
-    float pane=sill*glass*(1.-.83*softrect(q.y+1.98,.059,.044));
-    light+=sun*indoors*pane*max(n.y,0.)*vec3(.427,.321,.167);
-    light+=vec3(.088,.069,.047)*(1.-indoors);
     vec2 s=(world.xz+vec2(6.,4.4))/12.8;
-    float shadow=texture2D(shade,clamp(s,0.,1.)).r;
-    light*=1.-shadow*(1.-smoothstep(.03,.44,world.y))*.68;
-  }
-  vec3 diffuse=tint*max(vec3(.19),light)*sky;
+    shadow=texture2D(shade,clamp(s,0.,1.)).r;
+    if(sunTexel>0.)direct=sunlight(world,n);
+    else{
+      vec2 q=world.xz+vec2(.36,1.)*(world.y-.05);
+      float windows=mod(q.x+.42*q.y+2.,4.)-2.;
+      float sill=softrect(q.y+2.04,1.46,.34);
+      float glass=softrect(windows,.97,.085)*(1.-.87*softrect(windows,.055,.041));
+      float pane=sill*glass*(1.-.83*softrect(q.y+1.98,.059,.044));
+      direct=mix(1.,.19+.81*pane,indoors);
+    }
+    sunbeam=sun*direct*side;
+    // Open-sky fill stays cool. Daylight filtering through the windows is
+    // slightly amber, with a warmer, shallower beam towards dusk.
+    float air=1.-indoors;
+    vec3 bounce=mix(vec3(.085,.037,.017),vec3(.13,.172,.234),.5+.5*n.y);
+    tintSky*=vec3(.482,.438,.489)+bounce+.098*air;
+    tintSky+=sunbeam*mix(vec3(.698,.47,.236),vec3(.679,.534,.334),air);
+    tintSky+=.109*max(0.,n.z)+.042*side;
+    tintSky*=1.-shadow*(1.-smoothstep(.035,.56,world.y))*.7;
+    if(air>.01){
+      if(id==4.||id==16.){
+        vec2 patchUV=world.xz*.137+vec2(.006*time,0.);
+        float leafShade=smoothstep(-.168,.149,pattern(grass,patchUV).z);
+        tint*=.792+.245*leafShade;
+      }
+      float snow=climate.w*smoothstep(.04,.73,n.y+data.z*.35)*(id==16.?.49:1.);
+      tint=mix(tint,vec3(.806,.871,.952),snow*air*(id==6.?.18:.88));
+      tint*=1.-air*(climate.z*.097+.13*sun);
+      if(id==8.)tint*=vec3(.917,.952,.942);
+    }
+  }else tintSky*=.68+.48*side;
+  vec3 diffuse=tint*max(vec3(.025),tintSky);
+  float rim=pow(1.-facing,3.);
+  diffuse+=rim*fiber*(.25+.75*sunbeam)*(.42+tint);
+  if(id==8.)diffuse+=vec3(.198,.163,.051)*sunbeam*pow(max(.0,-dot(l,eye)),2.);
   if(placed>.5){
     for(int i=0;i<4;i++){
       vec3 delta=emitters[i]-world;
       float d=dot(delta,delta);
-      float fall=max(0.,1.-d*.327);
-      float flame=i==0?1.+.062*sin(time*6.5)+.041*sin(time*9.8):.54;
-      float k=fall*fall*flame*(.19+.8*max(0.,dot(n,normalize(delta+vec3(.0001)))));
-      diffuse+=k*vec3(.72,.265,.064)*(.22+tint);
+      float fall=max(0.,1.-d*(i==0?.137:.245));
+      float flame=i==0?1.+.073*sin(time*6.5)+.048*sin(time*9.8):.86-.42*sun;
+      vec3 dir=normalize(delta+vec3(.0001));
+      float k=fall*fall*flame*(.134+.88*max(0.,dot(n,dir)));
+      diffuse+=k*vec3(.698,.235,.045)*(.193+tint);
+      gleam+=spec*flame*fall*pow(max(0.,dot(n,normalize(dir+eye))),shine*.68);
     }
   }
-  diffuse+=(.28+.72*sun)*vec3(gleam)+rim*tint;
-  if(id==7.)diffuse=tint*(1.15+.09*sin(6.*time))+vec3(.154,.058,.015);
+  // Window, ground and horizon reflected in ceramic glaze, glass and brass.
+  if(id==3.||id==5.||id==6.||id==15.){
+    vec3 r=reflect(-eye,n);
+    float horizon=smoothstep(-.21,.08,r.y);
+    float stripe=softrect(r.x+.53*r.y-.38,.147,.071);
+    vec3 reflected=mix(vec3(.29,.165,.104),vec3(.432,.638,.882),horizon)*sky;
+    reflected+=vec3(.77,.71,.56)*stripe*(.2+.8*max(0.,r.y));
+    if(id==5.)diffuse=diffuse*.62+reflected*tint*(.54+.54*rim);
+    else diffuse=mix(diffuse,reflected,id==15.?.59:id==6.?.18+.61*rim:.032+.19*rim);
+  }
+  diffuse+=(.23+.89*sun*direct)*vec3(1.,.936,.853)*gleam;
+  if(id==1.&&top&&world.y<.03){
+    vec3 r=reflect(-eye,n);
+    float bounce=softrect(r.x+.47*r.y-.166,.29,.197)*(.25+.75*direct);
+    diffuse+=vec3(.13,.104,.072)*sun*bounce*pow(1.-facing,1.7);
+  }
+  if(id==7.)diffuse=tint*(1.29+.115*sin(6.*time))+vec3(.19,.069,.015);
+  if(id==18.){
+    float glow=.78+.126*cos(time*1.73+world.x*5.31);
+    diffuse=tint*(.78+glow*(1.72-1.15*sun))+.64*pow(facing,2.3)*vec3(1.,.74,.45);
+  }
+  if(placed>.5&&n.y>.12&&abs(world.y-home.y)<.107&&contact.z<.43){
+    vec2 delta=(world.xz-home.xz)/max(.44,contact.x);
+    if(dot(delta,delta)<1.4){
+      float c=cos(contact.y),s=sin(contact.y);
+      vec2 torso=delta-trunk.xz/max(.44,contact.x);
+      vec2 chin=delta-cheek.xz/max(.44,contact.x);
+      vec2 localP=mat2(c,s,-s,c)*torso;
+      float feetAO=.0;
+      for(int i=0;i<4;i++){
+        vec3 v=world-feet[i];
+        feetAO+=exp(-dot(v.xz,v.xz)*184.)*(1.-smoothstep(.041,.123,abs(v.y)));
+      }
+      vec2 offset=torso+vec2(l.x,l.z)*.224;
+      float body=exp(-19.*localP.x*localP.x-8.*localP.y*localP.y);
+      float grounded=1.-smoothstep(.14,.32,trunk.y);
+      float rest=1.-smoothstep(.18,.37,cheek.y);
+      float projected=exp(-6.8*dot(offset,offset))*direct*sun;
+      float ao=min(.91,.79*feetAO+(.42+.38*grounded)*body+.31*projected+
+        (.106+.68*rest)*exp(-34.*dot(chin,chin)));
+      diffuse*=1.-ao*vec3(.96,1.,.93)*smoothstep(.17,.88,n.y)*(1.-smoothstep(.0,.34,contact.z));
+    }
+  }
+  float haze=smoothstep(4.1,19.,length(cameraPosition*meter+home-world))*(.23+.25*climate.z+.26*climate.w);
+  if(placed>.5)diffuse=mix(diffuse,vec3(.68,.76,.89)*sky,haze);
   gl_FragColor=vec4(diffuse,1.);
   #include <colorspace_fragment>
 }`;
@@ -202,13 +352,16 @@ export function hearthMaterial(time){
   });
 }
 export function finishMaterial(){
-  const maps=['oak','linen','glaze','grass'].map(relief);
+  const maps=['oak','linen','glaze','grass','limestone','boucle'].map(relief);
   const base=new T.DataTexture(new Uint8Array([0,0,0,255]),1,1);
   base.needsUpdate=true;
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,toneMapped:false,vertexColors:true,
     uniforms:{
-      oak:value(maps[0]),linen:value(maps[1]),glaze:value(maps[2]),grass:value(maps[3]),shade:value(base),
+      limestone:value(maps[4]),boucle:value(maps[5]),oak:value(maps[0]),linen:value(maps[1]),glaze:value(maps[2]),grass:value(maps[3]),shade:value(base),
       quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),
+      feet:value(Array.from({length:4},()=>vector(0,-200,0))),contact:value(vector(1,0,0)),trunk:value(vector()),cheek:value(vector()),
+      climate:value(new T.Vector4(-.31,1,0,0)),dent:value(new T.Vector4()),
+      toSun:value(new T.Matrix4()),sunDepth:value(null),sunTexel:value(0),
       sky:value(new T.Color(0xffffff)),home:value(vector()),
       emitters:value(Array.from({length:4},()=>vector(0,-200,0)))
     }});
@@ -230,6 +383,11 @@ export function castShadows(mats,layout){
     if(f.type==='hearth'){
       const p=H.local(f,0,.39);emitter[0].set(p.x,.47,p.z);
     }else if(f.type==='lamp'&&lamp<4)emitter[lamp++].set(f.x,1.26,f.z);
+  }
+  // A warm night-light is sewn into the headboard. Explicit lamps win.
+  for(const f of layout.items)if(f.type==='bed'&&lamp<4){
+    const p=H.local(f,0,-.575);
+    emitter[lamp++].set(p.x,1.10,p.z);
   }
   if(typeof document==='undefined')return;
   if(!u.shade.value.isCanvasTexture){
@@ -258,5 +416,15 @@ export function castShadows(mats,layout){
   for(const f of layout.items)if(H.solid(f))paint(H.box(f),H.catalog[f.type].h);
   for(const w of H.walls)paint(w,.94);
   if(H.plots)for(const r of H.plots)paint(r,.25);
+  // Green is a separate grass exclusion mask. Use additive blending so
+  // placing a rug never erases the contact shadows in the red channel.
+  ctx.globalCompositeOperation='lighter';ctx.fillStyle='#0f0';
+  for(const item of layout.items){
+    if(item.z<2.56)continue;
+    const b=H.box(item);
+    ctx.beginPath();
+    ctx.roundRect(b.x-b.w*.5-.02,b.z-b.d*.5-.02,b.w+.04,b.d+.04,.064);ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
   u.shade.value.needsUpdate=true;
 }

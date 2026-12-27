@@ -240,11 +240,16 @@ async function check(win,errors){
     await frame();
     // Only seed the synchronous draw at the invitation. The actual pet
     // still checks its needs, motion, cooldown and delayed acceptance.
+    assert.equal(await js("!!document.querySelector('#roomWalk,#roomYarn')"),false);
+    const wool=world.data.habitat.items.find(f=>f.type==='wool');
     const invite=async(id,wants)=>{
+      await click('#places');
+      const selector=id?'#visitList [data-visit="'+id+'"]':'#goArea';
+      if(id&&!await js('!!document.querySelector('+JSON.stringify(selector)+')'))await click('[data-zone="0"]');
       const start=Date.now();
-      await wait('document.querySelector("#'+id+'").getClientRects().length');
+      await wait('document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
       const heard=await js(`(()=>{const original=Math.random,draws=${wants?'[.01,.9,.1]':'[.99,.1]'};
-        try{Math.random=()=>draws.shift()??.5;document.getElementById('${id}').click();}
+        try{Math.random=()=>draws.shift()??.5;document.querySelector(${JSON.stringify(selector)}).click();}
         finally{Math.random=original;}
         return !document.getElementById("waypoint").hidden;
       })()`);
@@ -255,18 +260,26 @@ async function check(win,errors){
         assert.equal(await js('document.body.classList.contains("playing-yarn")'),true,id+' remains active after the desktop pose arrives');
         assert.equal(await js('getComputedStyle(document.getElementById("toolFx")).display'),'none');
         await checkTitle();
-        await shot('together-'+id);
+        await shot('together-wool');
+        const point=await js('({x:Math.floor(innerWidth/2),y:Math.floor(innerHeight*.61)})');
+        for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,button:'left',clickCount:1,...point});
+        await wait('/1/.test(document.querySelector("#yarnHits").textContent)');
         await click('#yarnStop');await frame();
+        const saved=(await snap()).data.habitat;
+        assert.deepEqual(saved.items.find(i=>i.id===wool.id),wool);
+        assert.ok(saved.likes.siamese?.wool>=1);
       }else{
         await wait('!document.getElementById("waypoint").hidden&&/耳朵|待一会儿|赖一会儿|那边看看/.test(document.getElementById("waypoint").textContent)');
         assert.equal(await js('document.body.classList.contains("playing-yarn")'),false);
-        await shot('declined-'+id);
+        await shot('declined-call');
       }
       await sleep(Math.max(0,2080-(Date.now()-start)));
     };
-    await invite('roomWalk',true);
-    await invite('roomYarn',true);
-    await invite('roomWalk',false);
+    const toyArgs={serial:world.serial,start:true,mode:'yarn',id:wool.id};
+    for(const args of [{...toyArgs,mode:'stroll'},{...toyArgs,id:world.data.habitat.items.find(f=>f.type==='sofa').id},
+      {...toyArgs,id:99999}])assert.equal(await js("qpet.world('toy',"+JSON.stringify(args)+")"),false);
+    await invite(wool.id,true);
+    await invite(null,false);
   }
   await click('#worldMode');
   await wait('!document.body.classList.contains("pc-world")');

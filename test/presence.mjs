@@ -37,6 +37,34 @@ for(const t of [44000,48000,52000])listen.receive({active:true},false,t);
 assert.ok(!listen.tick(dummy,false,false,52010));
 assert.ok(!listen.tick(dummy,true,false,52012));
 
+// Floating windows poll every ten seconds. Waiting for the next anonymous
+// report must never be reported as an actual listening session.
+const overlay=new Listening(()=>.28);
+overlay.surface(true,0);
+assert.equal(overlay.tick(dummy,true,false,80),false);
+assert.equal(overlay.pending,true);
+overlay.receive({players:-1},false,120);
+assert.equal(overlay.pending,true);
+for(const t of [400,11000,21500]){
+  overlay.receive({players:1},false,t);
+  assert.equal(overlay.tick(dummy,true,true,t+30),t===21500);
+  assert.equal(overlay.pending,t!==21500);
+}
+overlay.receive({players:0},false,22100);
+assert.ok(!overlay.tick(dummy,true,true,22101)&&!overlay.pending);
+overlay.surface(false,22200);
+overlay.surface(true,26000);
+overlay.surface(true,37900);
+assert.equal(overlay.pending,true);
+assert.equal(overlay.tick(dummy,true,true,38510),false);
+assert.equal(overlay.pending,false);
+overlay.receive({players:1},true,39100);
+assert.equal(overlay.pending,false);
+for(const t of [40000,50500,60900])overlay.receive({players:2},true,t);
+assert.equal(overlay.tick(dummy,true,true,61000),true);
+assert.equal(overlay.tick(dummy,true,true,73500),false);
+assert.equal(overlay.pending,false);
+
 const state=core.createState('siamese');
 const point={x:.15,y:-.28};
 state.stats.energy=82;state.stats.mood=90;

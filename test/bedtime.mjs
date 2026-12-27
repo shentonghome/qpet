@@ -10,6 +10,10 @@ const place=(name,items=layout.items)=>items.find(f=>f.type===name);
 assert.equal(materialAt(layout,place('round')),'fabric');
 assert.equal(materialAt(layout,place('rug')),'fabric');
 assert.equal(materialAt(layout,{x:0,z:-2.7}),'wood');
+assert.equal(materialAt(layout,{x:3.04,z:-2.7}),'tile');
+assert.equal(materialAt(layout,{x:3.04,z:.54}),'wood');
+assert.equal(materialAt(layout,{},place('fridge').id),'tile');
+assert.equal(materialAt(layout,{},place('table').id),'wood');
 assert.equal(materialAt(layout,{x:1.8,z:6}),'grass');
 for(const stone of H.stones)assert.equal(materialAt(layout,stone),'stone');
 for(const name of ['bed','nest','sofa','cushion','tent','tree'])assert.equal(materialAt(layout,{},place(name).id),'fabric');
@@ -51,6 +55,14 @@ for(const fps of [12,15,24,30,60,120]){
 }
 assert.deepEqual(contacts(.5,.5,.18),[]);
 assert.deepEqual(contacts(0,.8,.2),[]);
+const jump={...sample,action:'hop',lastPose:{walk:.92,jump:.58}};
+assert.equal(footContacts(jump,.91).length,0);
+jump.lastPose.jump=.009;
+assert.deepEqual(footContacts(jump,.99).map(x=>x.kind),['land']);
+assert.equal(footContacts(jump,jump.phase).length,0);
+jump.lastPose.jump=.58;footContacts(jump,.94);
+jump.lastPose.jump=0;jump.action='sit';jump.lastPose.walk=0;
+assert.deepEqual(footContacts(jump,.96),[]);
 const all=new Set();
 for(const breed of core.BREEDS){
   const s=core.createState(breed.id);
@@ -93,4 +105,4 @@ for(const breed of core.BREEDS){
   assert.equal(events.length,count);
 }
 assert.ok(H.pause(core.createState('ragdoll'),()=>.5)>H.pause(core.createState('devon'),()=>.5));
-console.log('Bedtime and steps: 15 breeds, 20 cadence tests, real foot contacts, soft landings, five surfaces and eligible indoor beds',Array.from(all));
+console.log('Bedtime and steps: 15 breeds, 20 cadence tests, real foot contacts, soft landings, six surfaces and eligible indoor beds',Array.from(all));

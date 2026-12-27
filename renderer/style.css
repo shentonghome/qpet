@@ -107,7 +107,9 @@ body.docked #edgeTab, body.docked #edgeNotice:not(:empty) {
 @media (prefers-reduced-motion:no-preference) {
   [data-edge="left"] #edgeTab {--inwards:3px}
   [data-edge="right"] #edgeTab {--inwards:-3px}
-  body.docked #edgeTab:not(:hover):not(:focus-visible) svg {
+  /* A looping transform keeps Android's WebView compositor ticking even
+     when all the frames between peeks look identical. Tap still responds. */
+  body.docked:not(.touch) #edgeTab:not(:hover):not(:focus-visible) svg {
     animation:peek-out 171s 33s ease-in-out infinite;
   }
   @keyframes peek-out {

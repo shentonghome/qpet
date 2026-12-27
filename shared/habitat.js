@@ -1,9 +1,9 @@
 // The same metre-based plan is used for navigation, drawing, hit tests,
 // saved layouts and validating model suggestions. The space never unloads.
 (function(root,make){
-  if(typeof module==='object'&&module.exports)module.exports=make(require('./catalog'));
-  else root.QPetHabitat=make(root.QPetCatalog);
-})(globalThis,function(breeds){
+  if(typeof module==='object'&&module.exports)module.exports=make(require('./catalog'),require('./homeHabits'),require('./traces'));
+  else root.QPetHabitat=make(root.QPetCatalog,root.QPetHomeHabits,root.QPetTraces);
+})(globalThis,function(breeds,habits,traces){
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const step=v=>Math.round(v*20)/20;
@@ -70,7 +70,8 @@ const rows=[
  ['rug','编织地毯',2.76,2,.018,'soft',5],
  ['round','圆毯',2.05,2.05,.018,'soft',5],
  ['mat','绣花地垫',1.16,.72,.018,'soft',5],
- ['hammock','花藤吊床',1.92,1.15,.255,'rest',4]
+ ['hammock','花藤吊床',1.92,1.15,.255,'rest',4],
+ ['mirror','落地镜',.8,.38,1.28,'gaze',1]
 ];
 const catalog=Object.fromEntries(rows.map(([type,name,w,d,h,use,category])=>[type,{type,name,w,d,h,use,category}]));
 const themes=['蜂蜜','玫瑰','湖蓝','青杏','薰衣草','栗棕'];
@@ -82,7 +83,8 @@ const initial=[
  ['desk',4.14,.23,0,5],['books',5.61,1.62,3,2],['box',4.55,2.74,0,0],['round',4,1.57,0,2],
  ['aquarium',-4.16,.095,0,3],['table',-4.97,1.6,0,0],['litter',-3.42,2.93],['plant',-5.4,5.9,1,3],
  ['bench',4.85,4.15,0,0],['flower',2.14,4.13,0,1],['tent',-3.95,4.73,0,1],['cushion',-2.26,4.63,0,1],
- ['bath',-4.25,7.15],['ball',1.39,6.44,0,2],['flower',-1.82,7.85,2,1],['flower',-.25,7.95,2,2]
+ ['bath',-4.25,7.15],['ball',1.39,6.44,0,2],['flower',-1.82,7.85,2,1],['flower',-.25,7.95,2,2],
+ ['mirror',1.9,2.8,3,5]
 ];
 function fresh(){
   return {version:1,walls:0,floor:0,items:initial.map(([type,x,z,q=0,color=0],n)=>({id:n+1,type,x:step(x),z:step(z),q,color})),likes:{}};
@@ -120,7 +122,18 @@ function clean(data){
         .map(([k,v])=>[k,number(v,30)]));
     }
   }
+  habits.clean(data,layout);
+  const marks=traces.clean(data.traces,layout);
+  if(marks)layout.traces=marks;
   return layout;
+}
+function noteVisit(layout,breed,item,action,now=Date.now()){
+  if(!Object.hasOwn(breeds.byId,breed)||!item||!layout.items.some(i=>i.id===item.id&&i.type===item.type))return false;
+  const likes=layout.likes[breed]||={};
+  likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
+  habits.visit(layout,breed,item,now);
+  traces.note(layout,breed,item,action);
+  return true;
 }
 function local(p,dx,dz){
   const s=[0,1,0,-1][p.q],c=[1,0,-1,0][p.q];
@@ -132,15 +145,12 @@ const W=61,H=65,cell=.2;
 const world=i=>({x:i%W*cell-6,z:Math.floor(i/W)*cell-4.4});
 const cellAt=p=>clamp(Math.round((p.x+6)/cell),0,W-1)+W*clamp(Math.round((p.z+4.4)/cell),0,H-1);
 
-// Build once after moving furniture. Clearance is the pet radius, independent
-// of rig topology. A flood fill prevents routing through blocked diagonals.
-class Floor {
-  constructor(layout,radius=.29){
-    this.layout=layout;
-    this.radius=clamp(radius,.18,.36);
-    this.solids=[...walls,...plots,...layout.items.filter(solid).map(box)];
-    this.cells=new Uint8Array(W*H);
-    for(let i=0;i<this.cells.length;i++)this.cells[i]=+this.free(world(i));
+// Paw routes and rolling furniture share swept contact tests. A small toy
+// needs its own radius and can hit other toys, but never needs a path grid.
+class Clearance {
+  constructor(radius,objects){
+    this.radius=radius;
+    this.solids=[...walls,...plots,...objects.map(box)];
   }
   free({x,z}){
     const r=this.radius;
@@ -149,20 +159,6 @@ class Floor {
       const dx=Math.max(0,Math.abs(x-o.x)-o.w*.5),dz=Math.max(0,Math.abs(z-o.z)-o.d*.5);
       return dx*dx+dz*dz<r*r;
     });
-  }
-  nearest(p,mask=this.cells){
-    const start=cellAt(p);
-    if(mask[start])return start;
-    let best=-1,dist=Infinity;
-    for(let i=0;i<mask.length;i++)if(mask[i]){
-      const d=gap(p,world(i));if(d<dist){best=i;dist=d;}
-    }
-    return best;
-  }
-  anchor(p){
-    if(this.free(p))return {x:p.x,z:p.z};
-    const i=this.nearest(p);
-    return i<0?null:world(i);
   }
   clear(a,b){
     if(!this.free(a)||!this.free(b))return false;
@@ -187,6 +183,35 @@ class Floor {
       }
     }
     return true;
+  }
+}
+
+function toyTrack(layout,item){
+  return new Clearance(catalog[item.type].w*.5,layout.items.filter(f=>f.id!==item.id&&catalog[f.type].category!==5));
+}
+
+// Build once after moving furniture. Clearance is the pet radius, independent
+// of rig topology. A flood fill prevents routing through blocked diagonals.
+class Floor extends Clearance {
+  constructor(layout,radius=.29){
+    super(clamp(radius,.18,.36),layout.items.filter(solid));
+    this.layout=layout;
+    this.cells=new Uint8Array(W*H);
+    for(let i=0;i<this.cells.length;i++)this.cells[i]=+this.free(world(i));
+  }
+  nearest(p,mask=this.cells){
+    const start=cellAt(p);
+    if(mask[start])return start;
+    let best=-1,dist=Infinity;
+    for(let i=0;i<mask.length;i++)if(mask[i]){
+      const d=gap(p,world(i));if(d<dist){best=i;dist=d;}
+    }
+    return best;
+  }
+  anchor(p){
+    if(this.free(p))return {x:p.x,z:p.z};
+    const i=this.nearest(p);
+    return i<0?null:world(i);
   }
   fill(start){
     const q=new Int32Array(W*H),parent=new Int32Array(W*H);
@@ -236,7 +261,23 @@ class Floor {
     return path;
   }
   approach(from,f){
-    const spec=catalog[f.type],w=spec.w/2+this.radius+.09,d=spec.d/2+this.radius+.09;
+    const spec=catalog[f.type],margin=f.type==='flower'?.215:.09;
+    const w=spec.w/2+this.radius+margin,d=spec.d/2+this.radius+margin;
+    // Reach a ball from the near side, never walk through its centre. The
+    // mirror is one-sided: reflections and noses belong on the glass side.
+    if(spec.use==='ball'||spec.use==='gaze'){
+      const ball=spec.use==='ball',turn=ball?Math.atan2(from.x-f.x,from.z-f.z):0;
+      const reach=ball?Math.max(.636,this.radius+.354):.83;
+      const track=ball&&toyTrack(this.layout,f);
+      for(const angle of ball?[0,.65,-.65,1.37,-1.37,2.21,-2.21,Math.PI]:[0,.28,-.28]){
+        const x=reach*Math.sin(turn+angle),z=reach*Math.cos(turn+angle);
+        const aim=ball?{x:f.x+x,z:f.z+z}:local(f,x,z);
+        if(!this.free(aim)||track&&!track.clear(f,aim))continue;
+        const path=this.route(from,aim,.12);
+        if(path)return path;
+      }
+      return null;
+    }
     const options=solid(f)?[[0,d],[-w,0],[w,0],[0,-d],[.45*w,d],[-.45*w,d]]:[[0,0]];
     for(const [a,b] of options){
       const aim=local(f,a,b),path=this.route(from,aim,.28);
@@ -253,26 +294,55 @@ function affordance(item,pet){
     if(['perch','climb','high'].includes(use))return 'sniff';}
   return use;
 }
-function choices(layout,pet,at,limit=12){
+function choices(layout,pet,at,limit=12,now=Date.now(),perch){
   const fav=layout.likes[pet.breed]||{},used=new Set();
-  return layout.items.slice().sort((a,b)=>gap(a,at)-gap(b,at)).flatMap(f=>{
+  const {favorite,changed,toy}=habits.interest(layout,pet,now);
+  const rank=f=>gap(f,at)-(f.id===perch?80:changed?.includes(f.id)?36:f.id===favorite||f.id===toy?18:0);
+  return layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
     const use=affordance(f,pet);
     if(!use||used.has(f.type))return [];
     used.add(f.type);
-    return [{id:f.id,type:f.type,room:roomAt(f.x,f.z).id,use,visits:fav[f.type]||0}];
+    const visits=layout.memories?.[pet.breed]?.places.find(p=>p.id===f.id)?.n??fav[f.type]??0;
+    return [{id:f.id,type:f.type,room:roomAt(f.x,f.z).id,use,visits}];
   }).slice(0,limit);
 }
+function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,sound}={}){
+  const items=choices(layout,pet,at,30,now,perch);
+  const interest=habits.interest(layout,pet,now,weather);
+  // Describe only things this animal could investigate from this layout.
+  // A scene remains a possibility, never evidence that an event occurred.
+  const observed=new Set();
+  const candidates=[];
+  for(const f of items){
+    const site=layout.items.find(i=>i.id===f.id);
+    const idea=habits.availableScene(pet.breed,site,weather);
+    if(!idea||idea==='reflection'||observed.has(idea)||f.id===perch)continue;
+    observed.add(idea);
+    candidates.push({id:f.id,idea});
+    if(candidates.length===3)break;
+  }
+  if(candidates.length)interest.candidates=candidates;
+  const near=layout.items.filter(f=>gap(f,at)<1.94&&f.id!==perch)
+    .sort((a,b)=>gap(a,at)-gap(b,at)).slice(0,4).map(f=>f.id);
+  return {room:roomAt(at.x,at.z).id,perch,ownerActivity,items,interest,near,story,sound};
+}
 // Respond to the scent or sound left by an owner, without taking over
-// their task. Called once per action, only by the offline planner.
+// their task. Called at most once for each recent household activity.
 function investigate(layout,state,activity,at,random=Math.random){
   const {pet,stats}=state;
   if(!activity||state.sleeping||state.sick||state.pendingOffer||state.doze||stats.energy<29||
-    state.preferences?.quiet||!['plant','waterPlants','harvest','cook','craft'].includes(activity.kind))return null;
+    state.preferences?.quiet||!['plant','waterPlants','harvest','cook','craft','decorate'].includes(activity.kind))return null;
   const dog=breeds.byId[pet.breed]?.species==='dog';
   const curious=['lively','curious','mischievous','goofy'].includes(pet.personality);
+  if(activity.kind==='decorate'){
+    const changed=habits.news(layout,activity.at);
+    const item=layout.items.find(f=>changed?.includes(f.id)&&affordance(f,pet));
+    const chance=pet.breed==='american'?.91:curious?.56:.3;
+    return item&&random()<chance?{item}:null;
+  }
   const cooking=activity.kind==='cook';
   const chance=(cooking?.43:.21)+(curious?.19:0)+(dog?.11:0)+(cooking&&stats.fullness<55?.21:0);
-  if(random()>=chance)return null;
+  if(random()>=Math.min(.974,chance+(cooking&&pet.breed==='orange'?.23:0)))return null;
   if(cooking||activity.kind==='craft'){
     const objects=cooking?['dish','pantry','fridge']:['wool','cushion','nest'];
     const item=layout.items.find(f=>f.type===objects[0])||
@@ -303,7 +373,7 @@ function bedtime(layout,state,walk,random=Math.random){
     if(pet.personality==='clingy'&&f.type==='sofa')score*=1.27;
     if(pet.personality==='lazy'&&f.type==='bed')score*=1.6;
     const visits=layout.likes[pet.breed]?.[f.type]||0;
-    score*=1+Math.min(9,visits)*.14;
+    score*=Math.sqrt(habits.likes(pet.breed,f.type))*(1+Math.min(9,visits)*.14);
     const quiet=stats.energy<19?.12:.044;
     choices.push({f,weight:score/(1+quiet*d*d)});
   }
@@ -321,30 +391,33 @@ function pause(state,random=Math.random){
   const energy=stats.energy<39?1.5:stats.boredom>68?.74:1;
   return clamp((37+random()*48)*(pace[pet.personality]||1)*energy,24,136);
 }
-function choose(layout,state,at,last,random=Math.random){
+function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}={}){
+  const sky=habits.sky(weather);
   const {pet,stats}=state,calm=stats.energy<43||state.sick;
   const fav=layout.likes[pet.breed]||{};
+  const counts=new Map();
+  for(const f of layout.items)counts.set(f.type,(counts.get(f.type)||0)+1);
   const pool=layout.items.filter(f=>f.id!==last&&affordance(f,pet)).map(f=>{
     const use=affordance(f,pet);
     let w=1;
     if(['rest','warm','soft','tent'].includes(use)) w=calm?6:1.05;
     if(['ball','climb','high','perch','hide'].includes(use)) w=calm?0:['mischievous','lively','goofy','curious'].includes(pet.personality)?3.3:pet.personality==='lazy'?.65:1.45;
-    if(use==='fish'&&pet.breed==='siamese')w*=3.5;
+
     if(use==='sniff'&&breeds.byId[pet.breed]?.species==='dog')w*=1.65;
     if(use==='warm'&&state.roomC<19)w*=3;
     if(use==='dig')w=state.poop?.has?1.6:.18;
     if(use==='drink')w=stats.hydration<39?4.1:.65;
     if(f.type==='dish')w*=stats.fullness<42?3.8:pet.personality==='glutton'?1.6:.68;
     if(stats.boredom>58&&!calm&&['fish','climb','ball','hide'].includes(use))w*=1.94;
-    if(f.type==='flower'&&pet.breed==='calico'||use==='hide'&&pet.breed==='tuxedo')w*=2.31;
+    if(!calm||['rest','soft','warm','tent'].includes(use))w*=habits.weight(layout,pet,f,now,sky);
     if(['glutton','lazy'].includes(pet.personality)&&['rest','soft','tent'].includes(use))w*=1.81;
     const visits=fav[f.type]||0;
     w*=!visits&&['mischievous','goofy'].includes(pet.personality)?1.75:1+.13*Math.min(5,visits);
-    return [f,w/(1+.25*gap(f,at))];
+    return [f,w/(1+.151*gap(f,at))/Math.sqrt(counts.get(f.type))];
   });
   let draw=random()*pool.reduce((n,row)=>n+row[1],0);
   for(const [f,w] of pool)if((draw-=w)<0)return f;
   return null;
 }
-return {bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,choices,choose,bedtime,stones,pause,investigate,affordance,gap};
+return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,stones,pause,investigate,affordance,gap};
 });

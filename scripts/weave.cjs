@@ -1,5 +1,5 @@
 'use strict';
-// Regenerate the four seamless surface maps with node scripts/weave.cjs.
+// Regenerate the seamless surface maps with node scripts/weave.cjs.
 // RG are tangent-space normals, B is micro-colour. No third party inputs.
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const size=256,pi=Math.PI*2;
@@ -72,4 +72,20 @@ paint('glaze',.63,78,(x,y)=>{
 paint('grass',.96,104,(x,y)=>{
   const v=y+.053*Math.sin(x*pi);
   return .81*turf(x,v)+.34*speckle(x,v)+.61*cloud(x,y)+.22*noise();
+});
+
+// Limestone with soft mineral clouds and small chipped pores, and the
+// short, uneven loops of a brushed cushion. Tileable at every mip level.
+const marble=field(9),crystal=field(54),loop=field(62),fluff=field(115),flow=field(24);
+paint('limestone',1.16,92,(x,y)=>{
+  const u=x+.057*cloud(x,y),v=y+.057*marble(x,y);
+  const vein=Math.sin(pi*(u*3+v+marble(u,v)*.46));
+  const fissure=Math.exp(-vein*vein*130),pore=noise();
+  return .41*cloud(x,y)+.32*marble(u,v)+.33*crystal(x,y)+.36*speckle(u,v)-.16*fissure+
+    (pore<-.484?-.46:.131*pore);
+});
+paint('boucle',.83,64,(x,y)=>{
+  const u=x+.014*flow(x,y),v=y+.014*flow(y,x);
+  const tuft=loop(u,v);
+  return .55*Math.sin(6*tuft)+.24*fluff(u,v)+.123*flow(y,x)+.18*noise();
 });

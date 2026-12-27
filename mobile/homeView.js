@@ -1,8 +1,14 @@
 import * as T from '../renderer/three.js';
+import {floorLift} from './floorContact.js';
+import {RoomTraces} from './traces.js';
+import {Silvering} from './lookingGlass.js';
+import {Sunlight} from './sunlight.js';
+import {daylight,outsideLight} from '../renderer/daylight.js';
 import {clamp,lerp} from '../renderer/math.js';
 import {materials,release,Craft} from './craft.js';
 import {castShadows} from './surfaces.js';
-import {cottage,weatherMotes,blocks} from './cottage.js';
+import {cottage,blocks} from './cottage.js';
+import {air} from './orchard.js';
 import {makeFurniture} from './furnishings.js';
 import {GrowingBeds} from './growing.js';
 const H=globalThis.QPetHabitat;
@@ -19,11 +25,12 @@ export class HomeView {
     this.group.name='Mallow cottage';
     this.group.visible=false;
     scene.add(this.group);
-    this.mats=materials();
+    this.mats=materials();this.sunlight=new Sunlight(this.mats);this.silvering=new Silvering();this.glass=[];
+    this.traces=new RoomTraces(this.group,this.mats);
     this.furniture=new Map();
     this.ray=new T.Raycaster();
     this.ground=new T.Plane(V(0,1,0),0);
-    this.motes=weatherMotes(this.mats);
+    this.motes=air(this.mats);
     this.group.add(this.motes);
     this.t=0;this.offset=V();this.scale=.174;
     this.marker=new T.Mesh(new T.RingGeometry(.47,.5,56),new T.MeshBasicMaterial({
@@ -50,8 +57,8 @@ export class HomeView {
       release(g);this.furniture.delete(id);
     }
     if(!this.crops){this.crops=new GrowingBeds(this.mats);this.group.add(this.crops.root);}
-    castShadows(this.mats,layout);
-    this.fish=[];this.bubble=[];this.hammock=[];
+    castShadows(this.mats,layout);this.sunlight.invalidate();
+    this.fish=[];this.bubble=[];this.hammock=[];this.glass=[];
     for(const f of layout.items){
       let obj=this.furniture.get(f.id);
       const style=f.type+':'+f.color;
@@ -62,6 +69,7 @@ export class HomeView {
         this.group.add(obj);this.furniture.set(f.id,obj);
       }
       for(const c of obj.children){
+        if(c.userData.glass)this.glass.push(c);
         const tag=c.userData.effect;
         if(tag)this[tag].push(c);
       }
@@ -73,6 +81,7 @@ export class HomeView {
     if(!obj)return;
     obj.position.set(f.x,0,f.z);
     obj.rotation.set(0,f.q*Math.PI/2,0);
+    if(H.catalog[f.type].use==='ball')obj.getObjectByName('rolling').quaternion.identity();
   }
   select(f,ok=true){
     this.marker.visible=!!f;
@@ -97,7 +106,7 @@ export class HomeView {
     if(!pt||pt.z<4.72||pt.x<2.4)return -1;
     return this.crops.plots.findIndex(p=>this.ray.intersectObject(p.g,true).length>0);
   }
-  pick(x,y){
+  pick(x,y,touch=false){
     if(!this.camera||!this.group.visible)return;
     this.ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera);
     let first=Infinity,chosen;
@@ -106,7 +115,24 @@ export class HomeView {
       const hit=this.ray.intersectObject(g,true).find(h=>h.object.visible&&h.object.material!==this.mats.ink);
       if(hit&&hit.distance<first){first=hit.distance;chosen=id;}
     }
-    return this.layout.items.find(i=>i.id===chosen);
+    const found=this.layout.items.find(i=>i.id===chosen);
+    // In an overview a yarn ball can be only a few pixels wide. Give a
+    // fingertip a little room over empty floor or rugs. Never steal a tap
+    // on another object, or find a ball through a closed cabinet.
+    if(touch&&(!found||H.catalog[found.type].category===5)){
+      let limit=18,near;
+      for(const f of this.layout.items){
+        if(H.catalog[f.type].use!=='ball')continue;
+        const obj=this.furniture.get(f.id);
+        if(!obj?.visible)continue;
+        const p=obj.getObjectByName('rolling').getWorldPosition(V()).project(this.camera);
+        if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>=1)continue;
+        const cx=(p.x+1)*innerWidth*.5,cy=(1-p.y)*innerHeight*.5,d=Math.hypot(cx-x,cy-y);
+        if(d<limit&&this.pick(cx,cy)===f){limit=d;near=f;}
+      }
+      if(near)return near;
+    }
+    return found;
   }
   pan(dx,dy){
     const amount=(this.range||2.6)*.72/innerHeight,c=Math.cos(this.yaw||0),s=Math.sin(this.yaw||0);
@@ -119,6 +145,7 @@ export class HomeView {
     this.view.zoom=1;this.offset.set(0,0,0);
   }
   hide(){
+    if(this.group.visible)this.traces.reset();
     this.group.visible=false;this.eye=null;
     if(this.camera&&this.previousFar){
       this.camera.far=this.previousFar;this.camera.near=this.previousNear;this.camera.updateProjectionMatrix();
@@ -126,7 +153,7 @@ export class HomeView {
     }
   }
   update(camera,actor,walk,dt,settings){
-    const {edit,roam,focus,weather,perch}=settings;
+    const {edit,playing,focus,weather,perch}=settings;
     this.camera=camera;
     this.t+=dt;
     const root=this.group,t=this.t,view=this.view;
@@ -150,34 +177,69 @@ export class HomeView {
       fabric.value=Math.max(0,load);
       if(occupied)at={...walk.at,y:walk.at.y-fabric.value};
     }
+    // The support point and the mesh share one load so paws stay planted.
+    // Keep the old dent in world space as the pet pushes off the cushion.
+    const d=this.mats.china.uniforms.dent.value;
+    const seat=perch&&this.layout.items.find(f=>f.id===perch);
+    const soft=seat&&['sofa','bed','cushion','nest','tree'].includes(seat.type);
+    const grounded=soft&&!actor.carried&&Math.abs(walk.at.y-H.catalog[seat.type].h)<.048&&
+      (!walk.moving||walk.sequence[0]?.mode==='turn');
+    const press=grounded?Math.min(.047,(seat.type==='tree'?.014:.031)*dims.radius/.262):0;
+    if(grounded){
+      if(Math.hypot(d.x-at.x,d.z-at.z)>.4)d.w=0;
+      d.set(at.x,at.y,at.z,d.w);
+    }
+    d.w=lerp(d.w,press,1-Math.exp(-(grounded?9.4:2.23)*dt));
+    if(d.w<.00008)d.w=0;
+    // The walking graph stays planar. Only the presentation height follows
+    // pile, paving stones and the compressed upholstery at each landing.
+    const correction=floorLift(this.layout,at,seat);
+    if(grounded||correction!==0)at={...at,y:at.y+correction-(grounded?d.w*.83:0)};
     root.visible=true;
     root.scale.setScalar(1/m);
-    root.position.set(-at.x/m,(-at.y-.005)/m,-at.z/m);
+    root.position.set(-at.x/m,-at.y/m,-at.z/m);
     this.ground.constant=-root.position.y;
     if(!this.previousFar){
       this.previousFar=camera.far;this.previousNear=camera.near;
     }
-    const sky=weather?.condition||'';
-    const hour=new Date().getHours()+new Date().getMinutes()/60;
-    const night=weather?.isDay===false||(weather?.isDay!==true&&(hour>=19.5||hour<5.7));
-    const wet=/雨|雪|rain|snow/i.test(sky);
-    const evening=!night&&(hour>16||hour<7.5);
-    const colour=night?'#c0b2d8':wet?'#dedceb':evening?'#ffdfb0':'#ffffff';
+    const day=this.day=daylight(settings.config?outsideLight(settings.config,weather):weather,settings.hour);
+    const {night,wet,dusk:evening}=day;
     const u=this.mats.china.uniforms;
-    u.home.value.set(at.x,at.y+.005,at.z);
-    u.meter.value=m;u.sky.value.set(colour);
-    u.time.value=t;u.sun.value=night?.13:wet?.45:evening?.65:1;
-    u.quality.value=settings.quality==='battery'?0:1;
+    u.home.value.set(at.x,at.y,at.z);
+    u.meter.value=m;u.sky.value.set(day.sky);
+    u.time.value=t;u.sun.value=day.sun;
+    u.quality.value=settings.quality==='battery'?0:settings.quality==='ultra'?3:settings.quality==='fine'?2:1;
+    this.editing=!!(edit||focus);
+    this.warmth=0;
+    u.climate.value.set(day.key,day.dusk?.69:1,day.rain?1:0,day.snow?1:0);
+    const feet=u.feet.value;
+    for(let i=0;i<4;i++){
+      const foot=actor.rig.legs[i].foot.getWorldPosition(feet[i]);
+      foot.multiplyScalar(m).add(u.home.value);
+    }
+    const trunk=actor.rig.torso.getWorldPosition(u.trunk.value).multiplyScalar(m);
+    const cheek=actor.rig.head.getWorldPosition(u.cheek.value).multiplyScalar(m);
+    const heading=Math.atan2(cheek.x-trunk.x,cheek.z-trunk.z);
+    u.contact.value.set(dims.radius/.285,heading,actor.carried?1:actor.stroll?.air||0);
+    for(const light of u.emitters.value){
+      const d=u.home.value.distanceTo(light);
+      this.warmth=Math.max(this.warmth,Math.max(0,1-d*.45)*(1+.041*Math.sin(t*6.128)));
+    }
+    this.aperture=edit||focus||settings.tend?0:settings.observing?1.21:walk.moving?.69:.93;
     const lift=actor.stroll?.air||0;
-    this.shade.position.set(at.x,at.y+.025,at.z);
-    this.shade.visible=lift<.08&&!actor.carried;
-    this.shade.rotation.y=walk.heading;
-    this.shade.scale.setScalar(dims.radius/.285);
+    const reach=clamp((.49-cheek.y)*3.4)*.27;
+    const size=dims.radius/.285;
+    this.shade.position.set(at.x+lerp(trunk.x,cheek.x,reach),at.y+.002,at.z+lerp(trunk.z,cheek.z,reach));
+    this.shade.visible=lift<.08&&!actor.carried&&!seat;
+    this.shade.rotation.y=heading;
+    this.shade.scale.set(.785*size,1,(1.08+reach*.46)*size);
     const backdrop=night?'night':wet?'wet':evening?'dusk':'day';
     if(document.body.dataset.sky!==backdrop)document.body.dataset.sky=backdrop;
-    this.motes.position.y=wet?-(t*.9%1):.06*Math.sin(t*.58);
-    this.motes.scale.y=wet?1.8:1;
     this.motes.visible=(night||wet||evening)&&!edit;
+    if(this.motes.visible)this.motes.geometry.setDrawRange(0,wet?(u.quality.value===0?430:1120):night?64:27);
+    const blades=this.room.blades.geometry;
+    const amount=[.23,.62,.91,1][u.quality.value];
+    blades.setDrawRange(0,Math.floor(blades.index.count*amount/18)*18);
     this.crops.update(t,settings.tend?.slot);
     for(const c of this.fish){
       const a=t*.961+c.userData.home.x*4.7;
@@ -198,7 +260,7 @@ export class HomeView {
     const eye=V();
     const ratio=camera.aspect;
     const half=Math.tan(camera.fov*Math.PI/360);
-    const move=walk.moving||roam;
+    const move=walk.moving;
     let distance,azimuth,elevation;
     if(settings.tend){
       // Fit all four beds to the remaining canvas, not the full device.
@@ -217,11 +279,18 @@ export class HomeView {
       target.set(zone.x+off.x,.17,zone.z+off.z+(ratio>1.25?0:.26)*distance*half);
       if(ratio>1.25)target.x+=distance*half*.4*ratio;
       azimuth=0;elevation=1.203;
+    }else if(playing){
+      // Keep both the paws and the full return path in frame. Match the
+      // room's orbit interpolation so a pass never cuts to another scene.
+      azimuth=walk.heading+.623;elevation=.548;
+      distance=Math.max(1.72,1.46/ratio)/(2*half);
+      target.set(at.x+.162*Math.sin(walk.heading)+.33*(playing.x-at.x),.288,
+        at.z+.162*Math.cos(walk.heading)+.33*(playing.z-at.z));
     }else{
       const glance=actor.lastPose?.closeUp||0;
       const base=Math.max(1.68,1.083/Math.max(.3,ratio));
       distance=base/(half*2)*(view.zoom||1)*(1-glance*.27);
-      if(move)distance*=roam?2.45:1.57;
+      if(move)distance*=1.57;
       else if(actor.mods.sleeping&&!focus){
         // Side sleepers tuck their head well beyond the root, especially
         // on a sideways sofa. Center between cheek and hips, not the floor.
@@ -240,8 +309,8 @@ export class HomeView {
       }
       target.add(this.offset);
       target.x=clamp(target.x,-5.8,5.8);target.z=clamp(target.z,-4.16,8.2);
-      azimuth=(view.orbitYaw||0)+(focus?-.185:roam?.019:.092);
-      elevation=clamp((focus?.99:roam?.83:move?.58:.294)+(view.orbitPitch||0),.12,1.296);
+      azimuth=(view.orbitYaw||0)+(focus?-.185:.092);
+      elevation=clamp((focus?.99:move?.58:.294)+(view.orbitPitch||0),.12,1.296);
       if(perch&&!move&&!focus){
         // Show the face as well as the seat when furniture faces sideways.
         const place=this.layout.items.find(f=>f.id===perch);
@@ -250,6 +319,22 @@ export class HomeView {
           distance*=place.type==='hammock'?1.16:1.07;
         }
         elevation=Math.max(.31,elevation);
+      }
+    }
+    if(!edit&&!focus&&!settings.tend&&!walk.moving&&!playing){
+      const shot=this.traces.shot(settings.story,actor,walk,view,target,distance,azimuth,elevation);
+      if(shot)({distance,azimuth,elevation}=shot);
+      if(['vanity','reflection'].includes(settings.story?.id)){
+        const mirror=this.layout.items.find(f=>f.type==='mirror'&&Math.hypot(f.x-at.x,f.z-at.z)<1.45);
+        if(mirror){
+          // Over one shoulder: face, reflected eyes and brass frame are
+          // visible at the same time. A drag still orbits the shot.
+          target.x+=(mirror.x-at.x)*.44;target.z+=(mirror.z-at.z)*.44;target.y+=.178;
+          azimuth=mirror.q*Math.PI/2+.235+(view.orbitYaw||0);
+          elevation=clamp(.302+(view.orbitPitch||0),.076,1.14);
+          distance=Math.max(1.78,1.32/ratio)/(2*half)*(view.zoom||1);
+          this.aperture=.28;
+        }
       }
     }
     const blend=this.eye?1-Math.exp(-Math.min(.09,dt)*(edit?9:5.8)):1;
@@ -308,9 +393,11 @@ export class HomeView {
     camera.updateMatrixWorld();
     actor.viewAzimuth=this.yaw;
     actor.viewElevation=this.pitch;
+    this.traces.update(this.layout,actor,walk,dt,settings,this);
   }
   unload(){
     if(this.group.visible)return;
+    this.traces.reset();
     if(this.room)release(this.room.base);
     this.room=null;
     for(const obj of this.furniture.values())release(obj);
@@ -322,9 +409,12 @@ export class HomeView {
       this.crops=null;
     }
     this.aim=this.eye=null;
+    this.sunlight.free();this.silvering.dispose();this.glass=[];
   }
   dispose(){
     this.crops?.material.dispose();
+    this.traces.dispose();
+    this.sunlight.dispose();this.silvering.dispose();
     release(this.group);
     this.mats.ink.dispose();this.mats.china.dispose();this.mats.glass.dispose();this.mats.fire.dispose();this.marker.material.dispose();
   }

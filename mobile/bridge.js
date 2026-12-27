@@ -46,12 +46,18 @@
   const clone = data => JSON.parse(JSON.stringify(data));
   const config = () => ({
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
+    tool:session.config.tool==='pom'?'hand':session.config.tool,
     signals:!!surface.signals, floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null,
-    paused:!!surface.paused,settingsOpen:settingsVisible(),
+    // During screen-on the Activity may resume before the keyguard goes away.
+    // Keep audio and the render loop asleep throughout that gap.
+    paused:!!(surface.paused||surface.locked),conserve:!!surface.conserve,settingsOpen:settingsVisible(),
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding,version:surface.version
   });
   const core = window.QPetCore;
+  // Older saves may have the desktop yarn cursor armed. Keep the save
+  // portable, but the touch version plays with the actual ball in the room.
+  const touchTools=()=>core.toolsForBreed(session.state.pet.breed).filter(t=>t.id!=='pom');
   const climate = window.QPetClimate;
   let requestId=0, weatherStatus=null, version=0, fetching, lastWeather=0;
   const callbacks = new Map();
@@ -179,7 +185,7 @@
       guestVisit=null;
       companionMode='';
       send('config');
-      send('reset',clone({state:session.state,keeper:session.progress(),tools:core.toolsForBreed(session.state.pet.breed),
+      send('reset',clone({state:session.state,keeper:session.progress(),tools:touchTools(),
         changed:false,reset:true}));
       send('state',clone(session.state));
       return {ok:true};
@@ -254,10 +260,16 @@
     const changed=switched || surface.large!==data.large ||
       surface.docked!==data.docked || surface.paused!==data.paused || surface.locked!==data.locked ||
       surface.focused!==data.focused;
+    const previous=surface;
     surface=data;
     document.body.classList.toggle('floating',!!surface.floating);
     document.body.classList.toggle('edge-ready',!!(surface.floating && surface.atEdge && session.config.experience.snap));
     if (!session.state) return;
+    // Edge hover only changes the CSS cue. Native drag events can arrive
+    // much faster than a redraw and should never clone the save or run AI.
+    if(previous!==data&&!changed&&surface.keepFloating===previous.keepFloating&&
+      surface.conserve===previous.conserve&&surface.signals===previous.signals&&
+      surface.tilt===previous.tilt&&surface.tablet===previous.tablet&&!pending)return;
     // onPause can precede both onStop and the first tiny viewport. Hide
     // the sheet early so even a resize delivered before "floating" is safe.
     if (sheet) {
@@ -268,6 +280,7 @@
         book?.getSelection()?.removeAllRanges();
       }
       sheet.hidden=sheet.inert=park;
+      sheet.contentWindow?.parkFitting?.(park);
       sheet.classList.toggle('lab',lab && !park);
     }
     if(switched || surface.docked || surface.locked || surface.paused || !surface.signals){
@@ -280,8 +293,10 @@
     }
     if (surface.paused||surface.locked) {
       pauseContacts();
-      if(changed)session.invalidateMind();
-      session.persist();
+      if(changed){
+        session.invalidateMind();
+        session.persist();
+      }
     }else if(changed){
       contacts.clear();
       lastMovement=lastContact=Date.now();
@@ -293,7 +308,7 @@
       pending=null;
       cb();
     }
-    if (!surface.paused&&!surface.locked) tick();
+    paceSession();
   }
   function inApp(cb) {
     if (!surface.floating) return cb();
@@ -326,13 +341,25 @@
       send('config');
     });
   }
-  let nextPlayback=0;
+  let nextPlayback=0,tickTimer;
+  function paceSession(){
+    clearInterval(tickTimer);
+    // One transition informs the care/break clock. A locked WebView may
+    // still process JS timers after onPause, so disarm our timer explicitly.
+    if(!session.state)return;
+    if(surface.paused||surface.locked||document.hidden){
+      session.tick(attention());
+      return;
+    }
+    tickTimer=setInterval(tick,surface.docked?4000:surface.floating?800:500);
+    tick();
+  }
   function tick() {
     if (!session.state) return;
     const prefs=session.config.experience;
     if (native.mediaPlayers && prefs.listenAlong && prefs.systemEvents && !settingsVisible() && !surface.paused && !surface.locked &&
         !surface.docked && !document.hidden && performance.now()>=nextPlayback) {
-      nextPlayback=performance.now()+4000;
+      nextPlayback=performance.now()+(surface.floating?10000:4000);
       send('ui',{type:'playback',players:native.mediaPlayers()});
     }
     const w=session.config.weather;
@@ -411,10 +438,11 @@
       };
       if(dismiss(document))return;
       if (playing) return send('ui','stop-toy');
+      if (!settingsVisible() && $('.hud:not(.hidden)')) return send('ui','dismiss');
       if(!settingsVisible()&&dwelling?.back())return;
       if (settingsVisible()) {
         if (!dismiss(sheet.contentDocument)) closeSettings();
-      } else if (chatOpen || $('.radial:not(.hidden),.hud:not(.hidden)')) send('ui','dismiss');
+      } else if (chatOpen || $('.radial:not(.hidden)')) send('ui','dismiss');
       else if ($('#firstSteps:not([hidden])')) $('#firstSteps [data-skip]').click();
       else native.background();
     }
@@ -468,7 +496,7 @@
     bootstrap:async()=>({
       presence:presence(),
       state:clone(session.state),config:config(),breeds:core.BREEDS,companions:session.companions(),keeper:session.progress(),
-      tools:core.toolsForBreed(session.state.pet.breed),llmStatus:clone(link?.status||{}),safeStorage:true,interactive:core.INTERACTIVE_LIST
+      tools:touchTools(),llmStatus:clone(link?.status||{}),safeStorage:true,interactive:core.INTERACTIVE_LIST
     }),
     getState:async()=>clone(session.state),
     connectHome:world=>{dwelling=session.home=world;},
@@ -492,18 +520,10 @@
         !document.hidden&&!settingsVisible()&&!chatOpen&&!playing&&!companionMode&&!changingHome);
     },
     homeMotion:(action,seconds)=>{
-      if(!session.state||session.state.sleeping||session.state.sick)return false;
-      return session.start({action,seconds,mode:action==='stand'?'hold':'once'},'habitat',Date.now(),false);
+      if(!session.state||session.state.sleeping||session.state.sick||!core.planAllowed(session.state,action))return false;
+      return session.start({action,seconds,mode:core.ACTIONS[action]?.kind==='hold'?'hold':'once'},'habitat',Date.now(),false);
     },
     homeMind:()=>!!(link?.status.ready&&!link?.failures),
-    homePlay:()=>{
-      if(!session.state||session.state.sleeping||session.state.sick)return;
-      session.credit('play');
-      core.noteInteraction(session.state,Date.now());
-      core.recordCare(session.state,'play',Date.now());
-      session.notice('在小窝里一起追球',Date.now());
-      session.broadcast();
-    },
     update:op=>{
       if(!sheet)return Promise.resolve(null);
       if(op==='open')session.persist();
@@ -547,7 +567,10 @@
       if (!session.config.experience.snap && surface.docked) native.undock();
       return config();
     },
-    setTool:async tool=>{session.saveConfig({tool});return config();},
+    setTool:async tool=>{
+      if(touchTools().some(t=>t.id===tool))session.saveConfig({tool});
+      return config();
+    },
     markHintSeen:async()=>{session.saveConfig({hintGestureSeen:true});return config();},
     showGuide:()=>{closeSettings();send('ui','guide');},
     adoptSlot: async info=>!!sheet && session.adoptSlot(info),
@@ -611,14 +634,14 @@
     auditioning:on=>send('ui',{type:'audition',on:!!on}),
     setChatOpen: value=>{ chatOpen=value;contact(); },
     onTilt:listen('gravity'),
-    playYarn(enabled,hits=0,mode='yarn') {
-      if (enabled && (surface.paused || surface.floating || sheet || session.state.sleeping ||
-          session.state.sick || session.state.stats.energy<16)) return false;
-      if (playing===enabled) return enabled;
+    playYarn(enabled,hits=0,mode='yarn',id) {
+      if (mode!=='yarn'||enabled&&(!dwelling?.inRoom||surface.locked||sheet||session.state.sleeping||
+          session.state.sick||session.state.doze||session.state.stats.energy<16))return false;
+      if (playing===enabled)return enabled;
+      if (enabled&&!session.startToy(id))return false;
       playing=enabled;
       if (caps().tilt) native.trackGravity(playing && session.config.experience.tilt);
-      if (enabled) session.startToy(mode);
-      else session.endToy(hits,mode);
+      if (!enabled)session.endToy(hits);
       return playing;
     },
     backup: native.chooseBackup && (async(password='')=>{
@@ -655,13 +678,15 @@
     log:message=>console.log(message)
   };
   showSurface(surface);
-  setInterval(tick,500);
+
   window.addEventListener('pagehide',()=>{
+    clearInterval(tickTimer);
     session.persist(true);
     if(parked)native.leaveAdmin();
   });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){pauseContacts();session.invalidateMind();session.persist();}
-    else {lastContact=Date.now();tick();}
+    else lastContact=Date.now();
+    paceSession();
   });
 })();

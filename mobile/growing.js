@@ -1,6 +1,6 @@
 import * as T from '../renderer/three.js';
 import {Craft,daisy,release} from './craft.js';
-const H=window.QPetHabitat;
+const H=globalThis.QPetHabitat;
 const leaves=['#668f4c','#60985e','#a7c565','#8db950'];
 const leaf=(p,x,y,z,s,a,v=0)=>{
   p.e(x,y,z,s*.73,s*.17,s,leaves[v%4],-.57,a,.088*v);

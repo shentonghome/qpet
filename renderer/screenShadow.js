@@ -169,8 +169,18 @@ export class ScreenShadow {
     }
   }
 
-  dispose() {
+  park(){
+    if(!this.frame)return;
     this.frame.dispose();
+    this.frame=null;
+    this.across.uniforms.image.value=null;
+    for(const mat of this.lens)mat.uniforms.image.value=null;
+    this.horizontal.setSize(1,1);
+    this.vertical.setSize(1,1);
+  }
+
+  dispose() {
+    this.frame?.dispose();
     this.horizontal.dispose();
     this.vertical.dispose();
     for(const mat of this.lens)mat.dispose();

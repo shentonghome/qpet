@@ -71,14 +71,14 @@ async function run(){
   ok('plant',1,'daisy');
   t+=60*86400000;
   assert(info().plots[1].ready);ok('harvest',1);
-  const novel={id:33,type:'hammock',x:1.35,z:7.5,q:0,color:1};
   const layout=H.fresh();
+  const novel={id:1+Math.max(...layout.items.map(f=>f.id)),type:'hammock',x:1.35,z:7.5,q:0,color:1};
   assert(H.valid(layout,novel));
   layout.items.push(novel);
   assert.equal(s.furnish(layout),false);
   ok('craft',0,'hammock');no('craft',0,'hammock');
   assert(s.furnish(layout));assert(info().placed);
-  const another={...novel,id:34,x:4,z:-2.4,q:0};
+  const another={...novel,id:novel.id+1,x:4,z:-2.4,q:0};
   assert(!s.furnish({...layout,items:[...layout.items,another]}));
   assert(s.furnish(H.fresh()));
   assert(!info().placed);

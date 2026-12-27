@@ -70,11 +70,27 @@ export function makeBack(torso, coat, material, S) {
       );
     }
   }
+  // Project the 33 posed elliptical sections along the floor normal. A
+  // fixed shoulder radius leaves a gap when a narrow back rolls upwards.
+  // Match the tapered oval and the same x/z shear as the TRUNK shader.
+  function supportRadius(angle) {
+    torso.updateMatrix();
+    const m=torso.matrix.elements,s=Math.sin(angle),c=Math.cos(angle);
+    const x=s*m[0]+c*m[1],y=s*m[4]+c*m[5],z=s*m[8]+c*m[9];
+    let depth=0;
+    for(let i=0;i<sections.length;i++){
+      const a=sections[i],v=profile[i].y;
+      const dx=.849*(1-.176*v)*a.x*x,dz=.792*(1-.116*v)*a.y*z;
+      const extent=Math.sqrt((1-v*v)*(dx*dx+dz*dz));
+      depth=Math.max(depth,extent-a.z*x-y*v-a.w*z);
+    }
+    return depth;
+  }
   // Attach inside the upper haunch, using the same deformation as the coat.
   function tailSocket(out) {
     const s = sections[5];
     torso.updateMatrix();
     return out.set(s.z, -0.6875, -0.195 * s.y + s.w).applyMatrix4(torso.matrix);
   }
-  return { pose, tailSocket };
+  return { pose, tailSocket, supportRadius };
 }

@@ -37,15 +37,18 @@ for (const file of fs.readdirSync(web, {recursive:true})) {
 }
 for (const file of ['assets/vosk-model-small-cn-0.22/am/final.mdl','lib/arm64-v8a/libvosk.so',
   'lib/arm64-v8a/libjnidispatch.so','assets/notices/Apache-2.0.txt','classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
-  'assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3','assets/renderer/places/siamese.webp',
+  'assets/assets/sounds/pawsteps.wav','assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3','assets/renderer/places/siamese.webp',
   'assets/assets/music/veranda.mp3','assets/assets/music/lantern.mp3','assets/assets/music/windpath.mp3',
   'assets/mobile/textures/linen.png','assets/mobile/textures/oak.png',
   'assets/mobile/textures/glaze.png','assets/mobile/textures/grass.png',
+  'assets/mobile/textures/limestone.png','assets/mobile/textures/boucle.png','assets/mobile/orchard.js',
+  'assets/renderer/frameBudget.js','assets/renderer/miniDetail.js','assets/renderer/atHome.js','assets/mobile/sunlight.js','assets/mobile/traceMarks.js','assets/mobile/homeLife.js',
   'assets/mobile/tiles.webp','assets/mobile/house.css','assets/mobile/homeView.js','assets/mobile/house.js',
   'assets/mobile/gardenBook.js','assets/mobile/gardenBook.css','assets/shared/garden.js',
-  'assets/mobile/growing.js','assets/mobile/surfaces.js','assets/shared/habitat.js','assets/shared/scroll.js',
-  'assets/notices/Voice.txt','assets/mobile/stroll.js','assets/shared/climate.js','assets/renderer/flight.js',
-  'assets/mobile/footfalls.js','assets/renderer/pawTiming.js','assets/renderer/worldSound.js',
+  'assets/mobile/growing.js','assets/mobile/surfaces.js','assets/shared/habitat.js','assets/shared/homeHabits.js','assets/shared/traces.js',
+  'assets/renderer/portraitLens.js','assets/mobile/lookingGlass.js','assets/mobile/traces.js','assets/shared/scroll.js',
+  'assets/notices/Voice.txt','assets/mobile/rolling.js','assets/shared/climate.js','assets/renderer/flight.js',
+  'assets/mobile/footfalls.js','assets/renderer/pawTiming.js','assets/renderer/pawSounds.js','assets/renderer/worldSound.js',
   'assets/renderer/actor.js','assets/mobile/labels.js',
   'assets/mobile/yarn.js','assets/renderer/index.html','assets/renderer/welcome.html'])
   if (!files.has(file)) throw Error('Android package missing '+file);

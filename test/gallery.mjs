@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {captureGeometry,fromGeometry} from '../renderer/gallery.js';
 import {buildPet,disposePet,PET_MODELS} from '../renderer/petModel.js';
 import {PetAnimator} from '../renderer/animator.js';
+import {miniDetail} from '../renderer/miniDetail.js';
 
 // Compare the actual moving vertices including eyelids, tongues and nose
 // pigment. A non-empty screen alone doesn't catch an eye that shrank.
@@ -13,6 +14,18 @@ const data=p=>{
   });
   return out;
 };
+// A trimmed attribute is a view of the original buffer. Byte equality alone
+// misses a worker that restores the whole coat but loses its draw plan.
+function miniCoats(p){
+  miniDetail(p,true,'auto',88);
+  const coats=[];
+  p.group.traverse(o=>{
+    if(!o.userData.fur)return;
+    const {attributes,index,userData}=o.geometry;
+    coats.push({plan:userData.coat,vertices:attributes.position.count,indices:index?.count});
+  });
+  return coats;
+}
 for(const breed of Object.keys(PET_MODELS)) {
   const outfit={head:'bow',neck:'star',color:'#ac4572'};
   const t=performance.now();
@@ -41,6 +54,9 @@ for(const breed of Object.keys(PET_MODELS)) {
     assert.equal(key,b[i][0]);
     assert.ok(Buffer.from(array.buffer).equals(Buffer.from(other.buffer)),breed+' '+i+' '+key+' differs');
   }
+  const expected=miniCoats(direct);
+  assert.ok(expected.some(c=>c.plan&&c.vertices<c.plan.size*c.plan.ends[16]),breed+' coat did not shrink');
+  assert.deepEqual(miniCoats(ready),expected,breed+' worker mini coat differs');
   console.log(breed,'generate',Math.round(work),'ms, mount',Math.round(mount),'ms');
   disposePet(ready);disposePet(direct);
 }

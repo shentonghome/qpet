@@ -21,11 +21,9 @@ export function attachRoom(api, state, ui) {
       <button type="button" id="watchWorld" title="安静观察" aria-label="安静观察" aria-pressed="false">${charm('watch')}<span>观察</span></button>
     </div>
     <div class="room-games">
-      <button type="button" id="roomYarn" aria-label="玩毛线球">${icon('yarn')}<span>毛线球</span></button>
-      <button type="button" id="roomWalk" aria-label="一起散步">${icon('stroll')}<span>散步</span></button>
       <button type="button" id="furnish" aria-label="布置">${charm('brush')}<span>布置</span></button>
     </div>
-    <div id="yarnPad" tabindex="-1" aria-label="拨动毛线球"></div>
+    <div id="yarnPad" tabindex="-1" aria-label="拨动球"></div>
     <div id="yarnScore"><span id="yarnHits"></span><button id="yarnStop" type="button">收起 ${icon('close')}</button></div>
     <div id="yarnHint"></div>
     <nav class="room-actions" aria-label="互动">
@@ -42,9 +40,40 @@ export function attachRoom(api, state, ui) {
     </div>`;
   document.body.append(room);
   const $ = s => room.querySelector(s);
+  const profile = $('#roomProfile');
+  const handheld = !api.desktop;
+  const feed = $('#roomFeed');
+  const water = document.createElement('button');
+  if (handheld) {
+    room.classList.add('handheld');
+    water.id = 'roomWater';
+    water.type = 'button';
+    water.innerHTML = charm('water')+'<span>喝水</span>';
+    feed.after(water,profile);
+    $('#roomMenu svg').outerHTML = charm('paw');
+    $('#roomChat svg').outerHTML = charm('chat');
+    $('.room-rail').append($('#furnish'));
+    $('.room-games').remove();
+    const hud = document.getElementById('hud');
+    profile.setAttribute('aria-controls','hud');
+    profile.setAttribute('aria-expanded','false');
+    // A separate hit surface consumes the entire tap, including the WebView's
+    // delayed click. Touching the pet or another action just closes the card.
+    const shade = document.createElement('button');
+    shade.id = 'roomShade';
+    shade.type = 'button';
+    shade.setAttribute('aria-label','收起');
+    shade.onclick = ui.hideHud;
+    hud.after(shade);
+    hud.setAttribute('aria-label','伙伴状态');
+    hud.setAttribute('role','region');
+    ['heart','feed','water'].forEach((art,i)=>{
+      hud.querySelectorAll('.ico')[i].innerHTML=charm(art);
+    });
+  }
   // Visiting a room with the camera must never teleport the animal. For
   // close contact, glide back to wherever it actually chose to settle.
-  for(const key of ['roomMenu','roomChat','roomFeed','roomProfile']){
+  for(const key of ['roomMenu','roomChat','roomFeed',handheld?'roomWater':'roomProfile']){
     $('#'+key).addEventListener('click',()=>{
       const h=ui.home;
       if(!h)return;
@@ -54,7 +83,7 @@ export function attachRoom(api, state, ui) {
   }
   $('#roomMenu').onclick = ui.menu;
   $('#roomChat').onclick = ui.chat;
-  $('#roomProfile').onclick = ui.hud;
+  profile.onclick = () => profile.getAttribute('aria-expanded')==='true' ? ui.hideHud() : ui.hud();
   $('#roomPreferences').onclick=()=>api.openSettings();
   const grip = $('#floatTouch'), controls = $('.float-controls');
   let drag, timeout;
@@ -66,7 +95,12 @@ export function attachRoom(api, state, ui) {
     $('#float'+id).onclick=()=>{ dismiss(); action(); };
   }
   api.onConfig(c=>{
-    $('#floatResize').textContent=c.floatLarge?'缩小':'放大';
+    if(handheld && (c.floating || c.paused || c.docked || c.settingsOpen) && profile.getAttribute('aria-expanded')==='true') ui.hideHud();
+    const sizeLabel=c.floatLarge?'缩小':'放大';
+    if($('#floatResize').dataset.label!==sizeLabel){
+      $('#floatResize').dataset.label=sizeLabel;
+      $('#floatResize').textContent=sizeLabel;
+    }
     if (!c.floating || c.paused || c.docked) {
       clearTimeout(drag?.press);
       if(drag?.moving)ui.carryMotion(null);
@@ -95,6 +129,8 @@ export function attachRoom(api, state, ui) {
     let dx=e.screenX-drag.x,dy=e.screenY-drag.y;
     // Some embedded WebViews zero both screen coordinates. Until the
     // window starts moving, client coordinates are also absolute.
+    if(dx||dy)drag.screenMoved=true;
+    if(!drag.screenMoved&&drag.moving)return;
     if(!dx&&!dy&&!drag.moving){
       dx=e.clientX-drag.localX;dy=e.clientY-drag.localY;
     }
@@ -111,6 +147,13 @@ export function attachRoom(api, state, ui) {
   };
   grip.onlostpointercapture = grip.onpointercancel = grip.onpointerup = e => {
     if (drag?.id !== e.pointerId) return;
+    // A WebView can combine the final movement into pointerup. Pass the
+    // actual release position through before deciding whether to dock.
+    // With no screen coordinates the client frame may already have moved.
+    if(e.type==='pointerup'&&drag.moving){
+      const dx=e.screenX-drag.x,dy=e.screenY-drag.y;
+      if((drag.screenMoved||dx||dy)&&Math.hypot(dx-drag.dx,dy-drag.dy)>.25)api.dragMove(dx,dy);
+    }
     if(e.type==='pointerup'&&!drag.held&&!drag.moving&&
         Math.hypot(e.clientX-drag.localX,e.clientY-drag.localY)>=6){
       // A quick flick can be coalesced down to just down/up.
@@ -135,7 +178,13 @@ export function attachRoom(api, state, ui) {
     }
     drag=null;
   };
-  let lastBreed;
+  let lastBreed, lastName, lastProgress, lastMode;
+  feed.onclick=async ()=>{
+    const cover=ui.snapshot().state.sleeping;
+    const result=await ui.interact(cover?'blanket':'feed');
+    if(cover && result?.reply)ui.toast(result.reply);
+  };
+  if(handheld)water.onclick=()=>ui.snapshot().state.sleeping ? ui.interact('pet','head') : ui.interact('water');
   function show(s) {
     const {breed,name}=s.pet;
     if (lastBreed!==breed) {
@@ -143,18 +192,45 @@ export function attachRoom(api, state, ui) {
       document.body.style.setProperty('--room-tint',welcomeTint(breed));
       lastBreed=breed;
     }
-    $('#roomProfile b').textContent=name;
-    const life=window.QPetCore.lifeSummary(s);
-    $('#roomProfile small').textContent='第 '+life.days+' 天 · Lv.'+life.level;
-    $('#roomFeed span').textContent=s.sleeping?(s.blanket?'收毯':'盖毯'):'喂饭';
-    $('#roomFeed svg').outerHTML=icon(s.sleeping?'blanket':'feed');
-    $('#roomFeed').onclick=async ()=>{
-      const cover = s.sleeping;
-      const result = await api.interact(cover?'blanket':'feed');
-      if (cover && result?.reply) ui.toast(result.reply);
-    };
+    if(lastName!==name) {
+      $('#roomProfile b').textContent=name;
+      lastName=name;
+    }
+    if(!handheld){
+      const life=window.QPetCore.lifeSummary(s);
+      const progress='第 '+life.days+' 天 · Lv.'+life.level;
+      if(lastProgress!==progress)$('#roomProfile small').textContent=lastProgress=progress;
+    }
+    const mode=s.sleeping?(s.blanket?'收毯':'盖毯'):'喂饭';
+    if(mode===lastMode)return;
+    lastMode=mode;
+    $('#roomFeed span').textContent=mode;
+    $('#roomFeed svg').outerHTML=(handheld?charm:icon)(s.sleeping?'blanket':'feed');
+    if(handheld)water.innerHTML=charm(s.sleeping?'pet':'water')+(s.sleeping?'<span>摸摸</span>':'<span>喝水</span>');
   }
   show(state);
   api.onState(show);
-  return new House(api,ui,room);
+  const house=new House(api,ui,room);
+  if(handheld) {
+    $('.room-top').prepend($('#worldMode'),house.pouch);
+    // Only measure when the card opens or its contents change. Reading
+    // layout in the 3D render loop would wake a hidden WebView on every tick.
+    const hud=document.getElementById('hud');
+    const reduce=matchMedia('(prefers-reduced-motion:reduce)');
+    const reserve=()=>{
+      house.reducePeek=reduce.matches;
+      if(hud.classList.contains('hidden')){house.statusSpace=null;return;}
+      const {width,height,left,top}=hud.getBoundingClientRect();
+      if(!width||!height){house.statusSpace=null;return;}
+      const w=innerWidth,h=innerHeight,side=w>h&&h<=520;
+      house.statusSpace={
+        x:side ? Math.min(.23*w,(w-left)/2) : 0,
+        y:side ? 0 : Math.max(0,Math.min(.14*h,.675*h-top))
+      };
+    };
+    const observer=new ResizeObserver(reserve);
+    observer.observe(hud);
+    window.addEventListener('resize',reserve);
+  }
+  return house;
 }

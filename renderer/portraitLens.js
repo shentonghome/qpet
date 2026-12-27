@@ -1,0 +1,172 @@
+import * as T from './three.js';
+import {daylight,portraitLight,windowKey} from './daylight.js';
+
+const v=value=>({value});
+const plane=`
+varying vec2 uv0;
+void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`;
+function pass(shader,uniforms){
+  const m=new T.ShaderMaterial({vertexShader:plane,fragmentShader:shader,uniforms,depthWrite:false,depthTest:false,toneMapped:false});
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),m);
+  quad.frustumCulled=false;return quad;
+}
+function buffer(w,h,type,depth=false){
+  const rt=new T.WebGLRenderTarget(w,h,{depthBuffer:depth,stencilBuffer:false,type,generateMipmaps:false});
+  if(depth)rt.depthTexture=new T.DepthTexture(w,h,T.UnsignedIntType);
+  return rt;
+}
+// Downsample highlights in linear light. Two low-resolution passes keep the
+// radius in screen space, independently of the pet's size and device DPI.
+const filter=`
+varying vec2 uv0;
+uniform sampler2D source;
+uniform vec2 stepUV;
+uniform float extract;
+vec3 readLight(float x){
+  vec3 c=texture2D(source,uv0+stepUV*x).rgb;
+  if(extract>.5)c*=smoothstep(.41,.97,dot(c,vec3(.29,.57,.14)));
+  return min(vec3(3.),c);
+}
+void main(){
+  vec3 c=readLight(0.)*.21;
+  c+=(readLight(-1.38)+readLight(1.38))*.247;
+  c+=(readLight(-3.24)+readLight(3.24))*.117;
+  c+=(readLight(-5.2)+readLight(5.2))*.031;
+  gl_FragColor=vec4(c,1.);
+}`;
+const compose=`
+varying vec2 uv0;
+uniform sampler2D source,depthMap,light;
+uniform vec2 pixel,planes;
+uniform vec4 style;
+uniform float bloom;
+float depthAt(vec2 p){
+  float z=textureLod(depthMap,p,0.).r;
+  return planes.x*planes.y/max(.0001,planes.y*(1.-z)+z*planes.x);
+}
+void main(){
+  vec4 raw=texture2D(source,uv0);
+  if(raw.a<.002){gl_FragColor=vec4(0.);return;}
+  vec3 base=raw.rgb/raw.a;
+  float focus=style.x;
+  float z=depthAt(uv0);
+  vec3 rgb=base;
+  // Aperture follows the animal in metres. Never defocus the HUD, editors,
+  // close companions or a transparent desktop. Reject foreground samples.
+  float dist=abs(z-focus)/max(.8,focus);
+  float coc=smoothstep(.106,1.04,dist)*style.y;
+  if(coc>.15&&raw.a>.98){
+    float sum=1.;
+    vec2 d=vec2(.99,.12);
+    for(int i=0;i<10;i++){
+      vec2 p=uv0+d*pixel*(coc*sqrt((float(i)+.5)*.1));
+      float keep=smoothstep(-.24,-.055,(depthAt(p)-z)/max(z,.3));
+      vec4 neighbor=textureLod(source,p,0.);
+      float weight=keep*(1.+.66*max(max(neighbor.r,neighbor.g),neighbor.b));
+      rgb+=neighbor.rgb*weight;sum+=neighbor.a*weight;
+      d=mat2(-.7374,.6755,-.6755,-.7374)*d;
+    }
+    rgb/=sum;
+  }
+  if(style.z>.0&&z<planes.y*.96&&raw.a>.92){
+    // Symmetric depth pairs cancel a planar slope. A near wall darkens the
+    // adjacent floor, while a distant silhouette cannot leave a black halo.
+    float radius=clamp(.067/(max(z,.22)*pixel.y),2.,17.);
+    float ao=0.;
+    vec2 d=vec2(.955,.296);
+    for(int i=0;i<5;i++){
+      vec2 p=d*pixel*radius*(.34+.165*float(i));
+      vec2 dz=(vec2(z)-vec2(depthAt(uv0+p),depthAt(uv0-p)))/max(.27,z*.11);
+      float bend=smoothstep(.006,.21,dz.x+dz.y);
+      vec2 occ=smoothstep(vec2(.012),vec2(.18),dz)*(1.-smoothstep(vec2(.32),vec2(1.63),dz));
+      ao+=bend*(occ.x+occ.y);
+      d=mat2(.362,.932,-.932,.362)*d;
+    }
+    rgb*=1.-min(.38,ao*.094)*style.z;
+  }
+  vec3 halo=texture2D(light,uv0).rgb;
+  rgb+=halo*bloom*(1.-min(1.,dot(rgb,vec3(.135))));
+  // Soft shoulder, honey highlights and subtly cooler shadows.
+  vec3 excess=max(vec3(0.),rgb-.76);
+  rgb=min(rgb,vec3(.76))+excess/(1.+3.48*excess);
+  rgb=max(vec3(.0),rgb);
+  vec3 c=sRGBTransferOETF(vec4(rgb,1.)).rgb;
+  float y=dot(c,vec3(.28,.59,.13));
+  c=mix(vec3(y),c,1.052);
+  c+=vec3(.021,.009,.002)*smoothstep(.41,.98,y);
+  c+=vec3(.011,.009,.034)*(1.-smoothstep(.0,.55,y));
+  c=(c-.42)*1.045+.422;
+  vec2 edge=uv0-.5;
+  c*=1.-style.w*smoothstep(.089,.59,dot(edge,edge));
+  // Electron and the Android overlay both composite premultiplied alpha.
+  gl_FragColor=vec4(clamp(c,0.,1.)*raw.a,raw.a);
+}`;
+export class PortraitLens{
+  constructor(renderer){
+    this.renderer=renderer;this.size=new T.Vector2();
+    this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
+    this.blur=pass(filter,{source:v(null),stepUV:v(new T.Vector2()),extract:v(0)});
+    this.out=pass(compose,{source:v(null),depthMap:v(null),light:v(null),pixel:v(new T.Vector2()),
+      planes:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11)});
+    this.supported=renderer.capabilities.isWebGL2;
+    this.hdr=this.supported&&renderer.extensions.has('EXT_color_buffer_float');
+  }
+  free(){
+    for(const target of [this.frame,this.a,this.b])target?.dispose();
+    this.frame=this.a=this.b=null;
+    this.blur.material.uniforms.source.value=null;
+    for(const key of ['source','depthMap','light'])this.out.material.uniforms[key].value=null;
+  }
+  resize(w,h,rich){
+    if(this.frame&&this.frame.width===w&&this.frame.height===h&&this.rich===rich)return;
+    this.free();this.rich=rich;
+    const type=this.hdr&&rich?T.HalfFloatType:T.UnsignedByteType;
+    this.frame=buffer(w,h,type,true);
+    const smallW=Math.max(2,Math.ceil(w/5)),smallH=Math.max(2,Math.ceil(h/5));
+    this.a=buffer(smallW,smallH,type);this.b=buffer(smallW,smallH,type);
+  }
+  draw(scene,camera,{room,weather,hour,quality='auto',mobile=false,floating=false}={}){
+    const r=this.renderer,day=room?.day||daylight(weather,hour);
+    const rich=quality==='ultra'||quality==='fine',economy=quality==='battery';
+    const enabled=this.supported&&!floating&&!economy&&(rich||!mobile||!!room)&&
+      !(camera.userData.focus?.amount>.003&&!room);
+    const u=portraitLight.value;
+    u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,room?.warmth||0,0);
+    windowKey.value.set(day.key,day.dusk?.46:.67,-.4).normalize();
+    room?.sunlight.capture(r,room);
+    if(!enabled){
+      if(this.frame)this.free();
+      if(room?.glass.length)for(const glass of room.glass)glass.material.uniforms.blend.value=0;
+      r.render(scene,camera);return;
+    }
+    const {x:w,y:h}=r.getDrawingBufferSize(this.size);
+    if(!w||!h)return;
+    this.resize(w,h,rich);
+    const prev=r.getRenderTarget();
+    try{
+      u.w=1;
+      if(room?.glass.length)room.silvering.draw(r,scene,camera,room);
+      r.setRenderTarget(this.frame);r.render(scene,camera);
+      const f=this.blur.material.uniforms;
+      const effect=rich||!mobile;
+      if(effect){
+        f.source.value=this.frame.texture;f.stepUV.value.set(1.04/this.a.width,0);f.extract.value=1;
+        r.setRenderTarget(this.a);r.render(this.blur,this.camera);
+        f.source.value=this.a.texture;f.stepUV.value.set(0,1.04/this.a.height);f.extract.value=0;
+        r.setRenderTarget(this.b);r.render(this.blur,this.camera);
+      }
+      const c=this.out.material.uniforms;
+      c.source.value=this.frame.texture;c.depthMap.value=this.frame.depthTexture;
+      c.light.value=this.b.texture;c.bloom.value=effect?(day.night?.167:day.dusk?.128:.097):0;
+      c.pixel.value.set(1/w,1/h);c.planes.value.set(camera.near,camera.far);
+      const distance=room?room.range/room.scale:camera.position.length();
+      c.style.value.set(distance,room?.aperture&&effect?Math.min(14,h*(rich?.009:.005))*room.aperture:0,
+        room?(rich?1:mobile?0:.75):rich?.39:0,room?.16:0);
+      r.setRenderTarget(prev);r.render(this.out,this.camera);
+    }finally{u.w=0;r.setRenderTarget(prev);}
+  }
+  dispose(){
+    this.free();
+    for(const obj of [this.blur,this.out]){obj.material.dispose();obj.geometry.dispose();}
+  }
+}

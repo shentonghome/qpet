@@ -109,13 +109,12 @@ QPetLocale.register(`
 想和我多聊聊吗？|Shall we chat?|もっとお話しする？|더 얘기할까?|¿Charlamos?|On discute ?
 可以在「心有灵犀」连接大模型。晚点再说也好，我会一直陪你。|Connect an AI model in Heartlink. I’ll stay with you either way.|「心のリンク」でAIをつなげるよ。あとでも大丈夫、そばにいるよ。|‘마음 연결’에서 AI를 연결해 봐. 나중에 해도 늘 곁에 있을게.|Conecta una IA en «Conexión». Estaré contigo de todas formas.|Relie une IA dans « Complicité ». Je resterai avec toi dans tous les cas.
 换个角度看|Look around|別の角度から|다른 각도|Otra vista|Change d’angle
-双指一起拖动环视，双指轻点回正。|Drag two fingers to look around. Tap with both to reset.|二本指でドラッグして回転。二本指でタップして戻すよ。|두 손가락으로 돌려 보고 두 손가락 탭으로 돌아와.|Arrastra dos dedos para girar. Toca con ambos para volver.|Glisse deux doigts pour tourner. Touche avec les deux pour revenir.
+在空白处单指拖动环视，双指轻点回正。|Drag on empty space to look around. Tap with two fingers to reset.|空いている所を指一本でドラッグして回転。二本指でタップして戻すよ。|빈 곳을 한 손가락으로 돌리고 두 손가락으로 톡 눌러 돌아와.|Arrastra en un espacio vacío para girar. Toca con dos dedos para volver.|Glisse sur un espace vide pour tourner. Touche avec deux doigts pour revenir.
 按住 Shift 拖动环视，Shift 单击回正。|Shift-drag to look around. Shift-click to reset.|Shift＋ドラッグで回転、Shift＋クリックで戻るよ。|Shift를 누르고 끌어 회전하고 Shift 클릭으로 돌아와.|Mayús y arrastra para girar. Mayús y clic para volver.|Maj et glisse pour tourner. Maj et clic pour revenir.
 换个地方陪你|Take me along|どこでも一緒|어디든 함께|Llévame contigo|Emmène-moi
 设置里可开启悬浮小窗，直接拖动，长按可放大或回小窝。|Turn on the floating pet in settings. Drag to move, hold to resize or go home.|設定でフロート表示に。ドラッグで移動、長押しで拡大や帰宅ができるよ。|설정에서 플로팅 창을 켜. 끌어 옮기고 길게 눌러 확대하거나 돌아와.|Activa la ventana flotante. Arrastra para mover y mantén para ampliar o volver.|Active la fenêtre flottante. Glisse pour déplacer, maintiens pour agrandir ou rentrer.
-一起拨毛线球|Yarn time|毛糸玉で遊ぼう|털실 놀이|Juguemos con lana|La pelote
-点毛线球，轻轻倾斜手机，也可以用手指拨给我。|Tap the yarn, then tilt your phone or flick it my way.|毛糸玉をタップしてスマホを傾けるか、指で転がしてね。|털실을 누르고 기울이거나 손가락으로 튕겨 줘.|Toca el ovillo y mueve el móvil o empújalo hacia mí.|Touche la pelote et incline ton téléphone ou pousse-la vers moi.
-点毛线球，用手指把球拨给我，看看我能接几次。|Tap the yarn and flick it my way. How many can I catch?|毛糸玉をタップして指で転がそう。何回取れるかな？|털실을 누르고 내게 튕겨 줘. 몇 번 잡을까?|Toca el ovillo y lánzamelo. ¿Cuántos atrapo?|Touche la pelote et lance-la vers moi. Combien vais-je en attraper ?
+看看我的状态|How am I doing?|今の気分|내 기분 보기|¿Cómo estoy?|Comment je vais ?
+点我的头像看看心情，点旁边就能收起。|Tap my portrait to check my mood. Tap outside to close.|私のアイコンで気分を見てね。外をタップすると閉じるよ。|내 얼굴을 눌러 기분을 봐 줘. 바깥을 누르면 닫혀.|Toca mi retrato para ver mi ánimo. Toca fuera para cerrar.|Touche mon portrait pour voir mon humeur. Touche à côté pour fermer.
 留一点安静|Quiet time|静かな時間|조용한 시간|Un descanso|Au calme
 贴边后继续向左或右推才收起，拉出来就回来。提醒可在设置里关。|Push past either side to tuck me away. Pull me back out. Adjust reminders in settings.|左右の端まで押すと隠れるよ。引いて戻してね。通知は設定から。|양쪽 끝으로 밀어 숨기고 당겨 꺼내 줘. 알림은 설정에서 바꿔.|Empújame más allá del borde para ocultarme. Tira para volver. Avisos en ajustes.|Pousse-moi au-delà du bord pour me cacher. Tire pour me retrouver. Rappels dans les réglages.
 小客人来啦|A little visitor|小さなお客さん|작은 손님|Una visita|Une visite

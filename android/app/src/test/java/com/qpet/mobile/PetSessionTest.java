@@ -410,6 +410,105 @@ public final class PetSessionTest {
     @Test @Config(qualifiers="sw800dp-w1100dp-h800dp")
     public void tabletAsksFirstThenMovesOneViewBackAndForth() throws Exception { checkTransfer(true); }
 
+    @Test public void finishingTheRoomFromRecentsKeepsTheFloatingPet() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.pm.ServiceInfo info=app.getPackageManager().getServiceInfo(
+                new android.content.ComponentName(app,PetOverlayService.class),0);
+        assertEquals(0,info.flags & android.content.pm.ServiceInfo.FLAG_STOP_WITH_TASK);
+        ShadowSettings.setCanDrawOverlays(true);
+        PetSession.Host host=app.session.new Host();
+        assertTrue(host.commitHome(SAVE));
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=c.get();
+            a.requestFloating();
+            Intent intent=shadowOf(a).getNextStartedService();
+            ServiceController<PetOverlayService> service=Robolectric.buildService(PetOverlayService.class,intent).create();
+            assertEquals(android.app.Service.START_STICKY,service.get().onStartCommand(intent,0,1));
+            c.pause().stop().restart().start().resume();
+            assertFalse(new JSONObject(host.environment()).getBoolean("floating"));
+            a.finish();
+            c.pause().stop().destroy();
+            service.get().onTaskRemoved(new Intent());
+            assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
+            assertTrue(app.session.ready());
+            assertEquals(SAVE,host.load());
+            host.closePet();
+            shadowOf(Looper.getMainLooper()).idle();
+            service.destroy();
+            assertFalse(app.session.ready());
+        }
+    }
+
+    @Test public void onlyAnActiveFloatingSessionCanReturnAfterProcessLoss() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        ShadowSettings.setCanDrawOverlays(true);
+        PetSession.Host host=app.session.new Host();
+        assertTrue(host.commitHome(SAVE));
+        ServiceController<PetOverlayService> cold=Robolectric.buildService(PetOverlayService.class).create();
+        assertEquals(android.app.Service.START_NOT_STICKY,cold.get().onStartCommand(null,0,1));
+        cold.destroy();
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=c.get();
+            a.requestFloating();
+            Intent intent=shadowOf(a).getNextStartedService();
+            ServiceController<PetOverlayService> first=Robolectric.buildService(PetOverlayService.class,intent).create();
+            assertEquals(android.app.Service.START_STICKY,first.get().onStartCommand(intent,0,1));
+            c.pause().stop();
+            first.get().onTaskRemoved(new Intent());
+            assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
+            first.destroy();
+        }
+        app.session=new PetSession(app,vault);
+        PetSession.Host revived=app.session.new Host();
+        assertFalse(app.session.ready());
+        ServiceController<PetOverlayService> restart=Robolectric.buildService(PetOverlayService.class).create();
+        assertEquals(android.app.Service.START_STICKY,restart.get().onStartCommand(null,0,2));
+        assertTrue(app.session.ready());
+        assertTrue(new JSONObject(revived.environment()).getBoolean("floating"));
+        assertEquals(SAVE,revived.load());
+        assertNull(shadowOf(restart.get()).getNextStartedActivity());
+        Intent stop=new Intent().setAction("com.qpet.mobile.CLOSE_OVERLAY");
+        assertEquals(android.app.Service.START_NOT_STICKY,restart.get().onStartCommand(stop,0,3));
+        restart.destroy();
+        assertFalse(app.session.ready());
+        ServiceController<PetOverlayService> closed=Robolectric.buildService(PetOverlayService.class).create();
+        assertEquals(android.app.Service.START_NOT_STICKY,closed.get().onStartCommand(null,0,4));
+        closed.destroy();
+        assertFalse(app.session.ready());
+        assertEquals(SAVE,revived.load());
+    }
+
+    @Test public void rendererRecoveryHasABackoffAndDoesNotOpenAnActivity() throws Exception {
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=c.get();
+            WebView original=web(a.findViewById(android.R.id.content));
+            PetSession.Host host=(PetSession.Host)shadowOf(original).getJavascriptInterface("QPetHost");
+            assertTrue(host.commitHome(SAVE));
+            ShadowSettings.setCanDrawOverlays(true);
+            a.requestFloating();
+            Intent intent=shadowOf(a).getNextStartedService();
+            ServiceController<PetOverlayService> service=Robolectric.buildService(PetOverlayService.class,intent)
+                    .create().startCommand(0,1);
+            c.pause().stop();
+            ViewGroup frame=(ViewGroup)original.getParent();
+            PetSession session=PetSession.get(a);
+            session.rendererGone(original);
+            WebView replacement=web(frame);
+            assertNotNull(replacement);
+            assertNotSame(original,replacement);
+            assertEquals(1,frame.getChildCount());
+            assertEquals(SAVE,host.load());
+            assertTrue(new JSONObject(host.environment()).getBoolean("floating"));
+            session.rendererGone(original);
+            assertSame(replacement,web(frame));
+            session.rendererGone(replacement);
+            assertNull(web(frame));
+            assertNull(shadowOf(service.get()).getNextStartedActivity());
+            assertFalse(session.ready());
+            service.destroy();
+        }
+    }
+
     @Test public void phoneUsesSameSingleSession() throws Exception { checkTransfer(false); }
 
     @Test public void missingFramesOfferNativeRecoveryWithoutRevealingThePreviousPage() throws Exception {

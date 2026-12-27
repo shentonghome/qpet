@@ -63,6 +63,7 @@ final class LocalPages extends WebViewClient {
         if (file.endsWith(".webp")) return "image/webp";
         if (file.endsWith(".png")) return "image/png";
         if (file.endsWith(".mp3")) return "audio/mpeg";
+        if (file.endsWith(".wav")) return "audio/wav";
         return null;
     }
 

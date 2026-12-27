@@ -32,6 +32,9 @@ final class PetSession {
     private WebView web;
     private long mountId;
     private boolean waitingFrame;
+    private Runnable pageCheck;
+    private long lastSignal;
+    private int previousCue;
     private final Runnable probe=this::probeViewport;
     // Count only foreground time in the current host. A delayed resize or
     // missing hardware compositor callback must not leave an invisible pet.
@@ -328,6 +331,13 @@ final class PetSession {
         if (activity != owner) return;
         activity = null;
         if (overlay == null) {
+            if (parked != null && owner.isChangingConfigurations() && web != null) {
+                // A replacement Activity will reclaim the same paused view.
+                // Do not flash the pet over the system UI or keep its old owner.
+                detach();
+                context.setBaseContext(app);
+                return;
+            }
             if(parked!=null) { parked.close(); parked=null; }
             release();
         }
@@ -342,6 +352,30 @@ final class PetSession {
         overlay = null;
         activity.recreate();
         return false;
+    }
+
+    // Only called on Android's sticky-service recreation or after an
+    // acknowledged WebView renderer loss. Never adopt, start an Activity,
+    // or create a second WebView for a room the user is currently viewing.
+    boolean restoreOverlay(PetOverlayService service, ViewGroup target) {
+        if (locked || "null".equals(snapshot) || overlay != null || parked != null) return false;
+        if (activity != null && activity.isVisible() && web != null) {
+            parked = service;
+            service.park();
+            refresh();
+            return true;
+        }
+        boolean first = web == null;
+        if (first) {
+            context.setBaseContext(service);
+            try { web = create(); }
+            catch (RuntimeException unsupported) { context.setBaseContext(app); return false; }
+        }
+        overlay = service;
+        mount(service, target);
+        setPaused(screenLocked(app));
+        if (first) web.loadUrl(LocalPages.ROOT + "index.html");
+        return true;
     }
 
     void stopFloating(PetOverlayService service) {
@@ -393,7 +427,11 @@ final class PetSession {
     }
 
     void signal(int cue){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(previousCue==cue && now-lastSignal < 160)return;
         if(!listeningWindow())return;
+        previousCue=cue;
+        lastSignal=now;
         web.evaluateJavascript("window.QPetSurface?.noticeMotion("+cue+")",null);
     }
 
@@ -401,7 +439,8 @@ final class PetSession {
         CompanionSignals.synchronize();
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
-        surface = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+        String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"conserve\":" + (overlay != null && overlay.conserve())
                 + ",\"version\":" + JSONObject.quote(updates.installedVersion)
                 + ",\"signals\":" + (CompanionSignals.enabled(app) && CompanionSignals.running())
                 + ",\"keepFloating\":" + (overlay != null || parked != null)
@@ -412,6 +451,8 @@ final class PetSession {
                 + ",\"focused\":" + (overlay != null || (activity != null && activity.hasWindowFocus()))
                 + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
                 + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
+        if (next.equals(surface)) return;
+        surface = next;
         if (web != null)
             web.evaluateJavascript("window.QPetSurface && window.QPetSurface.set(" + surface + ")", null);
     }
@@ -572,25 +613,32 @@ final class PetSession {
         offerBackup();
         // Report an outdated WebView or unavailable WebGL instead of showing a blank room.
         String page = view.getUrl();
-        ui.postDelayed(() -> {
+        if (pageCheck!=null) ui.removeCallbacks(pageCheck);
+        pageCheck = () -> {
+            pageCheck=null;
             if (view != web || page == null || !page.equals(view.getUrl()) || paused) return;
             view.evaluateJavascript("Boolean(window.__qpetReady || (window.intro && document.querySelector('#choices button')))",
                 ok -> {
                     if (!"true".equals(ok) && web == view && page.equals(view.getUrl())) rendererGone(view);
                 });
-        }, 12000);
+        };
+        ui.postDelayed(pageCheck,12000);
     }
 
     void rendererGone(WebView view) {
         if (view != web) return;
         PetOverlayService old = overlay!=null?overlay:parked;
+        boolean floating = overlay!=null;
         overlay = parked = null;
         release();
+        if (floating && old.recoverRenderer()) return;
         if (old != null) old.close();
         if (activity != null && activity.isVisible()) activity.renderFailure();
     }
 
     private void release() {
+        if(pageCheck!=null)ui.removeCallbacks(pageCheck);
+        pageCheck=null;
         updates.cancel();
         tilt.enable(false);
         if (web != null) {
@@ -719,18 +767,20 @@ final class PetSession {
         @JavascriptInterface public void modelRequest(int id,String request) {
             ui.post(()->{
                 if(!ready()||paused||web==null){ hostResult(id,null); return; }
+                WebView owner=web;
                 new Thread(()->{
                     JSONObject reply=model.call(request);
-                    ui.post(()->hostResult(id,reply));
+                    ui.post(()->{ if (web==owner) hostResult(id,reply); });
                 },"QPet companion").start();
             });
         }
         @JavascriptInterface public void modelHistory(int id) {
             ui.post(()->{
                 if(!inRoom()){hostResult(id,null);return;}
+                WebView owner=web;
                 new Thread(()->{
                     JSONObject history=model.history();
-                    ui.post(()->hostResult(id,history));
+                    ui.post(()->{ if (web==owner) hostResult(id,history); });
                 },"QPet counts").start();
             });
         }

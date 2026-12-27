@@ -71,7 +71,7 @@ function history(w){
   pane.append(heading,graph,slider,readout);
   return pane;
 }
-export function setupUsage(api){
+export function setupUsage(api,watchPanel){
   if(!api.usage)return;
   const root=document.querySelector('#usage');
   const panel=document.querySelector('#brain');
@@ -126,13 +126,18 @@ export function setupUsage(api){
     for (const sentence of note)help.append(node('span',sentence),' ');
     root.append(help);
   }
+  let revision=0;
+  const active=watchPanel(panel,load);
   async function load(){
-    if(panel.hidden||document.hidden||!api.usage)return;
-    try{report=await api.usage();render();}
-    catch{root.textContent='暂时无法读取本机统计。';}
+    if(!active())return;
+    const request=++revision;
+    try{
+      const latest=await api.usage();
+      if(request!==revision||!active())return;
+      report=latest;render();
+    }catch{
+      if(request===revision&&active())root.textContent='暂时无法读取本机统计。';
+    }
   }
-  new MutationObserver(load).observe(panel,{attributeFilter:['hidden']});
-  load();
-  api.onLlm?.(load);
-  document.addEventListener('visibilitychange',load);
+  api.onLlm?.(status=>{if(!status?.busy)load();});
 }

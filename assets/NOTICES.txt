@@ -12,6 +12,36 @@ OpenAI Sound 生成并经剪辑与混音，部分叫声叠加了已有的呼噜�
 0.7 版为十五位伙伴新增的专属主题由 OpenAI Sound 原创生成，已做剪辑、均衡和响度调整。
 项目的其他音乐、叫声与环境声沿用 QPet 早期版本的资源。
 
+Footsteps (assets/sounds/pawsteps.wav)
+Source recordings from Freesound, released under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+QPet edits include selecting individual transients, equalization, trimming,
+short room reflections, fades and resampling to 24 kHz mono. The playback
+engine combines recorded paw contacts with recorded surface textures.
+
+crazy cat.flac — arseniiv
+https://freesound.org/people/arseniiv/sounds/240596/
+Cat Running Stairs — PhilllChabbb
+https://freesound.org/people/PhilllChabbb/sounds/338352/
+Skittering Dog — sittingmonkeyanim
+https://freesound.org/people/sittingmonkeyanim/sounds/199919/
+Dog paws on a kitchen floor.mp3 — Caitlin_100
+https://freesound.org/people/Caitlin_100/sounds/384403/
+dog - walking - towards.wav — Anthousai
+https://freesound.org/people/Anthousai/sounds/398731/
+dog_running on stone tiles 2.wav — 15GPanskaBokstefflova_Nicola
+https://freesound.org/people/15GPanskaBokstefflova_Nicola/sounds/461522/
+Soft Fabric Rustle — IENBA
+https://freesound.org/people/IENBA/sounds/850705/
+Foley - Cotton clothes rustling - Fabric movement sound.wav — khenshom
+https://freesound.org/people/khenshom/sounds/481075/
+Dry Grass Rustle.wav — TheSupremeMuffinPooter
+https://freesound.org/people/TheSupremeMuffinPooter/sounds/525268/
+grass rustling.wav — instinctual777
+https://freesound.org/people/instinctual777/sounds/636945/
+digging sand with hands.WAV — schneidi67
+https://freesound.org/people/schneidi67/sounds/662864/
+
 Weather (optional)
 QPet shows local summaries of forecast and geocoding data from Open-Meteo.
 https://open-meteo.com/ | https://creativecommons.org/licenses/by/4.0/

@@ -52,6 +52,21 @@ final class OverlayGeometry {
         pending=null;
     }
 
+    float relativeX() { return (float) (x-left)/Math.max(1,right-left-width); }
+    float relativeY() { return (float) (y-top)/Math.max(1,bottom-top-height); }
+
+    // Restoring an edge tab must not unexpectedly place the full animal over
+    // another app. Fractions adapt to a rotated or folded display.
+    void resumeAt(float fx, float fy, boolean expanded, String dock) {
+        if (large != expanded) toggleSize();
+        if (Float.isFinite(fx)) x=left+Math.round(Math.max(0,Math.min(1,fx))*(right-left-width));
+        if (Float.isFinite(fy)) y=top+Math.round(Math.max(0,Math.min(1,fy))*(bottom-top-height));
+        side=("left".equals(dock)||"right".equals(dock))?dock:null;
+        dragging=false;
+        pending=null;
+        align();
+    }
+
     void start() { start(Float.NaN); }
 
     void start(float localX) {

@@ -29,20 +29,57 @@ import android.view.WindowMetrics;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
-/** A pet overlay exists only after a visible user action. It never restarts itself. */
+/** Only the user's explicit, visible floating session is eligible for system recreation. */
 public final class PetOverlayService extends Service {
     private static final String CHANNEL = "pet-window";
     private static final String STOP = "com.qpet.mobile.CLOSE_OVERLAY";
     private static final int TYPE = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final OverlayGeometry box = new OverlayGeometry();
+    private boolean layoutQueued;
+    private final Runnable place = () -> {
+        layoutQueued = false;
+        resize();
+    };
+    private boolean conserve;
+    private Runnable stopHeat;
+    private long lastRecovery;
+    private android.content.SharedPreferences preference() {
+        // A null Intent from Android may resume a running session. No job,
+        // receiver, app launch or boot path starts a service from this flag.
+        return getSharedPreferences("pet-window", MODE_PRIVATE);
+    }
+    private void updateBudget() {
+        if (closing) return;
+        android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
+        boolean low = getSystemService(android.app.ActivityManager.class).isLowRamDevice()
+                || power.isPowerSaveMode() || (Build.VERSION.SDK_INT >= 29 && Heat.warm(power));
+        if (low != conserve) {
+            conserve = low;
+            session.refresh();
+        }
+    }
+    @android.annotation.TargetApi(29)
+    private static final class Heat {
+        static boolean warm(android.os.PowerManager power) {
+            try { return power.getCurrentThermalStatus() >= android.os.PowerManager.THERMAL_STATUS_MODERATE; }
+            catch (RuntimeException unavailable) { return false; }
+        }
+        static Runnable observe(android.os.PowerManager power, Runnable changed) {
+            android.os.PowerManager.OnThermalStatusChangedListener listener = status -> changed.run();
+            power.addThermalStatusListener(listener);
+            return () -> power.removeThermalStatusListener(listener);
+        }
+    }
+    boolean conserve() { return conserve; }
     private final Runnable collapse = () -> {
         showingNotice = false;
         resize();
     };
     private final BroadcastReceiver screen = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
-            syncScreen();
+            if (android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED.equals(i.getAction())) updateBudget();
+            else syncScreen();
         }
     };
     private final AppOpsManager.OnOpChangedListener permissions = (operation, pkg) ->
@@ -92,20 +129,24 @@ public final class PetOverlayService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
-        if (intent == null || STOP.equals(intent.getAction()) || !available()) {
+        boolean resuming = intent == null;
+        if (closing || !available() || (resuming ? !preference().getBoolean("active", false)
+                : STOP.equals(intent.getAction()))) {
             close();
             return START_NOT_STICKY;
         }
-        if (frame != null) return START_NOT_STICKY;
+        if (frame != null) return START_STICKY;
         session = PetSession.get(this);
         try {
             startForeground(7, notification());
-            show();
-            if (!session.floatInto(this, frame)) {
+            show(resuming);
+            if (!(resuming ? session.restoreOverlay(this, frame) : session.floatInto(this, frame))) {
                 close();
                 return START_NOT_STICKY;
             }
+            rememberPosition();
             IntentFilter events = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+            events.addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
             events.addAction(Intent.ACTION_SCREEN_ON);
             events.addAction(Intent.ACTION_USER_PRESENT);
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, events, RECEIVER_NOT_EXPORTED);
@@ -113,7 +154,13 @@ public final class PetOverlayService extends Service {
             registered = true;
             getSystemService(AppOpsManager.class).startWatchingMode(
                 AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, getPackageName(), permissions);
+            if (Build.VERSION.SDK_INT >= 29) {
+                try { stopHeat = Heat.observe(getSystemService(android.os.PowerManager.class), this::updateBudget); }
+                catch (RuntimeException ignored) { /* some vendors omit this optional callback */ }
+            }
+            updateBudget();
             syncScreen();
+            return START_STICKY;
         } catch (RuntimeException unavailable) {
             session.message(R.string.floating_failed);
             close();
@@ -124,6 +171,17 @@ public final class PetOverlayService extends Service {
     void syncScreen() {
         if (closing) return;
         session.screenOff(this, returnButton!=null||PetSession.screenLocked(this));
+    }
+
+    // At most one new renderer within a minute. Avoid crash loops or ever
+    // stealing focus from the foreground application on an unsupported GPU.
+    boolean recoverRenderer() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (closing || parked || frame == null || !available() || returnButton != null ||
+                (lastRecovery != 0 && now - lastRecovery < 60000)) return false;
+        lastRecovery = Math.max(1, now);
+        try { return session.restoreOverlay(this, frame); }
+        catch (RuntimeException unavailable) { return false; }
     }
 
     void showReturnButton(){
@@ -150,9 +208,17 @@ public final class PetOverlayService extends Service {
         resize();
     }
 
+    private void rememberPosition() {
+        if (closing || frame == null) return;
+        // Persist only at gesture boundaries, never while a finger is moving.
+        preference().edit().putBoolean("active", true)
+                .putFloat("x",box.relativeX()).putFloat("y",box.relativeY())
+                .putBoolean("expanded",box.large()).putString("docked",box.side()).apply();
+    }
+
     // WindowManager positions use physical display coordinates, including in RTL.
     @android.annotation.SuppressLint("RtlHardcoded")
-    private void show() {
+    private void show(boolean resuming) {
         Context window = this;
         if (Build.VERSION.SDK_INT >= 30) {
             Display display = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
@@ -171,6 +237,11 @@ public final class PetOverlayService extends Service {
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
         fit();
+        if (resuming) {
+            android.content.SharedPreferences saved = preference();
+            box.resumeAt(saved.getFloat("x",.83f),saved.getFloat("y",.61f),
+                    saved.getBoolean("expanded",false),saved.getString("docked",null));
+        }
         layout();
         windows.addView(frame, params);
         if (Build.VERSION.SDK_INT < 30) frame.post(() -> {
@@ -224,6 +295,7 @@ public final class PetOverlayService extends Service {
     }
 
     void park() {
+        cancelLayout();
         ui.removeCallbacks(collapse);
         showingNotice=false;
         box.end(false);
@@ -247,7 +319,12 @@ public final class PetOverlayService extends Service {
         } catch(RuntimeException lost) { close(); return null; }
     }
 
+    private void cancelLayout() {
+        if (layoutQueued && frame != null) frame.removeCallbacks(place);
+        layoutQueued = false;
+    }
     private void resize() {
+        cancelLayout();
         if (closing || frame == null || parked) return;
         layout();
         try { windows.updateViewLayout(frame, params); }
@@ -263,7 +340,12 @@ public final class PetOverlayService extends Service {
     void beginDragAt(float x) { box.start(x); }
     void dragBy(float dx, float dy) {
         String was = box.pending();
-        if (box.drag(dx,dy)) resize();
+        // The deltas are relative to the start of the gesture. Update the
+        // hit test immediately and submit the latest position once per vsync.
+        if (box.drag(dx,dy) && !layoutQueued && frame != null && !parked && !closing) {
+            layoutQueued = true;
+            frame.postOnAnimation(place);
+        }
         if (!java.util.Objects.equals(was, box.pending())) session.refresh();
     }
     boolean large() { return box.large(); }
@@ -272,12 +354,14 @@ public final class PetOverlayService extends Service {
         if (side() != null || closing) return;
         box.toggleSize();
         resize();
+        rememberPosition();
         session.refresh();
     }
 
     void endDrag(boolean snap) {
         box.end(snap);
         resize();
+        rememberPosition();
         session.refresh();
     }
 
@@ -287,6 +371,7 @@ public final class PetOverlayService extends Service {
         showingNotice = false;
         box.restore();
         resize();
+        rememberPosition();
         session.refresh();
     }
 
@@ -299,14 +384,22 @@ public final class PetOverlayService extends Service {
     }
 
     void close() {
+        if (closing) return;
         closing = true;
+        preference().edit().remove("active").apply();
+        cancelLayout();
         CompanionSignals.synchronize();
         stopSelf();
     }
 
     @Override public void onDestroy() {
         closing = true;
+        cancelLayout();
         ui.removeCallbacksAndMessages(null);
+        if (stopHeat != null) {
+            try { stopHeat.run(); } catch (RuntimeException ignored) { /* already detached */ }
+            stopHeat = null;
+        }
         if (registered) {
             unregisterReceiver(screen);
             getSystemService(AppOpsManager.class).stopWatchingMode(permissions);

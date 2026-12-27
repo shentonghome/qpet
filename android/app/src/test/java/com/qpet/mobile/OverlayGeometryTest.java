@@ -95,6 +95,25 @@ public final class OverlayGeometryTest {
         assertEquals((before.y-22f)/(1600-before.height),(after.y-22f)/(1200-after.height),.005);
     }
 
+    @Test public void restoringAcrossRotationsKeepsAnEdgeTabAndBoundsTheSurface() {
+        OverlayGeometry g=new OverlayGeometry();
+        g.fit(12,26,789,1880,2.65f,false);
+        g.resumeAt(.29f,.8f,true,"right");
+        assertEquals("right",g.side());
+        assertTrue(g.large());
+        assertEquals(789,g.bounds(false).x+g.bounds(false).width);
+        OverlayGeometry next=new OverlayGeometry();
+        next.fit(56,3,1833,760,2.45f,false);
+        next.resumeAt(g.relativeX(),g.relativeY(),g.large(),g.side());
+        assertEquals("right",next.side());
+        assertEquals(.8f,next.relativeY(),.005);
+        assertEquals(1833,next.bounds(false).x+next.bounds(false).width);
+        next.resumeAt(-10,10,false,"top");
+        assertNull(next.side());
+        assertEquals(56,next.bounds(false).x);
+        assertEquals(760,next.bounds(false).height+next.bounds(false).y);
+    }
+
     @Test public void cancelledDragsAndResizesAlwaysShowTheWholePet() {
         for(boolean tablet:new boolean[]{false,true})for(float density:new float[]{1,2.25f,3.5f}){
             OverlayGeometry g=new OverlayGeometry();

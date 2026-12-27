@@ -3,14 +3,14 @@ import core from '../shared/petCore.js';
 import H from '../shared/habitat.js';
 globalThis.QPetHabitat=H;
 globalThis.document={hidden:false};
-const {inclination,willingToFollow,Calls}=await import('../mobile/invitation.js');
+const {inclination,Calls}=await import('../mobile/invitation.js');
 const layout=H.fresh(),at={x:0,z:.4},fish=layout.items.find(f=>f.type==='aquarium');
 const free={activity:'free',kind:'spot'};
 assert.equal(core.BREEDS.length,15);
 for(const {id:breed} of core.BREEDS){
   const state=core.createState(breed),snap=JSON.stringify(state),dog=core.getBreed(breed).species==='dog';
   assert.equal(state.pet.breed,breed);
-  for(const proposal of [free,{kind:'stroll',use:'stroll'},{kind:'yarn',use:'yarn'},
+  for(const proposal of [free,
     ...layout.items.map(f=>({kind:'place',type:f.type,use:H.affordance(f,state.pet)}))]){
     const p={...free,...proposal,dog};
     assert.equal(inclination(state,p,()=>.9999).answer,'stay');
@@ -25,15 +25,12 @@ for(const {id:breed} of core.BREEDS){
   assert.ok(odds({recent:2})<odds({}));
   assert.equal(snap,JSON.stringify(state));
   state.stats.energy=24;
-  assert.equal(inclination(state,{kind:'stroll'}).answer,'stay');
-  state.stats.energy=60;
-  const pad={time:2};
-  assert.equal(willingToFollow(state,pad,fish,at,dog,()=>1),false);
-  pad.time+=.25;
-  assert.equal(willingToFollow(state,pad,fish,at,dog,()=>0),false);
-  pad.time+=3;
-  assert.equal(willingToFollow(state,pad,fish,at,dog,()=>0),true);
-  state.sleeping=true;assert.equal(willingToFollow(state,pad,fish,at,dog,()=>0),false);
+  for(const item of layout.items.filter(f=>H.catalog[f.type].use==='ball')){
+    const proposal={...free,kind:'place',id:item.id,use:H.affordance(item,state.pet)};
+    assert.equal(inclination(state,proposal).answer,'stay');
+    assert.equal(inclination(state,proposal).firm,true);
+    assert.equal(inclination({...state,stats:{...state.stats,energy:85}},proposal,()=>.39).answer,'come');
+  }
 }
 const odds=breed=>inclination(core.createState(breed),free).chance;
 assert.ok(odds('siamese')>odds('british'));
@@ -41,7 +38,7 @@ assert.ok(odds('golden')>odds('shiba'));
 const s=core.createState('siamese');
 assert.ok(inclination(s,{...free,use:'fish'}).chance>inclination(s,free).chance);
 const energy=core.createState('ragdoll');energy.stats.energy=38;
-assert.ok(inclination(energy,{kind:'place',use:'rest'}).chance>inclination(energy,{kind:'yarn'}).chance);
+assert.ok(inclination(energy,{kind:'place',use:'rest'}).chance>inclination(energy,{kind:'place',use:'ball'}).chance);
 const calls=new Calls();
 let notices=[],accepted=0,queries=0,result='stay',cancelled=0;
 const house={layout,visible:true,inRoom:true,age:0,walk:{at,moving:true},redirectable:true,
@@ -88,17 +85,21 @@ globalThis.QPetLocale=(await import('../shared/locale.js')).default;
 globalThis.QPetCore=core;
 globalThis.QPetPlatform={night:()=>false};
 const {House}=await import('../mobile/house.js');
-for(const connected of [false,true]){
+const {HomeLife}=await import('../mobile/homeLife.js');
+for(const mode of ['offline','recent','waiting','long-gap']){
+  const connected=mode!=='offline';
+  const llm={busy:mode==='waiting',lastAt:Date.now()-(mode==='recent'?1800:62000)};
   const state=core.createState('siamese'),travel=[],pans=[];
   const actor={action:'loaf',mods:{},avatar:{dimensions:()=>({radius:.29})}};
   const house=Object.assign(Object.create(House.prototype),{
     layout,enabled:true,age:0,observing:true,delay:.2,book:{},game:{},tools:{},
     walk:{at:{...at},space:{radius:.29},heading:0},
-    ui:{stage:()=>true,free:()=>true,snapshot:()=>({state,config:{}})},
+    ui:{stage:()=>true,free:()=>true,snapshot:()=>({state,config:{},llm})},
     api:{homeMind:()=>connected},calls:{animate(){}},
     world:{group:{visible:true},pan:(x,y)=>pans.push([x,y])},
     move:item=>travel.push(item.id)
   });
+  house.life=new HomeLife(house);
   const before=house.sense();
   for(let i=0;i<30;i++){
     house.pan(12,-3);
@@ -107,6 +108,6 @@ for(const connected of [false,true]){
   }
   assert.equal(pans.length,30);
   assert.deepEqual(house.sense(),before);
-  assert.equal(travel.length,connected?0:1);
+  assert.equal(travel.length,mode==='recent'||mode==='waiting'?0:1);
 }
-console.log('Calls: preferences, hesitation, acceptance, refusal, movement, cancellation, timeout, rest, tilt and undisturbed observation passed.');
+console.log('Calls: preferences, hesitation, acceptance, refusal, movement, cancellation, timeout, rest, ball invitations and undisturbed observation passed.');

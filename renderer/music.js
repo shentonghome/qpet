@@ -89,18 +89,41 @@ export class MusicDirector {
   }
   configure(prefs, quiet, docked=false) {
     this.prefs = prefs;
-    this.quiet = quiet;
     this.nextCheck = 0;
-    if (quiet || !prefs.music || !prefs.musicVolume) this.stop(.4);
+    if(!prefs.music||!prefs.musicVolume)this.stop(.4);
+    else if(quiet&&!this.quiet)this.stop(.4,true);
+    this.quiet=quiet;
     this.dock(docked);
   }
-  // Let the hardware mixer finish the ramp even while the renderer is parked.
-  // A quick pull-out reverses the ramp on the same source. For a longer stay
-  // keep the decoded buffer and offset, so the next frame resumes the phrase.
+  clearParked(){
+    clearTimeout(this.coolTimer);
+    this.coolTimer=null;
+    this.parked=null;
+  }
+  park(id,offset,buffer,breed){
+    this.clearParked();
+    if(buffer.duration-offset<=4.6)return;
+    this.parked={id,offset,buffer,breed};
+    // A full stereo track can occupy 35 MiB. Keep it for quick returns
+    // only. After that, retain the seek position and reload on demand.
+    this.coolTimer=setTimeout(()=>{
+      this.coolTimer=null;
+      if(!this.parked)return;
+      this.parked.buffer=null;
+      // A backgrounded WebView may have frozen the audio clock before the
+      // fade could complete. Such tails cannot receive an ended event yet.
+      if((this.quiet||this.docked)&&this.ctx.state!=='running'){
+        for(const tail of this.tails)this.release(tail);
+      }
+    },12000);
+    this.coolTimer.unref?.();
+  }
+  // The hardware mixer finishes the ramp even while rendering is parked.
   dock(on) {
     if(this.docked===on)return;
     this.docked=on;
     clearTimeout(this.parkTimer);
+    this.parkTimer=null;
     if(!this.gate)return;
     const t=this.ctx.currentTime, param=this.gate.gain;
     hold(param,t);
@@ -110,14 +133,15 @@ export class MusicDirector {
       this.nextCheck=0;
       return;
     }
+    if(!this.playing)return;
     this.parkTimer=setTimeout(()=>{
+      this.parkTimer=null;
       if(!this.docked)return;
       const v=this.playing;
       if(!v)return;
-      const offset=this.ctx.currentTime-v.started;
-      if(v.ends-this.ctx.currentTime>4.6)this.parked={id:v.id,offset,buffer:v.source.buffer,breed:this.pet};
-      this.playing=null;
-      v.source.stop();
+      const offset=Math.min(t+2.55,this.ctx.currentTime)-v.started;
+      this.park(v.id,offset,v.source.buffer,v.breed);
+      this.release(v);
     },2580);
   }
   suggest(cue, breed, now = Date.now()) {
@@ -136,19 +160,33 @@ export class MusicDirector {
     if (!voice) return;
     const t = this.ctx.currentTime;
     const gain = voice.gain.gain;
+    const stopAt=t+seconds+.02;
+    if(voice.stopAt&&voice.stopAt<=stopAt)return;
+    voice.stopAt=stopAt;
     hold(gain,t);
     gain.linearRampToValueAtTime(0, t + seconds);
-    voice.source.stop(t + seconds + 0.02);
+    voice.source.stop(stopAt);
     this.tails.add(voice);
   }
-  stop(seconds=2.35) {
-    this.parked=null;
+  stop(seconds=2.35,pause=false) {
+    clearTimeout(this.parkTimer);
+    this.parkTimer=null;
+    const v=this.playing;
+    if(pause&&v){
+      const fade=this.ctx.state==='running'?seconds:0;
+      this.park(v.id,this.ctx.currentTime-v.started+fade,v.source.buffer,v.breed);
+    }
+    if(!pause)this.clearParked();
     this.cue = null;
-    this.serial++;
-    this.pending = null;
+    this.cancelPending();
     if (!this.ctx) return;
-    if (this.playing) this.fade(this.playing,seconds);
-    if(seconds<1)for(const tail of this.tails)if(tail!==this.playing)this.fade(tail,seconds);
+    if(this.ctx.state!=='running'){
+      if(v)this.release(v);
+      for(const tail of this.tails)this.release(tail);
+    }else{
+      if(v)this.fade(v,seconds);
+      if(seconds<1)for(const tail of this.tails)if(tail!==v)this.fade(tail,seconds);
+    }
     this.playing = null;
     this.level = null;
     this.scene = null;
@@ -159,61 +197,144 @@ export class MusicDirector {
     this.mix.gain.setTargetAtTime(level, t, level < (this.level || 0) ? 0.32 : 0.72);
     this.level = level;
   }
-  async start(id, fadeSeconds = 3.8, resume=null) {
-    if (!this.ctx || this.ctx.state !== 'running' || !Object.hasOwn(tracks,id)) return false;
-    const serial = ++this.serial;
-    this.pending = id;
-    try {
-      const ctx = this.ctx;
-      let buffer=resume?.buffer;
-      if(!buffer){
-        const response = await fetch(new URL('../assets/music/' + id + '.mp3', import.meta.url));
-        if(!response.ok)throw Error('Missing local track');
-        if(serial!==this.serial)return false;
-        const data=await response.arrayBuffer();
-        if(serial!==this.serial)return false;
-        buffer=await ctx.decodeAudioData(data);
+  release(voice,ended=false) {
+    if(this.playing===voice)this.playing=null;
+    this.tails.delete(voice);
+    voice.source.onended=null;
+    if(!ended)voice.source.stop();
+    voice.source.disconnect();
+    voice.gain.disconnect();
+    if(this.waiting?.voice===voice)this.finishWait();
+  }
+  finishWait(){
+    this.waiting?.resolve();
+    this.waiting=null;
+  }
+  cancelPending(nextId) {
+    this.finishWait();
+    this.serial++;
+    this.pending=null;
+    const job=this.loading;
+    if(job&&!job.decoding&&job.id!==nextId)job.controller.abort();
+  }
+  // The browser cannot cancel decodeAudioData once native decoding started.
+  // Wait for that one job before letting the newest choice allocate PCM.
+  load(id) {
+    const job=this.loading={id,controller:new AbortController()};
+    const {signal}=job.controller;
+    job.result=(async()=>{
+      try {
+        const response=await fetch(new URL('../assets/music/'+id+'.mp3',import.meta.url),{signal});
+        if(!response.ok||signal.aborted)return null;
+        const bytes=await response.arrayBuffer();
+        if(signal.aborted||this.ctx.state!=='running')return null;
+        job.decoding=true;
+        return await this.ctx.decodeAudioData(bytes);
+      } catch {
+        return null;
+      } finally {
+        this.loading=null;
       }
-      if(this.docked)return false;
-      if (serial !== this.serial || this.quiet || ctx.state !== 'running') return false;
-      const t = ctx.currentTime;
-      const source = ctx.createBufferSource(), gain = ctx.createGain();
-      source.buffer = buffer;
+    })();
+  }
+  start(id,fadeSeconds=3.8,resume=null) {
+    if(this.ctx?.state!=='running'||!Object.hasOwn(tracks,id)||this.quiet||this.docked)
+      return Promise.resolve(false);
+    if(this.pending===id)return this.task;
+    this.cancelPending(id);
+    if(this.playing?.id===id&&this.playing.ends-this.ctx.currentTime>4.5)return Promise.resolve(true);
+    this.pending=id;
+    return this.task=this.startLatest(id,fadeSeconds,resume,this.serial);
+  }
+  async startLatest(id,fadeSeconds,resume,serial) {
+    const ctx=this.ctx;
+    const valid=()=>this.serial===serial&&!this.quiet&&ctx.state==='running';
+    try {
+      // A brief background pause or a fast A/B/A switch can simply reverse
+      // a scheduled fade on the original source, preserving its playhead.
+      for(const tail of this.tails){
+        const t=ctx.currentTime;
+        if(tail.id!==id||tail.ends-t<=4.5||tail.stopAt-t<.04)continue;
+        tail.source.stop(tail.ends);
+        tail.stopAt=null;
+        this.tails.delete(tail);
+        hold(tail.gain.gain,t);
+        tail.gain.gain.linearRampToValueAtTime(scoreGain(id),t+fadeSeconds);
+        this.switchTo(tail,fadeSeconds);
+        return true;
+      }
+      // Don't begin decoding a third full track during an existing blend.
+      // The current one remains audible until the replacement is ready.
+      while(this.tails.size+(this.playing?1:0)>=2){
+        const old=this.tails.values().next().value;
+        // If a swipe interrupts a crossfade, shorten both sides together.
+        // Otherwise the old voice can fade to silence while the new one is
+        // still barely audible and the next decode is waiting to start.
+        const t=ctx.currentTime;
+        const fade=Math.max(.02,Math.min(.24,old.stopAt-t-.02));
+        this.fade(old,fade);
+        if(this.playing){
+          const gain=this.playing.gain.gain;
+          hold(gain,t);
+          gain.linearRampToValueAtTime(scoreGain(this.playing.id),t+fade);
+        }
+        await new Promise(resolve=>{this.waiting={voice:old,resolve};});
+        if(!valid()||this.docked)return false;
+      }
+      let buffer=resume?.buffer||(this.playing?.id===id&&this.playing.source.buffer);
+      if(!buffer){
+        if(this.loading&&(this.loading.id!==id||this.loading.controller.signal.aborted)){
+          await this.loading.result;
+          if(!valid()||this.docked)return false;
+        }
+        if(!this.loading)this.load(id);
+        buffer=await this.loading.result;
+      }
+      if(!valid())return false;
+      if(!buffer)throw Error('Missing local track');
       const offset=resume?.offset||0;
-      const voice = { source, gain, id, started:t-offset, ends:t + buffer.duration-offset };
+      if(this.docked){
+        if(!this.playing)this.park(id,offset,buffer,this.pet);
+        return false;
+      }
+      const t=ctx.currentTime;
+      const source=ctx.createBufferSource(),gain=ctx.createGain();
+      source.buffer=buffer;
+      const voice={source,gain,id,breed:this.pet,started:t-offset,ends:t+buffer.duration-offset};
       source.connect(gain).connect(this.mix);
-      source.onended = () => {
-        if (this.playing === voice) this.playing = null;
-        this.tails.delete(voice);
-        gain.disconnect();
-        source.disconnect();
-      };
+      source.onended=()=>this.release(voice,true);
       gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(scoreGain(id), t + fadeSeconds);
+      gain.gain.linearRampToValueAtTime(scoreGain(id),t+fadeSeconds);
       source.start(t,offset);
-      if(this.tails.size)for(const tail of this.tails)if(!tail.short){tail.short=true;this.fade(tail,.25);}
-      this.recent=[id,...this.recent.filter(x=>x!==id)].slice(0,3);
-      if (this.playing) this.fade(this.playing, fadeSeconds);
-      this.playing = voice;
+      this.switchTo(voice,fadeSeconds);
       return true;
     } catch {
-      this.retryAt = Date.now() + 45000;
+      if(valid())this.retryAt=Date.now()+45000;
       return false;
     } finally {
-      if (serial === this.serial) this.pending = null;
+      if(serial===this.serial)this.pending=null;
     }
   }
+  switchTo(voice,seconds){
+    this.retryAt=0;
+    this.clearParked();
+    this.recent=[voice.id,...this.recent.filter(x=>x!==voice.id)].slice(0,3);
+    if(this.playing)this.fade(this.playing,seconds);
+    this.playing=voice;
+  }
+  idle(now,options) {
+    return this.lastInput&&now-this.lastInput>180000&&!options.welcome&&!options.immersive;
+  }
   update(state, actor, options = {}) {
-    if (this.docked || !this.ctx || !state?.pet || this.ctx.state !== 'running') return;
+    if (this.docked || this.quiet || !this.ctx || !state?.pet || this.ctx.state !== 'running') return;
     const now = Date.now();
     if (now < this.nextCheck) return;
     this.nextCheck = now + 300;
     const prefs = this.prefs;
     const sleep = state.sleeping;
-    const idle = this.lastInput && now - this.lastInput > 180000;
     if (sleep || this.cue?.until <= now || this.cue?.breed !== state.pet.breed) this.cue = null;
-    if (!prefs.music || !prefs.musicVolume || this.quiet || options.night || state.preferences?.quiet ||
-        (idle && !options.welcome && !options.immersive)) {
+    if (!prefs.music || !prefs.musicVolume || options.night || state.preferences?.quiet ||
+        this.idle(now,options)) {
       if (this.playing || this.pending || this.parked) this.stop(options.night?1.7:2.55);
       return;
     }
@@ -224,11 +345,19 @@ export class MusicDirector {
       this.cutoff=cutoff;
     }
     this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus * (options.listening ? .14 : 1));
+    // Follow external playback without opening a new track over it.
+    if(options.playbackPending||options.listening){
+      if(this.pending)this.cancelPending();
+      return;
+    }
     if (now < this.retryAt) return;
     if(this.parked){
       const clip=this.parked;
-      this.parked=null;
-      if(state.pet.breed===clip.breed&&!options.welcome)return void this.start(clip.id,.72,clip);
+      if(state.pet.breed===clip.breed&&(!options.welcome||options.previewTrack===clip.id)){
+        if(!this.pending)this.start(clip.id,.72,clip);
+        return;
+      }
+      this.clearParked();
     }
     if (this.pet !== state.pet.breed) {
       // The first gesture may unlock the mixer and set a scene before its
@@ -248,7 +377,7 @@ export class MusicDirector {
       birthday:!!options.birthday, recent:ending?this.recent:[]
     });
     if (this.pending === choice) return;
-    if (this.pending) { this.serial++; this.pending = null; }
+    if (this.pending)this.cancelPending(choice);
     const lullaby = lullabies.has(voice?.id);
     const switchWeather=this.weather!==options.weather;
     this.weather=options.weather;

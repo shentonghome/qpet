@@ -87,9 +87,7 @@ public final class CompanionSignals extends AccessibilityService {
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(connected!=this||mask==0||!enabled(this))return;
-        PetSession session=PetSession.get(this);
-        if(!session.listeningWindow())return;
         int cue=classify(event,getPackageName());
-        if(cue!=0)session.signal(cue);
+        if(cue!=0)PetSession.get(this).signal(cue);
     }
 }

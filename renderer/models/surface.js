@@ -1,4 +1,6 @@
 import * as T from '../three.js';
+import {coatPlan} from '../miniDetail.js';
+import {portraitLight,windowKey} from '../daylight.js';
 import { V, TAU, PI, clamp, lerp } from '../math.js';
 const { sin, cos, abs, sqrt, max, pow, min } = Math;
 
@@ -48,7 +50,13 @@ export function makeStudio(S, transfer) {
     return o;
   };
   function shader(v, f, uniforms = {}, more = {}) {
-    return new T.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms, ...more });
+    // The palette is authored in display RGB. Convert once, only for the
+    // scene-linear lens. Tiny windows without an offscreen pass stay direct.
+    const i=f.lastIndexOf('}');
+    const fragmentShader='uniform vec4 portraitLight; uniform vec3 windowKey;\n'+f.slice(0,i)+`
+      if(portraitLight.w>.5)gl_FragColor.rgb=pow(max(vec3(0.),gl_FragColor.rgb),vec3(2.18));
+    }`;
+    return new T.ShaderMaterial({vertexShader:v,fragmentShader,uniforms:{...uniforms,portraitLight,windowKey},...more});
   }
   const attr = (a, d = 3) => new T.Float32BufferAttribute(a, d);
   const gleam = { value: V() },
@@ -281,7 +289,29 @@ void main(){
  c=mix(c,vec3(.256,.113,.137),ink*front*.975);
  #endif
  c*=1.-occlusion(world)*vec3(.77,.976,.912);
- c=mix(c,c*vec3(.885,.872,.99)+vec3(.02,.01,.036),night*.75);
+ float moon=max(night*.65,portraitLight.y);
+ float edgeLight=pow(clamp(1.-f,0.,1.),1.9);
+ vec3 windowDir=mat3(viewMatrix)*windowKey;
+ float golden=pow(clamp(dot(n,windowDir)*.7+.32,0.,1.),2.45);
+ float blue=pow(max(0.,dot(n,normalize(vec3(-windowDir.x,.4,-.53)))),2.);
+ float shade=1.-smoothstep(-.48,.81,dot(n,normalize(vec3(windowDir.x,.73,.43))));
+ c*=mix(vec3(1.025,1.,.98),vec3(.835,.874,.98),shade*(.58+moon*.35));
+ c*=mix(vec3(1.),vec3(.766,.749,.902),moon);
+ c+=portraitLight.x*(vec3(1.,.68,.335)*(.051+edgeLight*.59)*golden+
+      vec3(.392,.765,1.)*blue*(.077+.19*moon+edgeLight*.113));
+ c+=vec3(.177,.062,.013)*portraitLight.z*(.35+.65*golden)+vec3(.033,.011,.008)*moon*(1.-shade);
+ #ifdef HAIR
+  // White undercoats pick up the window, sky and backlight at once.
+  // Roll off bright neutral fibres before conversion, including direct
+  // (non-HDR) overlays. Leave saturated ginger and dark points alone.
+  float high=max(c.r,max(c.g,c.b)),white=smoothstep(.53,.82,min(c.r,min(c.g,c.b)));
+  float shoulder=max(0.,high-.712);
+  c*=1.-white*(shoulder-shoulder/(1.+2.79*shoulder))/max(high,.712);
+ #endif
+ #ifdef SATIN
+  // A tight wet highlight on noses, a broader reflection on the pads.
+  c+=vec3(.22,.147,.117)*pow(shine,68.)+.036*(1.-shade)*rim;
+ #endif
  gl_FragColor=vec4(c,1.);
 }`,
       { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : S.breed==='devon' ? .795 : 1) } },
@@ -293,7 +323,11 @@ void main(){
     smoothMat = surfaceMat('SATIN');
   // Parametric surfaces have their own color and ambient occlusion fields.
   function grid(parent, m, n, fn, mat = velvet, reverse = false) {
-    if(transfer?.read)return mesh(parent,receive('grid',m,n),mat);
+    const ready=geo=>{
+      if(m>=20&&n>=16&&m*n>=1250)geo.userData.lattice={m,n,reverse};
+      return mesh(parent,geo,mat);
+    };
+    if(transfer?.read)return ready(receive('grid',m,n));
     const p = [],
       c = [],
       uv = [],
@@ -333,7 +367,7 @@ void main(){
       }
     }
     transfer?.record?.('grid',m,n,geo,seed);
-    return mesh(parent, geo, mat);
+    return ready(geo);
   }
   function oval(parent, x, y, z, rx, ry, rz, color, mat = velvet, m = 64, n = 40, alter) {
     const o = grid(
@@ -362,7 +396,11 @@ void main(){
     // The bib uses five triangles per lock instead of three. Redistribute
     // its existing triangle budget rather than increasing mobile overdraw.
     count = Math.round(count * density * amount * (soft?1.17:1)*(fleece?.6:1));
-    if(transfer?.read)return attachCoat(o,receive('fur',count,len));
+    // Worker and direct builds must write the same interleaved lock order.
+    // Recreate the tiny draw plan on read; only the vertex buffers travel.
+    const size=fleece?7:soft?5:3;
+    const plan=density<=.21&&count>=256?coatPlan(count,size):null;
+    if(transfer?.read)return attachCoat(o,receive('fur',count,len),plan);
     len *= length;
     width *= girth * 1.33;
     const geo = o.geometry,
@@ -386,7 +424,6 @@ void main(){
       sum += b.cross(d).length();
       sums.push(sum);
     }
-    const size=fleece?7:soft?5:3;
     const P = new Float32Array(count * size*3),
       N = new Float32Array(P.length),
       C = new Float32Array(P.length);
@@ -458,7 +495,8 @@ void main(){
       tip.copy(rt).addScaledVector(dir, l);
       rt.addScaledVector(nm, -0.0025);
       const val=1+rnd()*variation*(devon?.56:1);
-      let k=3*size*h;
+      const slot=plan?plan.slots[h&15]+Math.floor(h/16):h;
+      let k=3*size*slot;
       a.copy(rt).sub(side).toArray(P,k);
       a.copy(rt).add(side).toArray(P,k+3);
       nm.toArray(N,k); nm.toArray(N,k+3);
@@ -516,9 +554,10 @@ void main(){
     fg.setAttribute('normal', new T.BufferAttribute(N, 3));
     fg.setAttribute('tint', new T.BufferAttribute(C, 3));
     transfer?.record?.('fur',count,len/length,fg,seed);
-    return attachCoat(o,fg);
+    return attachCoat(o,fg,plan);
   }
-  function attachCoat(o,fg) {
+  function attachCoat(o,fg,plan) {
+    if(plan)fg.userData.coat=plan;
     const hairs = mesh(o, fg, velvet);
     hairs.userData.fur = true;
     hairs.raycast = () => {};
@@ -566,6 +605,8 @@ void main(){
  c+=vec3(.41,.36,.27)*pow(max(0.,dot(r,normalize(vec3(.75,.3,.56)))),22.);
  c+=vec3(.62,.55,.36)*pow(1.-f,3.);
  c*=.9+.1*n.y;
+ c*=mix(vec3(1.),vec3(.91,.88,1.04),portraitLight.y);
+ c+=vec3(.54,.277,.064)*portraitLight.z*pow(max(0.,r.z),4.);
  gl_FragColor=vec4(c,1.);
 }`,
     {},

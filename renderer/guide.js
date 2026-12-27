@@ -50,16 +50,14 @@ export class Guide {
     this.steps = meeting ? [
       [meeting.hello, firstWords[meeting.breed][0]],
       ['靠近一点点',play[1],firstWords[meeting.breed][1]],
-      [...care,'gaze'],
+      ...(touch ? [['看看我的状态','点我的头像看看心情，点旁边就能收起。','gaze']] : [[...care,'gaze']]),
       ['想和我多聊聊吗？','可以在「心有灵犀」连接大模型。晚点再说也好，我会一直陪你。','slow_blink']
     ] : [
       play, care,
-      ['换个角度看', touch ? '双指一起拖动环视，双指轻点回正。'
+      ['换个角度看', touch ? '在空白处单指拖动环视，双指轻点回正。'
         : '按住 Shift 拖动环视，Shift 单击回正。'],
       touch ? (overlay ? ['换个地方陪你', '设置里可开启悬浮小窗，直接拖动，长按可放大或回小窝。']
-        : ['一起拨毛线球', config.capabilities.tilt && config.experience.tilt
-          ? '点毛线球，轻轻倾斜手机，也可以用手指拨给我。'
-          : '点毛线球，用手指把球拨给我，看看我能接几次。'])
+        : ['看看我的状态','点我的头像看看心情，点旁边就能收起。'])
         : config.experience.snap ? ['留一点安静', '贴边后继续向左或右推才收起，拉出来就回来。提醒可在设置里关。']
         : ['小客人来啦', '双击说「来只蝴蝶」。设置里能调整提醒和声音。']
     ];

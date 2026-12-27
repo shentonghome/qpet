@@ -105,6 +105,7 @@ let timeline = null;
 let pendingPlan = null;
 const desktopWorld = new (require('./world').DesktopWorld)({
   current:()=>({state,keeper:home,companions:otherPets,config}),
+  weather:()=>weather.current(config.weather),
   connected:()=>!!(llmReady()&&!llmStatus.lastError),
   present:()=>!envLocked&&!awayFromPet(),
   send:event=>sendToRenderer('pet:world',event),
@@ -154,10 +155,10 @@ function worldToy(start,mode,hits){
   if(start){
     core.mind.resolveOffer(state,now,'play');
     agency.observe(state,'play',now);
-    worldPose(mode==='stroll'?'stand':'sit',100,'toy');
+    worldPose('sit',100,'toy');
     return;
   }
-  const played=hits>=(mode==='stroll'?5:1)&&!state.sleeping&&!state.sick;
+  const played=hits>=1&&!state.sleeping&&!state.sick;
   if(played){
     credit('play',now);
     if(now-(state.life.lastCare.play||0)>90000){
@@ -165,7 +166,7 @@ function worldToy(start,mode,hits){
       state.stats.boredom=Math.max(0,state.stats.boredom-9);
       state.stats.mood=Math.min(100,state.stats.mood+4);
       state.stats.energy=Math.max(0,state.stats.energy-2);
-      core.pushEvent(state,mode==='stroll'?'跟着你的方向，一起散了会儿步':'和你把毛线球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
+      core.pushEvent(state,'和你把球拨来拨去，接了 '+Math.min(99,Math.floor(hits))+' 次',now);
     }
   }
   if(timeline?.source==='toy'){
@@ -592,6 +593,7 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
@@ -4431,7 +4433,7 @@ let justAdopted=false;
 function chooseFirstCompanion() {
   const area = screen.getPrimaryDisplay().workArea;
   const width = Math.min(area.width, 884),
-    height = Math.min(area.height, 570);
+    height = Math.min(area.height, width<650 ? 674 : 570);
   const panel = new BrowserWindow({
     title: 'QPet · 初次见面',
     width,

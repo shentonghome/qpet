@@ -97,7 +97,17 @@ export class DesktopRoom {
       const {token,id}=e;
       const serial=this.serial;
       const confirm=success=>{
-        if(this.active&&this.serial===serial)this.send('arrive',{token,id,success});
+        if(this.active&&this.serial===serial){
+          const acceptance=this.send('arrive',{token,id,success,withMemory:true});
+          // Capture the specific landing placeholder after House.move has
+          // returned from this callback. Late IPC cannot resume an old trip.
+          queueMicrotask(async()=>{
+            const expected=this.house?.effect;
+            const result=await acceptance;
+            if(!this.active||this.serial!==serial||!result?.ok)return;
+            if(result.native)this.house?.nativeArrival(id,expected);
+          });
+        }
         return true;
       };
       if(!this.house?.visit(id,()=>confirm(true)))confirm(false);
@@ -116,17 +126,22 @@ export class DesktopRoom {
     const result=await this.api.world(op,{serial,...args});
     if(!this.active||serial!==this.serial)return false;
     if(result?.data)this.data=result.data;
+    if(result?.records){
+      Object.assign(this.data.habitat,result.records);
+      this.house?.readMemory();
+    }
     return result;
   }
   report(){
     if(!this.active||!this.house)return;
     const {walk,busy}=this.house;
     const {x,z}=walk.at,perch=walk.perch?.id||null,now=performance.now();
-    const old=this.last;
-    if(old&&old.occupied===busy&&old.perch===perch&&
+    const old=this.last,story=this.house.life.story?.id;
+    const cue=this.house.life.cue;
+    if(old&&old.occupied===busy&&old.perch===perch&&old.story===story&&old.cue===cue&&
       (now-old.at<500||Math.hypot(old.x-x,old.z-z)<.04))return;
-    const sample={x,z,perch,occupied:busy};
-    this.last={...sample,at:now};
+    const sample={x,z,perch,occupied:busy,story,sound:old?.cue!==cue?this.house.life.sound:undefined};
+    this.last={...sample,at:now,cue};
     this.send('report',sample);
   }
   build(){
@@ -144,25 +159,18 @@ export class DesktopRoom {
       homeMotion:(action,seconds)=>this.send('motion',{action,seconds}),
       visitPlace:(id,action,seconds)=>{
         const stamp=this.serial;
-        this.send('visit',{id,action,seconds}).then(ok=>{
-          if(!this.active||stamp!==this.serial)return;
-          if(!ok&&action!=='sit')this.send('visit',{id,action:'sit',seconds});
-          if(ok){
-            const item=this.data.habitat.items.find(f=>f.id===id);
-            const breed=ui.snapshot().state.pet.breed;
-            if(item){
-              const likes=this.data.habitat.likes[breed]||={};
-              likes[item.type]=Math.min(30,(likes[item.type]||0)+1);
-              this.house.layout.likes=structuredClone(this.data.habitat.likes);
-            }
-          }
+        this.send('visit',{id,action,seconds,withMemory:true}).then(result=>{
+          if(!this.active||stamp!==this.serial||result?.ok)return;
+          if(action!=='sit'&&this.house.effect?.item?.id===id&&!this.house.walk.moving)
+            this.send('visit',{id,action:'sit',seconds,withMemory:true});
         });
         return true;
       },
-      playYarn:(start,hits,mode)=>{
+      playYarn:(start,hits,mode,id)=>{
         if(!this.active)return false;
-        this.send('toy',{start,hits,mode}).then(ok=>{
-          if(!ok&&start&&this.active)this.house.finish(true);
+        const stamp=this.serial;
+        this.send('toy',{start,hits,mode,id,withMemory:true}).then(ok=>{
+          if(!ok&&start&&this.active&&stamp===this.serial&&this.house.game.ball?.item.id===id)this.house.finish(true);
         });
         return true;
       },

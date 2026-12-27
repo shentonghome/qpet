@@ -44,8 +44,8 @@ async function exercise(){
       for(const key of ['mood','attachment','id','x','z'])assert.ok(!Object.hasOwn(info,key));
       return ' stay\n'; // A real decision can reverse the local leaning.
     }),'stay');
-    for(const [kind,activity,choice] of [['yarn','resting','wait'],['stroll','moving','stay'],['spot','curious','come']]){
-      assert.equal(await fresh(s,{...base,kind,activity,recent:2},()=>choice),choice);
+    for(const [target,activity,choice] of [[place('wool'),'resting','wait'],[place('ball'),'moving','stay'],[base,'curious','come']]){
+      assert.equal(await fresh(s,{...target,activity,recent:2},()=>choice),choice);
     }
     assert.equal(JSON.stringify(s),snapshot);
   }
@@ -60,7 +60,7 @@ async function exercise(){
     {corrections:{meet:true,until:now+1}},{stats:{energy:15}},{stats:{energy:NaN}},{pet:{breed:'__proto__'}}]){
     await unavailable(base,{...s,...patch});
   }
-  for(const patch of [{kind:'chat'},{kind:'place'},{kind:'place',id:'4'},{kind:'place',id:-1},{kind:'place',id:1e8},
+  for(const patch of [{kind:'chat'},{kind:'yarn'},{kind:'stroll'},{kind:'place'},{kind:'place',id:'4'},{kind:'place',id:-1},{kind:'place',id:1e8},
     {kind:'place',id:item('tree').id,room:'kitchen'},{room:'__proto__'},{activity:'sit'},{recent:1.1},{recent:5},
     {recent:-1},{recent:'1'},{leaning:'now'},{leaning:['come']},{id:1}])await unavailable({...base,...patch});
   await unavailable(place('litter'),core.createState('golden'));

@@ -30,11 +30,11 @@ function stage() {
       throw Error('Unsafe output path '+generated);
     fs.rmSync(generated,{recursive:true,force:true});
   }
-  subtree('assets/sounds',/\.mp3$/);
+  subtree('assets/sounds',/\.(mp3|wav)$/);
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css|webp|png)$/);
-  const shared=['locale','commonLabels','platform','catalog','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
+  const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');

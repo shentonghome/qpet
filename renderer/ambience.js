@@ -84,6 +84,7 @@ export class BedPlayer {
     gain.linearRampToValueAtTime(0,t+fade);
     for(const node of this.nodes)node.stop(t+fade+.02);
     this.nodes.clear();
+    if(!this.bus.activeSources)this.bus.disconnect();
     this.bus=null;
   }
 }
@@ -161,7 +162,7 @@ export function eventCue(kind,t,dog) {
   if(kind==='ufo'){
     // The pop in the recording meets the instant the pet disappears.
     if(t>=1.02 && t<1.38)return {clip:'saucer',rate:.824,level:.38};
-    if(t>=touchdown && t<touchdown+.24)return {clip:dog?'paw_dog':'paw_soft',rate:.91,level:.4};
+    if(t>=touchdown && t<touchdown+.24)return {clip:'touchdown'};
   }
   if(kind==='bubble' && t>=4.04 && t<4.31)return {clip:'bubble',level:.36,rate:1.08};
   return null;

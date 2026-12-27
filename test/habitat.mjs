@@ -13,7 +13,7 @@ const {makeFurniture}=await import('../mobile/furnishings.js');
 const {cottage,blocks}=await import('../mobile/cottage.js');
 const {stagePixelRatio}=await import('../renderer/framing.js');
 const layout=H.clean(H.fresh());
-assert.equal(layout.items.length,32);
+assert.equal(layout.items.length,33);
 assert.equal(H.rooms.length,6);
 assert.deepEqual(H.clean(layout),layout);
 const initial={x:0,z:.4};
@@ -61,7 +61,14 @@ function geometry(node){
 }
 geometry(scene.base);
 for(const [i,type] of Object.keys(H.catalog).entries()){
-  geometry(makeFurniture(mats,{type,id:i+1,x:0,z:0,q:i%4,color:i%6}));
+  const piece=makeFurniture(mats,{type,id:i+1,x:0,z:0,q:i%4,color:i%6});
+  if(H.catalog[type].use==='ball'){
+    const skin=piece.getObjectByName('rolling');
+    assert.equal(skin.position.y,H.catalog[type].h/2);
+    assert.equal(skin.children.length,1,'windings are batched');
+    assert.ok(piece.children.some(c=>c.material===mats.ink),'shadow stays on the floor');
+  }
+  geometry(piece);
 }
 mats.ink.dispose();mats.china.dispose();mats.glass.dispose();mats.fire.dispose();
 
@@ -185,6 +192,6 @@ for(const data of [JSON.parse(written),await archive.unpack(await archive.pack(J
   assert.equal(restored.config.habitat.floor,3);
   assert.equal(restored.config.habitat.walls,4);
   assert.equal(restored.config.habitat.likes.siamese.hearth,1);
-  assert.equal(restored.config.habitat.items.length,31);
+  assert.equal(restored.config.habitat.items.length,edited.items.length);
 }
 console.log('Habitat: %d meshes, %d successive trips, %d movement frames, independent modes, clearance, saves and backup passed.',meshes,count,frames);

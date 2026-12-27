@@ -4,9 +4,9 @@ import {finish,finishMaterial,hearthMaterial} from './surfaces.js';
 // Batched miniature scenery. Only the moveable pieces, cutaway walls and
 // animated accents need separate draw calls. All dimensions are metres.
 export const palette=[
-  ['#e6a25b','#ffda8b','#a85935','#fff1c7'],
-  ['#df7370','#ffb0a0','#a84550','#ffe3cb'],
-  ['#5995b4','#a6d7da','#335772','#e0f5ed'],
+  ['#d39055','#f4c785','#925337','#fff0ce'],
+  ['#c77269','#f4b895','#964653','#ffe8c7'],
+  ['#58849b','#9dc3cb','#365470','#e0f5ed'],
   ['#72ac91','#b5db99','#396f6a','#ffedc8'],
   ['#a08ccc','#e5c3e2','#655594','#fff3ef'],
   ['#b97250','#d89663','#713d35','#ffdb9e']
@@ -38,8 +38,33 @@ export function materials(){
       gl_FragColor=vec4(.22,.09,.04,v.z*pow(max(0.,1.-dot(v.xy,v.xy)),2.3));
       #include <colorspace_fragment>
     }`});
-  const glass=new T.MeshBasicMaterial({color:'#a9e9f3',transparent:true,opacity:.18,
-    toneMapped:false,depthWrite:false,side:T.FrontSide});
+  const glass=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{time:china.uniforms.time,sky:china.uniforms.sky},
+    vertexShader:`
+      varying vec3 p,n,eye;
+      void main(){
+        p=position;
+        vec4 v=modelViewMatrix*vec4(position,1.);
+        n=normalMatrix*normal;eye=-v.xyz;
+        gl_Position=projectionMatrix*v;
+      }`,
+    fragmentShader:`
+      varying vec3 p,n,eye;
+      uniform float time;
+      uniform vec3 sky;
+      void main(){
+        float edge=pow(1.-max(.0,dot(normalize(eye),normalize(n))),3.);
+        float y=p.y-.811;
+        float side=p.x+.215*p.z-.38*y;
+        float gleam=(1.-smoothstep(.021,.067,abs(side+.37)))+.56*(1.-smoothstep(.003,.016,abs(side+.275)));
+        float wave=.0042*sin(p.x*27.+time*1.74)+.003*sin(p.x*12.-time*2.4);
+        float line=1.-smoothstep(.002,.011,abs(y-.276-wave));
+        vec3 tint=mix(vec3(.077,.493,.608),vec3(.42,.961,1.),smoothstep(-.306,.272,y));
+        float light=.338*gleam+.68*line+.44*edge;
+        gl_FragColor=vec4(mix(tint,vec3(.958,1.,.98),light)*(.41+.59*sky),.122+.34*light+.099*edge);
+        #include <colorspace_fragment>
+      }`});
   return {china,ink,glass,fire:hearthMaterial(china.uniforms.time)};
 }
 
@@ -83,6 +108,45 @@ export class Craft{
     }
     if(g.index){for(const j of g.index.array)this.i.push(offset+j);}
     else for(let j=0;j<p.count;j++)this.i.push(offset+j);
+  }
+  // Upholstery is inflated around a sewn equator. The seam and both sides
+  // share the same local coordinates and yield together under the pet.
+  pillow(x,y,z,w,h,d,tint,trim,rx=0,ry=0,rz=0,square=false){
+    const old=this.surface;
+    this.surface='plush';
+    const power=(x,p)=>Math.sign(x)*Math.pow(Math.abs(x),p);
+    const form=cached(square?'seat':'plump',()=>{
+      const g=new T.SphereGeometry(.5,44,24);
+      const p=g.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const a=2*p.getX(i),b=2*p.getY(i),c=2*p.getZ(i);
+        const u=power(a,square?.266:.495),v=power(b,square?.34:.64),q=power(c,square?.3:.469);
+        const edge=Math.max(Math.abs(u),Math.abs(q));
+        const gather=.017*Math.sin(u*29+q*6)*Math.cos(q*21+u*5)*edge**4;
+        const seam=1-.024*Math.exp(-v*v*119);
+        p.setXYZ(i,.5*u*seam,.5*v*(1+gather-.017*u*q),.5*q*seam);
+      }
+      g.computeVertexNormals();return g;
+    });
+    this.cast(form,x,y,z,w,h,d,tint,rx,ry,rz);
+    if(trim){
+      const path=[];
+      for(let i=0;i<48;i++){
+        const a=i*Math.PI/24;
+        path.push(new T.Vector3(.497*w*power(Math.cos(a),square?.266:.495),0,.497*d*power(Math.sin(a),square?.30:.469)));
+      }
+      const piping=new T.TubeGeometry(new T.CatmullRomCurve3(path,true),68,Math.min(.009,h*.046),5,true);
+      this.cast(piping,x,y,z,1,1,1,trim,rx,ry,rz);
+      piping.dispose();
+    }
+    this.surface=old;
+  }
+  cord(points,r,col,closed=false,n=24){
+    const curve=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)),closed);
+    curve.arcLengthDivisions=Math.max(20,n*3);
+    const tube=new T.TubeGeometry(curve,n,r,6,closed);
+    this.cast(tube,0,0,0,1,1,1,col);
+    tube.dispose();
   }
   b(x,y,z,w,h,d,col,r=0,rx=0,ry=0,rz=0){
     const g=cached(r?'soft':'box',()=>{
@@ -149,17 +213,24 @@ export function daisy(p,x,y,z,r,petal='#fff3ce',center='#ed9e37',front=false){
 }
 export function pot(p,x,y,z,size=1,tint='#d77c50'){
   const s=size;
+  const prev=p.surface;p.surface='glaze';
   p.c(x,y+.185*s,z,.34*s,.37*s,.34*s,tint,1.36);
   p.c(x,y+.348*s,z,.49*s,.094*s,.49*s,'#ffe3a4');
+  p.surface='matte';
   p.c(x,y+.397*s,z,.435*s,.015*s,.435*s,'#69402d');
+  p.surface='leaf';
   for(let i=0;i<11;i++){
     const a=i*2.399,dx=.118*Math.sin(a)*s,dz=.136*Math.cos(a)*s;
     const h=y+(.54+i*.072)*s;
     if(i===10)p.stick([x,y+.36*s,z],[x,h,z],.019*s,'#81843c');
     p.e(x+dx,h,z+dz,.205*s,.112*s,.413*s,['#659c65','#84b876','#a7bf6c'][i%3],-.39-i*.041,a,.12);
   }
+  p.surface=prev;
 }
 export function book(p,x,y,z,w,h,col,lean=0){
+  const old=p.surface;p.surface='matte';
   p.b(x,y+h/2,z,w,h,.22,col,.019,0,0,lean);
+  p.surface='metal';
   for(const f of [.14,.78,.83])p.b(x+(h*.5-h*f)*Math.sin(lean),y+h*f,z+.111,w*.86,.011,.006,'#ffe0a6',0,0,0,lean);
+  p.surface=old;
 }

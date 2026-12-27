@@ -31,7 +31,7 @@ assert.equal(busy(4,190000,s),undefined);
 const source=fs.readFileSync(require.resolve('../mobile/bridge.js'),'utf8');
 function overlay(breed='siamese',overrides={}){
   const surface={platform:'android',signals:true,floating:true,...overrides};
-  const events=[],requests=[],writes=[],timers=new Map();
+  const events=[],requests=[],writes=[],timers=new Map(),intervals=new Map();
   let now=Date.now(),serial=0,session;
   const state=createState(breed);
   state.stats.energy=99;
@@ -53,7 +53,8 @@ function overlay(breed='siamese',overrides={}){
     Date:class extends Date {static now(){return now;}},
     document:{hidden:false,querySelector:()=>null,addEventListener(){},
       body:{classList:{toggle(){},contains:()=>false}}},
-    addEventListener(){},requestAnimationFrame:()=>1,setInterval(){},
+    addEventListener(){},requestAnimationFrame:()=>1,
+    setInterval(fn,ms){intervals.set(++serial,ms);return serial;},clearInterval(id){intervals.delete(id);},
     setTimeout(fn,ms){timers.set(++serial,{fn,at:now+ms});return serial;},
     clearTimeout(id){timers.delete(id);}
   };
@@ -67,10 +68,10 @@ function overlay(breed='siamese',overrides={}){
     for(const [id,t] of timers)if(t.at<=now){timers.delete(id);t.fn();}
   }
   function cue(code){bridge.noticeMotion(code);pass(125);}
-  return {api,session,events,requests,writes,pass,cue,
+  return {api,session,events,requests,writes,pass,cue,intervals,
     type(){cue(2);cue(2);cue(2);},
     scroll(){cue(1);cue(1);cue(1);cue(1);},
-    change(patch){bridge.set(Object.assign(surface,patch));},
+    change(patch){bridge.set({...Object.assign(surface,patch)});},
     actions:()=>events.filter(e=>e.kind==='action').map(e=>e.actionId)
   };
 }
@@ -108,6 +109,17 @@ const dog=overlay('husky');
 dog.scroll();dog.pass(330);
 assert.deepEqual(dog.actions(),[]);
 assert.equal(dog.events[0].mode,'look');
+const pacing=overlay();
+for(let i=0;i<100;i++){
+  pacing.change({floating:true,docked:null,paused:false,locked:false});
+  assert.deepEqual([...pacing.intervals.values()],[800]);
+  pacing.change({docked:'right'});
+  assert.deepEqual([...pacing.intervals.values()],[4000]);
+  pacing.change({paused:true,locked:true});
+  assert.equal(pacing.intervals.size,0);
+  pacing.change({paused:false,locked:false,docked:null,floating:false});
+  assert.deepEqual([...pacing.intervals.values()],[500]);
+}
 const hidden=overlay();
 hidden.scroll();hidden.change({signals:false});hidden.pass(600);
 assert.deepEqual(hidden.events,[]);

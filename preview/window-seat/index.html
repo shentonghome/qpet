@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QPet · 一天的光</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#72b5dd,#fff0cd 62%);color:#593423;font:600 14px "Microsoft YaHei UI",sans-serif;overflow:hidden}
+body[data-sky=night]{background:linear-gradient(#112045,#78679d 65%,#f5b386)}body[data-sky=wet]{background:linear-gradient(#7791aa,#eee7da 68%)}body[data-sky=dusk]{background:linear-gradient(#e59482,#ffecb7 64%)}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+nav,header{position:fixed;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;width:max-content;max-width:96vw;gap:6px}
+header{top:max(14px,env(safe-area-inset-top))}nav{bottom:max(18px,env(safe-area-inset-bottom))}
+button,select{font:inherit;border-radius:22px;color:inherit;cursor:pointer;background:#fff4ddeb;border:1px solid #fff9db;padding:9px 14px;box-shadow:0 2px #a46b4d66,0 4px 14px #55281126;transition:.22s}
+button[aria-pressed=true]{background:#a34b33;color:#fffbef;border-color:#ffd398}
+button:hover{transform:translateY(-2px)}small{position:fixed;right:16px;bottom:15px;color:white;text-shadow:0 1px 4px #331711}
+@media(max-width:780px){button,select{padding:7px 10px;font-size:13px}small{display:none}}
+</style>
+<body>
+<canvas></canvas>
+<header><select id="friend" aria-label="宠物"></select><select id="place" aria-label="房间"><option>暖炉边</option><option>沙发</option><option>小花园</option><option>池塘</option><option>卧室</option><option>书房</option><option>厨房</option><option>鱼缸</option><option>俯瞰</option><option>梳妆镜</option></select><select id="level" aria-label="画质"><option value="auto">均衡</option><option value="battery">节能</option><option value="fine" selected>精致</option><option value="ultra">极致</option></select></header>
+<nav><button aria-pressed="true">晴天</button><button>落日</button><button>暖夜</button><button>听雨</button><button>初雪</button><button id="reset">回正</button></nav><small>拖动环视 · 滚轮缩放</small>
+<script src="../../shared/locale.js"></script><script src="../../shared/commonLabels.js"></script>
+<script src="../../shared/platform.js"></script><script src="../../shared/catalog.js"></script>
+<script src="../../shared/traces.js"></script>
+<script src="../../shared/homeHabits.js"></script>
+<script src="../../shared/habitat.js"></script><script src="../../shared/garden.js"></script>
+<script src="../../shared/companionship.js"></script><script src="../../shared/calendar.js"></script>
+<script src="../../shared/petCore.js"></script>
+<script type="module" src="./showroom.js"></script>
+</body></html>

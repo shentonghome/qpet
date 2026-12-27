@@ -393,6 +393,22 @@ input {
   #name {padding:8px 11px;font-size:16px}
   #profile form {margin-top:7px}
 }
+/* A narrow desktop still has a keyboard. Keep the name, permanent-slot
+   terms and adoption action on screen together, including the native frame. */
+@media(max-width:610px) and (max-height:720px){
+  body:not(.touch) main{grid-template-rows:minmax(110px,1fr) auto}
+  body:not(.touch) #profile{padding:3px 9px 9px}
+  body:not(.touch) #story{min-height:1.55em}
+  body:not(.touch) #profile form{grid-template-columns:auto minmax(86px,1fr) auto;align-items:center;gap:9px}
+  body:not(.touch) #profile label{max-width:12em}
+  body:not(.touch) #adopt{margin:0;min-height:42px;padding:6px 17px}
+}
+@media(max-height:520px) and (max-width:610px){
+  body:not(.touch) main{padding:7px;margin-inline:8px}
+  body:not(.touch) .bio{padding:6px 9px}
+  body:not(.touch) #profile h1{font-size:18px}
+  body:not(.touch) #slotTerms{margin-top:2px}
+}
 body.touch.welcome {padding:env(safe-area-inset-top,0) max(10px, env(safe-area-inset-right,0px)) max(14px, env(safe-area-inset-bottom,0px)) max(10px, env(safe-area-inset-left,0px))}
 body.touch.welcome header {padding-inline:0;max-width:975px;width:100%;margin-inline:auto}
 body.touch.welcome header select {font-size:13px;min-height:35px}

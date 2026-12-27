@@ -112,7 +112,10 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (!isFinishing() && !isChangingConfigurations() && !external && !awaitingPermission &&
+        // Recents may finish the Activity before onStop. Only resume an
+        // existing user-started service. Finishing the room is not a request
+        // to close the floating pet. Keep permission/installer screens clear.
+        if (!isChangingConfigurations() && !external && !awaitingPermission &&
                 pendingPermission==0 && fileRequest==0)
             session.resumeFloating(this,false);
         super.onStop();

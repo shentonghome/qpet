@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { PetAnimator } from '../renderer/animator.js';
 import { buildPet,disposePet } from '../renderer/petModel.js';
+import {footContacts} from '../renderer/pawTiming.js';
 import { MotionCues } from '../renderer/motionAudio.js';
 import { chooseSound, soundNames, voices } from '../renderer/sound.js';
 import { chooseTrack, tracks, MusicDirector } from '../renderer/music.js';
@@ -38,21 +39,26 @@ for(const {id:breed,species,family} of core.BREEDS) {
     const {dur,kind}=core.ACTIONS[actionId];
     a.play(actionId,dur,'',{say,mode:kind});
     for(;time<Math.min(6,dur/1000);time+=0.056){
+      const phase=a.phase;
       a.update(0.056);
+      for(const foot of footContacts(a,phase))if(foot.kind==='land'||['dance','dig'].includes(actionId))cues.push(foot.kind);
       motion.sample(a,time,{...prefs,...options},cue=>cues.push(cue.clip||cue.actionId));
     }
     return cues;
   };
+  assert.ok(collect('dance').filter(s=>s==='step').length>=4,breed+' dance contacts');
+  assert.equal(chooseSound({actionId:'dance'},state),null);
+  if(dog)assert.ok(collect('dig').filter(s=>s==='step').length>=4,breed+' digging contacts');
   assert.ok(collect('keyboard').filter(s=>s==='keytap').length>=4,breed+' keys');
   if(!dog){
     assert.ok(collect('sharpen_claws').filter(s=>s==='sisal').length>=2,breed+' sisal');
     const play=collect('pom');
-    assert.equal(play.filter(x=>x.startsWith('paw_')).length,1,breed+' pom');
+    assert.equal(play.filter(x=>x==='land').length,1,breed+' pom');
     assert.equal(play.some(x=>bells.includes(x)),pet.rig.S.charm==='bell');
   }
   if(breed==='husky')assert.deepEqual(collect('talk_back'),['howl']);
   const hop=collect('hop');
-  assert.equal(hop.filter(x=>x.startsWith('paw_')||x==='land').length,jumps[family||breed],breed);
+  assert.equal(hop.filter(x=>x==='land').length,jumps[family||breed],breed);
   assert.equal(hop.some(x=>bells.includes(x)),pet.rig.S.charm==='bell');
   if(breed==='siamese')assert.ok(collect('hop','',{chimes:false}).every(x=>!bells.includes(x)));
   assert.deepEqual(collect('yawn'),[dog?'dog_yawn':'cat_yawn']);

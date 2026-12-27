@@ -188,11 +188,13 @@ QPetLocale.register(`
 动作调试…|Motion lab…|動作テスト…|동작 테스트…|Probar gestos…|Tester les gestes…
 结束动作预览|Stop preview|プレビュー終了|미리 보기 종료|Salir|Terminer l’aperçu
 伙伴状态|Pet status|ステータス|친구 상태|Estado|État
-玩毛线球|Play with yarn|毛糸で遊ぶ|털실 놀이|Jugar con lana|Jouer à la pelote
 毛线球|Yarn|毛糸|털실|Ovillo|Pelote
-一起散步|Take a walk|一緒に散歩|같이 산책|Pasear|Se promener
-散步|Walk|散歩|산책|Paseo|Balade
-拨动毛线球|Flick the yarn|毛糸を転がす|털실 굴리기|Mover el ovillo|Pousser la pelote
+轻点选择 · 点中间收起|Tap to pick · Center to close|タップで選択・中央で閉じる|선택하기 · 가운데로 닫기|Elige · Centro para cerrar|Choisis · Centre pour fermer
+滑到外圈 · 松开选择|Slide out · Release to pick|外側へ滑らせて選ぶ|밀어서 선택 · 놓기|Desliza y suelta|Glisse et relâche
+松开执行|Release to use|離して使う|놓아서 사용|Suelta para usar|Relâche pour utiliser
+和你把球拨来拨去，接了 {0} 次|We played catch · {0} catches|一緒にボールを転がして {0} 回キャッチ|같이 공놀이하며 {0}번 받았어요|Jugamos a la pelota · {0} recepciones|On a joué à la balle · {0} réceptions
+和主人玩完了球|Finished playing catch together|一緒にボール遊びをしたよ|함께 공놀이를 했어요|Terminamos de jugar a la pelota|On a fini de jouer à la balle
+拨动球|Flick the ball|ボールを転がす|공 굴리기|Mover la pelota|Pousser la balle
 收起|Close|閉じる|접기|Cerrar|Fermer
 互动|Play|遊ぶ|놀기|Jugar|Jouer
 喂饭|Feed|ごはん|밥|Comida|Repas
@@ -202,7 +204,7 @@ QPetLocale.register(`
 回小窝|Go home|戻る|집으로|Ir a casa|Rentrer
 关闭悬浮|Close|終了|닫기|Cerrar|Fermer
 相伴第 {0} 天 · 默契 Lv.{1}|Day {0} · Lv.{1}|{0}日目 · 絆 Lv.{1}|{0}일 · Lv.{1}|Día {0} · Nv.{1}|Jour {0} · Niv.{1}
-收毯|Uncover|毛布を外す|이불 걷기|Destapar|Découvrir
+收毯|Uncover|めくる|이불 걷기|Destapar|Retirer
 盖毯|Tuck in|毛布|이불|Tapar|Border
 拜年|Wish|ご挨拶|세배|Saludo|Salut
 呼噜|Purr|ゴロゴロ|골골|Ronrón|Ronron

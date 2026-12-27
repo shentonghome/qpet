@@ -47,7 +47,7 @@ export class Journey {
     const at=this.space.anchor(this.ground||this.at);
     this.at={...at,y:0};this.ground=null;
   }
-  follow(target,item,use,species,onDone){
+  follow(target,item,use,species,onDone,approach={}){
     if(this.moving&&!this.canRetarget)return false;
     const from=this.ground||this.at;
     const route=item?this.space.approach(from,item):this.space.route(from,target,.73);
@@ -63,7 +63,7 @@ export class Journey {
       back.forEach((p,i)=>leap(back[i-1]||this.at,p,
         i===back.length-1?null:{id,back:back.slice(i+1)}));
     }
-    for(const p of route)next.push({to:{...p,y:0},mode:'walk'});
+    for(const p of route)next.push({to:{...p,y:0},mode:'walk',swift:!!approach.swift});
     const ground={...(route.at(-1)||from),y:0};
     const levels=item?landing(item,use,species):[];
     if(item&&H.solid(item)){
@@ -73,11 +73,22 @@ export class Journey {
     }
     levels.forEach((to,i)=>leap(levels[i-1]||ground,to,
       {id:item.id,back:[ground,...levels.slice(0,i)].reverse()}));
-    const yaw=item&&levels.length?item.q*Math.PI/2:item&&H.solid(item)?null:
+    const yaw=Number.isFinite(approach.yaw)?approach.yaw:
+      item&&levels.length?item.q*Math.PI/2:item&&H.solid(item)?null:
+      item&&use==='ball'?Math.atan2(item.x-ground.x,item.z-ground.z):
       target?.face?Math.atan2(target.face.x-ground.x,target.face.z-ground.z):0;
     if(yaw!=null)next.push({mode:'turn',yaw});
     next.push({mode:'arrive',run:()=>onDone?.(false)});
     this.sequence=next;
+    return true;
+  }
+  // Keep carry cues on the route itself. Replacing a route automatically
+  // releases the toy, without persisting a handoff across a pet switch.
+  carryHome(){
+    if(!this.moving||this.perch||this.sequence.at(-1).mode!=='arrive')return false;
+    for(const step of this.sequence)step.toy=true;
+    this.sequence.unshift({mode:'pick',time:.56});
+    this.sequence.splice(-1,0,{mode:'drop',time:.68});
     return true;
   }
   advance(actor,dt,callback){
@@ -99,9 +110,15 @@ export class Journey {
       if(step.mode==='scratch')callback('scratch');
     }
     step.age+=dt;
-    let turn=0,gait=0,aim=0;
+    let turn=0,gait=0,aim=0,tempo=1.96;
     const nav={x:0,z:0,walk:0,yaw:this.heading,turn:0,look:0,gaze:0,cadence:0,watch:0,ready:1};
-    if(step.mode==='walk'||step.mode==='turn'){
+    if(step.toy)nav.carry=1;
+    if(step.mode==='pick'||step.mode==='drop'){
+      const pick=step.mode==='pick',u=clamp(step.age/step.time);
+      nav.carry=pick?ease((u-.25)/.45):1-ease((u-.41)/.49);
+      nav.watch=-.48*Math.sin(Math.PI*u);
+      if(u>=1)done();
+    }else if(step.mode==='walk'||step.mode==='turn'){
       const moving=step.mode==='walk',dist=moving?H.gap(at,step.to):0;
       const desired=moving?Math.atan2(step.to.x-at.x,step.to.z-at.z):step.yaw;
       const error=wrap(desired-this.heading);
@@ -111,7 +128,12 @@ export class Journey {
         const cruising=clamp(1-Math.abs(error)*.86)*clamp(step.age*4+.22);
         this.speed=range(this.speed,cruising,1-Math.exp(-dt*10));
         const foot=dims.step*stride;
-        const travel=Math.min(dist,dt*foot*walkHz*2.7*this.speed);
+        // A sharp corner can keep old momentum for a few frames. Turn
+        // the shoulders first, then advance with the same stride as the paws.
+        const forward=clamp(Math.cos(error-turn));
+        this.speed=Math.min(this.speed,forward);
+        tempo=step.swift?2.62:1.96+.24*clamp((dist-2.3)*1.5);
+        const travel=Math.min(dist,dt*foot*walkHz*tempo*this.speed);
         if(dist>.00001){
           at.x+=(step.to.x-at.x)*travel/dist;at.z+=(step.to.z-at.z)*travel/dist;
           this.traveled+=travel;this.steps=Math.floor(2*this.traveled/foot);
@@ -157,7 +179,7 @@ export class Journey {
     }
     const pivot=Math.min(1,Math.abs(turn)/(4.76*Math.max(dt,.001)));
     nav.walk=Math.max(gait,.45*pivot);
-    nav.cadence=walkHz*nav.walk*2.28;
+    nav.cadence=walkHz*nav.walk*tempo;
     nav.yaw=this.heading;nav.turn=Math.sign(turn)*pivot;
     nav.look=Math.max(-.67,Math.min(.67,aim*.48));
     nav.gaze=nav.look*.63;

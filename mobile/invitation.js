@@ -5,12 +5,12 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
 const quiet=new Set(['loaf','loaf_paws','lie','chin_rest','daze','doze','belly','nap','side_sleep']);
 const resting=new Set(['soft','tent','warm','rest']);
 const eager=new Set(['goofy','mischievous','lively']);
-const active=new Set(['ball','climb','high','perch','hide','stroll']);
+const active=new Set(['ball','climb','high','perch','hide']);
 
 export function inclination(state,info,random=Math.random){
   const {pet,stats}=state;
   const {kind,use,activity,recent=0,visits=0,distance=0,type}=info;
-  const sport=active.has(use)||kind==='yarn'||kind==='stroll';
+  const sport=active.has(use);
   const rest=resting.has(use),tired=stats.energy<43;
   const dog=info.dog,temper=pet.personality;
   const needs=(type==='dish'&&stats.fullness<51)||(type==='water'&&stats.hydration<51);
@@ -24,8 +24,9 @@ export function inclination(state,info,random=Math.random){
   if(tired)chance+=rest?.19:sport?-.32:-.183;
   if(temper==='glutton'&&type==='dish')chance+=.19;
   if(pet.breed==='siamese'&&use==='fish')chance+=.158;
+  if(type)chance+=Math.min(.127,(H.habits.likes(pet.breed,type)-1)*.014);
   if(temper==='lazy'&&rest)chance+=.17;
-  if(dog&&(kind==='spot'||kind==='stroll'||use==='ball'))chance+=.071;
+  if(dog&&(kind==='spot'||use==='ball'))chance+=.071;
   if(needs)chance+=.22;
   else if(stats.hydration<24||stats.fullness<24)chance-=.31;
   if(activity==='moving'||activity==='curious')chance-=.27;
@@ -130,21 +131,4 @@ export class Calls{
     actor.habitatGesture={use:'call',age:t,weight:clamp(Math.min(t*5,(v.duration-t)*3.6),0,1),
       towards,stay:v.answer==='stay'};
   }
-}
-
-// A sustained tilt is a hint, not a stream of requests. Keep the response
-// for a short stride so a 120 Hz device cannot reroll a refusal every frame.
-export function willingToFollow(state,pad,goal,from,dog,random=Math.random){
-  if(state.sleeping||state.sick||state.doze||state.stats.energy<18)return false;
-  if(pad.time<(pad.pauseUntil||0))return false;
-  if(pad.time<(pad.followUntil||0))return true;
-  const info={kind:'spot',use:'guide',dog,distance:H.gap(goal,from),activity:'free'};
-  const {chance,firm}=inclination(state,info,()=>1);
-  if(firm)return false;
-  if(random()<clamp(chance+.145,.4,.95)){
-    pad.followUntil=pad.time+1.8+1.7*random();
-    return true;
-  }
-  pad.pauseUntil=pad.time+1.4+1.5*random();
-  return false;
 }

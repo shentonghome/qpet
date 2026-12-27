@@ -10,7 +10,8 @@ import weather from '../main/weather.js';
 import {locate,coarse} from '../main/locate.js';
 import {scrollInterest} from '../main/scroll.js';
 import {splitResponse} from '../main/caret.js';
-import {Stroll} from '../mobile/stroll.js';
+import H from '../shared/habitat.js';
+import {RollingBall} from '../mobile/rolling.js';
 import {stroke, brushShake, settleStroke} from '../renderer/strokes.js';
 import {Vector3,Vector4,Group} from '../renderer/three.js';
 import {shake} from '../renderer/moves/gestures.js';
@@ -140,29 +141,51 @@ const sleepingDog=core.createState('golden');
 assert.ok(core.applyAction(sleepingDog,'sleep',now,{sleepStyle:'paws_sleep'}).ok);
 assert.equal(sleepingDog.sleepStyle,null);
 
-const actor={rig:{root:{scale:{x:1}}},moves:{gait:{stride:1.38,walkHz:1.04}}};
-const walk=new Stroll();
-const loop=(n,x,z)=>{for(let i=0;i<n;i++){
-  if(x!==undefined) walk.tilt(x,z);
-  const y=walk.yaw;
-  walk.advance(.035,actor);
-  assert.ok(Math.abs(walk.yaw-y)<.083);
-  assert.ok(Math.abs(walk.z)<=2.68 && Math.abs(walk.x)<=2.16);
-}};
-loop(55,.01,.01);
-assert.equal(walk.steps,0);
-loop(76,1,0);
-assert.ok(walk.x>1.6 && Math.abs(walk.z)<.55);
-loop(140,0,-1);
-assert.ok(walk.z<-2.3);
-loop(120,0,1);
-assert.ok(walk.z>.36);
-loop(54);
-assert.ok(walk.speed<.003);
-walk.aim(-2,1);
-loop(210);
-assert.ok(Math.abs(walk.x+2)<.24 && Math.abs(walk.z-1)<.24);
-assert.ok(walk.steps>=10);
+// A tilt can roll only the furniture, never the animal. The same pass
+// works with a rotated camera and with toys placed next to a wall.
+const room=H.fresh(),beforePlay=JSON.stringify(room);
+for(const item of room.items.filter(f=>H.catalog[f.type].use==='ball')){
+  const track=H.toyTrack(room,item);
+  for(const radius of [.236,.29,.36]){
+    const floor=new H.Floor(room,radius);
+    for(const from of [{x:0,z:0},{x:-2,z:6},{x:2,z:4}]){
+      const path=floor.approach(floor.anchor(from),item);
+      assert.ok(path);
+      const at=Object.freeze({...path.at(-1)});
+      const ball=new RollingBall(track,item,at,.174);
+      assert.ok(H.gap(item,ball.point())<1e-8);
+      assert.equal(ball.point().y,0);
+      const [dx,dz]=ball.input(1,0,ball.yaw+Math.PI/2);
+      assert.ok(Math.abs(dx)<1e-7&&Math.abs(dz+1)<1e-7);
+      ball.pass();
+      for(let i=0;i<48;i++)ball.advance(.025,radius/.3);
+      assert.equal(ball.hits,1);
+      for(let i=0;i<285;i++){
+        ball.tilt(Math.cos(i/21),Math.sin(i/32));
+        ball.advance(i%5===0?.144:.027,radius/.3);
+        assert.ok(track.clear(item,ball.point()));
+        assert.ok(Math.abs(ball.x)<=2.16&&ball.z<=Math.max(ball.start,5.48));
+        assert.ok(H.gap(at,ball.point())>.28);
+      }
+    }
+  }
+}
+assert.equal(JSON.stringify(room),beforePlay);
+{
+  // The true centre cannot roll through a second ball or a flower pot.
+  const item={id:1,type:'wool',q:0,x:0,z:.7};
+  for(const type of ['ball','flower']){
+    const wall={id:2,type,q:0,x:.38+H.catalog[type].w/2,z:.7};
+    const track=H.toyTrack({items:[item,wall]},item);
+    const ball=new RollingBall(track,item,{x:0,z:0},.174);
+    ball.flick(9,0);
+    for(let i=0;i<90;i++){
+      ball.advance(.011);
+      assert.ok(track.clear(item,ball.point()));
+      assert.ok(ball.point().x<=wall.x-track.radius-H.catalog[type].w/2);
+    }
+  }
+}
 
 const torso=new Group(), ears=[new Group(),new Group()];
 const a={action:'pet',ambientTime:1,mods:{},vitals:{},motionU:0,
@@ -191,4 +214,4 @@ for(let i=0;i<300;i++){
 }
 assert.ok(reset && peak>.17 && a.stroke===null);
 assert.equal(a.action,'loaf_paws');
-console.log('Behavior: observable attempts, isolated feedback, measured rolling usage, wheel bursts, 3D steering, touch and fur recovery passed.');
+console.log('Behavior: observable attempts, isolated feedback, measured rolling usage, wheel bursts, in-room ball contacts, touch and fur recovery passed.');

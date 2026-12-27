@@ -333,6 +333,12 @@ void main(){
  c=mix(c,vec3(1.),spot(q,vec2(-.052,.594),vec2(.059,.063),.149));
  c=mix(c,vec3(.941,1.,1.),spot(q,vec2(.362,-.341),vec2(.073,.076),.137));
  c=mix(c,vec3(.749,.933,1.),spot(q,vec2(.508,-.234),vec2(.029,.031),.284));
+ // A dim window reflection slides across the cornea as the gaze moves.
+ vec2 pane=q+vec2(-.42+.31*windowKey.x,-.222)-gaze*.32;
+ float refl=(1.-smoothstep(.009,.066,max(abs(pane.x)-.103,abs(pane.y)-.154)));
+ refl*=smoothstep(.008,.038,min(abs(pane.x),abs(pane.y)));
+ c+=mix(vec3(.055,.092,.109),vec3(.039,.053,.082),portraitLight.y)*refl;
+ c+=spot(q,vec2(.366,-.33),vec2(.202,.142),.78)*portraitLight.z*vec3(.33,.134,.029);
  c=mix(vec3(.197,.102,.128),c,smoothstep(.1,.38,opened));
  gl_FragColor=vec4(c,1.);
 }`,
@@ -555,6 +561,9 @@ void main(){
       b.position.y = eyeY + eyeH + 0.108 + 0.033 * p.brow + (i === 0 ? p.ask : 0) * 0.061;
     }
   }
+  // Use the full skin for support even while the GPU has a shorter coat
+  // view. A change of window size must never move a sleeping head.
+  for(const part of contacts)part.skin=part.coat.geometry.attributes.position.array;
   // Only used during a roll. Sample coat tips on the actual curved surfaces:
   // a box around a pointed ear would lift the animal before the tip touches.
   const skullMatrix = new T.Matrix4(),
@@ -566,15 +575,15 @@ void main(){
     function include(x, y, z, m) {
       bottom = min(bottom, x * m[1] + y * m[5] + z * m[9] + m[13]);
     }
-    for (const { coat, ear } of contacts) {
+    for (const { coat, ear, skin } of contacts) {
       if (ear) {
         ear.updateMatrix();
         earMatrix.multiplyMatrices(skullMatrix, ear.matrix);
       }
       const m = ear ? earMatrix.elements : skullMatrix.elements;
       // Curved guard hairs have five vertices. The tip is always last.
-      const pos = coat.geometry.attributes.position.array;
-      const stride = coat.geometry.index ? 15 : 9;
+      const pos = skin;
+      const stride = (coat.geometry.userData.coat?.size||(coat.geometry.index?5:3))*3;
       // Long silk folds under the cheek. Let the ground shader press it
       // down, rather than balancing the sleeping cat on one guard hair.
       if(!ear && silk){

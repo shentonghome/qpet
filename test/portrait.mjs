@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import H from '../shared/habitat.js';
+import platform from '../shared/platform.js';
+import {FrameBudget,SurfaceFrames,styleFor,overlayRatio,overlayCadence} from '../renderer/frameBudget.js';
+import {stagePixelRatio} from '../renderer/framing.js';
+import {daylight,outsideLight} from '../renderer/daylight.js';
+import * as T from '../renderer/three.js';
+
+const upgrade=platform.preferences({quality:'fine'});
+assert.equal(upgrade.worldQuality,'fine');
+assert.equal(upgrade.floatingQuality,'fine');
+const prefs=platform.preferences(upgrade,{quality:'battery',worldQuality:'ultra',floatingQuality:'auto'});
+assert.equal(styleFor(prefs,{},false),'battery');
+assert.equal(styleFor(prefs,{worldActive:true},false),'ultra');
+assert.equal(styleFor(prefs,{floating:true},true),'auto');
+assert.equal(styleFor(prefs,{},true),'ultra');
+assert.equal(platform.preferences(prefs,{worldQuality:'never'}).worldQuality,'ultra');
+assert(stagePixelRatio(1400,850,1.5,false,'fine',true)>1.55);
+for(const [w,h] of [[88,112],[148,192],[255,342],[1200,2600]]){
+  for(const dpr of [1,2,2.625,4]){
+    const values=['battery','auto','fine','ultra'].map(q=>overlayRatio(w,h,dpr,q));
+    assert.deepEqual(values,values.slice().sort((a,b)=>a-b));
+    assert(values.every(k=>k>0&&k<=dpr));
+    assert(w*h*values[1]**2<=90000.1);
+    assert(w*h*values[3]**2<=240000.1);
+    assert.equal(overlayRatio(w,h,dpr,'ultra',true),values[0]);
+  }
+}
+assert(overlayCadence('auto','sleep')<overlayCadence('auto','sit'));
+assert(overlayCadence('auto','sit')<overlayCadence('auto','walk'));
+assert(overlayCadence('auto','sit',false,true)>overlayCadence('auto','sit'));
+assert.equal(overlayCadence('auto','sleep',true),30);
+assert(overlayCadence('ultra','run',false,true,true)<overlayCadence('ultra','run'));
+const budget=new FrameBudget();
+budget.begin('pet','auto');
+for(let i=0;i<240;i++)budget.sample(.084,false);
+assert.equal(budget.scale,.68);
+for(let i=0;i<480;i++)budget.sample(.02,true);
+assert.equal(budget.scale,.68);
+for(let i=0;i<3000;i++)budget.sample(.02,false);
+assert.equal(budget.scale,1);
+assert(budget.begin('float','auto'));
+assert(!budget.begin('float','auto'));
+
+// Simulate a long session including 120 Hz refresh, repeated lock/unlock,
+// notifications and a stream of drag events. No queued timers after pause.
+const jobs=new Map();
+let id=0,now=0,draws=0;
+const after=(fn,delay)=>{jobs.set(++id,{fn,at:now+delay});return id;};
+const cancel=key=>jobs.delete(key);
+const host={setTimeout:after,clearTimeout:cancel,requestAnimationFrame:fn=>after(fn,1000/120),
+  cancelAnimationFrame:cancel,performance:{now:()=>now}};
+const frames=new SurfaceFrames(t=>{draws++;frames.next(10,t);},host);
+for(let i=0;i<120000;i++){
+  if(i%913===0){
+    frames.cancel();
+    assert.equal(jobs.size,0);
+    assert(!frames.pending);
+    frames.soon();
+  }
+  if(i%67===0)for(let n=0;n<200;n++)frames.soon();
+  assert.equal(jobs.size,1);
+  const [key,job]=jobs.entries().next().value;
+  jobs.delete(key);
+  now=job.at;
+  job.fn(now);
+}
+frames.cancel();
+assert.equal(jobs.size,0);
+assert(draws>59000&&draws<63000&&now>3600000);
+assert(daylight('rain',14).wet);
+assert(daylight('雪',13).snow);
+assert(daylight('',17).dusk);
+assert(daylight('',2).night);
+assert(!daylight({isDay:true},2).night);
+const config={weather:{enabled:true},weatherStatus:{hasData:true,fetchedAt:1000,data:{isDay:false}}};
+assert(daylight(outsideLight(config,'',1005),12).night);
+assert(!daylight(outsideLight(config,'',11000000),12).night);
+
+globalThis.QPetHabitat=H;
+const {floorLift}=await import('../mobile/floorContact.js');
+const {HomeView}=await import('../mobile/homeView.js');
+const layout=H.fresh(),scene=new T.Scene();
+for(const item of layout.items){
+  const at={x:item.x,y:H.catalog[item.type].h,z:item.z};
+  assert(Math.abs(floorLift(layout,at,item))<.03);
+  assert.equal(floorLift(layout,{...at,y:at.y+.4},item),0);
+}
+assert(floorLift(layout,{...H.stones[0],y:0})>.009);
+const room=new HomeView(scene,layout,{});
+const count=room.group.children.length;
+for(let i=0;i<3;i++){
+  room.setLayout(layout);
+  assert.equal(room.furniture.size,layout.items.length);
+  const geos=new Set();
+  room.room.base.traverse(o=>{if(o.geometry)geos.add(o.geometry);});
+  for(const g of geos)g.addEventListener('dispose',()=>geos.delete(g));
+  assert(geos.size>10);
+  room.group.visible=true;
+  room.unload();
+  assert(room.room);
+  room.hide();
+  room.unload();
+  assert(!room.room&&!room.crops&&!room.sunlight.target&&!room.silvering.rt);
+  assert.equal(geos.size,0);
+  assert.equal(room.group.children.length,count);
+  assert.equal(room.furniture.size,0);
+}
+room.dispose();
+assert.equal(scene.children.length,0);
+console.log('Independent quality, weather, pet contact, scene disposal and %d scheduled frames passed.',draws);
+
+const {miniDetail,coatPlan}=await import('../renderer/miniDetail.js');
+for(const count of [256,259,1023,11611,44555]){
+  const {slots,ends}=coatPlan(count,7);
+  const seen=new Uint8Array(count);
+  for(let i=0;i<count;i++){
+    const destination=slots[i&15]+Math.floor(i/16);
+    assert(destination<count);seen[destination]++;
+    if(!(i%16))assert(destination<ends[1]);
+    if(!(i%4))assert(destination<ends[4]);
+  }
+  assert.equal(ends[16],count);
+  assert(seen.every(v=>v===1));
+}
+const {buildPet,disposePet}=await import('../renderer/petModel.js');
+for(const breed of ['siamese','samoyed','devon','ragdoll','tuxedo']){
+  const pet=buildPet(breed,.135);
+  const snapshots=new Map(),locks=new Map();
+  pet.group.traverse(n=>{
+    if(n.geometry?.userData.lattice)snapshots.set(n.geometry,n.geometry.index.array.slice());
+    if(n.geometry?.userData.coat)locks.set(n.geometry,[n.geometry.attributes,n.geometry.index]);
+  });
+  const count=()=>{
+    let sum=0;
+    pet.group.traverseVisible(n=>{
+      const g=n.geometry;
+      if(!g)return;
+      const N=g.index?.count||g.attributes.position.count;
+      sum+=Math.min(N,g.drawRange.count);
+    });
+    return sum;
+  };
+  const full=count();
+  for(let pass=0;pass<3;pass++){
+    miniDetail(pet,true,'auto',88);
+    assert(count()<full*.43&&locks.size>=3);
+    for(const [g,[attributes]] of locks){
+      const {size,ends}=g.userData.coat;
+      assert.equal(g.attributes.position.count,size*ends[4]);
+      for(const name in attributes){
+        assert.equal(g.attributes[name].array.buffer,attributes[name].array.buffer);
+        assert(g.attributes[name].array.byteLength<attributes[name].array.byteLength*.26);
+      }
+      if(g.index){
+        const step=(size-2)*3;
+        assert.equal(g.index.count,ends[4]*step);
+        assert(g.index.array.every(i=>i<g.attributes.position.count));
+        for(let k=0;k<g.index.count;k+=step){
+          const root=g.index.array[k];
+          assert.equal(root,size*k/step);
+          assert.equal(g.index.array[k+step-1],root+size-1);
+        }
+      }
+    }
+    for(const [g] of snapshots)assert(g.index.array.subarray(0,g.drawRange.count).every(v=>v<g.attributes.position.count));
+    miniDetail(pet,true,'battery',88);
+    for(const [g] of locks)assert.equal(g.attributes.position.count,g.userData.coat.size*g.userData.coat.ends[3]);
+    miniDetail(pet,false,'fine',390);
+    for(const [g,[attrs,index]] of locks){
+      assert.equal(g.attributes,attrs);assert.equal(g.index,index);
+    }
+    assert.equal(count(),full);
+    for(const [g,original] of snapshots)assert.deepEqual(g.index.array,original);
+  }
+  disposePet(pet);
+}
+console.log('Miniature meshes retain whole curls, full coat distribution and original room geometry.');

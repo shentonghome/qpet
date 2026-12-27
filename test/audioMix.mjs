@@ -85,7 +85,69 @@ if(typeof window==='undefined') {
   m.configure(prefs,true);
   assert.equal(m.master.gain.value,0);
   assert.equal(await m.play(pat,state,{preview:true}),false);
-  console.log('Audio mix: score normalization, shared output, busy ducking, live purr levels and mute passed.');
+  // Simulate a full day split between long purring, quiet overlay time,
+  // incoming calls and re-entering the room. Keep a real audio-clock model:
+  // suspended devices must not advance and each completed node must detach.
+  let suspends=0,wakes=0,peak=0;
+  const active=new Set(),device={
+    ...ctx,currentTime:0,
+    async suspend(){this.state='suspended';suspends++;},
+    async resume(){this.state='running';wakes++;},
+    createBufferSource(){
+      return {...node(),playbackRate:param(),start(){active.add(this);},stop(end){this.end=end;}};
+    }
+  };
+  function tick(seconds){
+    if(device.state!=='running')return;
+    device.currentTime+=seconds;
+    for(const n of active)if(n.end<=device.currentTime){active.delete(n);n.onended();}
+    peak=Math.max(peak,active.size);
+  }
+  const settings={...prefs,music:false,ambiance:true,ambianceVolume:50};
+  const overlay=open(device,settings);
+  overlay.buffer=async()=>({duration:14});
+  overlay.configure(settings,false,false,true);
+  for(let i=0;i<72;i++)overlay.cache.set('cue'+i,{});
+  overlay.trimCache();
+  assert.equal(overlay.cache.size,12);
+  assert.equal(overlay.foley('step'),false);
+  for(let i=0;i<12*3600*6;i++){
+    tick(1/6);
+    overlay.sample(actor,state,{purr:true,weather:'rain',immersive:true});
+    if(i===0)await Promise.resolve();
+  }
+  assert.equal(suspends,0);
+  assert.ok(peak>=3&&peak<=4);
+  assert.ok(overlay.breath.nodes.size<=2&&overlay.room.nodes.size<=2);
+  for(let i=0;i<12*3600*6;i++){
+    tick(1/6);
+    overlay.sample(actor,state);
+  }
+  assert.equal(suspends,1);
+  assert.equal(device.state,'suspended');
+  assert.equal(active.size+overlay.cache.size+overlay.cues.size,0);
+  assert.ok(await overlay.play({actionId:'meow',source:'ui'},state));
+  assert.equal(wakes,1);
+  assert.equal(device.state,'running');
+  tick(16);
+  for(let i=0;i<80;i++){
+    overlay.configure(settings,false,false,true);
+    overlay.sample(actor,state);
+    tick(17);
+    overlay.sample(actor,state);
+    assert.equal(device.state,'suspended');
+    overlay.configure(settings);
+    await overlay.waking;
+    assert.equal(device.state,'running');
+    assert.equal(overlay.ctx,device);
+  }
+  assert.equal(wakes,suspends);
+  assert.equal(active.size,0);
+  device.state='suspended'; // OS interruption, not requested by QPet.
+  overlay.configure(settings);
+  overlay.sample(actor,state,{purr:true});
+  assert.equal(device.state,'suspended');
+  console.log('Audio mix: score normalization, shared output, purr, 24h floating playback/idle, 80 re-entries and OS mute passed.');
 }
 
 // Optional real MP3 / Web Audio check. On a blank page served from the project

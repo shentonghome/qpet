@@ -54,7 +54,7 @@
     sound: true, purr: true, purrVolume:46, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
-    quality:'auto', scenery: true, visitors: true, snap: true, voiceCaptions:false,
+    quality:'auto',worldQuality:'auto',floatingQuality:'auto', scenery: true, visitors: true, snap: true, voiceCaptions:false,
     remindStand: true, remindWater: true, remindCare: true
   });
 
@@ -69,8 +69,15 @@
         const value = source[k];
         if(k==='language'){
           if(typeof value==='string'&&Object.hasOwn(languages,value))next[k]=value;
-         }else if(k==='quality'){
-          if(['auto','battery','fine'].includes(value))next[k]=value;
+         }else if(k==='quality'||k==='worldQuality'||k==='floatingQuality'){
+          if(['auto','battery','fine','ultra'].includes(value)){
+            next[k]=value;
+            // Pre-0.11 installations had one preference for all three views.
+            if(k==='quality'&&current===source){
+              if(source.worldQuality==null)next.worldQuality=value;
+              if(source.floatingQuality==null)next.floatingQuality=value;
+            }
+          }
         }else if (k==='lastInvitationAt'){
           if(Number.isSafeInteger(value)&&value>=0)next[k]=value;
         }else if (k==='standMinutes'||k==='waterMinutes'){

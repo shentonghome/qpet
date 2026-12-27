@@ -15,8 +15,7 @@ export class MotionCues {
     this.say = !!event.say && !['pet','pat','nuzzle','sleep','feed','water','groom','yawn','shake',
       'sneeze','dig','dance','meow','bark','howl','hiss','growl'].includes(this.id);
     this.chat = !!event.chat;
-    this.peak = 0;
-    this.bells = this.feeds = this.landings = 0;
+    this.bells = this.feeds = 0;
     this.angle = null;
     this.lastBell = this.lastMeal = -10;
   }
@@ -46,15 +45,8 @@ export class MotionCues {
       this.rakeAt=time;
       emit({clip:'sisal',level:.207,rate:1.17+.14*Math.sin(7*time)});
     }
-    if (leaps.has(id)) {
-      this.peak = Math.max(this.peak, p.jump || 0);
-      if (this.peak > 0.16 && p.jump < 0.065) {
-        const clips = this.dog ? ['paw_dog','paw_pad','land'] : ['paw_soft','paw_wood'];
-        const clip = clips[this.landings++ % clips.length];
-        emit({clip, rate:this.dog ? 0.94 : 1.04, level:0.26 + 0.13 * Math.min(1,this.peak)});
-        this.peak = 0;
-      }
-    }
+    // Foot contacts, including leaps, are measured once by pawTiming.
+    // They are independent of the optional automatic voice cooldown.
     if (id === 'feed' || id === 'water') {
       const drinking = id === 'water';
       if (p.dine > 0.57 && p.bite > 0.45 && this.feeds < 2 && time - this.lastMeal > (drinking ? 1.92 : 1.44)) {

@@ -32,7 +32,11 @@ let props = null,
 import * as THREE from './three.js';
 import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
+import {outsideLight} from './daylight.js';
+import {PortraitLens} from './portraitLens.js';
+import {FrameBudget,styleFor,SurfaceFrames,overlayRatio,overlayCadence} from './frameBudget.js';
 import { framePet, hitsPet, petSpan, stagePixelRatio } from './framing.js';
+import {miniDetail} from './miniDetail.js';
 import { ScreenShadow } from './screenShadow.js';
 
 const $ = (s) => document.querySelector(s);
@@ -163,16 +167,23 @@ function firstMeeting(){
   document.body.dataset.parcel='home';
   $('#skipParcel').onclick=()=>meet(true);
 }
-let frameRequest = 0;
+const frames=new SurfaceFrames(loop);
+let fastUntil=0;
+function stirSurface(ms=900){
+  if(!config?.floating||!renderer||config.paused||config.docked||document.hidden)return;
+  fastUntil=Math.max(fastUntil,performance.now()+ms);
+  frames.soon();
+}
 let prefs = platform.preferences();
 function configureExperience() {
-  const previousQuality=prefs.quality;
+  const previousQuality=styleFor(prefs,config,yarn?.inRoom);
   prefs = platform.preferences(config?.experience);
-  if(renderer&&previousQuality!==prefs.quality)onResize();
+  if(renderer&&previousQuality!==styleFor(prefs,config,yarn?.inRoom))onResize();
   if(window.qpetI18n.lang!==prefs.language)window.qpetI18n.apply(prefs.language,true);
   document.body.classList.toggle('no-effects', !prefs.scenery);
   const meeting=state && core.mind.meeting(state,Date.now());
-  sound.configure(prefs,!!(config?.paused||document.hidden||state?.preferences?.quiet||meeting),!!config?.docked);
+  sound.configure(prefs,!!(config?.paused||document.hidden||state?.preferences?.quiet||meeting),!!config?.docked,!!config?.floating);
+  listening.surface(!!(config?.floating&&prefs.systemEvents&&prefs.listenAlong&&!config.paused&&!config.docked&&!document.hidden));
   weather?.configure(config);
   const wasDocked = edge.side;
   edge.set(config?.docked, state?.pet.breed);
@@ -183,8 +194,8 @@ function configureExperience() {
     weather?.clear();
     nook.close();nook.end();
     finishVisit();
-    cancelAnimationFrame(frameRequest);
-    frameRequest = 0;
+    frames.cancel();
+    fastUntil=0;
     typingTarget.active = false;
     invitation.end();
     if (!wasDocked && config?.docked) {
@@ -192,14 +203,14 @@ function configureExperience() {
       if (handoff) finishHandoff();
       for (const e of document.querySelectorAll('.show')) e.classList.remove('show');
     }
-  } else if (renderer && !frameRequest) {
+  } else if (renderer && !frames.pending) {
     if (wasDocked && animator) {
       camCur.ready = false;
       resumePet();
     }
     onResize();
     clock.getDelta();
-    frameRequest = requestAnimationFrame(loop);
+    frames.soon();
   }
 }
 function respondWithSound(event) {
@@ -239,7 +250,8 @@ window.addEventListener('unhandledrejection', function (e) {
 let state = null;
 let config = null;
 let breeds = [];
-let renderer = null;
+let renderer = null,lens;
+const budget=new FrameBudget();
 let firstFrame = true;
 let screenShadow = null;
 let scene = null;
@@ -301,6 +313,7 @@ let emoteTimer = null;
 let llmStatus = null;
 let tools = [];
 let currentTool = 'hand';
+let pendingTool = null;
 let radialOpen = false;
 let toolAnimTimer = null;
 let rightPress = null;
@@ -362,16 +375,24 @@ function breedOf(id) {
 }
 
 // ---------- Three.js stage ----------
+const drawingSize=new THREE.Vector2();
 function onResize() {
   if (!renderer) return;
   const sized=radialOpen||!!document.querySelector('#settingsSheet.lab');
   const w = sized ? $('#stage').clientWidth : window.innerWidth,
     h = sized ? $('#stage').clientHeight : window.innerHeight;
   if (!w || !h) return;
-  const ratio = stagePixelRatio(w, h, window.devicePixelRatio, config?.capabilities.touch||config?.worldActive,prefs.quality);
-  if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
-  renderer.setSize(w, h, false);
-  screenShadow?.resize();
+  const world=!!(config?.worldActive||yarn?.inRoom),quality=styleFor(prefs,config,world);
+  budget.begin(config?.floating?'float':world?'world':'pet',quality);
+  const ratio=budget.scale*(config?.floating?
+    overlayRatio(w,h,window.devicePixelRatio,quality,config.conserve):
+    stagePixelRatio(w,h,window.devicePixelRatio,!!config?.capabilities.touch,quality,world));
+  if(config?.capabilities?.touch)miniDetail(pet,!!config.floating,quality,w,config.conserve);
+  const size=renderer.getSize(drawingSize);
+  if(size.x!==w||size.y!==h||renderer.getPixelRatio()!==ratio)
+    renderer.setDrawingBufferSize(w,h,ratio);
+  if(config?.floating)screenShadow?.park();
+  else screenShadow?.resize();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -382,7 +403,7 @@ function initThree() {
     canvas,
     antialias: true,
     alpha: true,
-    powerPreference: 'high-performance'
+    powerPreference: config?.capabilities?.touch?'default':'high-performance'
   });
   renderer.setClearColor(0x000000, 0);
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -398,7 +419,9 @@ function initThree() {
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
   camera.lookAt(0.35, 2.0, 0.05);
   onResize();
+  lens=new PortraitLens(renderer);
   screenShadow = new ScreenShadow(renderer);
+  if(config?.floating)screenShadow.park();
   window.addEventListener('resize', onResize);
   // Crossing a DPI boundary may change pixel density without a CSS resize.
   function watchDensity() {
@@ -580,19 +603,29 @@ function updateDebug(dt) {
 
 let lastDraw = 0;
 function loop(timestamp = 0) {
-  frameRequest = 0;
   if (config?.docked || config?.paused || document.hidden) return;
-  frameRequest = requestAnimationFrame(loop);
   // Full-screen Android settings cover the main GL surface. Keep simulation,
   // music and native frame acknowledgements alive, but let the fitting
   // preview use the GPU alone. The split debug view still needs both.
   const book=config?.capabilities.touch&&!config.floating&&document.getElementById('settingsSheet');
   const covered=book&&!book.hidden&&!book.classList.contains('lab')&&!firstFrame;
-  const interval=covered?100:prefs.quality==='battery'?47:
-    config?.capabilities.touch&&(prefs.quality!=='fine'||config?.floating)?30:0;
+  const mobile=!!config?.capabilities.touch,world=!!(config?.worldActive||yarn?.inRoom);
+  const quality=styleFor(prefs,config,world);
+  if(budget.begin(config?.floating?'float':world?'world':'pet',quality))onResize();
+  const floating=!!config?.floating;
+  const hz=floating?overlayCadence(quality,animator?.action,
+    firstFrame||timestamp<fastUntil||!!(dragState||rightPress||radialOpen),
+    !!(handoff||atmosphere.feature||playdate||animator?.blendFrom||animator?.stroll||animator?.layer||
+      animator?.carried>.01||animator?.now-animator?.start<.82),
+    config.conserve):covered?9:0;
+  frames.next(hz,timestamp);
+  const interval=hz?0:quality==='battery'?47:mobile&&quality==='auto'?30:0;
   if(timestamp&&timestamp-lastDraw<interval)return;
   lastDraw = timestamp;
   const dt = clock.getDelta();
+  // Judge missed deadlines relative to the intended cadence. A sleeping
+  // companion at 6 fps should not progressively turn into a blurry one.
+  if(quality==='auto'&&budget.sample(hz?dt*hz/30:dt,covered||!!handoff||firstFrame||!!lab.active))onResize();
   if (handoff && !handoff.update(dt)) finishHandoff();
   if (animator && !handoff) {
     const heart = animator.rig.heart;
@@ -656,7 +689,7 @@ function loop(timestamp = 0) {
     const busy=!!(chatOpen||radialOpen||typingTarget.active||nook.opened);
     if(!busy&&!night&&!yarn?.enabled&&!previewTimer&&!handoff&&!playdate&&!config.settingsOpen&&
       !config.floating&&!config.docked&&!dragState&&!state.sleeping&&delta>0){
-      for(const foot of footContacts(animator,prevStride))roomUi?.foley('step',{...foot,breed:state.pet.breed,dog:animator.rig.S.dog,
+      for(const foot of footContacts(animator,prevStride,camera))roomUi?.foley(foot.kind,{...foot,breed:state.pet.breed,dog:animator.rig.S.dog,
         surface:config.capabilities.touch?'fabric':'wood'});
     }
     const place=weather.advance(animator,dt,busy||!!(previewTimer||yarn?.active||dragState||config.settingsOpen||
@@ -665,7 +698,7 @@ function loop(timestamp = 0) {
     const along=listening.tick(animator,prefs.systemEvents&&prefs.listenAlong&&!config.paused&&!config.docked,
       busy||night||parcel||state.sleeping||state.sick||state.preferences?.quiet||animator.vitals?.quiet||
       previewTimer||dragState||cursorVisit.current||feature||config.settingsOpen||guide.open||playdate||nook.friend);
-    sound.sample(animator,state,{...place,busy,night,purr:nook.check(),feature,listening:along,
+    sound.sample(animator,state,{...place,busy,night,purr:nook.check(),feature,listening:along,playbackPending:listening.pending,
       elapsed:feature?atmosphere.now()-feature.start:0});
   }
   if (props && animator?.lastPose)
@@ -697,7 +730,9 @@ function loop(timestamp = 0) {
   atmosphere.update(camera, animator, {
     mood:state.stats.mood,energy:state.stats.energy,sick:state.sick,bond:state.life?.bond,hour:new Date().getHours(),
     weather:weather?.outside,personality:state.pet.personality,
-    visitors: !parcel && !cursorVisit.current && prefs.visitors && !guide.open && !animator?.vitals?.quiet && !platform.night(prefs),
+    // The room has its own location-aware visitors. Don't interrupt a
+    // trip with a full-screen desktop scene and hide the furniture.
+    visitors: !yarn?.inRoom && !parcel && !cursorVisit.current && prefs.visitors && !guide.open && !animator?.vitals?.quiet && !platform.night(prefs),
     surprisesReady: presenceCtx.surprisesReady && !typingTarget.active, away: presenceCtx.away,
     scenery: prefs.scenery, busy: busyScene, previewing:lab.active, hidden: !!(yarn?.active || radialOpen || handoff || dragState || playdate)
   });
@@ -706,13 +741,14 @@ function loop(timestamp = 0) {
     return;
   }
   const flight=atmosphere.feature?.flight;
-  if(flight) renderFlight(animator.rig,camera,flight,()=>renderer.render(scene,camera));
-  else renderer.render(scene, camera);
+  const draw=()=>lens.draw(scene,camera,{quality,mobile,floating,room:yarn?.visible?yarn.world:null,weather:outsideLight(config,weather?.outside)});
+  if(flight)renderFlight(animator.rig,camera,flight,draw);
+  else draw();
   if (pet && firstFrame) {
     firstFrame = false;
     qpet.firstFrame?.();
   }
-  if (pet&&!yarn?.visible) screenShadow.draw(animator.lastPose,camera);
+  if (pet&&!floating&&!yarn?.visible) screenShadow.draw(animator.lastPose,camera);
   if(pet&&firstPrint)clearPrint();
   if (pet) qpet.surfaceFrame?.(!!config?.floating,renderer.domElement,renderer.getPixelRatio());
   updateCuriosity();
@@ -750,7 +786,9 @@ function loadPet(breedId, changed = false) {
     weather.clear();nook.close();nook.end();
     finishVisit(false);
     atmosphere.clear();
-    const next = buildPet(breedId, config?.capabilities?.touch ? .135 : .245,state?.outfit);
+    const high=['fine','ultra'].includes(styleFor(prefs,config,yarn?.inRoom));
+    const density=config?.capabilities?.touch?(high?.204:.135):(high?.324:.245);
+    const next=buildPet(breedId,density,state?.outfit);
     if (prefs.scenery) preparePlace(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
@@ -783,6 +821,7 @@ function loadPet(breedId, changed = false) {
       camCur.ready = false;
     }
     pet = next;
+    if(config?.floating)miniDetail(pet,true,styleFor(prefs,config,false),innerWidth,config.conserve);
     animator = actor;
     scene.add(pet.group);
     if (!handoff) resumePet();
@@ -858,6 +897,7 @@ function previewAction(input) {
 }
 function receiveAction(payload) {
   if (!payload || config?.docked) return;
+  if(payload.actionId)stirSurface(payload.directed?800:320);
   // Imitating keystrokes is optional. Let a visiting animal finish first.
   if (payload.source==='system' && payload.actionId==='keyboard' && atmosphere?.feature?.visitor) return;
   // A silent, autonomous idle change can wait for this short scene. User
@@ -1143,11 +1183,15 @@ function showHud() {
   updateHud();
   $('#hud').classList.remove('hidden');
   if (hudTimer) clearTimeout(hudTimer);
-  hudTimer = setTimeout(hideHud, 6500);
+  if(config.capabilities.touch){
+    $('#roomProfile')?.setAttribute('aria-expanded','true');
+    hudTimer=null;
+  } else hudTimer = setTimeout(hideHud, 6500);
   refreshHover();
 }
 function hideHud() {
   $('#hud').classList.add('hidden');
+  if(config?.capabilities?.touch) $('#roomProfile')?.setAttribute('aria-expanded','false');
   hudExternalMode = false;
   if (hudTimer) {
     clearTimeout(hudTimer);
@@ -1380,16 +1424,27 @@ function performToolAction(side, hit) {
 }
 
 async function selectTool(id) {
+  if(!tools.some(t=>t.id===id))return;
+  // Show the choice on release. A previous IPC acknowledgement can arrive
+  // after another wheel detent or even a switch to a different companion.
+  const request = pendingTool = {id};
   currentTool = id;
-  try {
-    const cfg = await qpet.setTool(id);
-    if (cfg && cfg.tool) currentTool = cfg.tool;
-  } catch (err) {}
   updateToolUi();
   const t = activeTool();
   showToast('道具：' + t.name + (t.desc ? ' · ' + t.desc : ''));
   if (lastMouse.x > 5) showToolAt(lastMouse.x, lastMouse.y);
   playToolAnim('switch');
+  let saved;
+  try {
+    saved = (await qpet.setTool(id))?.tool;
+  } catch {}
+  if (pendingTool !== request) return;
+  pendingTool = null;
+  const selected = saved || config.tool;
+  if (selected !== currentTool) {
+    currentTool = tools.some(t=>t.id===selected) ? selected : 'hand';
+    updateToolUi();
+  }
 }
 function cycleTool(dir) {
   if (state.sleeping || tools.length < 2) return;
@@ -1476,9 +1531,11 @@ async function openRadialMenu(press) {
       ? ['blanket', state.blanket ? '收毯' : '盖毯']
       : [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
     ['nook', '小窝', 'link'],
-    ['chat', '聊天', 'link'],
-    ['hud', '状态', 'link'],
-    ['settings', '设置', 'link']
+    ...config.capabilities.touch ? [] : [
+      ['chat', '聊天', 'link'],
+      ['hud', '状态', 'link'],
+      ['settings', '设置', 'link']
+    ]
   ];
   rm.classList.toggle('dense',entries.length>13);
   entries.forEach(([id, label, kind], i) => {
@@ -1596,11 +1653,6 @@ async function sendChat(spoken) {
   const sent = () => { if (!byVoice) input.value=''; };
   if (!text) return;
   const commandText=platform.commandText(text);
-  if (yarn && /^(一起|来|想)?玩(个|一下)?毛线球[吧呀！!。]?$/.test(commandText)) {
-    sent();
-    closeChat(byVoice);
-    return yarn.start();
-  }
   if(nook.command(commandText)){sent();closeChat(byVoice);return;}
   const visitor = invitedVisitor(commandText,state.pet.breed);
   if (visitor) {
@@ -1692,7 +1744,7 @@ function updateHover(e) {
 
 function bindUi() {
   const canvas = $('#stage');
-  document.addEventListener('pointerdown', () => sound.unlock(), true);
+  document.addEventListener('pointerdown', () => {stirSurface();sound.unlock();}, true);
   document.addEventListener('pointerdown',e=>{if(parcel&&e.target.id!=='skipParcel')meet(true);},true);
   document.addEventListener('keydown', () => sound.unlock(), true);
   document.addEventListener('visibilitychange', configureExperience);
@@ -1950,7 +2002,7 @@ function bindUi() {
     e.preventDefault();
   });
 
-  $('#hud').addEventListener('click', () => hideHud());
+  if(!config.capabilities.touch) $('#hud').addEventListener('click',hideHud);
   cancelDictation=dictation(qpet,()=>config,showToast,sendChat,()=>chatOpen&&!sendBusy&&!config.floating);
   $('#chatSend').onclick = sendChat;
   $('#chatInput').addEventListener('keydown', (e) => {
@@ -2004,12 +2056,7 @@ function dismissFromBlur() {
   if (radialOpen) closeRadialMenu();
   hideToolFx();
   closeChat();
-  hudExternalMode = false;
-  $('#hud').classList.add('hidden');
-  if (hudTimer) {
-    clearTimeout(hudTimer);
-    hudTimer = null;
-  }
+  hideHud();
   hoverState = null;
   if (ignoreMouseAllowed) {
     hoverState = false;
@@ -2062,10 +2109,15 @@ function bindIpc() {
   qpet.onConfig((c) => {
     if (c.paused || c.floating || (config?.experience.voiceCaptions && !c.experience.voiceCaptions)) cancelDictation?.();
     const worldChanged=!!config.worldActive!==!!c.worldActive;
+    const surfaceChanged=!!config.floating!==!!c.floating||!!config.conserve!==!!c.conserve;
     config = c;
     configureExperience();
+    if(surfaceChanged&&renderer){
+      onResize();
+      if(!c.paused&&!c.docked&&!document.hidden)frames.soon();
+    }
     if(worldChanged)toggleDesktopRoom();
-    if (c && c.tool && c.tool !== currentTool) {
+    if (!pendingTool && c.tool && c.tool !== currentTool) {
       currentTool = c.tool;
       updateToolUi();
     }
@@ -2082,6 +2134,7 @@ function bindIpc() {
     if(p.reset){slotNotice=null;$('#slotUnlock').hidden=true;}
     configureExperience();
     if (Array.isArray(p.tools)) tools = p.tools;
+    pendingTool = null;
     if (
       !tools.some(function (t) {
         return t.id === currentTool;
@@ -2206,11 +2259,25 @@ async function boot() {
   updateHud();
   initThree();
   roomUi={
-      menu:mobileMenu,chat:openChat,hud:showHud,toast:showToast,scene,
+      enterRoom(){
+        // A desktop / nook visitor belongs to the camera it was made for.
+        // It cannot own the camera after the user enters the house.
+        if(atmosphere?.feature?.visitor){
+          atmosphere.clear();
+          if(animator)animator.moment=null;
+        }
+        cursorVisit.leave();
+      },
+      releaseRoom(){
+        renderer.renderLists.dispose();
+        if(config?.floating||config?.docked||config?.paused)lens.free();
+      },
+      menu:mobileMenu,chat:openChat,hud:showHud,hideHud,interact:requestInteraction,toast:showToast,scene,
       view:camCur,carryMotion,
       snapshot:()=>({state,config,weather:weather?.outside,llm:llmStatus}),
-      stage:()=>!!animator&&!parcel&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
-        !nook.opened&&!nook.purr&&!animator.moment?.window&&!animator.moment?.story&&!atmosphere.feature?.visitor,
+      stage:(renderOnly=false)=>!!animator&&!parcel&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
+        (renderOnly||!nook.opened&&!nook.purr)&&!animator.moment?.window&&!animator.moment?.story&&
+        (!atmosphere.feature?.visitor||['butterfly','feather','bird','plane','ladybug'].includes(atmosphere.feature.kind)),
       free:()=>!guide.open&&!chatOpen&&!radialOpen&&!orbit.active&&!dragState&&!rightPress&&!config.settingsOpen&&
         !config.paused&&!config.docked&&!document.hidden&&$('#hud').classList.contains('hidden'),
       ready:()=>!!animator && !handoff && !nook.friend && !previewTimer && !chatOpen && !radialOpen && !config.floating,
@@ -2219,9 +2286,13 @@ async function boot() {
         atmosphere.clear();
         sound.music.activity(id,true);
       },
-      foley:(kind,opts)=>!config.paused&&!config.floating&&!config.docked&&!document.hidden&&
-        !state.preferences?.quiet&&!core.mind.meeting(state,Date.now())&&!platform.night(prefs)&&sound.foley(kind,opts),
-      hit:()=>sound.effect({clip:'paw_soft',rate:1.16,level:0.18},sound.motion)
+      foley:(kind,opts)=>{
+        const played=!config.paused&&!config.floating&&!config.docked&&!document.hidden&&
+          !state.preferences?.quiet&&!core.mind.meeting(state,Date.now())&&!platform.night(prefs)&&sound.foley(kind,opts);
+        if(played)yarn?.hear?.(kind);
+        return played;
+      },
+      hit:()=>roomUi.foley('step',{paw:0,speed:.57,dog:animator?.rig.S.dog,breed:state.pet.breed,surface:'fabric'})
   };
   if(config.capabilities.touch){
     const {attachRoom}=await import('../mobile/room.js');

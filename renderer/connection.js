@@ -33,12 +33,18 @@ export function fillResonance(llm) {
 
 // Keep the model and its credential as one explicitly saved edit, separate
 // from ordinary settings. Never echo the saved credential into the WebView.
-export function connection(api,boot) {
+export function connection(api,boot,watchPanel) {
   let status=boot.llmStatus||{}, config=boot.config;
   const form=$('#modelForm'), test=$('#testModel'),feedback=$('#modelFeedback');
+  let expiry;
+  const active=watchPanel($('#brain'),view,()=>clearTimeout(expiry));
   function view(){
+    clearTimeout(expiry);
+    if(!active())return;
     const conf=config.llm||{}, known=conf.configured||conf.enabled||config.hasKey;
-    const alive=conf.enabled&&status.ready&&status.connectedUntil>Date.now();
+    const remaining=status.connectedUntil-Date.now();
+    const alive=conf.enabled&&status.ready&&remaining>0;
+    if(alive)expiry=setTimeout(view,Math.min(2147483647,remaining+12));
     const error=conf.enabled&&status.lastError;
     $('#modelLamp').dataset.status=alive?'online':error?'error':conf.enabled?'waiting':'off';
     $('#modelState').textContent=!conf.enabled?(known?'已关闭 · 本地陪伴':'未配置 · 本地陪伴'):
@@ -97,8 +103,6 @@ export function connection(api,boot) {
   function goToBrain(){if(config.capabilities.remoteChat)$('[data-tab=brain]').click();}
   if(location.hash==='#brain')goToBrain();
   api.onOpenBrain?.(goToBrain);
-  setInterval(()=>{if(!$('#brain').hidden&&!document.hidden)view();},15000);
-  view();
   return draft;
 }
 

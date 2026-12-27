@@ -1,5 +1,6 @@
 import * as T from '../renderer/three.js';
 import {Craft,daisy,palette,pot} from './craft.js';
+import {borders,meadow} from './orchard.js';
 
 const H=globalThis.QPetHabitat;
 const fill=['#ffe4b6','#ffdfcc','#cfe7ea','#dfeac8','#ecdded','#e5c8a1'];
@@ -49,7 +50,9 @@ function panel(mats,wall,i,style){
       if(i%2)pot(p,cx-.243*size,1.102,.096,.25,'#b06549');
     }
     p.surface='wall';
-    a=right;
+    // Continue after the glazing. Starting at its left edge filled the
+    // opening with the very next wall panel (also blocking sunlight).
+    a=cx+size/2;
   }
   p.b(0,2.57,0,w,.44,.12,base);
   p.surface='wood';
@@ -87,6 +90,17 @@ function floors(mats,layout){
         (b-a)*(.13+.16*k),.0005,.005,tint.clone().multiplyScalar(.91));
     }
   }
+  // Hand-glazed tiles sit below the carpet and foot contact planes.
+  p.surface='stone';
+  p.b(4.15,.0014,-2.4,3.7,.001,4,'#af9983');
+  p.surface='glaze';
+  for(let x=0;x<8;x++)for(let z=0;z<9;z++){
+    const a=2.3+(x+.5)*3.7/8,b=-4.4+(z+.5)*4/9;
+    p.b(a,.0028,b,3.7/8-.007,.003,4/9-.007,(x+z)%2?'#f0e2c8':'#fff4d9');
+    if(x*z)p.b(a-3.7/16,.00443,b-2/9,.085,.001,.085,(x+z)%2?'#709f98':'#87afa4',0,0,.7854);
+  }
+  p.surface='metal';
+  p.b(2.3,.005,-1.86,.070,.009,1.523,'#d9a06d');
   // A small brass rail where the timber flooring meets the garden path.
   p.b(0,.004,3.575,2.21,.01,.128,'#ecbc72');
   for(const w of H.walls)p.shadow(w.x,w.z,w.w+.84,w.d+.84,.38,.002);
@@ -112,28 +126,52 @@ function garden(mats,trees){
   const leaf=['#799b57','#9bbb63','#689561','#bfd77a','#a2c45c'];
   let seed=3020;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  p.b(0,-.233,1,41,.39,38,'#9abe70');
-  p.b(0,-.097,6,12.3,.18,4.95,'#abcd79');
-  // Curved stepping stones, pebble edges and buttercups.
-  for(const [i,{x,z,angle}] of H.stones.entries()){
-    p.e(x,-.024,z,.93,.097,.51,i%2?'#edd3a2':'#fff0c5',0,angle);
-    p.e(x+.58,-.015,z+.093,.21,.064,.161,'#f6e3bd');
+  p.b(0,-.233,1,41,.39,38,'#87ab5a');
+  p.b(0,-.097,6,12.3,.18,4.95,'#9ec265');
+  // Low, hand-worn pavers. The footprints are shared with the audio map.
+  for(const [i,{x,z,angle,cos,sin}] of H.stones.entries()){
+    p.surface='stone';
+    p.c(x,-.024,z,.926,.082,.508,i%2?'#d6c398':'#ebddba',.917,17,0,angle);
+    p.e(x,.005,z,.878,.028,.457,i%2?'#dfcca8':'#efe3c2',0,angle,0,true);
+    p.e(x+.58,-.015,z+.093,.21,.064,.161,'#d9d0ad');
+    p.surface='leaf';
+    for(let j=0;j<12;j++){
+      const a=j*.29+i*2.66,u=.441*Math.sin(a),v=.243*Math.cos(a);
+      p.e(x+u*cos+v*sin,.006,z-u*sin+v*cos,.058+.052*random(),.027,.046+.027*random(),
+        j%2?'#8eab59':'#748844',0,a);
+    }
+    p.shadow(x,z,1.35,.822,.34,.0);
   }
   scenery.add(p.group());
-  p=new Craft(mats,'leaf');
-  for(let i=0;i<264;i++){
-    const x=12*random()-6,z=3.72+random()*4.64;
-    if(Math.abs(x)<1.17)continue;
-    for(let j=0;j<3;j++)p.c(x+.029*j,.025,z,.047,.089+.038*random(),.049,leaf[i%4],0,4,0,0,(j-1)*.53);
-    if(i%6===0)daisy(p,x,.078,z,.081,i%3?white:'#ffdd92');
-  }
-  scenery.add(p.group());
+  const blades=meadow(mats,random);scenery.add(blades,borders(mats,random));
   p=new Craft(mats,'wood');
+  for(let i=0;i<48;i++){
+    const x=-5.89+.251*i,h=.562+.03*Math.cos(i*1.162);
+    p.b(x,h/2,8.456,.179,h,.068,i%4?'#f5dfae':'#eed3a6',.02);
+    p.c(x,h+.047,8.456,.254,.161,.096,'#ffedc1',.001,4,0,.785);
+    for(const y of [.185,.497])p.e(x,y,8.412,.021,.021,.012,'#cc9359');
+  }
   for(let i=0;i<7;i++){
     const x=-5.16+i*1.72;
     for(const h of [.185,.507])p.b(x,h,8.505,1.73,.122,.076,'#e3ae6f');
     p.b(x-.86,.351,8.51,.148,.762,.127,white);
     p.c(x-.86,.785,8.51,.207,.193,.207,trim,0,4);
+  }
+  p.b(6.02,.351,8.51,.148,.762,.127,white);
+  p.c(6.02,.785,8.51,.207,.193,.207,trim,0,4);
+  // Warm glass drops on a slack wire, batched with the fence. No point
+  // lights, shadow maps or per-bulb draws are needed at dusk.
+  for(let i=0;i<7;i++){
+    const x=-5.16+i*1.72,wire=t=>[x+t*.86,.597+.179*t*t,8.367+.042*t*t];
+    p.surface='metal';
+    p.cord(Array.from({length:7},(_,k)=>wire(k/3-1)),.0066,ink,false,12);
+    for(let j=-2;j<=2;j++){
+      const [a,b,c]=wire(j*.41);
+      p.surface='metal';
+      p.c(a,b-.019,c,.036,.043,.035,trim,.75,7);
+      p.surface='bulb';
+      p.e(a,b-.063,c,.062,.076,.062,(i+j)%2?'#ffe2a2':'#ffaf58');
+    }
   }
   // Keep the near rail clear of a low resting pet when looking inward.
   const fence=p.group();
@@ -144,19 +182,39 @@ function garden(mats,trees){
     p=new Craft(mats,'leaf');
     const a=i*2.39996,x=8.56*Math.sin(a),z=1+9.23*Math.cos(a);
     const r=random()*.576+.65;
-    p.e(x,.279,z,1.78*r,1.52*r,1.86*r,leaf[i%5]);
+    if(i%3)p.e(x,.279,z,1.78*r,1.52*r,1.86*r,leaf[i%5]);
+    else p.e(x+Math.cos(a)*.884,.15,z-Math.sin(a)*.884,1.41*r,.885*r,1.099*r,leaf[i%5]);
     if(i%3){
       const obj=p.group();scenery.add(obj);
       trees.push({obj,x,z,w:1.78*r,d:1.86*r,h:.28+.76*r});continue;
     }
     const y=2.53+random()*1.712;
+    p.surface='bark';
     p.c(x,y*.5,z,.638,y,.553,'#9a673e',.457,9);
     p.stick([x,1.2,z],[x+.743,y,z],.121,trim);
+    p.stick([x,1.45,z],[x-.681,y-.1,z+.471],.122,'#955b3b');
+    for(let j=0;j<5;j++){
+      const u=j*1.257;
+      p.stick([x,.45,z],[x+.659*Math.sin(u),.005,z+.59*Math.cos(u)],.12,'#9c6745');
+    }
+    p.surface='leaf';
     for(let j=0;j<6;j++){
       const u=j*2.4;
       p.e(x+.79*Math.sin(u),y+j*.184,z+.835*Math.cos(u),2.14,1.888,1.93,leaf[(i+j)%5]);
     }
-    for(let j=0;j<8;j++)p.e(x+1.26*Math.sin(2*j),y+.23*Math.sin(1.4*j),z+1.32*Math.cos(2*j),.22,.237,.22,'#ff9154');
+    for(let j=0;j<17;j++){
+      const u=j*2.4,v=(j-8)/9,r=Math.sqrt(1-v*v);
+      p.e(x+1.51*r*Math.sin(u),y+.55+v*1.47,z+1.491*r*Math.cos(u),
+        .81+random()*.51,1.12,.929,leaf[(i+3*j)%5]);
+    }
+    for(let j=0;j<10;j++){
+      const a=j*2.4,v=(j+3-8)/9,s=Math.sqrt(1-v*v),cx=Math.sin(a+7.2),cz=Math.cos(a+7.2);
+      const ax=x+(1.51*s+.32)*cx,az=z+(1.491*s+.302)*cz,ay=y+.123+v*1.47;
+      p.stick([ax,ay,az],[ax-.137*cx,ay+.218,az-.122*cz],.014,'#7c582f');
+      const r=.204+.043*Math.cos(j*1.56);
+      p.e(ax,ay,az,r,r*(i%2?.96:1.16),r,j%2?'#fe9b37':'#ef7847');
+      p.e(ax+.054,ay+.118,az,.13,.073,.066,'#537e35',0,.54,.36);
+    }
     const obj=p.group();
     scenery.add(obj);trees.push({obj,x,z,w:3.89,d:3.81,h:y+1.91});
   }
@@ -167,17 +225,17 @@ function garden(mats,trees){
     p.e(18*Math.sin(a),5.68+.68*Math.sin(4*i),18*Math.cos(a),5.3,1.483,2.935,'#fff9e9');
   }
   scenery.add(p.group());
-  return scenery;
+  return {scenery,blades};
 }
 export function cottage(mats,layout){
   const base=new T.Group();
   const trees=[],frames=posts(mats);
-  const grass=garden(mats,trees);
+  const {scenery:grass,blades}=garden(mats,trees);
   const floor=floors(mats,layout);
   base.add(grass,floor);
   const partitions=H.walls.map((w,i)=>panel(mats,w,i,layout.walls));
   base.add(...partitions,...frames.map(f=>f.obj));
-  return {base,partitions,trees,frames};
+  return {base,partitions,trees,frames,blades};
 }
 
 // Test the sight line, not just which side the eye occupies. This also
@@ -195,15 +253,4 @@ export function blocks(rect,height,eye,target,padding=.065){
     if(near>far)return false;
   }
   return target.y+(eye.y-target.y)*near<height+.19;
-}
-
-export function weatherMotes(mats){
-  const p=new Craft(mats);
-  let seed=19;
-  const r=()=>((seed=seed*16807%2147483647)/2147483647);
-  for(let i=0;i<68;i++){
-    const x=12*r()-6,z=r()*4.4+3.84;
-    p.e(x,r()*4.7,z,.021,.032,.021,'#fff7cc');
-  }
-  const g=p.group(); g.userData.motes=true;return g;
 }

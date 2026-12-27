@@ -1,21 +1,22 @@
-// Dry, mono contact sounds. Bake the layers into a short reusable buffer on
-// first use so an entire paw (pad, claws and floor) costs one source node.
+import {pawBuffer,takes} from './pawSounds.js';
+
+// Props and building use small procedural cues. All paw contacts are recorded.
 const rate=24000;
-const levels={wood:.96,stone:1,grass:.82,sand:.86,fabric:.65};
+const levels={wood:.96,tile:1,stone:.95,grass:.72,sand:.8,fabric:.61};
 const sizes={husky:.91,golden:.89,samoyed:.9,collie:.95,shiba:1.04,bichon:1.16,yorkie:1.21,
   british:.93,ragdoll:.95,devon:1.1};
 // Buffer duration in seconds and nominal gain before the user's effects bus.
 const clips={
-  step:[.135,.051],land:[.24,.094],place:[.24,.14],build:[.39,.165],
+  step:[.236,.039],land:[.32,.075],place:[.24,.14],build:[.39,.165],
   paint:[.22,.105],turn:[.21,.105],store:[.23,.11],finish:[.21,.12],bounce:[.36,.134],
   plant:[.26,.115],water:[.59,.135],harvest:[.32,.13],weave:[.4,.135],
   cook:[.53,.13],serve:[.28,.13],wear:[.2,.09]
 };
 
-function makeClip(ctx,kind,surface,dog,take){
+function makeClip(ctx,kind,surface){
   const buffer=ctx.createBuffer(1,Math.ceil(rate*clips[kind][0]),rate);
   const samples=buffer.getChannelData(0);
-  let seed=1597+take*919;
+  let seed=1597;
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // A damped resonance with a little pitch movement on impact.
   function ring(at,length,hz,end,amp,attack=.001){
@@ -56,32 +57,7 @@ function makeClip(ctx,kind,surface,dog,take){
     ring(at,.152,1490,1483,.42*amp);
     ring(at,.118,2471,2460,.19*amp);
   }
-  function paw(at,amp){
-    const hard=surface==='wood'||surface==='stone',stone=surface==='stone';
-    const base=(dog?236:315)*(take?1.05:.98);
-    ring(at+.008,.102,base,base*.55,.57*amp,.005);
-    brush(at+.006,.081,120,hard?1640:1020,amp,.09);
-    if(hard){
-      ring(at+.009,stone?.101:.071,stone?975:555,stone?922:496,amp*(stone?.28:.37));
-      if(dog){
-        // Nails touch just before the pad, with a quieter second nail.
-        for(const [offset,gain] of [[0,1],[.012+.008*rnd(),.61]]){
-          const h=(stone?2460:1570)*(.9+.2*rnd());
-          ring(at+offset,.037,h,h*.93,.56*amp*gain,.0006);
-          brush(at+offset,.018,740,6650,.92*amp*gain,.05);
-        }
-      }
-    }else if(surface==='grass'){
-      brush(at,.115,640,3920,.85*amp,.28);
-      grains(at,.076,8,5250,.5*amp);
-    }else if(surface==='sand'){
-      grains(at,.086,20,3380,.81*amp);
-      brush(at+.011,.09,280,2040,.41*amp,.4);
-    }else brush(at,.113,115,770,.86*amp,.32);
-  }
   switch(kind){
-    case 'step': paw(0,1);break;
-    case 'land': paw(0,1);paw(.055+.019*rnd(),.7);ring(.018,.18,176,91,.49,.009);break;
     case 'build':
       knock(0,371,.84);knock(.097,429,.68);knock(.231,304,1);
       brush(.202,.155,140,1900,.56,.37);break;
@@ -134,9 +110,19 @@ function makeClip(ctx,kind,surface,dog,take){
 }
 
 export class WorldSound{
-  constructor(ctx,master){
+  constructor(ctx,master,random=Math.random){
+    this.random=random;
     this.ctx=ctx;this.master=master;
-    this.cache=new Map();this.active=new Set();this.next=new Map();this.count=0;
+    this.cache=new Map();this.active=new Set();this.next=new Map();this.recent=[];
+  }
+  alternate(){
+    // Exclude both previous takes, even if there is a quick four-paw turn.
+    const available=takes-this.recent.length;
+    let slot=Math.floor(this.random()*available);
+    for(const used of [...this.recent].sort())if(slot>=used)slot++;
+    this.recent.push(slot);
+    if(this.recent.length>2)this.recent.shift();
+    return slot;
   }
   play(kind,opts={}){
     if(typeof kind!=='string'||!Object.hasOwn(clips,kind)||!opts||this.ctx.state!=='running')return false;
@@ -152,10 +138,14 @@ export class WorldSound{
     const start=step?Math.min(now+.026,Math.max(now,(this.lastStep??-1)+.022)):now;
     const speed=Number.isFinite(opts.speed)?Math.min(1,Math.max(0,opts.speed)):.5;
     const size=typeof opts.breed==='string'&&Object.hasOwn(sizes,opts.breed)?sizes[opts.breed]:1;
-    const take=foot?(this.count++>>1)&1:0;
+    const take=foot?this.alternate():0;
     const material=foot||kind==='place'?surface:'wood';
     const key=kind+'/'+material+'/'+dog+'/'+take;
-    if(!this.cache.has(key))this.cache.set(key,makeClip(this.ctx,kind,material,dog,take));
+    if(!this.cache.has(key)){
+      const buffer=foot?pawBuffer(this.ctx,kind,material,dog,take):makeClip(this.ctx,kind,material);
+      if(!buffer)return false;
+      this.cache.set(key,buffer);
+    }
     if(kind==='land'){
       this.next.set('step',now+.105);
       for(const cue of this.active)if(cue.kind==='step')this.fade(cue);
@@ -170,14 +160,27 @@ export class WorldSound{
     const source=this.ctx.createBufferSource(),gain=this.ctx.createGain();
     const cue={source,gain,kind};
     source.buffer=this.cache.get(key);
-    const pitch=.98+.04*Math.random();
+    const pitch=foot?.938+.124*this.random():.97+.06*this.random();
     source.playbackRate.value=pitch*(foot?size*(.96+.07*speed+(paw%2?.019:-.019)):1);
-    const weight=foot?(dog?1.82:1)*levels[surface]*(.66+.4*speed)*(paw>1?.9:1):
+    const distance=Number.isFinite(opts.distance)?Math.max(0,opts.distance):0;
+    const depth=1/Math.sqrt(1+Math.pow(Math.max(0,distance-3.2)/3.4,2));
+    // Hind paws are often barely audible beneath the diagonally opposite
+    // forepaw. Keep the contact, but let occasional soft steps fall away.
+    const shape=step&&paw>1?(dog?.41:.21):1;
+    const force=step?.13+1.03*this.random()**1.27:.92+.12*this.random();
+    const pressure=(.47+.59*speed)*shape*(1-.68*(size-1))*force;
+    const touch=opts.stealth?.26:opts.turn?.68:opts.run?1.13:1;
+    const weight=foot?(dog?1.82:1)*levels[surface]*pressure*depth*(step?touch:1):
       kind==='place'&&surface==='fabric'?.69:1;
     gain.gain.value=clips[kind][1]*weight;
-    source.connect(gain).connect(this.master);
+    source.connect(gain);
+    if(foot&&Number.isFinite(opts.pan)&&this.ctx.createStereoPanner){
+      cue.pan=this.ctx.createStereoPanner();
+      cue.pan.pan.value=Math.max(-.84,Math.min(.84,opts.pan*.77));
+      gain.connect(cue.pan).connect(this.master);
+    }else gain.connect(this.master);
     source.onended=()=>{
-      this.active.delete(cue);source.disconnect();gain.disconnect();
+      this.active.delete(cue);source.disconnect();gain.disconnect();cue.pan?.disconnect();
     };
     this.active.add(cue);
     source.start(start);
