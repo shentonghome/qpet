@@ -1,0 +1,6 @@
+af97a570dcfc5fbf4ced80914f552845b2c5ca7a0b0fe02bf0530ab045ab58ad  QPet-0.11.0-android.apk
+ed611ec5d9de8da33fccf8c37519229dffb3690f247fcc1d88b9dfa9d4e0501f  QPet-0.11.0-linux-x64.AppImage
+62d11f611f284b22ad1710fcc1f258ec869122801bebe54ab1e38b1f42f207cb  QPet-0.11.0-mac-arm64.dmg
+fae25a707bb98a1cec43bce6769c32c04c743e9bb2e48cd456d7215e9680ef63  QPet-0.11.0-mac-x64.dmg
+85dc0cfcf923c05bf7ca3611ee62adc5325588804129e566e1f9116843426f85  QPet-0.11.0-win-x64-setup.exe
+c9b22f1a0c4d60ee1b75ccca0a2f52fb62c36d4d514cd5cb53a9e0ba7d46bb4f  QPet-0.11.0-win-x64.zip
