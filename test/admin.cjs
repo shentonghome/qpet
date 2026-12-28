@@ -78,7 +78,7 @@ async function check(app,win,phase) {
     for(let i=0;i<65 && await js("document.getElementById('slotUnlock').hidden");i++)await wait(90);
     const check=await js(`(()=>{const x=document.getElementById('slotUnlock');
       return [x.hidden,x.querySelector('span').textContent,getComputedStyle(x).pointerEvents];})()`);
-    assert.deepEqual(check,[false,'第 4 个卡槽已解锁','none']);
+    assert.deepEqual(check,[false,await js("qpetI18n.t('第 4 个卡槽已解锁')"),'none']);
     const opened=Date.now();
     if(process.env.QPET_CAPTURE) {
       await wait(770);

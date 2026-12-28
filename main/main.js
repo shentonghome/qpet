@@ -241,7 +241,7 @@ const DEFAULT_CONFIG = {
   shortcuts: true,
   debug: { unlocked:false,enabled: false, action: true, expression: true, state: false, camera: false },
   weather: {
-    enabled: true,
+    enabled: false,
     briefing: true,
     mode: 'open-meteo',
     refreshMinutes: 30,
@@ -358,6 +358,8 @@ function loadStore() {
   if(rawState)delete rawState.dwelling;
   delete config.habitat;delete config.otherHabitat;delete config.household;delete config.garden;
   config.experience = preferences(rawCfg.experience);
+  if(config.experience.followSystem&&app.isReady())config.experience.language=
+    require('../shared/locale').deviceLanguage(app.getPreferredSystemLanguages());
   config.dockSide = config.experience.snap && sides.includes(rawCfg.dockSide) ? rawCfg.dockSide : null;
   if (!platform.passthrough) config.clickThrough = false;
   config.window = Object.assign({}, DEFAULT_CONFIG.window, rawCfg.window || {});
@@ -365,6 +367,10 @@ function loadStore() {
     config.petSize = DEFAULT_CONFIG.petSize;
   config.llm = Object.assign({}, DEFAULT_CONFIG.llm, rawCfg.llm || {});
   config.weather = deepWeather(DEFAULT_CONFIG.weather, rawCfg.weather);
+  if(config.weather.mode==='manual'||(!config.weather.openMeteo.city&&!Number.isFinite(config.weather.openMeteo.lat)&&config.weather.mode==='open-meteo')){
+    config.weather.mode='open-meteo';
+    config.weather.enabled=false;
+  }
   config.debug = Object.assign({}, DEFAULT_CONFIG.debug, rawCfg.debug || {});
   config.debug.unlocked=rawCfg.debug?.unlocked===true;
   if(!config.debug.unlocked)config.debug.enabled=false;
@@ -534,7 +540,7 @@ function companions() {
   const list = {};
   for (const { id } of core.BREEDS) {
     const record = state.pet.breed === id ? state : otherPets[id]?.petState;
-    list[id] = record ? { name: record.pet.name, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
+    list[id] = record ? { name: record.pet.name, stats:{energy:record.stats.energy,health:record.stats.health,mood:record.stats.mood}, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
   }
   return list;
 }
@@ -3264,7 +3270,7 @@ function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(con
   if (env.locked || !env.ownerActive || env.idleSec > 120 || hour < 6 || hour >= 23 || !attentionFree(now))
     return false;
   let rem=core.mind.appointmentStep(state,now);
-  if(rem)state.appointment[rem.mark]=true;
+  const appointment=rem;
   if (!rem && config.weather.briefing !== false && config.briefDay !== day) {
     rem = weather.brief(data, state.pet.breed, now);
     if (rem) {
@@ -3275,6 +3281,7 @@ function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(con
   if (!rem) return false;
   markNudge(now);
   deliverLocalReminder(rem, now);
+  if(appointment)core.mind.markAppointment(state,appointment,now);
   return true;
 }
 function runCareReminders(now) {
@@ -3832,7 +3839,7 @@ function fastTickInner(now) {
     core.mind.resolveOffer(state,now,null,unavailable);
   }
   if (!state || config.dockSide || now < handoffUntil) return;
-  if (state.appointment?.day < core.mind.day(now)) state.appointment = null;
+  core.mind.pruneAppointments(state,now);
   if (state.sleeping) {
     if (!timeline || !timeline.active || timeline.active.action !== 'sleep')
       beginSleepTimeline(now, '', 'system');
@@ -3913,14 +3920,26 @@ function setupIpc() {
     backup:()=>saveStateNow()&&petStore().write('state.json.pre-update',{...state,companions:otherPets,keeper:home,dwelling:desktopWorld.data})});
   ipcMain.handle('qpet:photo',async(e,jpeg)=>{
     if(!win||win.isDestroyed()||e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame||
-      !desktopWorld.active||envLocked||quitting||typeof jpeg!=='string'||jpeg.length>5*1024*1024)return false;
+      !desktopWorld.active||envLocked||quitting||typeof jpeg!=='string'||jpeg.length>12*1024*1024)return false;
     const bytes=Buffer.from(jpeg,'base64');
-    if(bytes.length<8||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return false;
-    const pick=await dialog.showSaveDialog(win,{defaultPath:'QPet-'+Date.now()+'.jpg',
-      filters:[{name:'JPEG',extensions:['jpg','jpeg']}]});
-    if(pick.canceled||!pick.filePath||!/[.]jpe?g$/i.test(pick.filePath))return false;
-    await fs.promises.writeFile(pick.filePath,bytes);
-    return true;
+    if(bytes.length<16||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||
+       bytes.at(-2)!==255||bytes.at(-1)!==217)return false;
+    const folder=path.join(app.getPath('pictures'),'QPet');
+    const name=path.join(folder,'QPet-'+Date.now()+'-'+require('crypto').randomUUID().slice(0,8)+'.jpg');
+    let file;
+    try{
+      await fs.promises.mkdir(folder,{recursive:true});
+      file=await fs.promises.open(name,'wx');
+      await file.writeFile(bytes);
+      await file.close();
+      return true;
+    }catch{
+      if(file){
+        await file.close().catch(()=>{});
+        await fs.promises.unlink(name).catch(()=>{});
+      }
+      return false;
+    }
   });
   ipcMain.handle('qpet:backup',async(e,password)=>{
     if(adminDisk || e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
@@ -4069,7 +4088,7 @@ function setupIpc() {
       const cw = config.weather;
       if (typeof w.briefing === 'boolean') cw.briefing = w.briefing;
       if (typeof w.enabled === 'boolean') cw.enabled = w.enabled;
-      if (w.mode === 'manual' || w.mode === 'open-meteo' || w.mode === 'custom') cw.mode = w.mode;
+      if (w.mode === 'open-meteo' || w.mode === 'custom') cw.mode = w.mode;
       if (w.refreshMinutes !== undefined && Number.isFinite(Number(w.refreshMinutes)))
         cw.refreshMinutes = Math.max(5, Math.min(240, Math.round(Number(w.refreshMinutes))));
       if (w.manual && typeof w.manual === 'object') {
@@ -4606,7 +4625,7 @@ function chooseFirstCompanion() {
     )
       return false;
     const name = typeof info.name === 'string' ? info.name.trim().slice(0, 16) : '';
-    config.experience=preferences(config.experience,{language:info.language});
+    config.experience=preferences(config.experience,{language:info.language,followSystem:info.followSystem===true});
     state = core.createState(info.breed, name);
     state.arrival='first';
     require('../shared/homes').select(desktopWorld.data,info.breed);

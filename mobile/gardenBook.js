@@ -32,6 +32,7 @@ const stageName=(p,c)=>t((c.group==='flower'?['种子','出芽','展叶','花苞
 const growth=p=>p.ready?1:Math.max(0,Math.min(1,p.progress||0));
 const inventory=(info,id)=>Number(info.stock?.[id])||0;
 const owned=(info,r)=>r.kind!=='meal'&&inventory(info,r.id)>0;
+const localDate=at=>new Date(at).toLocaleDateString(document.documentElement.lang||undefined);
 const missing=(info,r)=>Object.entries(r.cost).filter(([id,n])=>inventory(info,id)<n);
 
 /** A sheet over the live scene. Read the host's clock; it continues to
@@ -666,6 +667,28 @@ export class GardenBook {
     }else{
       if(info.world)this.page.append(this.call('去布置','furnish'));
       this.note(r.claimed?'已放置或收纳，请到布置里查看':'在布置里选个合适的位置吧。');
+    }
+    if(r.group==='craft'){
+      if(info.firsts?.[r.id])this.page.append(node('h3','gb-subtitle',t('制作于')+' · '+localDate(info.firsts[r.id])));
+      const flowers=info.crops.filter(c=>c.group==='flower');
+      const collected=c=>!!info.firsts?.[c.id]||count(c.id)>0;
+      const n=flowers.filter(collected).length;
+      this.page.append(node('h3','gb-subtitle',t('花卉收藏')+' · '+n+' / '+flowers.length));
+      const collection=node('div','gb-stock gb-cost gb-herbarium');
+      for(const c of flowers){
+        const line=node('div','gb-ingredient'),date=info.firsts?.[c.id];
+        const desc=node('span','gb-desc');
+        desc.append(node('b','',t(c.name)));
+        if(date){
+          const stamp=node('small','',localDate(date));
+          stamp.title=t('初次采集')+' · '+stamp.textContent;
+          desc.append(stamp);
+        }else if(!collected(c))desc.append(node('small','',t('尚未采集')));
+        line.classList.toggle('gb-unpicked',!collected(c));
+        line.append(art(c.id),desc);
+        collection.append(line);
+      }
+      this.page.append(collection);
     }
     const available=info.crops.filter(c=>count(c.id));
     if(available.length){

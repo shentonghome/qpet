@@ -90,8 +90,8 @@
       s.habits = {};
       changed = true;
     }
-    if (everything || /面试|考试|答辩|比赛|汇报|会议|安排/.test(text)) {
-      s.appointment = null;
+    if (everything || /安排|日程/.test(text)) {
+      mind.setAppointments(s,[]);
       changed = true;
     }
     if (everything || /偏好|称呼|名字|叫我/.test(text)) {
@@ -112,6 +112,90 @@
     /(?:我在|我要|正在|我去|等我|工作时|开会时|现在).{0,16}(?:开会|忙|工作|专心|休息|写(?:程序|代码|报告|论文))|开会了|开会中|别闹|安静|别打扰|别吵|不要吵|不想玩|不要玩|不玩了|别陪|别玩|别动|等一下|先别陪|不想.{0,5}玩|先不玩/;
   const negated = /别|不要|不用|不想|不许|不能|不准|别再|先不|下次|不喜欢|不需要|暂时不|停止|以后再/;
   const appointments = /面试|考试|比赛|答辩|汇报|会议/;
+  const dateWord=/今天|明天|后天|(?:下|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}月\d{1,2}[日号]/;
+  function dateOf(word,t){
+    const today=mind.day(t),now=new Date(t);
+    if(!word)return;
+    let target=today+['今天','明天','后天'].indexOf(word);
+    if(/周|星期/.test(word)){
+      const monday=today-(now.getDay()+6)%7;
+      target=monday+'一二三四五六日'.indexOf(word.slice(-1).replace('天','日'))+(word.startsWith('下')?7:0);
+      if(target<today&&!word.startsWith('这'))target+=7;
+    }else if(word.includes('月')){
+      const [m,d]=word.match(/\d+/g).map(Number),year=now.getFullYear();
+      let stamp=Date.UTC(year,m-1,d);
+      if(stamp<today*86400000)stamp=Date.UTC(year+1,m-1,d);
+      if(new Date(stamp).getUTCMonth()!==m-1||d<1)return;
+      target=stamp/86400000;
+    }
+    if(target>=today&&target<=today+365)return target;
+  }
+  function schedule(s,text,t,say){
+    if(/如果|假如|要是|可能|朋友|同事|他|她|是不是|吗|几号|[?？]|还没|还未|并没|并未|别取消|不要取消|没取消|没改期|没推迟/.test(text))return;
+    const named=text.match(appointments)?.[0];
+    const outcome=/没(?:有|能)?(?:通过|过关|过了?|考过)|失败了|考砸了|没考上|落选了/.test(text)?'missed':
+      /通过了|考过了|过关了|考上了|考得很好|过了[呀啦！!。]*$|成功了|拿到(?:了)?offer|赢了/i.test(text)?'passed':
+      /完成了|已完成|结束了|考完了?|面完了?|搞定了|比完了|已办完/.test(text)?'done':'';
+    const update=text.match(/(?:改期到?|改到|改成|推到|推迟到|延到|延期到|提前到|改为)(.*)$/);
+    const cancel=/取消|不去|不用|没有了|推迟|改期|延期|撤销|忘记|忘了|清除|别再记/.test(text);
+    if(!named&&!update&&!outcome)return;
+    if(!named&&!update&&!/^(?:我|已经|我已经|终于|我终于)?(?:通过了|过了|没通过|没过|考完了|考过了|面完了|已完成|完成了|考上了)[呀啦哇！!。]*$/.test(text))return;
+    const today=mind.day(t),rows=mind.appointments(s,today);
+    const date=(update?update[1]:text).match(dateWord)?.[0];
+    const before=update?text.slice(0,update.index).match(dateWord)?.[0]:date;
+    const target=dateOf(date,t),previous=dateOf(before,t);
+    const clarify=()=>say(['head_tilt','你说的是哪一天的哪件事呀？']);
+    if(date&&!target||before&&!previous)return clarify();
+    let candidates=rows.filter(p=>(!named||p.event===named)&&(!before||p.day===previous));
+    if(outcome&&!update&&!cancel){
+      if(!named||candidates.length>1)candidates=candidates.filter(p=>p.day===today);
+      if(!named&&candidates.length>1){
+        const last=candidates.filter(p=>p.pm&&t>=p.sentAt&&t-p.sentAt<15*60000)
+          .sort((a,b)=>b.sentAt-a.sentAt)[0];
+        if(last)candidates=[last];
+      }
+      if(candidates.length>1)return clarify();
+      if(!candidates.length)return;
+      const item=candidates[0];
+      mind.setAppointments(s,rows.filter(p=>p!==item));
+      mind.noteDay(s,outcome,t,item.event);
+      if(outcome==='passed'){
+        const joy=feeling(s,t,'分享喜讯');
+        mind.intent(s,t,'celebrate',{duration:35,emotion:'happy'});
+        return say(joy.quiet?['slow_blink','听见啦，替你开心。靠在一起庆祝一下吧。']:
+          ['joy_turn','太好啦！我也开心得转圈圈。']);
+      }
+      if(outcome==='missed'){
+        feeling(s,t,'需要安慰');
+        mind.intent(s,t,'comfort_owner',{explicit:true,duration:180});
+        return say(comfort[s.pet.breed]);
+      }
+      return say(['stretch','辛苦啦，一起伸个懒腰吧。']);
+    }
+    if(cancel&&(!update||!date)){
+      if(!named&&!update)return;
+      if(candidates.length!==1&&!/所有|全部/.test(text))return clarify();
+      mind.setAppointments(s,rows.filter(p=>!candidates.includes(p)));
+      return say(['slow_blink','嗯，我不会再提醒啦。']);
+    }
+    if(!date||!target||/没有|别记|不需要|不想|不用|昨天|成绩|结果/.test(text))return;
+    if(update&&(candidates.length>1||!named&&!candidates.length||before&&!candidates.length))return clarify();
+    const event=named||candidates[0].event;
+    const existing=rows.find(p=>p.event===event&&p.day===target);
+    if(update&&existing&&existing!==candidates[0])return clarify();
+    if(!existing){
+      const next=update?rows.filter(p=>p!==candidates[0]):rows;
+      if(next.length>=24)return say(['head_tilt','日程记满啦，先帮我整理一下好吗？']);
+      mind.setAppointments(s,[...next,{event,day:target,at:t}]);
+    }else mind.setAppointments(s,rows);
+    mind.intent(s,t,'comfort_owner',{explicit:true});
+    if(distress.test(text)){
+      feeling(s,t,'需要安慰');
+      return say(comfort[s.pet.breed],false);
+    }
+    if(!update&&date==='明天')return say(['rub','明天'+event+'呀。今晚陪你早点休息。'],false);
+    return say(['slow_blink','记下这一天啦，到时候给你加油！']);
+  }
   // Let an explicit invitation go through immediately, including a repeat.
   // An open-ended invitation alternates the two little routines.
   function personalCue(s, text, t) {
@@ -198,6 +282,8 @@
     }
     if (/^请?(?:你|能不能)?(?:(?:我?想|好想)?听听?(?:猫咪|你)?的?)?(?:给我)?(?:来|打)?个?(?:呼噜+|咕噜咕噜|purr)(?:声|一下|一会儿)?(?:吧|好吗|吗|呀)?[？~]*$/i.test(cleaned))
       return { cmd: 'purr' };
+    const note=schedule(s,text,t,say);
+    if(note)return note;
     if (
       /^(请|帮我|你)?(忘记|忘了|取消|清除|撤销|别再记)/.test(cleaned) &&
       !/^(忘了|忘记)(吃饭|喝水|带伞)/.test(cleaned)
@@ -205,35 +291,6 @@
       return say(
         forget(s, cleaned) ? ['slow_blink', '好，这件事以后不提啦。'] : ['head_tilt', '你想取消哪件约定呀？']
       );
-    }
-    // A reschedule replaces the previous day; a vague postponement clears it.
-    // Prefer the date AFTER “改到” even if the previous date occurs first.
-    const update=cleaned.match(/(?:改期到?|改到|改成|推到|推迟到|延到|延期到|提前到|改为)(.*)$/);
-    const subject=cleaned.match(appointments)?.[0]||s.appointment?.event;
-    const date=(update?update[1]:cleaned).match(/今天|明天|后天|(?:下|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}月\d{1,2}[日号]/)?.[0];
-    if(subject&&date&&(update||appointments.test(cleaned)&&date!=='明天')&&
-       !/取消|不去|不用|没有|如果|假如|可能|朋友|同事|他|她|是不是|吗|几号|[?？]/.test(text)){
-      const day=mind.day(t);
-      let target=day+['今天','明天','后天'].indexOf(date);
-      if(/周|星期/.test(date)){
-        const weekStart=day-(new Date(t).getDay()+6)%7;
-        target=weekStart+'一二三四五六日'.indexOf(date.slice(-1).replace('天','日'))+(date.startsWith('下')?7:0);
-        if(target<day&&!date.startsWith('这'))target+=7;
-      }else if(date.includes('月')){
-        const [month,dayOfMonth]=date.match(/\d+/g).map(Number),year=new Date(t).getFullYear();
-        let stamp=Date.UTC(year,month-1,dayOfMonth);
-        if(stamp<day*86400000)stamp=Date.UTC(year+1,month-1,dayOfMonth);
-        target=new Date(stamp).getUTCMonth()===month-1&&dayOfMonth>=1?stamp/86400000:-1;
-      }
-      if(target>=day&&target<=day+365){
-        s.appointment={day:target,event:subject,at:t};
-        mind.intent(s,t,'comfort_owner',explicit);
-        return say(['slow_blink','记下这一天啦，到时候给你加油！']);
-      }
-    }
-    if (appointments.test(text) && /取消|不去|不用|没有了|推迟|改期|延期/.test(text)) {
-      if (s.appointment && text.includes(s.appointment.event)) s.appointment = null;
-      return say(['slow_blink', '嗯，我不会再提醒啦。']);
     }
     const nickname = cleaned.match(
       /^(?:以后|你可以|记得)?(?:就)?叫我([\p{L}\p{N}·]{1,12}?)(?:吧|就好|好了)?$/u
@@ -272,12 +329,6 @@
     }
     if (/先睡|睡吧|睡觉/.test(text) && /等我叫|叫你再醒/.test(text) && !negated.test(text))
       return { cmd: 'sleep', wait: true };
-    const event = /明天/.test(text) && text.match(appointments)?.[0];
-    if (event && !/不用|取消|不去|没有|如果|假如|可能|朋友|同事|他|她/.test(text)) {
-      s.appointment = { day: mind.day(t) + 1, event, at: t };
-      mind.intent(s, t, 'comfort_owner', explicit);
-      return say(['rub', `明天${event}呀。今晚陪你早点休息。`], false);
-    }
     const cue = s.promises?.find(
       (p) =>
         p.cue === cleaned && tricks.includes(p.action) && core.getBreedToolActions(breed).includes(p.action)

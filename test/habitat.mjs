@@ -13,7 +13,8 @@ const {makeFurniture}=await import('../mobile/furnishings.js');
 const {cottage,blocks}=await import('../mobile/cottage.js');
 const {stagePixelRatio}=await import('../renderer/framing.js');
 const layout=H.clean(H.fresh());
-assert.equal(layout.items.length,33);
+assert.equal(layout.items.length,35);
+assert(layout.items.some(f=>f.type==='fetchBird')&&layout.items.some(f=>f.type==='birdBowl'));
 assert.equal(H.rooms.length,6);
 assert.deepEqual(H.clean(layout),layout);
 const initial={x:0,z:.4};
@@ -77,7 +78,8 @@ let count=0,frames=0;
 for(const [i,breed] of core.BREEDS.entries()){
   const s=core.createState(breed.id);
   const dog=breed.species==='dog';
-  const choices=H.choices(layout,s.pet,initial,28);
+  const choices=H.choices(layout,s.pet,initial,Object.keys(H.catalog).length);
+  assert.deepEqual(H.choices(layout,s.pet,initial),choices.slice(0,12));
   assert.equal(choices.some(f=>f.type==='litter'),!dog);
   assert.equal(choices.find(f=>f.type==='fridge').use,dog?'sniff':'high');
   assert.equal(choices.find(f=>f.type==='tree').use,dog?'sniff':'climb');
@@ -169,7 +171,7 @@ assert.equal(upgraded.config.bedding,'auto');
 assert.equal(upgraded.config.floatBedding,'off');
 assert.equal(upgraded.config.habitat.items.length,layout.items.length);
 session.saveConfig({littleWorld:true,bedding:'off',floatBedding:'always',experience:{quality:'fine'}});
-assert.equal(platform.preferences({quality:'bad'}).quality,'auto');
+assert.equal(platform.preferences({quality:'bad'}).quality,'fine');
 for(const touch of [true,false]){
   const values=['battery','auto','fine'].map(q=>stagePixelRatio(412,891,3,touch,q));
   assert(values[0]<values[1]&&values[1]<values[2]);

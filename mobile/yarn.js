@@ -4,6 +4,26 @@ import {floorLift} from './floorContact.js';
 import {RollingBall} from './rolling.js';
 
 const H=globalThis.QPetHabitat;
+const snap=v=>Math.round(20*v)/20;
+
+// The ball has line of sight to its starting spot throughout a pass.
+// Work back along that segment when the end lies on a doorstep or a paw.
+export function rollEnd(layout,ball,walkers=[]){
+  const item=layout.items.find(f=>f.id===ball.item.id);
+  if(!item||item.type!==ball.item.type||H.gap(item,ball.item)>.001||item.y)return null;
+  const p=ball.point(),dist=H.gap(item,p);
+  if(!Number.isFinite(dist)||dist<.045)return null;
+  const track=H.toyTrack(layout,item);
+  for(let i=0;i<Math.min(40,Math.ceil(dist/.04));i++){
+    const k=.04*i/dist;
+    const goal={...item,x:snap(p.x+k*(item.x-p.x)),z:snap(p.z+k*(item.z-p.z))};
+    if(!H.gap(item,goal)||!H.valid(layout,goal)||!track.clear(item,goal))continue;
+    if(walkers.some(w=>w.at.y<.38&&H.gap(w.at,goal)<(w.space?.radius||.29)+track.radius+.025))continue;
+    if(walkers[0]&&!walkers[0].space.approach(walkers[0].at,goal))continue;
+    return goal;
+  }
+  return null;
+}
 
 // A pass borrows the exact piece of furniture the animal walked up to.
 // The layout stays immutable while the ball rolls, even during a save.
@@ -70,6 +90,25 @@ export class YarnGame {
     this.pad.focus({preventScroll:true});
     return true;
   }
+  settle(){
+    const h=this.ui.home,ball=this.ball,layout=h?.layout;
+    if(!layout?.items.includes(ball.item)||!this.api.saveLayout||!this.api.homeLayout)return;
+    const draft=this.api.homeLayout();
+    if(draft.kind!==layout.kind)return;
+    const next=rollEnd(draft,ball,[h.walk,...(h.company?.others||[]).map(m=>m.walk)]);
+    if(!next)return;
+    Object.assign(draft.items.find(f=>f.id===next.id),next);
+    const commit=ok=>{
+      if(!ok||layout!==h.layout||!layout.items.includes(ball.item))return;
+      // Floor navigation intentionally ignores rolling toys. Update just
+      // their anchor, retaining pending journeys and other room state.
+      Object.assign(ball.item,{x:next.x,z:next.z});
+      if(this.ball!==ball&&!h.tools?.open&&h.world?.furniture?.has(next.id))h.world.position(ball.item);
+    };
+    const saved=this.api.saveLayout(draft);
+    if(saved?.then)saved.then(commit).catch(()=>{});
+    else commit(saved);
+  }
   finish(immediately=false){
     if(!this.group)return;
     if(this.active){
@@ -79,6 +118,7 @@ export class YarnGame {
       document.body.classList.remove('playing-yarn');
       const {hits,item}=this.ball;
       this.api.playYarn(false,hits,'yarn',item.id);
+      this.settle();
       if(hits&&!immediately)this.ui.toast('一起接了 '+hits+' 次球');
       this.returning=this.shell.quaternion.clone();
       this.mix=1;
@@ -110,7 +150,8 @@ export class YarnGame {
       if(!this.mix)return this.finish(true);
       const k=smooth(0,1,this.mix);
       this.shell.quaternion.identity().slerp(this.returning,k);
-      this.place(ball.point(ball.x*k,ball.start+(ball.z-ball.start)*k),k);
+      const p=ball.point(),item=ball.item;
+      this.place({x:item.x+(p.x-item.x)*k,z:item.z+(p.z-item.z)*k,y:0},k);
       return;
     }
     const {x,z,hits}=ball;

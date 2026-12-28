@@ -38,6 +38,16 @@ export function homeGesture(p,g,actor,anim){
     p.bowlReach=g.reach;p.bowlSurface=g.surface;
     p.yaw*=1-p.dine;p.tilt*=1-p.dine;
     p.smile+=.27*smooth(.76,.96,u);
+    if(g.taste==='new'&&!g.bitten){
+      const sniff=pulse(u,.108,.108);
+      p.snuffle+=.32*sniff;p.earL+=.14*sniff;p.pupil+=.12*sniff;
+    }
+    if(g.taste==='favorite'&&g.bitten){
+      const savor=pulse(u,.37,.12)+pulse(u,.87,.12);
+      p.smile+=.28*savor;p.eyes*=1-.35*savor;p.earR+=.16*savor;
+      if(actor.rig?.S?.dog)p.wag+=.36*savor*sin(13*g.elapsed);
+      else p.tailFan+=.15*savor;
+    }
     return;
   }
   if(g.use==='heard'){

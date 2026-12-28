@@ -11,7 +11,8 @@ const { capabilities, preferences, night } = platform;
 const prefs = preferences();
 assert.deepEqual(preferences({sound:42, purr:false, volume:183, secret:'x'}, {purr:true, volume:'1'}), {...prefs, volume:100});
 assert.equal(preferences(prefs,{volume:-12.2}).volume,0);
-assert.ok(night(prefs,new Date(2026, 1, 1, 23)));
+assert.ok(!night(prefs,new Date(2026, 1, 1, 23)));
+assert.ok(night(preferences({quietNight:true}),new Date(2026, 1, 1, 23)));
 assert.ok(!night(prefs,new Date(2026, 1, 1, 9)));
 for (const os of ['win32', 'darwin', 'android', 'ios']) {
   const p = capabilities(os);
@@ -60,7 +61,7 @@ const prompt = context.makeMessages(cat, 'awake', '解锁', lunch, env, 45, 45, 
 assert.ok(env.experience.remindCare);
 assert.doesNotMatch(prompt[0].content,/已关闭日常关心/);
 assert.equal(preferences({score:'lake'}).score,'auto');
-const work=preferences({quietStart:'13:25',quietEnd:'14:15'});
+const work=preferences({quietNight:true,quietStart:'13:25',quietEnd:'14:15'});
 assert.equal(night(work,new Date(2026,1,1,13,24)),false);
 assert.equal(night(work,new Date(2026,1,1,13,25)),true);
 assert.equal(night(work,new Date(2026,1,1,14,15)),false);

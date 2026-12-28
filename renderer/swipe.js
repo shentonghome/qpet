@@ -2,6 +2,10 @@
 // canvases keep their own gestures. Do not turn the lift into a tap.
 export function swipePages(panel, change, excluded='input,select,textarea,button,a,canvas,dialog,[role=slider]',preview){
   let origin,blocked=0;
+  // Settings has a live neighbouring sheet. Move it on the first deliberate
+  // horizontal samples, while still requiring a full stroke to turn the page.
+  // The welcome carousel has no such preview and retains its own threshold.
+  const slop=preview?2:24,vertical=preview?5:19;
   const cancel=()=>{if(origin?.swipe)preview?.cancel();origin=null;};
   panel.addEventListener('pointerdown',e=>{
     // The 340ms guard only belongs to the synthetic click of the finger
@@ -13,8 +17,8 @@ export function swipePages(panel, change, excluded='input,select,textarea,button
   panel.addEventListener('pointermove',e=>{
     if(!origin||origin.id!==e.pointerId)return;
     const x=e.clientX-origin.x,y=e.clientY-origin.y;
-    if(!origin.swipe&&Math.abs(y)>19&&Math.abs(y)>Math.abs(x))return cancel();
-    if(Math.abs(x)>24&&Math.abs(x)>Math.abs(y)*1.35){
+    if(!origin.swipe&&Math.abs(y)>vertical&&Math.abs(y)>Math.abs(x))return cancel();
+    if(Math.abs(x)>slop&&Math.abs(x)>Math.abs(y)*1.35){
       if(!origin.swipe)try{panel.setPointerCapture(e.pointerId);}catch{}
       origin.swipe=true;
     }
@@ -32,7 +36,7 @@ export function swipePages(panel, change, excluded='input,select,textarea,button
     const dx=e.clientX-start.x,dy=e.clientY-start.y;
     if(start.swipe)blocked=performance.now()+340;
     const min=e.timeStamp-start.at<280?32:Math.min(72,panel.clientWidth*.16);
-    if(Math.abs(dx)<min||Math.abs(dx)<1.45*Math.abs(dy)){preview?.cancel();return;}
+    if(!start.swipe&&preview||Math.abs(dx)<min||Math.abs(dx)<1.45*Math.abs(dy)){preview?.cancel();return;}
     blocked=performance.now()+340;
     e.preventDefault();
     change(dx<0?1:-1);

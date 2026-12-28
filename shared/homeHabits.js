@@ -87,6 +87,9 @@ function cleanPosition(record,layout,breed){
     const level=record.perch.level;
     r.perch={id,type,x,z,q,level:Number.isInteger(level)&&level>=0&&level<3?level:0};
     r.ground=ground;
+    const rest=record.rest;
+    if(!record.goal&&['lie','loaf','loaf_paws','curl','sit','chin_rest','slow_blink','listen'].includes(rest?.action)&&
+      Number.isFinite(rest.left)&&rest.left>0)r.rest={action:rest.action,left:Math.min(60,rest.left)};
   }else if(r.y>.001||record.perch){
     if(ground)Object.assign(r,ground);
     r.y=0;
@@ -102,6 +105,11 @@ function cleanPosition(record,layout,breed){
       if(goal.swift===true)r.goal.swift=true;
       const face=point(goal.face);
       if(face)r.goal.face=face;
+      const order=record.order,site=point(order?.site);
+      if(f&&['dish','water','waterBowl'].includes(f.type)&&order?.item===f.id&&
+         order.kind===kind&&order.breed===breed&&site&&Number.isFinite(order.site.q)&&
+         Number.isSafeInteger(order.revision)&&order.revision>=0&&Number.isSafeInteger(order.token)&&order.token>=0)
+        r.order={item:f.id,kind,breed,revision:order.revision,token:order.token,site:{...site,q:order.site.q}};
     }
   }
   return r;

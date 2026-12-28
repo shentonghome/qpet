@@ -1,5 +1,6 @@
 import * as T from './three.js';
 import {daylight,portraitLight,windowKey} from './daylight.js';
+import {bindDaylight} from './windowLight.js';
 
 const v=value=>({value});
 const plane=`
@@ -53,6 +54,7 @@ uniform sampler2D source,depthMap,light;
 uniform vec2 pixel,planes,resolveOffset;
 uniform vec4 style;
 uniform float bloom;
+uniform vec2 samples;
 float depthAt(vec2 p){
   float z=textureLod(depthMap,p,0.).r;
   return planes.x*planes.y/max(.0001,planes.y*(1.-z)+z*planes.x);
@@ -73,7 +75,8 @@ void main(){
     float sum=1.;
     vec2 d=vec2(.99,.12);
     for(int i=0;i<10;i++){
-      vec2 p=tap+d*pixel*(coc*sqrt((float(i)+.5)*.1));
+      if(float(i)>=samples.x)break;
+      vec2 p=tap+d*pixel*(coc*sqrt((float(i)+.5)/samples.x));
       float keep=smoothstep(-.24,-.055,(depthAt(p)-z)/max(z,.3));
       vec4 neighbor=textureLod(source,p,0.);
       float weight=keep*(1.+.66*max(max(neighbor.r,neighbor.g),neighbor.b));
@@ -89,14 +92,15 @@ void main(){
     float ao=0.;
     vec2 d=vec2(.955,.296);
     for(int i=0;i<5;i++){
-      vec2 p=d*pixel*radius*(.34+.165*float(i));
+      if(float(i)>=samples.y)break;
+      vec2 p=d*pixel*radius*(.34+.66*float(i)/(samples.y-1.));
       vec2 dz=(vec2(z)-vec2(depthAt(tap+p),depthAt(tap-p)))/max(.27,z*.11);
       float bend=smoothstep(.006,.21,dz.x+dz.y);
       vec2 occ=smoothstep(vec2(.012),vec2(.18),dz)*(1.-smoothstep(vec2(.32),vec2(1.63),dz));
       ao+=bend*(occ.x+occ.y);
       d=mat2(.362,.932,-.932,.362)*d;
     }
-    rgb*=1.-min(.38,ao*.094)*style.z;
+    rgb*=1.-min(.38,ao*.47/samples.y)*style.z;
   }
   vec3 halo=texture2D(light,tap).rgb;
   rgb+=halo*bloom*(1.-min(1.,dot(rgb,vec3(.135))));
@@ -120,7 +124,7 @@ export class PortraitLens{
     this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
     this.blur=pass(filter,{source:v(null),stepUV:v(new T.Vector2()),extract:v(0)});
     this.out=pass(compose,{source:v(null),depthMap:v(null),light:v(null),pixel:v(new T.Vector2()),
-      planes:v(new T.Vector2()),resolveOffset:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11)});
+      planes:v(new T.Vector2()),resolveOffset:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11),samples:v(new T.Vector2(10,5))});
     this.supported=renderer.capabilities.isWebGL2;
     this.hdr=this.supported&&renderer.extensions.has('EXT_color_buffer_float');
     this.samples=new Map();
@@ -157,18 +161,22 @@ export class PortraitLens{
     const enabled=this.supported&&!floating&&!economy&&(rich||!mobile||!!room)&&
       !(camera.userData.focus?.amount>.003&&!room);
     const u=portraitLight.value;
-    u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,room?.warmth||0,0);
-    windowKey.value.set(day.key,day.dusk?.46:.67,-.4).normalize();
+    u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,0,0);
+    if(room)windowKey.value.set(day.key,day.dusk?.69:1,-1.08).normalize();
+    else windowKey.value.set(day.key,day.dusk?.46:.67,-.4).normalize();
     room?.sunlight.capture(r,room);
     if(!enabled){
       if(this.frame)this.free();
       if(room?.glass.length)for(const glass of room.glass)glass.material.uniforms.blend.value=0;
-      r.render(scene,camera);return;
+      bindDaylight(room);
+      try{r.render(scene,camera);}finally{if(room)bindDaylight();}
+      return;
     }
     const {x:w,y:h}=r.getDrawingBufferSize(this.size);
     if(!w||!h)return;
     this.resize(w,h,rich,mobile,room);
     const prev=r.getRenderTarget();
+    bindDaylight(room);
     try{
       u.w=1;
       if(room?.glass.length)room.silvering.draw(r,scene,camera,room);
@@ -182,15 +190,19 @@ export class PortraitLens{
         r.setRenderTarget(this.b);r.render(this.blur,this.camera);
       }
       const c=this.out.material.uniforms;
+      // Small mobile displays need fewer depth pairs and bokeh taps.
+      // Keep counts constant while zooming so sampling never pops.
+      const fine=quality==='ultra';
+      c.samples.value.set(mobile?(fine?7:5):10,mobile?(fine?3:2):5);
       c.source.value=this.frame.texture;c.depthMap.value=this.frame.depthTexture;
       c.light.value=this.b.texture;
       c.bloom.value=effect?(room?(day.night?.097:day.dusk?.112:.087):.058):0;
       c.pixel.value.set(1/w,1/h);c.planes.value.set(camera.near,camera.far);
       const distance=room?room.range/room.scale:camera.position.length();
-      c.style.value.set(distance,room?.aperture&&effect?Math.min(14,h*(rich?.009:.005))*room.aperture:0,
+      c.style.value.set(distance,room?.aperture&&effect?Math.min(mobile?10:14,h*(rich?.009:.005))*room.aperture:0,
         room?(rich?1:mobile?0:.75):rich?.39:0,room?.16:0);
       r.setRenderTarget(prev);r.render(this.out,this.camera);
-    }finally{u.w=0;r.setRenderTarget(prev);}
+    }finally{if(room)bindDaylight();u.w=0;r.setRenderTarget(prev);}
   }
   dispose(){
     this.free();

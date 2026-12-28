@@ -767,6 +767,7 @@
       part: PARTS[favorite] || '',
       habits: mind.habits(state, now),
       coaching:mind.lessons(state,now),
+      get daybook(){return mind.dayPages(state);},
       journal: l.memories.slice()
     };
   }
@@ -815,6 +816,7 @@
     const l = state.life,
       day = calendarDay(now);
     const kind = action === 'pat' ? 'pet' : action === 'tease' || toyActions.includes(action) ? 'play' : action;
+    mind.noteDay(state,kind,now);
     if (mind.resolveOffer(state,now,kind))
       remember(state, 'exchange', '第一次回应我的小邀请，我们越来愈有默契了', now);
     (l.lastCare ||= {})[kind] = now;
@@ -886,7 +888,10 @@
       }
     } else {
       const life = state.life || restoreLife(state, now);
-      if (part === 'chin') mind.learn(state, 'chin', now);
+      if (part === 'chin') {
+        mind.learn(state, 'chin', now);
+        mind.noteDay(state,'chin',now);
+      }
       life.touches[part] = (life.touches[part] || 0) + 1;
       if (shy && (part === 'head' || part === 'chin')) {
         touch.style = 'shy';
@@ -913,6 +918,7 @@
       info.say = clingy ? '唔……再摸一下下。' : dog ? '呜……醒啦。' : '呼噜……';
     }
     if (!info.over) {
+      if(!isPat&&['head','chin','body'].includes(part))mind.reassure(state,now);
       const life = lifeSummary(state, now);
       touch.favorite = life.favorite === part && state.life.touches[part] >= 3;
       touch.familiarity = life.familiarity;

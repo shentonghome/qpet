@@ -34,7 +34,7 @@
       delete pet.behavior;
       delete pet.arrival;
       delete pet.journal;
-      if (!privateCopy) for (const field of ['memory','chatHistory','preferences','recentEvents','corrections','ownerDay','appointment','promises','behavior','intent','pendingOffer','answeredOffer'])
+      if (!privateCopy) for (const field of ['memory','chatHistory','preferences','recentEvents','corrections','ownerDay','appointment','appointments','daybook','promises','behavior','intent','pendingOffer','answeredOffer'])
         delete pet[field];
     }
     return copy;

@@ -18,9 +18,96 @@ export class HomeLife {
     this.last=new Map();
     this.reset();
   }
-  reset(){this.cue=null;this.follow=null;this.lastChange=0;this.notice=null;}
+  reset(){
+    this.cue=null;this.follow=null;this.lastChange=0;this.notice=null;
+    this.intent=null;this.guest=null;
+  }
+  // A visitor and an animal watching it have different lifetimes. The
+  // visitor can finish its own flight while a call owns the animal's body.
+  depart(item,target,plan,options,source){
+    plan=plan||options.windowPlan;
+    if(source==='call'||source==='trip'){
+      if(source==='trip'&&this.intent)this.intent.phase='cancelled';
+      return;
+    }
+    if(!plan?.sill){
+      if(this.intent)this.intent.phase='cancelled';
+      return;
+    }
+    if(this.intent?.plan===plan&&this.intent.phase==='paused'){
+      this.intent.phase='going';
+      return;
+    }
+    const h=this.home;
+    const seat=item&&{id:item.id,type:item.type,x:item.x,z:item.z,q:item.q};
+    this.intent={phase:'going',plan,seat,target,breed:h.ui.snapshot().state.pet.breed};
+    this.guest={start:h.age,subject:item?.id,sill:plan.sill};
+  }
+  event(kind,detail){
+    const intent=this.intent,h=this.home;
+    if(!intent)return;
+    if(kind==='call'&&['going','active','paused'].includes(intent.phase)){
+      if(!this.guest||this.guest.shooAt!=null||h.age-this.guest.start>=8.4){
+        intent.phase='cancelled';return;
+      }
+      intent.phase='paused';intent.after=Infinity;
+    }else if(kind==='arrive'&&detail.source==='call'&&intent.phase==='paused'){
+      intent.after=h.age+2.65;
+    }else if(kind==='cancel'&&intent.phase==='going'){
+      intent.phase='cancelled';
+    }else if(kind==='suspend'){
+      this.guest=null;intent.phase='cancelled';
+    }
+  }
+  validWindow(){
+    const h=this.home,i=this.intent;
+    if(!i||!this.guest||this.guest.shooAt!=null||h.age-this.guest.start>=8.4)return false;
+    const {state:s,weather}=h.ui.snapshot(),sill=i.plan.sill;
+    if(s.pet.breed!==i.breed||s.sick||s.sleeping||s.doze||s.preferences?.quiet||s.pendingOffer||
+      weather?.isDay===false||H.habits.sky(weather)==='rain'||!H.windows.includes(sill))return false;
+    if(!i.seat)return h.walk.space.free(i.target)&&h.walk.space.clear(i.target,i.plan.near);
+    const f=h.layout.items.find(f=>f.id===i.seat.id);
+    return !!f&&['type','x','z','q'].every(k=>f[k]===i.seat[k])&&
+      !h.layout.items.some(o=>o.on===f.id)&&H.habits.windowFor(f)===sill;
+  }
+  tickWindow(){
+    const h=this.home,i=this.intent,g=this.guest;
+    if(!g||!i||i.phase==='active')return;
+    const t=h.age-g.start;
+    if(t>=(g.shooAt??8.4)+1.75)this.guest=null;
+    if(!['going','paused'].includes(i.phase))return;
+    if(this.validWindow())return;
+    const walking=i.phase==='going';
+    i.phase='cancelled';
+    if(walking&&h.trip?.source==='autonomy')h.stopRoute('visitor-left');
+  }
+  returnToWindow(){
+    const i=this.intent,h=this.home;
+    if(i?.phase!=='paused'||h.age<i.after||h.calls.pending||h.walk.moving)return false;
+    if(!this.validWindow()){i.phase='cancelled';return false;}
+    const {state, llm}=h.ui.snapshot();
+    const item=i.seat&&h.layout.items.find(f=>f.id===i.seat.id);
+    const from=h.walk.ground||h.walk.at;
+    const route=item?h.walk.space.approach(from,item):h.walk.space.route(from,i.target,.73);
+    if(!route){i.phase='failed';return false;}
+    const length=route.reduce((d,p,j)=>d+H.gap(p,j?route[j-1]:from),0);
+    const remaining=8.4-(h.age-this.guest.start);
+    if(remaining<length*.7+(item?1.36:.54)||state.stats.energy<32||llm?.busy||
+       C.mind.meeting(state,Date.now())){
+      i.phase='cancelled';return false;
+    }
+    const ok=item?h.move(item,null,null,false,{story:i.plan}):
+      h.move(null,i.target,()=>this.start(i.target,'watch',i.plan)||null,false,{windowPlan:i.plan});
+    if(!ok)i.phase='failed';
+    return !!ok;
+  }
   get story(){
     const e=this.home.effect;
+    if(!e?.script&&this.guest){
+      const g=this.guest,elapsed=this.home.age-g.start;
+      if(elapsed<(g.shooAt??8.4)+1.75)
+        return {id:'windowGuest',sill:g.sill,subject:g.subject,elapsed,shooAt:g.shooAt};
+    }
     if(!e?.script)return;
     return {id:e.script.id,subject:e.item.id,elapsed:this.home.age-e.start,duration:e.duration,
       beat:e.beat,beatAge:this.home.age-e.start-e.beatStart,shooAt:e.shooAt,sill:e.script.sill,
@@ -36,6 +123,7 @@ export class HomeLife {
     return this.cue&&Date.now()-this.cue.at<30000?this.cue.kind:undefined;
   }
   listen(actor,dt){
+    if(this.guest)this.tickWindow();
     const note=this.notice;
     if(!note||actor.habitatGesture||actor.stroll||actor.mods.sleeping)return;
     const {state,config}=this.home.ui.snapshot();
@@ -87,10 +175,8 @@ export class HomeLife {
       const point=d=>({x:sill.x+sill.nx*d,z:sill.z+sill.nz*d,face:sill});
       const goal=point(1.27),near=point(.693);
       if(!h.walk.space.free(goal)||!h.walk.space.clear(goal,near))continue;
-      if(h.move(null,goal,()=>{
-        const plan={...H.habits.script('sill'),sill,ground:true,near};
-        return this.start(goal,'watch',plan)||null;
-      }))return true;
+      const plan={...H.habits.script('sill'),sill,ground:true,near};
+      if(h.move(null,goal,()=>this.start(goal,'watch',plan)||null,false,{windowPlan:plan}))return true;
     }
     return false;
   }
@@ -104,29 +190,43 @@ export class HomeLife {
       if(h.walk.perch||[0,1,2,3].some(i=>!h.walk.space.clear(p,{
         x:p.x+.105*Math.cos(i*Math.PI/2),z:p.z+.105*Math.sin(i*Math.PI/2)})))plan=H.habits.script('sunny');
     }
-    const [first,seconds]=plan.beats[0];
+    const watching=plan.id==='sill'&&this.intent?.plan===plan;
+    if(watching&&(this.intent.phase!=='going'||!this.validWindow()))return false;
+    const elapsed=watching?h.age-this.guest.start:0;
+    let beat=0,beatStart=0;
+    while(beat<plan.beats.length-1&&beatStart+plan.beats[beat][1]<=elapsed)beatStart+=plan.beats[beat++][1];
+    const [first,span]=plan.beats[beat],seconds=Math.max(.15,span+beatStart-elapsed);
     const pose=safe(s,first,Date.now())?first:'sit';
     if(plan.ground)h.api.homeMotion(pose,seconds);
     else if(!h.api.visitPlace(item.id,pose,seconds))return false;
     this.last.set(s.pet.breed+'/'+plan.id,h.age);
     h.readMemory();
-    h.effect={item,use,script:plan,start:h.age,duration:plan.duration,beat:0,beatStart:0,breed:s.pet.breed,
-      signals:0,action:pose};
+    if(watching)this.intent.phase='active';
+    h.effect={item,use,script:plan,start:h.age-elapsed,duration:plan.duration,beat,beatStart,breed:s.pet.breed,
+      signals:watching?[.35,1.75,5.5,8.4].filter(t=>t<elapsed).length:0,action:pose};
     h.emit?.('story',{story:plan.id,item:item.id,sill:plan.sill});
     return true;
   }
   stop(){
     const h=this.home,e=h.effect;
     if(e?.use==='ball'&&e.item)h.world.position(e.item);
+    if(e?.script&&this.intent?.plan===e.script&&this.intent.phase==='active'){
+      this.intent.phase='cancelled';this.guest=null;
+    }
     h.effect=null;
     if(e?.script)h.emit?.('storyEnd',{story:e.script.id,item:e.item.id,shoo:e.shooAt!=null});
     this.follow=null;
   }
   shoo(x,y){
     const h=this.home,e=h.effect;
+    if(this.guest&&e?.script?.id!=='sill'&&this.guest.shooAt==null&&h.world.traces?.shoo(x,y)){
+      this.guest.shooAt=h.age-this.guest.start;
+      this.tickWindow();h.ui.foley?.('dove-wings');return true;
+    }
     if(e?.script?.id!=='sill'||e.shooAt!=null||!h.world.traces?.shoo(x,y))return false;
     if(e.pursuit&&h.walk.moving)h.walk.interrupt();
     e.shooAt=h.age-e.start;
+    if(this.guest)this.guest.shooAt=e.shooAt;
     e.duration=e.shooAt+2.65;
     e.beat=e.script.beats.length-1;e.beatStart=e.shooAt;
     h.ui.foley?.('dove-wings');h.api.homeMotion('look_back',2.65);
@@ -180,6 +280,9 @@ export class HomeLife {
   }
   finish(e){
     const h=this.home;
+    if(e.script&&this.intent?.plan===e.script&&this.intent.phase==='active'){
+      this.intent.phase=e.shooAt==null?'complete':'cancelled';this.guest=null;
+    }
     this.stop();
     if(!e.script||e.shooAt!=null||h.calls.pending||h.api.homeMind()&&h.ui.snapshot().llm?.busy)return;
     // At most one connected journey. A route always goes through the real
@@ -197,6 +300,7 @@ export class HomeLife {
     }
   }
   continueTrip(){
+    if(this.returnToWindow())return true;
     const job=this.follow,h=this.home;
     if(!job||h.age<job.after)return false;
     this.follow=null;

@@ -158,7 +158,11 @@ export class Craft{
     this.cast(g,x,y,z,w,h,d,col,rx,ry,rz,Math.min(r,w*.499,h*.499,d*.499));
   }
   e(x,y,z,w,h,d,col,rx=0,ry=0,rz=0,hi=false){
-    const g=cached(hi?'berry':'seed',()=>new T.SphereGeometry(.5,hi?22:10,hi?14:7));
+    // All silhouettes in a border batch share one distance to the house.
+    // A five-centimetre petal beyond the fence was as costly as a cushion.
+    const fine=hi||!this.distant,small=Math.max(w,h,d)<.289;
+    const g=fine?cached(hi?'berry':'seed',()=>new T.SphereGeometry(.5,hi?22:10,hi?14:7)):
+      cached(small?'bud':'bush',()=>new T.SphereGeometry(.5,small?5:8,small?3:5));
     this.cast(g,x,y,z,w,h,d,col,rx,ry,rz);
   }
   c(x,y,z,w,h,d,col,taper=1,n=14,rx=0,ry=0,rz=0){

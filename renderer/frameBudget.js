@@ -2,31 +2,53 @@ export function styleFor(prefs,c,inRoom){
   return c?.floating?prefs.floatingQuality:inRoom||c?.worldActive?prefs.worldQuality:prefs.quality;
 }
 
-// Count presented frames, not vsync callbacks. Ignore startup, suspend,
-// compilation stalls and the intentionally slow settings background.
+// A requested refresh rate is not a measured frame rate. A panel may be
+// running in a lower mode, or the WebView may only receive 60 callbacks/s.
+export function foregroundRate(quality,refresh,thermal=0){
+  if(thermal>=2||quality!=='ultra')return 60;
+  return refresh>=88?90:60;
+}
+
+// Count frames submitted by the renderer. Never feed a deliberate pause
+// or an idle overlay's slow cadence into the room's resolution controller.
 export class FrameBudget{
   scale=1;
+  bins=new Uint16Array(81);
   begin(mode,quality){
     const key=mode+'-'+quality;
     if(this.key===key)return false;
-    this.key=key;this.room=mode==='world';this.scale=1;this.simple=false;this.clear();return true;
+    this.key=key;this.room=mode==='world';this.scale=1;this.simple=false;
+    this.quality=quality;this.retries=0;this.clear();return true;
   }
-  clear(){this.seconds=0;this.count=0;this.good=0;}
-  sample(dt,limited){
-    if(!(dt>0&&dt<.26)||limited){this.clear();return false;}
+  clear(){this.seconds=0;this.count=0;this.good=0;this.bins.fill(0);}
+  sample(dt,limited,target=60,thermal=0){
+    if(!(dt>0&&dt<.26)||limited){
+      if(this.count||this.good)this.clear();
+      return false;
+    }
+    this.bins[Math.min(80,Math.round(dt*1000))]++;
     this.seconds+=dt;
     this.count++;
-    if(this.seconds<3.8)return false;
+    if(this.seconds<2.4)return false;
     const fps=this.count/this.seconds,old=this.scale,simple=this.simple;
-    this.good=fps>28?this.good+1:0;
-    if(fps<22){
-      // Reflections, snowfall and the shadow pass yield before the pet does.
+    let p95=0,n=0;
+    while(p95<80&&(n+=this.bins[p95])<this.count*.95)p95++;
+    this.bins.fill(0);
+    this.fps=fps;this.p95=p95;
+    const stable60=target>60&&fps>=57&&fps<=62&&p95<=19;
+    const aim=stable60?60:target;
+    const late=fps<aim*.91||p95>1550/aim;
+    const ceiling=thermal>=3?.76:thermal>=2?.88:1;
+    const floor=this.quality==='ultra'?.76:.68;
+    this.good=!late&&fps>=aim*.96&&p95<=1260/aim&&thermal<2?this.good+1:0;
+    if(late||old>ceiling||thermal>=2&&this.room&&!simple){
       if(this.room&&!simple)this.simple=true;
-      else this.scale=Math.max(.68,old-.16);
-    }
-    if(this.good>=3){
+      else this.scale=Math.max(floor,Math.min(ceiling,old-(fps<aim*.65?.16:.08)));
+      if(old!==this.scale||simple!==this.simple)this.retries=Math.min(6,this.retries+1);
+    }else if(this.good>=3+this.retries){
       if(old<1)this.scale=Math.min(1,old+.08);
       else this.simple=false;
+      if(!this.simple&&this.scale===1)this.retries=0;
       this.good=0;
     }
     this.seconds=this.count=0;

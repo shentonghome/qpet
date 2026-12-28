@@ -162,6 +162,10 @@ function rememberVisitor(s,breed,guest,outcome,now){
     typeof guest!=='string'||!Object.hasOwn(platform.guests,guest)||
     typeof outcome!=='string'||!Object.hasOwn(endings,outcome)||!Number.isFinite(now))return false;
   visitors.set(s,{guest,outcome,at:now});
+  if(['settle','surprise'].includes(outcome))core.mind.recover(s,now,outcome==='settle');
+  if(guest==='dove'&&['watched','chased','startled'].includes(outcome)||
+     !episodes[guest]&&!tasks[guest]&&['settle','surprise'].includes(outcome))
+    core.mind.noteDay(s,outcome,now);
   return true;
 }
 function visitorMemory(s,t){

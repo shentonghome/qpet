@@ -1,6 +1,7 @@
 import * as T from '../three.js';
 import {coatPlan} from '../miniDetail.js';
 import {paintedRGB,portraitLight,windowKey} from '../daylight.js';
+import {houseUniforms,peltLight} from '../windowLight.js';
 import { V, TAU, PI, clamp, lerp } from '../math.js';
 const { sin, cos, abs, sqrt, max, pow, min } = Math;
 
@@ -18,7 +19,8 @@ export function devonCurl({x,y,z}, out) {
 export function makeStudio(S, transfer) {
   const density = S.density ?? .34;
   const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},
-    ruffle:{value:new T.Vector4()},season:{value:new T.Vector2()}};
+    ruffle:{value:new T.Vector4()},season:{value:new T.Vector2()},
+    contactFrame:{value:new T.Vector4(0,0,0,1)}};
   const dark = { value: 0 },
     mouth = { value: 0 },
     opening = { value: new T.Vector4() },
@@ -77,6 +79,7 @@ attribute vec3 tint;
  #endif
 #endif
 varying vec3 col,norm,eye,pos,world;
+uniform vec4 contactFrame;
 #ifdef COLLAR
  uniform mat4 bandSpace,bandWorld;
 #endif
@@ -193,9 +196,13 @@ void main(){
  #if defined(TRUNK) || defined(HAIR)
  // The underside of the soft coat flattens progressively against the floor.
  // View-space normals follow the derivative of that compression.
- if(world.y<.085){
-   float compression=exp((world.y-.085)/.085);
-   world.y=.085*compression;
+ // The dollhouse is translated under the host. A visitor's feet may
+ // therefore be well below world zero when the host is on a sofa.
+ float pileHeight=.085*contactFrame.w;
+ float above=world.y-contactFrame.y;
+ if(above<pileHeight){
+   float compression=exp(above/pileHeight-1.);
+   world.y=contactFrame.y+pileHeight*compression;
    vec3 up=viewMatrix[1].xyz;
    norm+=up*dot(up,norm)*(1./max(.04,compression)-1.);
  }
@@ -209,7 +216,9 @@ void main(){
       lightV,
       `
 varying vec3 col,norm,eye,pos,world;
+uniform vec4 contactFrame;
 uniform float night;
+${peltLight}
 uniform float mouth,moodCurve,lipSpan;
 uniform vec4 opening;
 uniform vec3 throat,gleam;
@@ -218,7 +227,8 @@ float blob(vec3 delta,vec3 radii){
  return exp(-dot(scaled,scaled));
 }
 float occlusion(vec3 p){
- float occ=.241*(1.-smoothstep(.0,.191,p.y));
+ vec3 local=(p-contactFrame.xyz)/contactFrame.w;
+ float occ=.241*(1.-smoothstep(.0,.191,local.y));
  occ+=.0*blob(p-gleam+vec3(-.022,.021,.026),vec3(.169,.19,.235));
  occ+=.0*blob(p-gleam+vec3(-.07,.056,.04),vec3(.266,.261,.24));
  #ifndef MUZZLE
@@ -228,7 +238,7 @@ float occlusion(vec3 p){
  float dist=length(h/vec3(1.224,1.053,1.059));
  occ+=.267*(1.-smoothstep(.995,1.294,dist))*smoothstep(.272,.847,-h.y);
  #endif
- occ+=.154*blob(vec3(abs(p.x),p.yz)-vec3(.00,.51,.1),vec3(.21,.607,1.19));
+ occ+=.154*blob(vec3(abs(local.x),local.yz)-vec3(.00,.51,.1),vec3(.21,.607,1.19));
  return min(.69,occ);
 }
 float hash(vec2 p){vec3 p3=fract(p.xyx*vec3(.1031,.1030,.0973));p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
@@ -317,6 +327,10 @@ void main(){
  c+=portraitLight.x*(vec3(1.,.68,.335)*(.051+edgeLight*.59)*golden+
       vec3(.627,.859,1.)*blue*(.035+edgeLight*(.105+.06*moon)));
  c+=vec3(.177,.062,.013)*portraitLight.z*(.35+.65*golden)+vec3(.024,.018,.012)*moon*(1.-shade);
+ if(livingSpace.w>0.){
+   vec3 fixedNormal=(vec4(n,0.)*viewMatrix).xyz;
+   c=houseLight(world*livingSpace.w+livingSpace.xyz,fixedNormal,c,windowKey);
+ }
  #ifdef HAIR
   // White undercoats pick up the window, sky and backlight at once.
   // Roll off bright neutral fibres before conversion, including direct
@@ -331,7 +345,7 @@ void main(){
  #endif
  gl_FragColor=vec4(c,1.);
 }`,
-      { ...brush, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : S.breed==='devon' ? .795 : 1) } },
+      { ...brush,...houseUniforms, night: dark, throat, gleam, mouth, opening, moodCurve, lipSpan: { value: S.dogFace?.[3] || (S.dog ? 1.19 : S.breed==='devon' ? .795 : 1) } },
       { defines: { [style]: 1, GROVE: 1, DEVON_COAT: S.breed==='devon' }, side: T.DoubleSide }
     );
   }

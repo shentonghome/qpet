@@ -77,10 +77,17 @@ export function meadow(mats,rng){
         p.normals.push(Math.round(dx*15111),25000,Math.round(dz*15111));
         p.finishes.push(16);
       }
-      for(const k of [0,2,1,2,3,1,2,4,3,1,2,0,1,3,2,3,4,2])p.i.push(i+k);
+      for(const k of [0,2,1,2,3,1,2,4,3])p.i.push(i+k);
     }
   }
   const mesh=p.group().children[0];mesh.userData.noSun=true;
+  // Thin grass needs no duplicate back-face triangles. Retain both
+  // viewing directions without doubling vertex and index work.
+  const source=mats.china;
+  const grass=new T.ShaderMaterial({vertexShader:source.vertexShader,fragmentShader:source.fragmentShader,
+    defines:{MEADOW:1},uniforms:source.uniforms,vertexColors:true,toneMapped:false,side:T.DoubleSide});
+  mesh.material=grass;
+  mesh.geometry.addEventListener('dispose',()=>grass.dispose());
   return mesh;
 }
 
@@ -88,6 +95,7 @@ export function meadow(mats,rng){
 // stay below the pet's eyes from a low tracking shot.
 export function borders(mats,rng){
   const p=new Craft(mats,'leaf');
+  p.distant=true;
   const colors=['#ffe3a1','#f2a25c','#fffbcd','#ffafa0','#e7c6f0'];
   const bloom=(x,z,n)=>{
     const y=.108+rng()*.24,h=.052+rng()*.056;

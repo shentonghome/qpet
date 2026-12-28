@@ -1,6 +1,7 @@
 // The head socket follows the crown, independent of the ear bones and necklace.
 import { TAU, smooth, V } from '../math.js';
 import { CubicBezierCurve3 } from '../three.js';
+import { hairJewels } from './jewels.js';
 const {sin,cos}=Math;
 export function trimHair(studio,head,face) {
   const {group,oval,velvet,fabric,gold,smoothMat,fur,tube,cream,ivory,sand,mix,S,rgb}=studio;
@@ -48,14 +49,15 @@ export function trimHair(studio,head,face) {
   if(S.outfit.head==='none')return null;
   const bow=S.outfit.head==='bow';
   const wreath=S.outfit.head==='wreath';
-  const x=wreath||york?0:-.54,y=wreath?.87:york?.817:.693;
+  const center=wreath||S.outfit.head==='tiara';
+  const x=center||york?0:-.54,y=center?.87:york?.817:.693;
   const base=group(head,x,y,face.faceZ(x,y)+(york?.12:.065));
   base.rotation.set(-.39,york?0:-.29,york?-.052:.323);
-  if(york&&!wreath)base.scale.setScalar(1.384);
+  if(york&&!center)base.scale.setScalar(1.384);
+  if(center)base.rotation.set(-.48,0,-.037);
   if(wreath){
     // A low crescent fitted between the ear roots. Keep the individual
     // petals under the socket so the existing sleep clearance still works.
-    base.rotation.set(-.48,0,-.037);
     tube(base,[[-.71,-.126,-.14],[-.34,.028,.015],[0,.054,.05],[.33,.024,.015],[.71,-.128,-.14]],
       t=>.027+.006*sin(t*TAU*6),0xc99655,fabric,28,6);
     for(let i=-2;i<=2;i++){
@@ -80,7 +82,7 @@ export function trimHair(studio,head,face) {
     }
     oval(base,0,0,.041,.092,.113,.082,color,velvet,24,18);
     oval(base,0,0,.103,.063,.064,.031,0xffd582,gold,22,15);
-  } else {
+  } else if(S.outfit.head==='flower') {
     for(let i=0;i<7;i++){
       const a=TAU*i/7;
       oval(base,.135*sin(a),.135*cos(a),.02,.082,.135,.051,
@@ -88,6 +90,7 @@ export function trimHair(studio,head,face) {
     }
     oval(base,0,0,.058,.093,.093,.072,0xffbb3f,smoothMat,28,20);
   }
+  hairJewels(studio,base,S.outfit.head);
   // Each small piece has its own orientation. Cache its local corners so
   // that a bow can yield to the floor without lifting the sleeping animal.
   const corners=[];
@@ -104,10 +107,12 @@ export function trimHair(studio,head,face) {
     base.scale.setScalar(scale);
     base.updateWorldMatrix(true,false);
     const m=base.matrixWorld.elements;
-    if(m[13]>.88)return;
+    const floor=studio.brush.contactFrame.value;
+    const height=m[13]-floor.y;
+    if(height>.88*floor.w)return;
     let depth=0;
     for(const p of corners)depth=Math.max(depth,-m[1]*p.x-m[5]*p.y-m[9]*p.z);
-    const contact=.014+depth-m[13];
+    const contact=.014*floor.w+depth-height;
     if(contact<=0)return;
     const squeeze=Math.min(.42,contact/Math.max(.001,depth));
     base.scale.setScalar(scale*(1-squeeze));

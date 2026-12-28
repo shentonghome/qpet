@@ -23,13 +23,14 @@
     }
     const toy=s?.toy,b=H.bounds;
     if(['ball','bird','disc'].includes(toy?.id)&&Number.isFinite(toy.x)&&Number.isFinite(toy.z)&&
-       toy.x>=b.l&&toy.x<=b.r&&toy.z>=b.b&&toy.z<=b.f)life.toy={id:toy.id,x:toy.x,z:toy.z};
+       toy.x>=b.l&&toy.x<=b.r&&toy.z>=b.b&&toy.z<=b.f)life.toy={id:toy.id,x:toy.x,z:toy.z,
+         ...(Number.isInteger(toy.item)&&toy.item>0&&toy.item<=1e7?{item:toy.item}:{})};
     return life;
   }
   function household(source){
     return {cat:roomLife(source?.cat),dog:roomLife(source?.dog)};
   }
-  function change(data,request,keeper,now=Date.now()){
+  function change(data,request,keeper,now=Date.now(),state){
     if(!request||request.kind!==data.habitat?.kind)return false;
     const life=data.household[request.kind],{op,id}=request;
     if(['fireLit','windowOpen','dropIns'].includes(op)&&typeof request.value==='boolean'){
@@ -44,6 +45,9 @@
         away.residents=away.residents.filter(v=>v!==id);
       }
       life.residents=rest;
+    }else if(op==='daybook'){
+      if(!state?.pet||request.breed!==state.pet.breed||!['called','interrupted','sill'].includes(id))return false;
+      core.mind.noteDay(state,id,now);
     }else if(op==='visitor'&&visitors.includes(id)){
       const old=life.wildlife[id];
       const count=Math.min(10000,(old?.count||0)+(!old||now-old.at>45000?1:0));
@@ -62,7 +66,7 @@
     const habitat=H.clean(value?.habitat,kind);
     const otherHabitat=value?.otherHabitat?.kind===other(kind)?H.clean(value.otherHabitat,other(kind)):null;
     const garden=Garden.clean(value?.garden,now,kind);
-    const available={hammock:garden.stock.hammock||0,blossom:garden.stock.blossom||0};
+    const available=Object.fromEntries(Garden.placeables.map(id=>[id,garden.stock[id]||0]));
     const allowed=f=>!Object.hasOwn(available,f.type)||available[f.type]-- > 0;
     for(const layout of [habitat,otherHabitat])if(layout){
       layout.items=layout.items.filter(allowed);

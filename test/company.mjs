@@ -7,6 +7,7 @@ Object.assign(globalThis,{window:globalThis,document:{hidden:false},QPetCore:C,Q
   QPetLocale:locale,QPetPlatform:{night:()=>false}});
 const {House}=await import('../mobile/house.js');
 const {Company}=await import('../mobile/company.js');
+const {greetDistance}=await import('../mobile/companyPlay.js');
 const {Journey}=await import('../mobile/journey.js');
 const {Calls}=await import('../mobile/invitation.js');
 const {PetAnimator}=await import('../renderer/animator.js');
@@ -85,14 +86,18 @@ function testHouse(id,view=0,size=.89){
   return {h:home,c,a,w,join,frame,until,call,detail,social};
 }
 try{
+  const greeting=visits=>greetDistance({record:{visits,pet:{personality:'clingy'}}});
+  assert.ok(greeting(0)>greeting(3)&&greeting(3)>greeting(6)&&greeting(6)===greeting(100));
   for(const [i,id] of breeds.entries()){
     for(const other of breeds){
       if(id===other)continue;
       const {join,c,h,call,until,w,detail,social}=testHouse(id,0,i%2===0?1:.79);
       const m=join(other);
+      m.invited=true;
       until(()=>c.pair?.kind==='greet',34);
       until(()=>social.length>0);
       assert.equal(social[0].game,'greet');
+      assert.ok(social[0].invited&&!m.invited);
       assert.ok(H.gap(w.at,m.at)>.72&&H.gap(w.at,m.at)<1.19,detail());
       const neighbor={x:m.at.x,z:m.at.z};call(neighbor);
       assert.ok(H.gap(m.at,w.at)>.54,detail());

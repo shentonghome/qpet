@@ -1,8 +1,9 @@
 import {Vector3,Quaternion,Euler} from '../renderer/three.js';
 import {clamp,lerp,smooth} from '../renderer/math.js';
-import {atTime,doorstep,flight,putDown,throwAim,toySize,toySpace} from './toss.js';
+import {atTime,catchDisc,doorstep,flight,putDown,throwAim,toySize,toySpace} from './toss.js';
 import {floorLift} from './floorContact.js';
 import {props} from './toyModels.js';
+import {turnTo} from './companyWalk.js';
 
 const {atan2,sin,cos,hypot,PI}=Math;
 const H=globalThis.QPetHabitat;
@@ -10,6 +11,7 @@ const gap=(a,b)=>hypot(a.x-b.x,a.z-b.z);
 const yawTo=(a,b)=>atan2(b.x-a.x,b.z-a.z);
 const wrap=a=>atan2(sin(a),cos(a));
 const grip=['ball','disc','bird'];
+const furniture={ball:'fetchBall',disc:'fetchDisc',bird:'fetchBird'};
 const t=s=>globalThis.qpetI18n?.t(s)||s;
 const create=(tag,cls,text)=>{
   const el=document.createElement(tag);
@@ -51,9 +53,11 @@ export class Retrieve {
   }
   get active(){return this.phase!=='off';}
   get held(){return this.carry||0;}
+  get player(){return this.guest?.actor||this.actor;}
+  get runner(){return this.guest?.walk||this.h.walk;}
   context(){
     if(!this.active)return null;
-    return {id:this.id,phase:this.phase,round:this.score,heldBy:this.held>.5?this.breed:null,
+    return {id:this.id,phase:this.phase,round:this.score,heldBy:this.held>.5?this.player.breed:null,
       toy:{x:this.point.x,z:this.point.z},returnTo:{...this.source}};
   }
   controls(){
@@ -126,10 +130,11 @@ export class Retrieve {
     this.count.textContent=this.score;
     this.panel.dataset.phase=phase;
   }
-  open(id='ball'){
+  open(id='ball',item){
     const h=this.h,{state:s,config:c,actor:a}=this.ui.snapshot();
     if(!grip.includes(id)||this.active||!s||!a||c.floating||c.docked||c.paused||c.settingsOpen||
       document.hidden||h.game.active||h.book.open||h.tools.open||!this.ui.stage(true))return false;
+    if(item&&(!h.inRoom||item.type!==furniture[id]||!h.layout.items.includes(item)))return false;
     if(s.sleeping||s.waking||s.sick||s.doze||s.stats.energy<16||h.inRoom&&
         (h.walk.inTray||h.walk.airborne||h.supper?.swallowing)){
       this.ui.toast(t('先歇一会儿吧'));return false;
@@ -139,14 +144,15 @@ export class Retrieve {
     this.actor=a;
     this.breed=s.pet.breed;this.dog=!!a.rig.S.dog;
     this.kind=h.layout.kind;this.layout=h.layout;
-    this.id=id;this.size=toySize(id,this.breed,this.dog);
+    this.id=id;this.item=item;this.size=toySize(id,this.breed,this.dog);
     this.meter=a.avatar.dimensions().meter;
-    this.reach=clamp(a.avatar.dimensions().step*(this.dog?2.27:2.11)+this.hold(),.34,.505);
+    this.reach=this.reachFor(a);
     this.time=this.score=this.carry=this.orbit=this.rise=0;
+    this.bound=null;
     this.nookAt={x:(a.nookAt?.x||0)*this.meter,z:(a.nookAt?.z||0)*this.meter};
     this.angle=this.world?h.walk.heading:a.petYaw||0;
     this.point=this.source={...this.at()};
-    this.track=toySpace(this.world?h.layout:null,this.size.radius);
+    this.track=toySpace(this.world?h.layout:null,this.size.radius,[],item);
     this.room=this.world?h.walk.space:this.aisle();
     this.skin(this.id,this.size);
     this.close.setAttribute('aria-label',t('结束抛接'));
@@ -159,8 +165,10 @@ export class Retrieve {
       if(h.observing)h.observe(false);
       h.interrupt();
       h.company?.signal('fetch',this.at());
-      h.world.offset.set(0,0,0);
-      if(h.focus&&h.focus!==true)h.focus=false;
+      if(!h.world.free){
+        h.world.offset.set(0,0,0);
+        if(h.focus&&h.focus!==true)h.focus=false;
+      }
     }
     h.api.homeIntent();
     h.api.homeMotion('stand',18);
@@ -172,6 +180,7 @@ export class Retrieve {
     return this.active;
   }
   hold(){return this.size.radius*(this.id==='disc'?.78:this.id==='bird'?.46:.62);}
+  reachFor(actor){return clamp(actor.avatar.dimensions().step*(actor.rig.S.dog?2.27:2.11)+this.hold(),.34,.505);}
   cue(kind){
     const p=this.point,at=this.at(),yaw=this.viewYaw();
     const dx=p.x-at.x,dz=p.z-at.z;
@@ -184,7 +193,7 @@ export class Retrieve {
     const dir=camera.getWorldDirection(new Vector3());
     return atan2(-dir.x,-dir.z);
   }
-  at(){return this.world?this.h.walk.at:this.nookAt;}
+  at(){return this.world?this.runner.at:this.nookAt;}
   aisle(){
     return {free:p=>hypot(p.x,p.z)<.49,route:(a,b)=>[b]};
   }
@@ -200,7 +209,7 @@ export class Retrieve {
     if(!source)return this.blocked();
     this.source=source;
     const old=this.world&&this.h.api.household?.()?.toy;
-    if(old?.id===this.id&&this.track.free(old)){
+    if(old?.id===this.id&&(!old.item||old.item===this.item?.id)&&this.track.free(old)){
       const pick=doorstep(this.room,this.track,at,old,this.reach);
       if(pick){
         this.point={x:old.x,z:old.z,y:0};
@@ -211,13 +220,62 @@ export class Retrieve {
       }
     }
     if(old)this.record(null);
+    if(this.item){
+      const pick=doorstep(this.room,this.track,at,this.item,this.reach);
+      if(!pick)return this.blocked();
+      this.source={x:this.item.x,z:this.item.z};
+      this.point={...this.source,y:0};
+      this.change('prepare','盯紧啦');
+      // Keep the clicked toy in place until the animal has reached it.
+      const ready=()=>this.change('ready');
+      if(gap(pick.point,at)<.053)ready();
+      else if(!this.walk(pick,ready))this.blocked();
+      return;
+    }
     this.point={...source,y:.214};
     this.change('ready');
   }
   record(p){
     if(!this.world||this.h.layout.kind!==this.kind)return;
     const toy=p&&Number.isFinite(p.x)&&Number.isFinite(p.z)?{id:this.id,x:p.x,z:p.z}:null;
+    if(toy&&this.item)toy.item=this.item.id;
     Promise.resolve(this.h.api.homeChange?.({kind:this.kind,op:'toy',toy})).catch(()=>{});
+  }
+  // Reserve both ends before giving a visitor the toy. A resting pet can
+  // stay on the sofa; in a narrow room the original player keeps the turn.
+  offerTurn(best){
+    const c=this.h.company;
+    if(!this.world||this.score%2!==1||!c?.others?.length||!c.floor||this.h.supper?.busy)return;
+    const available=c.others.filter(m=>!m.leaving&&!m.walk.perch&&!m.walk.airborne&&!m.walk.inTray&&
+      !m.fetch&&!m.record.sleeping&&!m.record.sick&&m.record.stats.energy>=18&&
+      (!m.wish||m.wish==='look')&&gap(m.at,this.source)<5.4);
+    for(let i=0;i<available.length;i++){
+      const m=available[(i+(this.score>>1))%available.length];
+      const peers=c.peers(m),space=c.floor(m.walk,peers);
+      const obstacles=peers.filter(w=>gap(w.at,this.source)>.36).map(w=>({...w.at,w:.4,d:.4}));
+      const track=toySpace(this.layout,this.size.radius,obstacles,this.item);
+      const reach=this.reachFor(m.actor);
+      if(!track.free(best.plan.final)||!track.free(this.source))continue;
+      const pick=doorstep(space,track,m.at,best.plan.final,reach);
+      if(!pick||c.occupied(m,pick.point))continue;
+      const drop=doorstep(space,track,pick.point,this.source,reach);
+      if(!drop||c.occupied(m,drop.point))continue;
+      m.walk.interrupt();m.wish=m.target=m.docked=m.facing=null;
+      this.guest=m;m.fetch=this;m.play('stand',40);
+      this.reach=reach;this.room=space;this.track=track;
+      best.pick=pick;best.jump=null;
+      return;
+    }
+  }
+  releaseTurn(){
+    const m=this.guest;
+    if(!m)return;
+    if(m.fetch===this){
+      m.fetch=null;m.due=this.h.age+3;
+      if(m.actor.habitatGesture?.id==='retrieve')m.actor.habitatGesture=null;
+      if(this.owns){m.walk.interrupt();m.target=null;this.owns=false;}
+    }
+    this.guest=null;this.reach=this.reachFor(this.actor);this.room=this.h.walk.space;
   }
   throw(dx,dy,ms,yaw=this.viewYaw()){
     if(!this.readyToThrow())return false;
@@ -232,7 +290,11 @@ export class Retrieve {
       const others=this.h.company?.others||[];
       const guests=others.filter(m=>!m.leaving&&m.at&&gap(m.at,this.point)>.5)
         .map(m=>({x:m.at.x,z:m.at.z,w:.42,d:.42}));
-      this.track=toySpace(this.layout,this.size.radius,guests);
+      this.track=toySpace(this.layout,this.size.radius,guests,this.item);
+      if(this.id==='disc'&&this.dog&&aim.tap){
+        const forward=yawTo(at,this.point);
+        aim.x=sin(forward);aim.z=cos(forward);aim.lob=true;
+      }
     }
     let best=null;
     // Taps pick an open lane. A swipe keeps the supplied heading, including
@@ -241,24 +303,28 @@ export class Retrieve {
     for(const yawShift of (aim.tap?[0,.87,-.87,1.63,-1.63,PI]:[0])){
       const a={...aim,x:aim.x*cos(yawShift)+aim.z*sin(yawShift),z:aim.z*cos(yawShift)-aim.x*sin(yawShift)};
       const plan=flight(this.id,this.point,a,this.track,weather||{},!this.world,guard);
+      const jump=this.id==='disc'&&this.world&&this.dog&&s.stats.energy>=32&&
+        catchDisc(plan,this.actor,this.h.walk,this.track,this.size,this.h.company?.others,this.item);
       for(let n=plan.frames.length-1;n>=0;n-=7){
         const last=plan.frames[n];
         if(last.y>.019)continue;
         const pick=doorstep(this.room,this.track,at,last,this.reach);
         if(!pick)continue;
-        const score=gap(last,this.source)-Math.abs(yawShift)*.19;
+        const score=gap(last,this.source)-Math.abs(yawShift)*.19+(jump?1.93:0);
         if(!best||score>best.score){
           const step=plan.duration/(plan.frames.length-1);
           plan.frames.length=n+1;plan.duration=n*step;plan.final=last;
           plan.events=plan.events.filter(e=>e.frame<=n);
-          best={a,plan,pick,score};
+          best={a,plan,pick,score,jump};
         }
         break;
       }
       if(best&&best.score>(this.world?1.35:.48))break;
     }
     if(!best||best.plan.frames.length<2){this.blocked();return false;}
+    this.offerTurn(best);
     this.plan=best.plan;this.catchAt=best.pick;this.aim=best.a;
+    this.bound=best.jump&&this.h.walk.intercept(best.jump);
     this.departed=this.waiting=false;
     this.eventAt=0;
     this.record(this.plan.final);
@@ -271,7 +337,18 @@ export class Retrieve {
     const key=++this.epoch;
     if(this.world){
       this.owns=true;
-      const ok=this.h.goTo(route.point,{swift:this.phase!=='prepare',yaw:route.yaw,
+      const stalk=!this.player.rig.S.dog&&this.phase==='fly';
+      if(this.guest){
+        const m=this.guest,c=this.h.company;
+        const path=c.floor(m.walk,c.peers(m)).route(m.at,route.point,.02);
+        const ok=!!path&&c.to(m,route.point,{route:path,swift:true,stalk,yaw:route.yaw,arrive:()=>{
+          if(key!==this.epoch||!this.active||this.guest!==m)return;
+          this.owns=false;done();
+        }});
+        if(!ok)this.owns=false;
+        return ok;
+      }
+      const ok=this.h.goTo(route.point,{swift:this.phase!=='prepare',stalk,yaw:route.yaw,
         onArrive:()=>{
           if(key!==this.epoch||!this.active)return;
           this.owns=false;done();
@@ -327,16 +404,17 @@ export class Retrieve {
     const at=this.at();
     const d=gap(at,this.source);
     if(d<.289||d>.542||this.phase==='call'){
-      const p=putDown(this.track,at,this.world?this.h.walk.heading:this.angle,this.reach);
+      const p=putDown(this.track,at,this.world?this.runner.heading:this.angle,this.reach);
       if(!p)return this.blocked();
       this.source=p;
     }
     this.point={...this.source,y:0};
-    this.drop={reach:gap(at,this.source)};
+    this.drop={reach:gap(at,this.source),tease:!this.recovery&&this.player.breed==='tuxedo'&&this.score%3!==2};
     this.change('drop','给你呀');
   }
   win(){
     this.carry=0;
+    this.releaseTurn();
     if(!this.recovery){
       this.score++;
       this.h.api.retrieveDone?.(this.id);
@@ -354,7 +432,7 @@ export class Retrieve {
     if(kind==='call'){
       // A room call changes the destination of a return. A furniture call
       // takes precedence: leave the toy on the floor before climbing up.
-      if(this.held>.5&&!detail.item){
+      if(this.held>.5&&!detail.item&&!this.guest){
         this.carry=1;
         this.change('call','来接我吧');
       }else this.finish(true);
@@ -369,15 +447,18 @@ export class Retrieve {
   finish(save=false){
     if(!this.active)return;
     const h=this.h;
-    if(this.world&&save&&!this.readyToThrow()){
-      const p=this.held>.5?putDown(this.track,this.at(),h.walk.heading,this.reach):this.point;
+    if(this.world&&save&&!this.readyToThrow()&&this.phase!=='prepare'){
+      const p=this.held>.5?putDown(this.track,this.at(),this.runner.heading,this.reach):this.point;
       this.record(p&&this.track.free(p)?p:this.source);
-    }else if(this.world)this.record(null);
+    }else if(this.world&&this.phase!=='prepare')this.record(null);
     if(!this.world&&h.nookWalk?.places){
       h.nookWalk.places.set(this.breed,{x:this.nookAt.x/this.meter,z:this.nookAt.z/this.meter});
     }
     this.epoch++;
     this.phase='off';
+    this.releaseTurn();
+    if(this.bound&&!this.bound.launched&&h.walk.sequence[0]===this.bound)h.walk.interrupt();
+    this.bound=null;
     if(this.owns&&h.trip?.source==='trip')h.stopRoute('retrieve');
     this.owns=false;
     this.finger&&this.letGo();
@@ -385,7 +466,7 @@ export class Retrieve {
     this.recovery=false;this.carry=0;
     this.panel.hidden=true;
     document.body.classList.remove('retrieving');
-    this.actor=null;
+    this.actor=this.item=null;
     this.layer?.dispose();this.layer=null;this.meshKey=null;
     this.checkAt=0;this.idle=null;
     if(!save)h.api.homeMotion('stand',2.2);
@@ -400,24 +481,43 @@ export class Retrieve {
       this.finish(true);return;
     }
     this.dt=dt=clamp(dt,.001,.09);this.elapsed+=dt;this.time+=dt;
+    if(this.guest&&(this.guest.leaving||!h.company.others.includes(this.guest)||
+       this.owns&&!this.guest.walk.moving||this.elapsed>31))return this.finish(true);
     if(this.readyToThrow()&&this.elapsed>55){this.finish();return;}
+    if(this.phase==='ready'&&this.item||this.phase==='won')this.point.y=.214*smooth(0,.414,this.elapsed);
     if(this.phase==='fly'){
       const {plan}=this,at=atTime(plan,this.elapsed);
       this.point=at;
+      const bound=this.bound;
+      if(bound&&!bound.launched&&(!bound.age||Math.abs(bound.age-this.elapsed)>.046)){
+        // A newly occupied lane can delay the preparation. Never stretch a
+        // delayed jump to follow a disc that has already passed overhead.
+        if(h.walk.sequence[0]===bound)h.walk.interrupt();
+        this.bound=null;
+      }
+      if(this.bound){
+        const until=this.elapsed-bound.catchPlan.contact;
+        this.carry=smooth(-.053,.049,until);
+        if(until>=.049){
+          this.carry=1;
+          this.change('grab','找到啦');
+          this.cue('fetchDrop');
+        }
+      }
       if(plan.events[this.eventAt]?.frame<=at.frame){
         while(plan.events[this.eventAt]?.frame<=at.frame)this.eventAt++;
         this.cue(this.id==='ball'?'bounce':this.id==='bird'?'chirpToy':'fetchDrop');
       }
-      const release=this.dog?.245:.394;
+      const release=this.player.rig.S.dog?.245:.394;
       const start=Math.max(release,plan.duration-gap(this.catchAt.point,this.at())/(this.world?1.4:.75)-.31);
-      if(!this.departed&&this.elapsed>=Math.min(start,plan.duration)){
+      if(!this.bound&&!this.departed&&this.elapsed>=Math.min(start,plan.duration)){
         this.departed=true;
         if(!this.walk(this.catchAt,()=>{
           if(this.phase==='fly')this.waiting=true;
           else this.grab();
         }))return this.blocked();
       }
-      if(this.elapsed>=plan.duration){
+      if(!this.bound&&this.elapsed>=plan.duration){
         if(this.waiting)this.grab();
         else this.change('chase','盯紧啦');
       }
@@ -434,7 +534,16 @@ export class Retrieve {
     // or replacing the toy with an unrelated accessory halfway through.
     a.homeRoute=a.action;
     const at=this.at();
-    let angle=this.world?h.walk.heading:this.angle;
+    if(this.guest){
+      const watch=this.held>.46?at:this.point;
+      turnTo(h.walk,watch,dt);
+      a.homeYaw=h.walk.heading;
+      a.habitatGesture={use:'home',id:'retrieve',elapsed:this.time,ready:1,
+        watch:clamp(((watch.y||0)-.22)/Math.max(.42,gap(h.walk.at,watch)),-.62,.46),
+        look:clamp(wrap(yawTo(h.walk.at,watch)-h.walk.heading),-.51,.51),eager:.15};
+      a=this.player;
+    }
+    let angle=this.world?this.runner.heading:this.angle;
     if(this.readyToThrow()&&!a.stroll&&!h.walk.moving){
       const delta=wrap(yawTo(at,this.point)-angle),turn=clamp(delta,-dt*4.51,dt*4.51);
       angle=wrap(angle+turn);
@@ -448,11 +557,13 @@ export class Retrieve {
     }
     a.homeYaw=angle;
     const grab=this.phase==='grab',drop=this.phase==='drop';
-    const u=clamp(this.elapsed/(grab?(this.dog?1.06:1.35):.95));
+    const tease=drop&&this.drop.tease;
+    const u=clamp((this.elapsed-(tease?.74:0))/(grab?(a.rig.S.dog?1.06:1.35):.95));
     let dip=0;
-    if(grab||drop){
+    if(grab&&!this.bound||drop){
       dip=smooth(grab?.12:.018,.466,u)*smooth(.965,.595,u);
       this.carry=grab?smooth(.443,.574,u):smooth(.602,.485,u);
+      if(tease&&!u)dip=.57*sin(this.elapsed*PI/.74)**2;
     }
     const aim=this.phase==='fly'?atTime(this.plan,this.elapsed+.14):this.point;
     const dx=aim.x-at.x,dz=aim.z-at.z;
@@ -460,8 +571,8 @@ export class Retrieve {
     const reach=grab?this.catchAt.reach:drop?this.drop.reach:this.reach;
     const step=a.avatar.dimensions().step;
     if(a.stroll){
-      a.stroll.retrieve=this.held>.5;
-      if(!a.stroll.retrieve&&this.phase==='fly')a.stroll.watch=watch;
+      a.stroll.retrieve=this.held>.5||!!this.bound&&a.stroll.retrieve;
+      if(!this.bound&&!a.stroll.retrieve&&this.phase==='fly')a.stroll.watch=watch;
     }else if(this.phase!=='call'){
       const stance=this.readyToThrow()||this.phase==='fly'&&!this.departed;
       a.habitatGesture={use:'home',id:'retrieve',elapsed:this.time,ready:smooth(0,.38,this.time),
@@ -470,18 +581,25 @@ export class Retrieve {
         eager:stance?.52+.43*cos(5*this.time):grab?smooth(.455,.02,u):0,
         reach:(reach-this.hold())/step,surface:Math.max(.082,this.size.bottom+.029)/step};
     }
-    if(this.phase==='grab'&&u>=1)this.bring();
+    if(grab&&this.bound&&!h.walk.moving){
+      this.bound=null;this.bring();
+    }else if(grab&&!this.bound&&u>=1)this.bring();
     else if(this.phase==='drop'&&u>=1)this.win();
     if(!this.active)return;
     // The opening throw and chase share a wide shot. During a return,
     // frame the mouth rather than an invisible, obsolete landing point.
     const focus=this.held>.53?at:aim,dist=gap(at,focus),dy=Math.max(0,(focus.y||0)-.49);
-    const behind=wrap(this.catchAt?.yaw||0);
-    const arc=grab?1:this.phase==='chase'||this.phase==='fly'?
+    const returning=this.phase==='back'||drop||this.readyToThrow();
+    const behind=wrap(returning?(drop||this.readyToThrow()?yawTo(at,this.source):this.drop?.yaw||0):
+      this.catchAt?.yaw||0);
+    const arc=returning||grab?1:this.phase==='chase'||this.phase==='fly'?
       smooth(1.53,.29,dist)*smooth(.19,.64,this.elapsed):0;
     const turn=smooth(1.4,2.88,Math.abs(behind))*arc;
     const blend=1-Math.exp(-dt*5);
-    this.orbit=lerp(this.orbit,turn*Math.sign(behind)*1.33,blend);
+    // Keep the handle beside the animal even when the return approach
+    // faces away. Do not cross the whole screen at the +/-pi boundary.
+    const side=Math.abs(behind)>2.83&&Math.abs(this.orbit)>.14?Math.sign(this.orbit):Math.sign(behind);
+    this.orbit=lerp(this.orbit,turn*side*1.39,blend);
     this.rise=lerp(this.rise,.24*turn,blend);
     this.shot={orbit:this.orbit,rise:this.rise,anchor:{x:lerp(at.x,focus.x,.405),z:lerp(at.z,focus.z,.405),
       y:.31+dy*.44},radius:Math.max(.635,.394+dist*.54,.48+dy*.68)};
@@ -501,8 +619,9 @@ export class Retrieve {
       this.idle=null;
       if(saved&&grip.includes(saved.id)){
         const size=toySize(saved.id,h.actor.breed,!!h.actor.rig.S.dog);
-        if(toySpace(h.layout,size.radius).free(saved)){
-          this.idle={...saved,size};
+        const item=saved.item&&h.layout.items.find(f=>f.id===saved.item&&f.type===furniture[saved.id]);
+        if((!saved.item||item)&&toySpace(h.layout,size.radius,[],item).free(saved)){
+          this.idle={...saved,size,item};
           this.skin(saved.id,size);
         }else{
           h.api.homeChange?.({kind:h.layout.kind,op:'toy',toy:null});
@@ -518,19 +637,27 @@ export class Retrieve {
     if(this.active||!this.idle||!this.layer?.root.visible)return false;
     const p=this.layer.toy.getWorldPosition(new Vector3()).project(this.ui.snapshot().camera);
     if(p.z<-1||p.z>1||hypot((p.x+1)*innerWidth/2-x,(1-p.y)*innerHeight/2-y)>30)return false;
-    return this.open(this.idle.id);
+    return this.open(this.idle.id,this.idle.item);
   }
   frame(camera){
     const h=this.h,saved=!this.active&&this.atRest();
     if(!this.active&&!saved)return;
     const world=!!saved||this.world;
-    const a=world?h.actor:this.actor;
+    const a=saved?h.actor:this.player;
     const {root,toy,shadow}=this.layer;
-    const size=saved?saved.size:this.size,m=a.avatar.dimensions().meter;
+    const size=saved?saved.size:this.size,m=world?h.actor.avatar.dimensions().meter:this.meter;
     const id=saved?saved.id:this.id,p=saved||this.point;
     if(world&&!h.world.group.visible){root.visible=false;return;}
+    const placed=saved?saved.item:this.item;
+    if(placed){
+      const original=h.world.furniture?.get(placed.id);
+      if(!saved&&this.phase==='prepare'&&h.walk.perch){
+        root.visible=false;return;
+      }
+      if(original)original.visible=false;
+    }
     root.visible=true;
-    const reveal=saved?1:smooth(.066,.332,this.time);
+    const reveal=saved||placed?1:smooth(.066,.332,this.time);
     toy.scale.setScalar(size.scale*reveal);
     root.scale.setScalar(1/m);
     if(world)root.position.copy(h.world.group.position);

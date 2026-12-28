@@ -21,6 +21,7 @@ export function outsideLight(config,kind,now=Date.now()){
   return {condition:kind||'',isDay:w.data?.isDay};
 }
 export function daylight(weather,hour){
+  hour??=weather?.hour;
   if(!Number.isFinite(hour)){const now=new Date();hour=now.getHours()+now.getMinutes()/60;}
   const condition=typeof weather==='string'?weather:weather?.condition||'';
   const night=weather?.isDay===false||(weather?.isDay!==true&&(hour>=19.5||hour<5.7));

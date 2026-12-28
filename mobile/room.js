@@ -3,9 +3,10 @@ import {welcomeTint} from '../renderer/atmosphere.js';
 import {House} from './house.js';
 import {Wildlife} from './wildlife.js';
 import {Retrieve} from './retrieve.js';
-import {Scrapbook} from './scrapbook.js';
+import {CameraMode} from './scrapbook.js';
 import {NookWalk} from './nookWalk.js';
 import {charm} from './charms.js';
+import {glyph} from './roomIcons.js';
 import {places,placeImage} from '../renderer/places.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
 
@@ -26,7 +27,7 @@ function attachNest(api,ui,nook) {
     const next=mode==='plain'||(!meeting&&config.littleWorld)||config.floating||config.docked||config.paused||
       !Object.hasOwn(places,place)?null:place;
     const plain=config.experience?.quality==='battery';
-    nook.dress(config.nestOrnaments===false?null:next,plain);
+    nook.dress(next,plain);
     backdrop.dataset.frost=config.nestFrost||'soft';
     if(shown!==next){
       shown=next;
@@ -57,17 +58,24 @@ export function attachRoom(api, state, ui) {
   room.id = 'room';
   room.innerHTML = `
     <div class="room-top">
+      <button type="button" id="cameraMode" aria-label="摄影" title="摄影">${glyph('camera')}</button>
       <button type="button" id="roomProfile" aria-label="伙伴状态">
         <img alt=""><span><b translate="no"></b><small></small></span>
       </button>
       <button type="button" id="roomHeart" aria-label="心有灵犀">${charm('heart')}<span>心有灵犀</span><i></i></button>
-      <button type="button" id="roomPreferences" aria-label="设置">${icon('settings')}</button>
+      <button type="button" id="roomMute" title="静音" aria-label="静音">${glyph('volume-2')}</button>
+      <button type="button" id="roomPreferences" aria-label="设置" title="设置">${icon('settings')}</button>
     </div>
     <div class="room-rail">
       <button type="button" id="worldMode">${charm('home')}<span>小小世界</span></button>
       <button type="button" id="places" aria-label="房间与花园">${charm('home')}<span>暖炉客厅</span><i></i></button>
-      <button type="button" id="overview" aria-label="俯瞰房间">${charm('view')}</button>
+      <button type="button" id="roomFriends" aria-label="约朋友来玩" title="约朋友来玩">${icon('friends')}</button>
+      <button type="button" id="cineMode" aria-label="电影模式" title="电影模式" aria-pressed="false">${glyph('clapperboard')}</button>
       <button type="button" id="watchWorld" title="安静观察" aria-label="安静观察" aria-pressed="false">${charm('watch')}<span>观察</span></button>
+    </div>
+    <div class="room-lenses">
+      <button type="button" id="findPet" aria-label="找回伙伴" title="找回伙伴">${glyph('crosshair')}</button>
+      <button type="button" id="overview" aria-label="俯瞰房间" title="俯瞰房间">${charm('view')}</button>
     </div>
     <div class="room-games">
       <button type="button" id="furnish" aria-label="布置">${charm('brush')}<span>布置</span></button>
@@ -77,7 +85,7 @@ export function attachRoom(api, state, ui) {
     <div id="yarnHint"></div>
     <nav class="room-actions" aria-label="互动">
       <button id="roomFeed" type="button">${icon('feed')}<span>喂饭</span></button>
-      <button id="roomMenu" type="button">${icon('hand')}<span>互动</span></button>
+      ${api.desktop?'<button id="roomMenu" type="button">'+icon('hand')+'<span>互动</span></button>':''}
       <button id="roomChat" type="button">${icon('chat')}<span>聊天</span></button>
     </nav>
     <div id="floatTouch"></div>
@@ -99,7 +107,7 @@ export function attachRoom(api, state, ui) {
     water.type = 'button';
     water.innerHTML = charm('water')+'<span>喝水</span>';
     feed.after(water,profile);
-    $('#roomMenu svg').outerHTML = charm('paw');
+    profile.after($('#worldMode'));
     $('#roomChat svg').outerHTML = charm('chat');
     $('.room-rail').append($('#furnish'));
     $('.room-games').remove();
@@ -122,15 +130,36 @@ export function attachRoom(api, state, ui) {
   }
   // Visiting a room with the camera must never teleport the animal. For
   // close contact, glide back to wherever it actually chose to settle.
-  for(const key of ['roomMenu','roomChat','roomFeed',handheld?'roomWater':'roomProfile']){
+  for(const key of ['roomChat','roomFeed',...(handheld?['roomWater']:['roomProfile','roomMenu'])]){
     $('#'+key).addEventListener('click',()=>{
       const h=ui.home;
       if(!h)return;
       h.calls.cancel();
-      if(h.focus||h.world.offset.lengthSq()>.1)h.recenter();
+      if(h.focus||h.world.free||h.world.offset.lengthSq()>.1)h.recenter();
     },true);
   }
-  $('#roomMenu').onclick = ui.menu;
+  if(!handheld)$('#roomMenu').onclick = ui.menu;
+  const mute=$('#roomMute');
+  function soundIcon(c){
+    const {muted,sound,music}=c.experience;
+    const off=!!muted||!sound&&!music;
+    if(mute.dataset.off===String(off))return;
+    mute.dataset.off=String(off);
+    mute.innerHTML=glyph(off?'volume-x':'volume-2');
+    mute.title=off?'打开声音':'静音';
+    mute.setAttribute('aria-label',mute.title);
+    mute.setAttribute('aria-pressed',String(off));
+  }
+  soundIcon(ui.snapshot().config);
+  api.onConfig(soundIcon);
+  mute.onclick=async()=>{
+    const {sound,music}=ui.snapshot().config.experience;
+    const off=mute.dataset.off==='true';
+    mute.disabled=true;
+    try{
+      await api.saveConfig({experience:{muted:!off,...(off&&!sound&&!music?{sound:true,music:true}:{})}});
+    }finally{mute.disabled=false;}
+  };
   $('#roomChat').onclick = ui.chat;
   profile.onclick = () => profile.getAttribute('aria-expanded')==='true' ? ui.hideHud() : ui.hud();
   $('#roomPreferences').onclick=()=>api.openSettings();
@@ -260,7 +289,9 @@ export function attachRoom(api, state, ui) {
   show(state);
   api.onState(show);
   const house=new House(api,ui,room);
-  house.scrapbook=new Scrapbook(house,ui);
+  $('#findPet').onclick=()=>house.recenter();
+  $('#roomFriends').onclick=()=>house.company.open();
+  house.photo=new CameraMode(house,ui);
   house.retrieve=new Retrieve(house,ui);
   house.wildlife=new Wildlife(house,ui);
   let lastEvent=null;
@@ -281,14 +312,21 @@ export function attachRoom(api, state, ui) {
     if(kind==='suspend'||kind==='resume')lastEvent=null;
     else if(['call','depart','arrive','cancel','story','storyEnd','visitor','fetch'].includes(kind))
       lastEvent={value:{kind,item:detail?.item,subject:detail?.id},until:Date.now()+48000};
-    house.scrapbook.event(kind,detail);
+    // Only an owner-directed arrival counts. A cancelled approach or a
+    // guest returning a toy must never become the active pet's memory.
+    const note=kind==='arrive'&&detail.source==='call'?'called':
+      kind==='call'&&house.retrieve?.active&&!house.retrieve.guest&&house.retrieve.phase==='chase'?'interrupted':
+      kind==='storyEnd'&&detail.story==='sill'&&Number.isFinite(house.wildlife?.sillStart)&&
+        (detail.shoo||house.age-house.wildlife.sillStart>=2.14)?'sill':null;
+    if(note&&house.inRoom&&detail.breed===ui.snapshot().state.pet.breed&&!ui.snapshot().weather?.preview)
+      void api.homeChange({op:'daybook',kind:detail.kind,breed:detail.breed,id:note});
     house.retrieve?.event(kind,detail);
     house.wildlife?.event(kind,detail);
   };
   if(handheld) {
     house.nookWalk=new NookWalk(house,ui);
     attachNest(api,ui,house.nookWalk);
-    $('.room-top').prepend($('#worldMode'),house.pouch);
+    $('#cameraMode').after(house.pouch);
     // Only measure when the card opens or its contents change. Reading
     // layout in the 3D render loop would wake a hidden WebView on every tick.
     const hud=document.getElementById('hud');

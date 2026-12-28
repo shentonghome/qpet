@@ -1,4 +1,9 @@
 @import url("./company.css");
+.touch.index #room :is(#visitList,#catalog) i.tool-tile{display:grid;place-items:center;background:none;color:#6e4734}
+.touch.index #room i.tool-tile svg{width:40px;height:40px;fill:#efad6c}
+.touch.index #room i.tool-tile.fetchBall svg{fill:#f1847b}
+.touch.index #room i.tool-tile.fetchDisc svg{fill:#90ccdf}
+.touch.index #room i.tool-tile.birdBowl svg{fill:#ffd36a}
 
 /* A little wooden camera, an embroidered collar patch and enamel buttons. */
 .touch.index{
@@ -121,6 +126,10 @@
 @keyframes linen-up{from{transform:translateY(28px);opacity:.25}to{transform:translateY(0);opacity:1}}
 .place-page header{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
 .place-page header strong{font-size:18px}
+#roomCalendar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:12px;color:#604438;margin:3px 0 11px}
+#roomCalendar time{font-variant-numeric:tabular-nums}
+#roomCalendar span:first-child{font-weight:700;color:#974933}
+#roomCalendar span:last-child{color:#356873}
 .place-page h3{font-size:15px;margin:17px 0 8px}
 #zoneTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
 .touch.index #room #zoneTiles button{
@@ -236,7 +245,12 @@
 }
 .touch.index #room #editHint #studioTidy[hidden],.touch.index #room #editHint[hidden]{display:none}
 #studioTidy svg{width:21px;height:21px;flex:none}
-#furnitureTools{gap:7px}
+#furnitureTools{gap:7px;flex-wrap:wrap}
+.touch.index #room #studio #furnitureTools button[hidden]{display:none}
+.touch.index #room #studio #studioAlign[aria-pressed=true]{color:#fff9ec;background:#356873;box-shadow:inset 0 2px #2438445c}
+@media(max-width:420px),(min-aspect-ratio:5/4){
+  #studio #furnitureTools .paintStrip{justify-content:center;width:100%}
+}
 #furnitureName{overflow:hidden;text-overflow:ellipsis;max-width:clamp(95px,23vw,150px);white-space:nowrap}
 #catalog.samples{justify-content:center;flex-direction:column;align-items:center;gap:8px;min-height:99px}
 .paintStrip b{margin-right:12px}
@@ -300,7 +314,7 @@
 .touch.index #room :is(#places,#worldMode,#seedBox){min-width:0}
 .touch.index #room :is(#worldMode,#seedBox) svg{flex-shrink:0}
 .touch.index #room.observing :is(.room-top,.room-games,.room-actions,#waypoint),
-.touch.index #room.observing .room-rail>:not(#watchWorld),
+.touch.index #room.observing .room-rail>:not(#watchWorld,#cineMode),
 .touch.index.observing :is(#poopBtn,.poop-btn,#invitation,#bubble.heartbeat,#curiosity,#toolFx,#emote){display:none!important}
 .touch.index #room.observing .room-rail{top:var(--brow);right:var(--edge);left:auto!important}
 .touch.index #room.observing #watchWorld{opacity:.6;transition:opacity .22s;background:#fff4dcda;box-shadow:0 1px 4px #93605038}

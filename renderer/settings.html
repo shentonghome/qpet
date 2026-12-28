@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="./settings.css">
 <link rel="stylesheet" href="./home.css">
 <link rel="stylesheet" href="./adoption.css">
+<link rel="stylesheet" href="./settingsBook.css">
 </head>
 <body>
 <div class="wrap">
@@ -56,6 +57,7 @@
       <h3>换件小饰品</h3>
       <div class="studio-box">
         <div class="turntable">
+          <img id="fittingPortrait" alt="" src="./portraits/siamese.webp">
           <canvas id="fitting" tabindex="0" aria-label="拖动查看不同角度的试穿效果"></canvas>
           <svg viewBox="0 0 75 17" aria-hidden="true"><path d="M3 6Q35 24 72 6M10 4 3 6l3 7m59-9 7 2-3 7"/></svg>
         </div>
@@ -97,10 +99,35 @@
     <div id="diaryBody">
       <div class="bond"><b id="trust"></b><span id="bondScore"></span><progress id="progress" aria-label="本级默契" max="10"></progress></div>
       <div id="physique" hidden>
-        <span><small>体态</small><b id="bodyKind"></b><i aria-hidden="true"></i></span>
-        <span><small id="coatLabel"></small><b id="coatKind"></b><i aria-hidden="true"></i></span>
+        <svg id="petRadar" role="img" viewBox="0 0 180 180" aria-labelledby="radarTitle">
+          <title id="radarTitle">伙伴状态</title>
+          <defs>
+            <linearGradient id="coatTint" x1="0" y1="0" x2="1" y2="1">
+              <stop stop-color="#ffb775"/><stop offset="1" stop-color="#d4444d"/>
+            </linearGradient>
+          </defs>
+          <g id="radarRings" fill="none" stroke="#d9b58b"></g>
+          <polygon id="radarShape" fill="url(#coatTint)" fill-opacity=".7" stroke="#b34738" stroke-width="2" stroke-linejoin="round"></polygon>
+          <g id="radarDots"></g>
+        </svg>
+        <dl id="radarValues">
+          <div><dt>体态</dt><dd id="bodyKind"></dd></div>
+          <div><dt id="coatLabel"></dt><dd id="coatKind"></dd></div>
+          <div><dt>精力</dt><dd id="lifeEnergy"></dd></div>
+          <div><dt>心情</dt><dd id="lifeMood"></dd></div>
+          <div><dt>健康</dt><dd id="lifeHealth"></dd></div>
+        </dl>
       </div>
       <div id="details"></div>
+      <section id="daybook" aria-labelledby="daybookTitle">
+        <h3 id="daybookTitle">我的日记</h3>
+        <div id="daybookPages">
+          <button type="button" id="dayOlder" aria-label="前一篇" title="前一篇">‹</button>
+          <time id="dayStamp" translate="no"></time>
+          <button type="button" id="dayNewer" aria-label="后一篇" title="后一篇">›</button>
+        </div>
+        <p id="dayEntry" aria-live="polite" translate="no"></p>
+      </section>
       <details id="memoryBook" hidden>
         <summary>我们记住的事</summary>
         <p class="hint">给当前伙伴留一句话，或修正称呼、日程与回忆。启用模型后，相关内容可能随对话发送。</p>
@@ -131,33 +158,6 @@
     <div class="hint">年龄从初次见面算起。第一个月，它每天都会长大一点。喂饭、倒水、玩耍、抚摸、击掌和聊天都会积累默契，同一天每类记一次。每 10 点升一级，等级没有上限。照顾时间只记录吃饭、喝水、洗澡、看病和玩耍。</div>
   </section>
   <section id="comfort" hidden>
-    <label class="language-line"><span>语言</span><select data-pref="language" data-language aria-label="语言" title="语言" translate="no"></select></label>
-    <h3>画质</h3>
-    <label id="petQualityRow" class="language-line"><span>桌宠画质</span>
-      <select data-pref="quality" aria-label="桌宠画质">
-        <option value="battery">节能</option>
-        <option value="auto">均衡</option>
-        <option value="fine">精致</option>
-        <option value="ultra">极致</option>
-      </select>
-    </label>
-    <label class="language-line"><span>小小世界画质</span>
-      <select data-pref="worldQuality" aria-label="小小世界画质">
-        <option value="battery">节能</option>
-        <option value="auto">均衡</option>
-        <option value="fine">精致</option>
-        <option value="ultra">极致</option>
-      </select>
-    </label>
-    <label id="floatingQualityRow" hidden class="language-line"><span>悬浮窗画质</span>
-      <select data-pref="floatingQuality" aria-label="悬浮窗画质">
-        <option value="battery">节能</option>
-        <option value="auto">均衡</option>
-        <option value="fine">精致</option>
-        <option value="ultra">极致</option>
-      </select>
-    </label>
-    <div class="hint">均衡会根据设备负载调整清晰度。极致适合近看毛发和房间细节，会消耗更多电量。</div>
     <h3>陪伴音乐</h3>
     <div class="weather-box">
       <label class="check"><input type="checkbox" data-pref="music">播放背景音乐</label>
@@ -219,9 +219,49 @@
       </div>
       <div class="hint" id="quietHint">可以跨过午夜。开始和结束时间相同表示全天免打扰。</div>
     </div>
+    <h3>我的提醒</h3>
+    <div class="weather-box">
+      <div class="interval">
+        <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动</label>
+        <label>每 <input aria-label="站立提醒间隔" type="number" min="5" max="240" data-pref="standMinutes"> 分钟</label>
+      </div>
+      <div class="interval">
+        <label class="check"><input type="checkbox" data-pref="remindWater">喝口水</label>
+        <label>每 <input aria-label="喝水提醒间隔" type="number" min="5" max="240" data-pref="waterMinutes"> 分钟</label>
+      </div>
+      <div class="hint">按活跃时间计时，可设置 5 到 240 分钟。取消勾选即可关闭相应提醒。</div>
+    </div>
+    <label class="check" id="systemLanguageRow"><input type="checkbox" data-pref="followSystem">跟随系统语言</label>
+    <label class="language-line"><span>语言</span><select data-pref="language" data-language aria-label="语言" title="语言" translate="no"></select></label>
+    <h3>画质</h3>
+    <label id="petQualityRow" class="language-line"><span>桌宠画质</span>
+      <select data-pref="quality" aria-label="桌宠画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
+      </select>
+    </label>
+    <label class="language-line"><span>小小世界画质</span>
+      <select data-pref="worldQuality" aria-label="小小世界画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
+      </select>
+    </label>
+    <label id="floatingQualityRow" hidden class="language-line"><span>悬浮窗画质</span>
+      <select data-pref="floatingQuality" aria-label="悬浮窗画质">
+        <option value="battery">节能</option>
+        <option value="auto">均衡</option>
+        <option value="fine">精致</option>
+        <option value="ultra">极致</option>
+      </select>
+    </label>
+    <div class="hint">均衡会根据设备负载调整清晰度。极致适合近看毛发和房间细节，会消耗更多电量。</div>
     <h3>画面与互动</h3>
     <div class="weather-box">
-      <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">只用手指摸摸和拍拍，隐藏画面里的手</label>
+      <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">隐藏道具手，关闭时显示半透明的手</label>
       <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">在小小世界轻倾手机拨球</label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
@@ -238,18 +278,6 @@
         <div class="hint" role="status" id="careHint"></div>
       </div>
     </div>
-    <h3>我的提醒</h3>
-    <div class="weather-box">
-      <div class="interval">
-        <label class="check"><input type="checkbox" data-pref="remindStand">站起来活动</label>
-        <label>每 <input aria-label="站立提醒间隔" type="number" min="5" max="240" data-pref="standMinutes"> 分钟</label>
-      </div>
-      <div class="interval">
-        <label class="check"><input type="checkbox" data-pref="remindWater">喝口水</label>
-        <label>每 <input aria-label="喝水提醒间隔" type="number" min="5" max="240" data-pref="waterMinutes"> 分钟</label>
-      </div>
-      <div class="hint">按活跃时间计时，可设置 5 到 240 分钟。取消勾选即可关闭相应提醒。</div>
-    </div>
   </section>
   <section id="brain" hidden>
     <div class="mind-heading">
@@ -264,6 +292,88 @@
         </g>
       </svg>
     </div>
+    <div class="mind-card">
+      <div class="mind-summary"><i id="modelLamp" aria-hidden="true"></i><div><b id="modelState" role="status">本地陪伴</b>
+        <div id="modelName"></div></div><button class="mini-btn" id="editModel" aria-expanded="false" aria-controls="modelForm">配置模型</button></div>
+      <label class="check" id="modelEnableRow" hidden><input type="checkbox" id="inLlmEnabled">启用大模型自主行为与对话</label>
+      <details id="modelForm">
+        <summary hidden>配置模型</summary>
+        <ol id="modelSteps">
+          <li aria-current="step"><span>服务商</span></li>
+          <li><span>密钥</span></li>
+          <li><span>模型</span></li>
+        </ol>
+        <div id="providers">
+          <select id="inProvider" aria-label="服务预设" hidden></select>
+          <div id="providerChoices"></div>
+        </div>
+        <div id="modelCredentials" hidden>
+          <div id="providerLine"><strong id="chosenProvider"></strong><small id="serviceDomain" translate="no"></small></div>
+          <p class="hint" id="presetHint"></p>
+          <div id="customHost" hidden>
+            <label>接口协议
+              <select id="inProtocol">
+                <option value="openai">OpenAI Chat</option>
+                <option value="anthropic">Claude Messages</option>
+              </select>
+            </label>
+            <label for="inBaseUrl">服务地址</label>
+            <input id="inBaseUrl" type="url" placeholder="https://api.openai.com/v1" maxlength="300" spellcheck="false" autocapitalize="none" autocomplete="off">
+          </div>
+          <div id="credentialLine">
+            <label for="inApiKey">API Key</label>
+            <button id="getModelKey" type="button" hidden>复制密钥申请页地址</button>
+          </div>
+          <input id="inApiKey" type="password" placeholder="API Key" spellcheck="false" autocapitalize="none" autocomplete="off">
+          <div id="keyHint" class="hint"></div>
+          <label class="check" id="eraseKeyRow" hidden><input type="checkbox" id="eraseModelKey">清除已保存的密钥</label>
+          <div id="quickRouter" hidden>
+            <strong>第一次连接？</strong>
+            <button type="button" class="mini-btn" id="startRouter">用 OpenRouter 免费连接</button>
+            <p class="hint">在浏览器登录授权，无需复制密钥。只请求免费模型，限流时改用本地陪伴。</p>
+            <p class="hint">授权后，近期对话和伙伴记忆、状态及环境会发给 OpenRouter 和它选择的服务商。</p>
+            <label class="check" id="replaceRouterRow" hidden><input id="replaceRouter" type="checkbox">同意在授权成功后替换已保存的连接</label>
+            <div id="routerResult" role="status" class="hint"></div>
+          </div>
+        </div>
+        <div id="modelChoice" hidden>
+          <div id="checkpoint" translate="no"></div>
+          <label id="presetModelRow">选择模型<select id="presetModel"></select></label>
+          <label id="otherModelRow">模型名<input id="inModel" type="text" maxlength="120" placeholder="模型提供方给出的名称" autocapitalize="none" spellcheck="false"></label>
+          <p class="hint" id="costHint"></p>
+          <details class="advanced" id="advancedModel">
+            <summary>高级配置</summary>
+            <div id="effortGroup">
+            <label for="inEffort">推理强度</label>
+            <select id="inEffort" aria-describedby="effortHint">
+              <option value="auto">自动（推荐）</option>
+              <option value="default">服务默认</option>
+              <option value="none">关闭额外推理</option>
+              <option value="low">低</option>
+              <option value="medium">中</option>
+              <option value="high">高</option>
+            </select>
+            <div class="hint" id="effortHint" aria-live="polite"></div>
+            </div>
+            <div class="row2">
+              <label>清醒基准间隔（秒）<input id="inAutoSec" type="number" min="15" max="600" step="1" value="45"></label>
+              <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
+            </div>
+            <div class="hint">清醒时按陪伴方式和互动情况调整间隔，缩短间隔可能增加用量。浅睡间隔设为 0 可关闭浅睡思考。</div>
+            <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
+          </details>
+          <p id="modelPrivacy" class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</p>
+        </div>
+        <div id="wizardButtons">
+          <button type="button" id="modelBack" hidden>上一步</button>
+          <button type="button" id="discardModel">取消</button>
+          <button class="mini-btn" type="button" id="modelNext" hidden>选择模型</button>
+          <button class="mini-btn" type="button" id="testModel" hidden>保存并测试连接</button>
+        </div>
+        <div id="modelFeedback" role="status" class="hint"></div>
+      </details>
+  </div>
+    <div id="resonanceBox">
     <fieldset id="resonance" aria-describedby="resonanceHint">
       <legend>选择陪伴方式</legend>
       <div class="resonance-options">
@@ -291,75 +401,8 @@
       </div>
       <p id="resonanceHint" aria-live="polite"></p>
     </fieldset>
-    <div class="mind-card">
-      <div class="mind-summary"><i id="modelLamp" aria-hidden="true"></i><div><b id="modelState" role="status">本地陪伴</b>
-        <div id="modelName"></div></div><button class="mini-btn" id="editModel" aria-expanded="false" aria-controls="modelForm">配置模型</button></div>
-      <details id="modelForm">
-        <summary hidden>配置模型</summary>
-  <div id="quickRouter" hidden>
-    <strong>第一次连接？</strong>
-    <button type="button" class="mini-btn" id="startRouter">用 OpenRouter 免费连接</button>
-    <p class="hint">在浏览器登录授权，无需复制密钥。只请求免费模型，限流时改用本地陪伴。</p>
-    <p class="hint">授权后，近期对话和伙伴记忆、状态及环境会发给 OpenRouter 和它选择的服务商。</p>
-    <label class="check" id="replaceRouterRow" hidden><input id="replaceRouter" type="checkbox">同意在授权成功后替换已保存的连接</label>
-    <div id="routerResult" role="status" class="hint"></div>
-  </div>
-  <div class="row2" id="providers">
-    <label>服务预设
-      <select id="inProvider">
-        <option value="custom">自定义</option>
-        <option value="openrouter">OpenRouter · Free</option>
-        <option value="glm">GLM-4.7-Flash</option>
-        <option value="deepseek">DeepSeek Flash</option>
-        <option value="claude">Claude Haiku</option>
-        <option value="local">Ollama</option>
-      </select>
-    </label>
-    <label>接口协议
-      <select id="inProtocol">
-        <option value="openai">OpenAI Chat</option>
-        <option value="anthropic">Claude Messages</option>
-      </select>
-    </label>
-  </div>
-  <p class="hint" id="presetHint"></p>
-  <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
-  <label for="inBaseUrl">服务地址</label>
-  <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
-  <label for="inModel">模型名</label>
-  <input id="inModel" type="text" placeholder="模型提供方给出的名称">
-  <label for="inApiKey">API Key（可选，保存在本机）</label>
-  <input id="inApiKey" type="password" placeholder="可选（本地或内网模型可留空）" autocomplete="off">
-  <div class="hint" id="keyHint"></div>
-  <div class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
-  <details class="advanced" id="advancedModel">
-    <summary>高级配置</summary>
-    <div id="effortGroup">
-    <label for="inEffort">推理强度</label>
-    <select id="inEffort" aria-describedby="effortHint">
-      <option value="auto">自动（推荐）</option>
-      <option value="default">服务默认</option>
-      <option value="none">关闭额外推理</option>
-      <option value="low">低</option>
-      <option value="medium">中</option>
-      <option value="high">高</option>
-    </select>
-    <div class="hint" id="effortHint" aria-live="polite"></div>
     </div>
-    <div class="row2">
-      <label>清醒基准间隔（秒）<input id="inAutoSec" type="number" min="15" max="600" step="1" value="45"></label>
-      <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
-    </div>
-    <div class="hint">清醒时按陪伴方式和互动情况调整间隔，缩短间隔可能增加用量。浅睡间隔设为 0 可关闭浅睡思考。</div>
-    <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
-  </details>
-  <label class="check" id="eraseKeyRow" hidden><input type="checkbox" id="eraseModelKey">清除已保存的密钥</label>
-  <button class="mini-btn" id="testModel" type="button">保存并测试连接</button>
-  <div id="modelFeedback" role="status" class="hint"></div>
-  <div class="hint">测试会发送一条简短请求，可能产生少量费用。请先确认服务地址。</div>
-  </details>
-  </div>
-  <div id="usage"></div>
+    <div id="usage"></div>
   <label class="check" id="invitationRow"><input type="checkbox" data-pref="modelInvitation">允许伙伴偶尔邀请我试试大模型</label>
   </section>
   <section id="debug" hidden>
@@ -428,6 +471,8 @@
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
       <label class="check" id="signalRow" hidden><input type="checkbox" id="windowSignals">小窗一起看</label>
       <p id="signalHint" hidden>翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。</p>
+      <label class="check"><input type="checkbox" data-pref="floatingMusic">悬浮窗音乐</label>
+      <label class="check"><input type="checkbox" data-pref="floatingSound">悬浮窗音效</label>
       <button type="button" class="mini-btn" id="stopFloating" hidden>关闭悬浮陪伴</button>
     </div>
   </div>
@@ -466,7 +511,6 @@
   </label>
   <div id="nestOptions" hidden>
     <label>远景毛玻璃<select id="inNestFrost"><option value="off">关闭</option><option value="soft">轻柔</option><option value="deep">明显</option></select></label>
-    <label class="check"><input type="checkbox" id="inNestOrnaments"> 小窝立体摆件</label>
   </div>
 <label><span id="beddingLabel">专属窝垫</span><select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
 <label id="floatBeddingRow" hidden>悬浮窗窝垫<select id="inFloatBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off" selected>关闭</option></select></label>
@@ -474,31 +518,19 @@
 <label id="roomField">模拟室温 (℃)<input type="number" min="10" max="36" id="inRoomTemp"></label>
 <div class="hint" id="climateHint">自动模式模拟约 22～25℃ 的室内环境，参考季节和可用的室外天气。冷热会影响睡姿和运动后喘气。</div>
 <div id="climateWeather">
-<h3>天气感知</h3>
+<h3>时间与天气</h3>
   <div class="weather-box">
-    <label class="check"><input type="checkbox" id="inWeatherEnabled"> 让伙伴感知天气</label>
+    <label class="check"><input type="checkbox" data-pref="realTime">跟随当地时间和四季</label>
+    <label class="check"><input type="checkbox" id="inWeatherEnabled">跟随当地天气</label>
+    <div class="hint" id="clearLocationStatus" role="status"></div>
+    <div class="hint" id="seasonHint">关闭真实时间后，四周过完一年。关闭当地天气后，天气随季节自然变化。</div>
+    <div id="weatherControls" hidden>
     <label class="check"><input type="checkbox" id="inBriefing"> 每日天气简报 · 开启天气后，等我醒透了提醒你</label>
-<label for="inWeatherMode">天气来源</label>
-    <select id="inWeatherMode">
-      <option value="manual">手动填写（不联网）</option>
+    <label class="desktop-controls" for="inWeatherMode">天气来源</label>
+    <select id="inWeatherMode" class="desktop-controls">
       <option value="open-meteo">Open-Meteo（免 Key，需联网）</option>
       <option value="custom" class="desktop-controls">自定义 API</option>
     </select>
-    <div id="wManual">
-      <div class="row2">
-        <div>
-          <label for="inWeatherCond">当前天气</label>
-          <select id="inWeatherCond">
-            <option value="晴">晴</option><option value="多云">多云</option><option value="阴">阴</option><option value="小雨">小雨</option>
-            <option value="大雨">大雨</option><option value="雪">雪</option><option value="闷热">闷热</option><option value="寒冷">寒冷</option>
-          </select>
-        </div>
-        <div>
-          <label for="inWeatherTemp">温度（℃）</label>
-          <input id="inWeatherTemp" type="number" step="1" value="22">
-        </div>
-      </div>
-    </div>
     <div id="wOpenMeteo">
       <p class="hint">可填城市，或点「获取大致位置」申请一次系统定位。自动定位只填到小数点后一位。保存并启用后会把地点发给 Open-Meteo 查询天气。</p>
       <div class="locate-row">
@@ -512,6 +544,8 @@
           <input id="inWeatherCity" type="text" placeholder="例如：上海 / Shanghai">
         </div>
       </div>
+      <details class="advanced">
+      <summary>经纬度</summary>
       <div class="row2">
         <div>
           <label for="inWeatherLat">纬度（可选，填了优先于城市）</label>
@@ -522,6 +556,7 @@
           <input id="inWeatherLon" type="text" inputmode="decimal" placeholder="121.47">
         </div>
       </div>
+      </details>
     </div>
     <div id="wCustom">
       <label for="inWeatherUrl">自定义天气 API URL（GET，返回 JSON）</label>
@@ -541,6 +576,7 @@
     </div>
     <div class="status-line" id="weatherStatus"></div>
     <div class="hint" id="weatherCredit" hidden>天气由 <a href="https://open-meteo.com/" data-credit="source">Open-Meteo</a> 提供，按 <a href="https://creativecommons.org/licenses/by/4.0/" data-credit="license">CC BY 4.0</a> 授权。温度经取整，天气状况已转为中文。</div>
+    </div>
   </div>
   </div>
 

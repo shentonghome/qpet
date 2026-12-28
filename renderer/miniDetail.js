@@ -72,27 +72,32 @@ function lattice(geo){
   return {original:index.slice(0,count),coarse,active:false};
 }
 
+// Both a tiny overlay and a distant animal in a room can use the short
+// grid. They share this record so either view can restore the full indices.
+export function gridDetail(geo,coarse){
+  let saved=grids.get(geo);
+  if(!saved&&coarse){saved=lattice(geo);grids.set(geo,saved);}
+  if(!saved||coarse===saved.active)return;
+  const indices=coarse?saved.coarse:saved.original;
+  geo.index.array.set(indices);
+  geo.index.needsUpdate=true;
+  geo.setDrawRange(0,coarse?indices.length:Infinity);
+  saved.active=coarse;
+}
+
 export function miniDetail(pet,floating,quality,width,conserve=false){
   if(!pet?.group)return;
   const lanes=!floating?(quality==='battery'?7:quality==='auto'?13:quality==='fine'?15:16):conserve||quality==='battery'?3:
     quality==='ultra'?13:quality==='fine'?9:width>190?7:width>120?6:4;
   const coarse=floating&&(conserve||quality!=='ultra');
   const key=lanes+'-'+Number(coarse);
+  pet.group.userData.overlayGrids=coarse;
   if(pet.miniKey===key)return;
   pet.miniKey=key;
   pet.group.traverse(node=>{
     const geo=node.geometry;
     if(!geo)return;
     if(node.userData.fur)trim(geo,lanes);
-    else if(geo.userData.lattice){
-      let saved=grids.get(geo);
-      if(!saved&&coarse){saved=lattice(geo);grids.set(geo,saved);}
-      if(!saved||coarse===saved.active)return;
-      const indices=coarse?saved.coarse:saved.original;
-      geo.index.array.set(indices);
-      geo.index.needsUpdate=true;
-      geo.setDrawRange(0,coarse?indices.length:Infinity);
-      saved.active=coarse;
-    }
+    else if(geo.userData.lattice)gridDetail(geo,coarse);
   });
 }

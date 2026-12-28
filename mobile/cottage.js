@@ -2,6 +2,7 @@ import * as T from '../renderer/three.js';
 import {Craft,daisy,palette,pot} from './craft.js';
 import {borders,meadow,wetWindow,roofAir} from './orchard.js';
 import {envelope,windmill} from './eaves.js';
+import {horizon} from './horizon.js';
 
 const H=globalThis.QPetHabitat;
 const fill=['#ffe4b6','#ffdfcc','#cfe7ea','#dfeac8','#ecdded','#e5c8a1'];
@@ -96,7 +97,7 @@ function floors(mats,layout){
     p.b(a,.0028,b,6.1/13-.007,.003,.443,(x+z)%2?'#f0e2c8':'#fff4d9');
     if(x*z){
       p.surface='glaze';
-      p.b(a-6.1/26,.00443,b-.225,.085,.001,.085,(x+z)%2?'#709f98':'#87afa4',0,0,.7854);
+      p.b(a-6.1/26,.0051,b-.225,.085,.001,.085,(x+z)%2?'#709f98':'#87afa4',0,0,.7854);
       p.surface='tile';
     }
   }
@@ -161,6 +162,7 @@ function garden(mats,trees){
   let seed=3020;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   plinth(p);
+  p.distant=true;
   p.surface='grass';
   p.b(0,-.097,7.2,17.09,.18,7.37,'#9ec265');
   // Low, hand-worn pavers. The footprints are shared with the audio map.
@@ -180,6 +182,7 @@ function garden(mats,trees){
   scenery.add(p.group());
   const blades=meadow(mats,random);scenery.add(blades,borders(mats,random));
   p=new Craft(mats,'wood');
+  p.distant=true;
   for(let i=0;i<67;i++){
     const x=-8.283+.251*i,h=.562+.03*Math.cos(i*1.162);
     if(Math.abs(x)<.81)continue;
@@ -241,6 +244,7 @@ function garden(mats,trees){
   // and trim only the tall trees when orbiting over the gate.
   for(let i=0;i<56;i++){
     p=new Craft(mats,'leaf');
+    p.distant=true;
     const a=4*(i%14)/14-2,k=Math.floor(i/14),side=k<2?1:-1;
     const x=k%2?side*(9.763+.165*random()):4.473*a;
     const z=1.6+(k%2?5.021*a:side*(10.57+.207*random()));
@@ -299,14 +303,15 @@ export function cottage(mats,layout){
   const trees=[],frames=posts(mats);
   const {scenery:grass,blades}=garden(mats,trees);
   const floor=floors(mats,layout);
-  base.add(grass,floor);
+  const surroundings=horizon(mats,layout.kind);
+  base.add(grass,floor,surroundings);
   const partitions=H.walls.map((w,i)=>panel(mats,w,i,layout.walls,layout.kind));
   base.add(...partitions,...frames.map(f=>f.obj));
   const shell=envelope(mats,layout.kind),mill=windmill(mats);
   shell.smoke=roofAir(mats,shell.chimney);shell.group.add(shell.smoke);
   base.add(shell.group,mill.obj);
   trees.push(mill);
-  return {base,partitions,trees,frames,blades,shell,mill};
+  return {base,partitions,trees,frames,blades,shell,mill,surroundings};
 }
 
 // Test the sight line, not just which side the eye occupies. This also

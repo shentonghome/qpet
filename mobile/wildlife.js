@@ -90,13 +90,15 @@ export class Wildlife{
     return e?{id:e.id,zone:'garden',state:e.leave?'leaving':e.t<2?'arriving':e.food?'eating':'visiting',
       nearby:H.gap(e.at,this.h.walk.at)<2.8,familiar:e.familiar}:null;
   }
-  feed(){
+  feed(item){
     const h=this.h;
+    if(item?.type!=='birdBowl'||!h.layout.items.includes(item)||item.z<3.74||
+       H.gapToBox(H.box(item),h.walk.at.x,h.walk.at.z)>1.72**2)return false;
     if(!h.inRoom||!h.api.household()?.dropIns||this.current||this.food||h.life.story||
        h.age<this.last||h.retrieve?.active)return false;
     const {weather:w}=this.ui.snapshot();
     if(w.rainRate>=4||w.snowRate>1.5||w.windSpeed>=29)return false;
-    this.food=1;this.wait=.44;
+    this.food=item;this.wait=.44;
     return true;
   }
   event(type,detail){
@@ -154,13 +156,13 @@ export class Wildlife{
     release(this.current.root);this.current=null;
     if(this.h.focus?.id==='visitor')this.h.recenter();
   }
-  enter(id,food=false){
+  enter(id,food=false,bowl=null){
     const h=this.h;
-    const at=siteFor(h,id,this.random);
+    const at=bowl?{x:bowl.x-.048,y:.53,z:bowl.z-.23}:siteFor(h,id,this.random);
     if(!at)return false;
     const mats=h.world.mats,root=new T.Group();
     const one=neighbor(mats,id);
-    const pair=id==='pigeon'&&h.walk.space.free({x:at.x+.47,z:at.z+.21})||
+    const pair=!bowl&&id==='pigeon'&&h.walk.space.free({x:at.x+.47,z:at.z+.21})||
       id==='firefly'||id==='butterfly'&&this.random()<.36;
     const actors=pair?[one,neighbor(mats,id)]:[one];
     const shadow=new Craft(mats);shadow.shadow(0,0,.3,.34,.5,.002);
@@ -169,10 +171,10 @@ export class Wildlife{
     if(corn){root.add(corn);corn.position.set(at.x,at.y,at.z+.132);}
     for(const n of actors)root.add(n.root);
     const memory=h.api.household()?.wildlife?.[id];
-    this.current={root,one,actors,mark,corn,at,id,food,t:0,leave:0,familiar:!!memory,
+    this.current={root,one,actors,mark,corn,at,id,food,bowl,t:0,leave:0,familiar:!!memory,
       result:id==='squirrel'?(memory?.result==='buried'?'found':'buried'):food?'fed':'watched'};
     h.world.group.add(root);
-    if(food&&!h.observing){
+    if(food&&!bowl&&!h.observing&&!h.world.free&&!h.photo?.active){
       h.recenter();
       h.focus={id:'visitor',x:at.x,z:at.z,w:1.43,d:2.4};
     }
@@ -199,9 +201,9 @@ export class Wildlife{
     if(!h.enabled&&!this.current)return;
     const {state:s,weather:w,config:c}=this.ui.snapshot();
     if(!h.inRoom||!h.world.group.visible||c.floating||!h.api.household()?.dropIns||h.tools.open||h.retrieve?.active){
-      this.clear();return;
+      this.food=0;this.clear();return;
     }
-    if(c.settingsOpen||document.hidden||h.book.open||h.scrapbook.sheet.open)return;
+    if(c.settingsOpen||document.hidden||h.book.open)return;
     dt=clamp(dt,0,.11);
     const natural=c.experience.visitors&&!s.preferences?.quiet&&!window.QPetPlatform.night(c.experience)&&
       !w.preview&&this.ui.present?.()!==false;
@@ -209,15 +211,13 @@ export class Wildlife{
       if(!this.food&&!natural||h.life.story||h.game.active||!this.ui.free())return;
       this.wait-=dt;
       if(this.wait>0)return;
-      const food=!!this.food;
+      const bowl=this.food,food=!!bowl;
       this.food=0;this.wait=55+this.random()*95;
-      if(food&&s.pet.breed==='siamese'&&!w.preview&&h.available()&&h.life.visitWindow(s,w,true)){
-        this.last=h.age+65;return;
-      }
+      if(bowl&&!h.layout.items.includes(bowl))return;
       const now=Date.now(),date=new Date(now),day=w.isDay??(date.getHours()>=6&&date.getHours()<19);
       const id=chooseNeighbor({day:day||food,sky:w,flowers:!!freeBed(h),bath:h.layout.items.some(f=>f.type==='bath'),
-        history:h.api.household().wildlife,month:date.getMonth()+1,now,food},this.random);
-      if(!id||!this.enter(id,food))return;
+        history:h.api.household().wildlife,month:w.month||date.getMonth()+1,now,food},this.random);
+      if(!id||!this.enter(bowl&&id==='squirrel'?'pigeon':id,food,bowl||null))return;
       this.last=h.age+48;
     }
     const e=this.current,{at,id}=e;
@@ -235,7 +235,7 @@ export class Wildlife{
       e.echo=true;
       if(id==='parrot'||id==='cricket'&&near>1.8)this.sound(id);
     }
-    if(t>times[id]||t>1.87&&near<(large?.91:tree?.85:.43)||w.rainRate>=5||w.windSpeed>32)
+    if(t>times[id]||t>1.87&&near<(e.bowl?.36:large?.91:tree?.85:.43)||w.rainRate>=5||w.windSpeed>32)
       this.depart(near<1?'flew':e.result);
     if(e.leave&&t>e.leave+2.62){
       if(e.t>3&&!w.preview)this.note(e.id,e.result);

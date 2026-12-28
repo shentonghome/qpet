@@ -151,6 +151,11 @@ QPetLocale.register(`
 四叶花|Clover|四つ葉|네잎 꽃|Trébol|Trèfle
 骨头|Bone|骨|뼈|Hueso|Os
 珍珠红坠|Pearls and ruby|真珠とルビー|진주와 루비|Perlas y rubí|Perles et rubis
+星海蓝宝石|Starlit sapphire|星海のサファイア|별빛 사파이어|Zafiro estrellado|Saphir étoilé
+琥珀蜜蜂|Amber bee|琥珀のミツバチ|호박 꿀벌|Abeja de ámbar|Abeille d’ambre
+珍珠山茶|Pearl camellia|真珠の椿|진주 동백꽃|Camelia de perlas|Camélia de perles
+琉璃蝶结|Crystal butterfly|ガラスの蝶|유리 나비|Mariposa de cristal|Papillon de cristal
+月光小冠|Moonlit tiara|月光のティアラ|달빛 왕관|Tiara de luna|Diadème de lune
 蝴蝶结|Bow|リボン|리본|Lazo|Nœud
 小雏菊|Daisy|デイジー|데이지|Margarita|Marguerite
 雏菊花冠|Daisy crown|デイジーの花冠|데이지 화관|Corona de flores|Couronne fleurie
@@ -472,6 +477,34 @@ QPetLocale.register(`
 汇报|presentation|発表|발표|presentación|présentation
 会议|meeting|会議|회의|reunión|réunion
 记下这一天啦，到时候给你加油！|I’ve marked the day. I’ll be cheering for you!|その日、覚えたよ。応援するね！|그날 기억해 둘게. 내가 응원할게!|¡Ya apunté el día! Te estaré animando.|J’ai noté le jour. Je serai là pour t’encourager !
+你说的是哪一天的哪件事呀？|Which event and which day did you mean?|いつの、どの予定かな？|어느 날, 어떤 일정 말이야?|¿De qué día y de qué evento hablas?|Tu parles de quel événement, et de quel jour ?
+日程记满啦，先帮我整理一下好吗？|My calendar is full. Can we make some room?|予定がいっぱいだよ。少し整理してくれる？|일정이 꽉 찼어. 조금 정리해 줄래?|Mi agenda está llena. ¿Hacemos sitio?|Mon agenda est plein. On fait un peu de place ?
+我的日记|My diary|ぼくの日記|내 일기|Mi diario|Mon journal
+这个时段少打扰|Fewer interruptions at this time|この時間帯はそっと見守る|이 시간에는 조용히 지내기|Menos interrupciones a esta hora|Moins de sollicitations à cette heure
+前一篇|Previous entry|前の日記|이전 일기|Entrada anterior|Entrée précédente
+后一篇|Next entry|次の日記|다음 일기|Entrada siguiente|Entrée suivante
+今天这一页还是空的。|My page for today is still blank.|今日のページはまだ真っ白。|오늘은 아직 빈 페이지야.|Mi página de hoy sigue en blanco.|Ma page du jour est encore blanche.
+我吃了顿饭。|I had a meal.|ごはんを食べたよ。|밥을 먹었어.|Comí un poco.|J’ai pris mon repas.
+我喝了水。|I had a drink of water.|お水を飲んだよ。|물을 마셨어.|Bebí agua.|J’ai bu de l’eau.
+我和你玩了一会儿。|I played with you for a while.|一緒にちょっと遊んだよ。|너랑 잠깐 놀았어.|Jugué contigo un rato.|J’ai joué un peu avec toi.
+你挠了挠我的下巴。|You scratched me under the chin.|あごの下をかいてくれたよ。|네가 내 턱 밑을 긁어 줬어.|Me rascaste bajo la barbilla.|Tu m’as gratté sous le menton.
+你轻轻摸了我。|You gave me a gentle stroke.|やさしくなでてくれたよ。|날 살살 쓰다듬어 줬어.|Me acariciaste con cuidado.|Tu m’as fait une douce caresse.
+我和你碰了碰掌。|I gave you a high five.|一緒にハイタッチしたよ。|너랑 하이파이브했어.|Chocamos los cinco.|J’ai tapé dans ta main.
+我睡着时，你给我盖了小毯子。|You tucked a blanket around me as I slept.|眠っていたら毛布をかけてくれたよ。|내가 잠들었을 때 담요를 덮어 줬어.|Me tapaste con una manta mientras dormía.|Tu m’as mis une couverture pendant mon sommeil.
+我把脸贴到了你手心。|I nestled my face in your palm.|手のひらに顔をすり寄せたよ。|네 손바닥에 얼굴을 기댔어.|Acurruqué la cara en tu mano.|J’ai blotti ma tête dans ta main.
+我洗了个澡。|I had a bath.|お風呂に入ったよ。|목욕했어.|Me di un baño.|J’ai pris un bain.
+我和你碰了碰鼻尖。|I touched noses with you.|鼻と鼻でごあいさつしたよ。|너랑 코끝을 맞댔어.|Juntamos las narices.|J’ai touché ton nez du bout du mien.
+我看着斑鸠吃完玉米飞走了。|I watched the dove finish the corn and fly away.|ハトがトウモロコシを食べ終えて飛び立つのを見送ったよ。|멧비둘기가 옥수수를 다 먹고 날아가는 걸 봤어.|Vi cómo la tórtola terminó el maíz y se fue volando.|J’ai regardé la tourterelle finir le maïs et s’envoler.
+我往前一扑，斑鸠飞走了。|I pounced and the dove flew off.|飛びついたらハトが飛んでいったよ。|내가 달려드니 멧비둘기가 날아갔어.|Salté hacia la tórtola y se fue volando.|J’ai bondi et la tourterelle s’est envolée.
+斑鸠飞走时，我回头看了你一眼。|I looked back at you as the dove flew away.|ハトが飛び立ったとき、振り返って君を見たよ。|멧비둘기가 날아가자 뒤돌아 널 봤어.|Cuando la tórtola se fue volando, me volví para mirarte.|Quand la tourterelle s’est envolée, je me suis tourné vers toi.
+盒盖突然弹开，吓了我一跳。|The lid popped open and gave me a fright.|ふたが急に開いてびっくりしたよ。|뚜껑이 갑자기 열려서 깜짝 놀랐어.|La tapa se abrió de golpe y me asusté.|Le couvercle a sauté et j’ai sursauté.
+盒盖弹开吓了我一跳，你陪我缓了过来。|The lid startled me. You helped me calm down.|ふたが開いてびっくりしたけど、そばにいてくれて落ち着いたよ。|뚜껑이 열려서 놀랐는데 네 덕분에 진정됐어.|La tapa me asustó. Me ayudaste a calmarme.|Le couvercle m’a fait peur. Tu m’as aidé à retrouver mon calme.
+你叫我，我就来到了你身边。|You called and I came over to you.|呼んでくれたから、そばまで行ったよ。|네가 불러서 곁으로 갔어.|Me llamaste y fui a tu lado.|Tu m’as appelé et je suis venu près de toi.
+你叫我时，我停下了追逐。|I stopped chasing when you called me.|呼ばれて追いかけるのをやめたよ。|네가 부르자 쫓아가던 걸 멈췄어.|Dejé de correr detrás cuando me llamaste.|J’ai arrêté ma course quand tu m’as appelé.
+我在窗边看见了斑鸠。|I saw a dove at the window.|窓辺でハトを見たよ。|창가에서 멧비둘기를 봤어.|Vi una tórtola en la ventana.|J’ai vu une tourterelle à la fenêtre.
+你告诉我，{0}很顺利！|You told me your {0} went well!|{0}がうまくいったって教えてくれたよ！|{0} 잘됐다고 알려 줬어!|¡Me contaste que te fue bien en tu {0}!|Tu m’as dit que tout s’était bien passé ({0}) !
+你告诉我，{0}没能如愿。|You told me your {0} didn’t go as you hoped.|{0}が思うようにいかなかったって話してくれたよ。|{0} 결과가 아쉬웠다고 얘기해 줬어.|Me contaste que tu {0} no salió como esperabas.|Tu m’as dit que ça ne s’était pas passé comme prévu ({0}).
+你告诉我，{0}已经结束了。|You told me your {0} was over.|{0}が終わったって教えてくれたよ。|{0} 끝났다고 알려 줬어.|Me contaste que terminó tu {0}.|Tu m’as dit que c’était terminé ({0}).
 今天要{0}啦，我给你加油！|Your {0} is today. I’m rooting for you!|今日は{0}だね。応援してるよ！|오늘 {0} 있는 날이지? 내가 응원할게!|¡Hoy tienes {0}! ¡Estoy contigo!|Au programme aujourd’hui, {0} ! Je suis de tout cœur avec toi.
 今天的{0}还顺利吗？|How did your {0} go today?|今日の{0}、うまくいった？|오늘 {0} 어땠어?|¿Qué tal te fue hoy en tu {0}?|Alors, {0} aujourd’hui… ça s’est bien passé ?
 明天{0}呀。今晚陪你早点休息。|Your {0} is tomorrow. Let’s get an early night.|明日は{0}だね。今夜は一緒に早く寝よう。|내일 {0} 있구나. 오늘은 같이 일찍 자자.|Mañana tienes {0}. Hoy nos acostamos temprano.|Demain, {0} au programme. Ce soir, on se couche tôt.

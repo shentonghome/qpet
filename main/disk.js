@@ -5,7 +5,7 @@ const {randomUUID} = require('node:crypto');
 
 // Progress stays portably versioned. Private journals use the device vault,
 // never a password stored next to the save. Companion slots get the same policy.
-const privateKeys = ['memory','chatHistory','preferences','recentEvents','corrections','ownerDay','appointment','promises','behavior','intent','pendingOffer','answeredOffer'];
+const privateKeys = ['memory','chatHistory','preferences','recentEvents','corrections','ownerDay','appointment','appointments','daybook','promises','behavior','intent','pendingOffer','answeredOffer'];
 function supported(vault) {
   try {
     return !!vault?.isEncryptionAvailable() && vault.getSelectedStorageBackend?.() !== 'basic_text';

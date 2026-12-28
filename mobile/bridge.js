@@ -38,7 +38,10 @@
     return () => listeners.get(key).delete(cb);
   };
   const send = (key, value) => {
-    if (key === 'config') value = config();
+    if (key === 'config') {
+      value = config();
+      setRefresh();
+    }
     if(key==='reset'&&parked&&value?.changed)value={...value,changed:false,reset:true};
     if (key === 'ui' && value?.type === 'break' && surface.docked) native.notice();
     for (const cb of listeners.get(key) || []) cb(value);
@@ -51,6 +54,7 @@
     // During screen-on the Activity may resume before the keyguard goes away.
     // Keep audio and the render loop asleep throughout that gap.
     paused:!!(surface.paused||surface.locked),conserve:!!surface.conserve,settingsOpen:settingsVisible(),
+    refreshRate:surface.refreshRate||60,thermal:surface.thermal||0,
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding,version:surface.version
   });
@@ -71,7 +75,7 @@
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter'].includes(key))native[key](id,op);
+      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -132,7 +136,24 @@
     });
   }
   let session,link=null;
-  try { session=loadRoom(); }
+  let highRefresh;
+  function setRefresh(){
+    if(surface.floating||surface.paused||!native.highRefresh){highRefresh=undefined;return;}
+    const prefs=session.config.experience;
+    const high=!surface.locked&&!settingsVisible()&&
+      (session.config.littleWorld?prefs.worldQuality:prefs.quality)==='ultra';
+    if(high!==highRefresh){
+      highRefresh=high;
+      native.highRefresh(high);
+    }
+  }
+  try {
+    session=loadRoom();
+    const prefs=session.config.experience;
+    if(prefs.followSystem)prefs.language=platform.systemLanguage(surface.locales?.split(','));
+    const w=session.config.weather;
+    if(w.enabled&&!w.openMeteo.city&&w.openMeteo.lat==null)w.enabled=false;
+  }
   catch {
     const message=['已保留原存档','小窝暂时无法读取。请先解锁设备或更新应用，原有数据不会被覆盖。']
       .map(text=>window.qpetI18n?.t(text)||text).join('\n');
@@ -144,6 +165,7 @@
       result:ignore,progress:ignore,importReady:ignore};
     return;
   }
+  setRefresh();
   if(session.state&&caps().remoteChat){
     link=new window.QPetModel.Link({language:()=>session.config.experience.language,config:JSON.parse(native.modelConfig()),send,
       request:payload=>askHost('modelRequest',JSON.stringify(payload))});
@@ -267,13 +289,16 @@
       surface.focused!==data.focused;
     const previous=surface;
     surface=data;
+    const languageChange=data.locales!==previous.locales&&session.config.experience.followSystem;
+    if(languageChange)session.config.experience.language=platform.systemLanguage(data.locales?.split(','));
     document.body.classList.toggle('floating',!!surface.floating);
     document.body.classList.toggle('edge-ready',!!(surface.floating && surface.atEdge && session.config.experience.snap));
     if (!session.state) return;
     // Edge hover only changes the CSS cue. Native drag events can arrive
     // much faster than a redraw and should never clone the save or run AI.
-    if(previous!==data&&!changed&&surface.keepFloating===previous.keepFloating&&
+    if(previous!==data&&!changed&&!languageChange&&surface.keepFloating===previous.keepFloating&&
       surface.conserve===previous.conserve&&surface.signals===previous.signals&&
+      surface.refreshRate===previous.refreshRate&&surface.thermal===previous.thermal&&
       surface.tilt===previous.tilt&&surface.tablet===previous.tablet&&!pending)return;
     // onPause can precede both onStop and the first tiny viewport. Hide
     // the sheet early so even a resize delivered before "floating" is safe.
@@ -495,7 +520,7 @@
       },
       adopt: async info => {
         if (info?.confirmed!==true || !session.adopt(info)) return false;
-        session.saveConfig({experience:{language:info.language}});
+        session.saveConfig({experience:{language:info.language,followSystem:info.followSystem===true}});
         location.replace('./index.html#hello');
         return true;
       },
@@ -537,7 +562,7 @@
       session.broadcast();return true;
     },
     homeChange:async value=>{
-      const life=window.QPetHomes.change(session.config,value,session.keeper);
+      const life=window.QPetHomes.change(session.config,value,session.keeper,Date.now(),session.state);
       if(life)session.persist();
       return life?clone(life):null;
     },
@@ -749,9 +774,8 @@
       } else native.chooseBackup(true);
     }),
     openSettings, closeSettings,
-    exportPhoto:data=>{
-      if(!surface.paused&&!surface.floating&&!sheet)native.exportPhoto?.(data);
-    },
+    exportPhoto:async data=>!surface.paused&&!surface.floating&&!sheet&&
+      (await askHost('exportPhoto',data))?.saved===true,
     requestFloat() {
       if (!caps().overlay) return;
       closeSettings();

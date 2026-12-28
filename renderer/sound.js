@@ -71,6 +71,9 @@ export class PetSound {
     this.epoch = 0;
   }
   configure(prefs, quiet = false, docked=false, floating=false) {
+    if(prefs.muted||floating)prefs={...prefs,
+      music:!prefs.muted&&prefs.music&&(!floating||prefs.floatingMusic===true),
+      sound:!prefs.muted&&prefs.sound&&(!floating||prefs.floatingSound!==false)};
     const oldLevel=this.volume, oldPurr=this.prefs&&purrGain(this.prefs);
     if(floating&&!this.floating){
       this.worldSounds?.stop();

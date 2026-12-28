@@ -123,7 +123,7 @@ async function check(w, app, phase, getMenu, press) {
   let wc = w.webContents;
   const js = (code) => wc.executeJavaScript(code);
   const api = (expr) => js('window.qpet.' + expr);
-  const findDebug = () => getMenu().items.find((i) => i.label === '调试');
+  const findDebug = () => getMenu().items.find((i) => ['调试','Debug'].includes(i.label));
   if (phase !== 'restart') {
     assert.match(wc.getURL(), /welcome.html/);
     await nativeFrame(w,'welcome',phase==='cancel');
@@ -282,7 +282,8 @@ async function check(w, app, phase, getMenu, press) {
   const unlock=await settingsPage(()=>api('openSettings()'));
   assert.ok(await unlock.run("document.getElementById('debugLink').hidden"));
   await unlock.run("for(let n=0;n<5;n++)document.getElementById('version').click()");
-  await wait(265);
+  await wait(760);
+  assert.equal((await api('bootstrap()')).config.debug.unlocked,true,'five version taps persist debug access');
   assert.ok(findDebug());
   assert.equal(await unlock.run("document.getElementById('debug').hidden"),false);
   const list=page=>page.run("Array.from(document.querySelectorAll('[data-clip]'),b=>b.dataset.clip)");
@@ -340,7 +341,7 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(await js("document.querySelector('#stage').dataset.preview"), 'peekaboo');
   assert.ok((await api('getState()')).sleeping);
   findDebug()
-    .submenu.items.find((i) => i.label === '结束动作预览')
+    .submenu.items.find((i) => ['结束动作预览','Stop preview'].includes(i.label))
     .click();
   await wait(180);
   assert.equal(await js("document.querySelector('#stage').dataset.preview"), undefined);
@@ -483,7 +484,7 @@ async function check(w, app, phase, getMenu, press) {
   settings.close();
   await wait(160);
   assert.deepEqual((await api('getState()')).life.lastCare, {});
-  const orange=await settingsPage(()=>findDebug().submenu.items.find(i=>i.label==='动作调试…').click());
+  const orange=await settingsPage(()=>findDebug().submenu.items.find(i=>['动作调试…','Motion lab…'].includes(i.label)).click());
   const orangeClips=await list(orange);
   assert.ok(!orangeClips.includes('bark') && ['loaf','loaf_paws','sharpen_claws','sniff_food'].every(k=>orangeClips.includes(k)));
   await orange.close();

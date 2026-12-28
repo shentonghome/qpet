@@ -2,6 +2,7 @@ import * as T from '../renderer/three.js';
 import {footContacts} from '../renderer/pawTiming.js';
 import {KeepsakeMarks,groundAt} from './traceMarks.js';
 import {makeStory,storyShot} from './roomStories.js';
+import {contactFrame} from './companyContact.js';
 
 const limit=24;
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,n));
@@ -68,39 +69,53 @@ export class PawTrail{
   mesh=null;
   marks=[];
   wet=0;
+  visitors=new WeakMap();
+  foot=new T.Vector3();
   constructor(parent){this.parent=parent;this.stamp=new T.Object3D();this.ink=new T.Color();}
   reset(){
     this.marks.length=0;this.wet=0;this.phase=undefined;
+    this.visitors=new WeakMap();
     if(this.mesh)this.mesh.visible=false;
   }
-  update(layout,actor,walk,dt,settings,view){
-    const before=this.phase;
-    this.phase=actor.phase;
-    const powder=view.snowDepth==null?view.day?.snow:view.snowDepth>.076;
-    const wet=view.day?.wet||powder||view.moisture>.06;
-    if(!wet&&!this.wet&&!this.marks.length)return;
+  steps(layout,actor,walk,dt,settings,view,feet,wet,powder){
+    const before=feet.phase;
+    feet.phase=actor.phase;
+    if(!wet&&!feet.wet)return;
     if(!settings.edit&&!walk.perch&&walk.at.y<.025&&Math.max(actor.stroll?.walk||0,actor.stroll?.run||0)>.16){
-      const foot=view.mats.china.uniforms.feet?.value;
+      const u=view.mats.china.uniforms,host=feet===this;
       for(const {paw} of footContacts(actor,before)){
-        const spot=foot?.[paw];
+        // Only sample the contacting paw and keep its moisture per animal.
+        const spot=host?u.feet?.value?.[paw]:actor.rig.legs[paw].foot.getWorldPosition(this.foot)
+          .sub(this.parent.position).divideScalar(this.parent.scale.x);
         if(!spot||!Number.isFinite(spot.x)||!Number.isFinite(spot.z))continue;
         const {x,z}=spot,out=z>3.6;
-        if(out&&wet){this.wet=powder?1:clamp((view.moisture??1)*1.4,.16,1);this.snow=powder;}
-        if(this.wet<.075)continue;
+        if(out&&wet){feet.wet=powder?1:clamp((view.moisture??1)*1.4,.16,1);feet.snow=powder;}
+        if(feet.wet<.075)continue;
         const {surface,y}=groundAt(layout,spot);
         const dog=!!actor.rig.S.dog;
-        const size=(dog?.114:.098)*clamp(view.mats.china.uniforms.contact.value.x,.72,1.25);
+        const size=(dog?.114:.098)*clamp(host?u.contact.value.x:actor.avatar.dimensions().radius/.285,.72,1.25);
         const angle=walk.heading+(paw%2?.083:-.083);
-        const weight=this.wet*(surface==='fabric'?.38:surface==='grass'?.43:.54);
+        const weight=feet.wet*(surface==='fabric'?.38:surface==='grass'?.43:.54);
         const near=this.marks.some(m=>m.age<.63&&Math.hypot(x-m.x,z-m.z)<.041);
         if(!near){
-          this.marks.push({x,z,y,size,angle,dog,age:0,weight,snow:this.snow?out?.16:.69:0});
+          this.marks.push({x,z,y,size,angle,dog,age:0,weight,snow:feet.snow?out?.16:.69:0});
           if(this.marks.length>limit)this.marks.shift();
         }
-        this.wet*=.847;
+        feet.wet*=.847;
       }
     }
-    this.wet=Math.max(0,this.wet-dt*.016);
+    feet.wet=Math.max(0,feet.wet-dt*.016);
+  }
+  update(layout,actor,walk,dt,settings,view){
+    const powder=view.snowDepth==null?view.day?.snow:view.snowDepth>.076;
+    const wet=view.day?.wet||powder||view.moisture>.06;
+    this.steps(layout,actor,walk,dt,settings,view,this,wet,powder);
+    if(view.company)for(const m of view.company.others){
+      if(!m.node?.visible)continue;
+      let feet=this.visitors.get(m);
+      if(!feet)this.visitors.set(m,feet={wet:0});
+      this.steps(layout,m.actor,m.walk,dt,settings,view,feet,wet,powder);
+    }
     // A print compressed into dry powder lasts longer than a wet toe
     // mark. Fresh snowfall gradually fills the depression, even at rest.
     const fill=powder?.47+Math.min(3,view.snowFall||0)*.58:1.65;
@@ -146,6 +161,9 @@ export class RoomTraces{
   update(layout,actor,walk,dt,settings,view){
     if(actor.breed!==this.breed){this.reset();this.breed=actor.breed;}
     this.view=view;
+    // The last move of the room happens after Company.member(), when
+    // the occupied seat's compression and the host's exact lift are known.
+    if(view.company)for(const guest of view.company.others)contactFrame(guest,true);
     this.trail.update(layout,actor,walk,dt,settings,view);
     this.keepsakes.update(layout,actor,walk,settings,view);
     const story=!settings.edit&&!settings.tend&&settings.story||null;

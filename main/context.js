@@ -119,6 +119,9 @@ function makeMessages(s, kind, trigger, t, env, windowSec, defaultSec, tools, co
   const cost = () => estimate({ messages, tools }) + 36;
   if (cost() > input) throw Error('输入预算不足，保留本轮原话并在本地回应');
   if (!sleep) {
+    const today=mind.dayNote(s,t);
+    if(today&&cost()+estimate(today)<input-96)dynamic.content+='\n今天实际发生：'+today;
+    if(senses.recovering&&cost()<input-80)dynamic.content+='\n刚刚受惊，先安静观察，不邀玩。';
     // A rendered interaction is a current observation. Keep it separate
     // from older conversations, whose text can contradict this ending.
     const visit=agency.visitorMemory(s,t);

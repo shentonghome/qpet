@@ -104,7 +104,14 @@ const rows=[
  ['shelf','浮云猫道',1.44,.66,1.07,'perch',3],
  ['teapot','下午茶',.42,.39,.33,'sniff',1],
  ['clock','布谷鸟钟',.54,.18,.86,'listen',1],
- ['trellis','蔷薇花架',1.68,.62,1.76,'sniff',4]
+ ['trellis','蔷薇花架',1.68,.62,1.76,'sniff',4],
+ ['fetchBird','布艺小鸟',.29,.23,.18,'sniff',3],
+ ['fetchDisc','软飞盘',.31,.31,.07,'sniff',3],
+ ['fetchBall','弹力球',.22,.22,.16,'sniff',3],
+ ['birdBowl','小鸟碗',.66,.6,.54,'sniff',4],
+ ['pomBall','星铃绒球',.32,.32,.31,'ball',3],
+ ['snowMat','初雪织毯',1.62,1.19,.018,'soft',5],
+ ['pressedFrame','四季压花相框',.48,.27,.45,'listen',1]
 ];
 const catalog=Object.fromEntries(rows.map(([type,name,w,d,h,use,category])=>[type,{type,name,w,d,h,use,category}]));
 const themes=['蜂蜜','玫瑰','湖蓝','青杏','薰衣草','栗棕'];
@@ -131,7 +138,8 @@ const dogHome=[
  ['mirror',1.9,2.8,3,5]
 ];
 function fresh(kind='cat'){
-  const dog=kind==='dog',initial=dog?dogHome:catHome;
+ const dog=kind==='dog',initial=[...(dog?dogHome:catHome),
+   [dog?'fetchDisc':'fetchBird',-.68,1.51],['birdBowl',-2.9,7.05,0,2]];
   return {version:1,kind:dog?'dog':'cat',walls:dog?2:0,floor:dog?1:0,items:initial.map(([type,x,z,q=0,color=0],n)=>
     ({id:n+1,type,x:step(x),z:step(z),q,color})),stored:[],nextId:initial.length+1,likes:{}};
 }
@@ -174,7 +182,7 @@ function within(a){
   return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03;
 }
 const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf';
-const small=f=>f.type==='blossom'||f.type==='flowerpot'||f.type==='teapot';
+const small=f=>f.type==='blossom'||f.type==='flowerpot'||f.type==='teapot'||f.type==='pressedFrame';
 const supports=f=>f.type==='desk'||f.type==='table'||f.type==='windowseat';
 function mount(f,wall,side){
   const a=wall.along?'x':'z',b=wall.along?'z':'x',spec=catalog[f.type];
@@ -244,6 +252,7 @@ function reason(layout,item,ignore=item.id){
     !Number.isFinite(item.q??0))return 'invalid';
   const b=box(item),flat=catalog[item.type].category===5;
   if(!within(b))return 'boundary';
+  if(item.type==='birdBowl'&&b.z-b.d*.5<3.74)return 'outside';
   if(item.on){
     const parent=layout.items.find(o=>o.id===item.on);
     if(!small(item)||!onTopOf(item,parent)||item.y!==catalog[parent.type].h)return 'support';
@@ -610,13 +619,24 @@ function choices(layout,pet,at,limit=12,now=Date.now(),perch){
   const fav=layout.likes[pet.breed]||{},used=new Set();
   const {favorite,changed,toy}=habits.interest(layout,pet,now);
   const rank=f=>gap(f,at)-(f.id===perch?80:changed?.includes(f.id)?36:f.id===favorite||f.id===toy?18:0);
-  return layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
+  const ranked=layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
     const use=affordance(f,pet,layout,now);
     if(!use||used.has(f.type))return [];
     used.add(f.type);
     const visits=layout.memories?.[pet.breed]?.places.find(p=>p.id===f.id)?.n??fav[f.type]??0;
     return [{id:f.id,type:f.type,room:roomAt(f.x,f.z).id,use,visits}];
-  }).slice(0,limit);
+  });
+  const must=limit>12?['fridge','desk','sofa','tree']:[];
+  const picked=ranked.slice(0,limit);
+  // Keep the four recognizable anchors available to the model even when a
+  // larger home pushes a distant anchor beyond the compact scene window.
+  for(const type of must){
+    const item=ranked.find(f=>f.type===type);
+    if(!item||picked.some(f=>f.type===type))continue;
+    const replace=picked.slice().reverse().findIndex(f=>!must.includes(f.type));
+    if(replace>=0)picked[picked.length-1-replace]=item;
+  }
+  return picked;
 }
 function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,sound}={}){
   const items=choices(layout,pet,at,30,now,perch);

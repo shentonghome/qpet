@@ -1,4 +1,40 @@
 window.QPetLocale.register(`
+摄影|Camera|カメラ|카메라|Cámara|Appareil photo
+照片|Photo|写真|사진|Foto|Photo
+方形|Square|正方形|정방형|Cuadrada|Carré
+宽幅|Wide|ワイド|와이드|Panorámica|Panorama
+构图网格|Grid|グリッド|격자|Cuadrícula|Grille
+延时三秒|3-second timer|3秒タイマー|3초 타이머|Temporizador de 3 s|Retardateur de 3 s
+平移镜头|Pan camera|カメラを移動|카메라 이동|Mover cámara|Déplacer la caméra
+退出摄影|Close camera|カメラを閉じる|카메라 닫기|Cerrar cámara|Fermer l’appareil
+找回伙伴|Focus on pet|ペットに戻る|반려동물에 초점|Enfocar mascota|Centrer sur mon compagnon
+跟随拍摄|Cinematic view|シネマビュー|시네마 뷰|Vista de cine|Vue cinéma
+电影模式|Cinema|シネマモード|시네마 모드|Modo cine|Mode cinéma
+导出旧照片|Export old photos|以前の写真を保存|이전 사진 저장|Exportar fotos anteriores|Exporter les anciennes photos
+已保存到图片文件夹 QPet|Saved to Pictures/QPet|Pictures/QPet に保存しました|Pictures/QPet에 저장됨|Guardada en Imágenes/QPet|Enregistré dans Images/QPet
+未全部保存，稍后可继续|Some photos remain. You can resume later.|残りはあとから保存できます|남은 사진은 나중에 저장할 수 있어요|Quedan fotos por guardar. Puedes continuar luego.|Il reste des photos. Tu peux reprendre plus tard.
+静音|Mute|消音|소리 끄기|Silenciar|Couper le son
+打开声音|Unmute|音を出す|소리 켜기|Activar sonido|Activer le son
+小鸟碗|Bird feeder|小鳥の餌台|새 모이통|Comedero de aves|Mangeoire
+小鸟碗要放在花园里|Place the bird feeder in the garden|餌台はお庭に置いてね|새 모이통은 정원에 놓아 주세요|Coloca el comedero en el jardín|Placez la mangeoire dans le jardin
+春季|Spring|春|봄|Primavera|Printemps
+夏季|Summer|夏|여름|Verano|Été
+秋季|Autumn|秋|가을|Otoño|Automne
+冬季|Winter|冬|겨울|Invierno|Hiver
+本地时间|Local time|現地時間|현지 시간|Hora local|Heure locale
+小屋时间|Cottage time|おうち時間|오두막 시간|Hora de casa|Heure du chalet
+小屋天气|Cottage|おうち|오두막|Casa|Chalet
+当地天气|Local weather|現地の天気|현지 날씨|Tiempo local|Météo locale
+降雪|Snow|雪|눈|Nieve|Neige
+降雨|Rain|雨|비|Lluvia|Pluie
+阴天|Overcast|曇天|흐림|Cubierto|Couvert
+多云|Cloudy|曇り|구름 많음|Nublado|Nuageux
+晴天|Clear|晴れ|맑음|Despejado|Dégagé
+喂小鸟|Feed birds|小鳥に餌をあげる|새 먹이 주기|Dar de comer a las aves|Nourrir les oiseaux
+关上窗户|Close the window|窓を閉める|창문 닫기|Cerrar la ventana|Fermer la fenêtre
+熄灭炉火|Put out the fire|火を消す|불 끄기|Apagar el fuego|Éteindre le feu
+同款再摆一件|Place another|もう一つ置く|하나 더 놓기|Colocar otro|Placer un autre
+对齐边缘|Snap to edges|端に合わせる|가장자리에 맞추기|Alinear bordes|Aligner les bords
 小日子|Our days|ふたりの日々|우리의 하루|Días juntos|Nos journées
 窗边手账|Window journal|窓辺の手帳|창가 수첩|Diario junto a la ventana|Carnet à la fenêtre
 带到桌面|Float on screen|画面に表示|화면에 띄우기|Mostrar al flotar|Garder à l’écran

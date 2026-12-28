@@ -32,7 +32,7 @@ function animal(camera,actor,meter){
 export function inPhoto(h,event){
   if(!subjects.has(event))return true;
   const {actor,camera,weather}=h.ui.snapshot();
-  if(!camera||!actor||h.enabled&&!h.visible||h.tools.open||h.book.open||h.scrapbook?.sheet.open)return false;
+  if(!camera||!actor||h.enabled&&!h.visible||h.tools.open||h.book.open)return false;
   const meter=actor.avatar.dimensions().meter;
   const primary=animal(camera,actor,meter);
   if(event==='fetch'){

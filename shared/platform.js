@@ -51,18 +51,33 @@
     const phrase=text.trim().toLowerCase().replace(/[！。!.?？]+$/u,'');
     return commands.get(phrase)||text;
   }
+  function systemLanguage(tags) {
+    // Electron's main process and Android's host supply OS preferences.
+    // Avoid Node's built-in English navigator when importing a portable save.
+    const choices=tags??(typeof window!=='undefined'?
+      (window.navigator?.languages?.length?window.navigator.languages:window.navigator?.language):[]);
+    for(const tag of Array.isArray(choices)?choices:[choices]){
+      const prefix=String(tag).trim().toLowerCase().split(/[-_]/)[0]+'-';
+      const match=Object.keys(languages).find(k=>k.startsWith(prefix));
+      if(match)return match;
+    }
+    return 'zh-CN';
+  }
   const defaults = Object.freeze({
-    language:'zh-CN',
+    language:'zh-CN', followSystem:true, realTime:false, muted:false, floatingMusic:false, floatingSound:true,
     voice:true, quietStart:'22:00',quietEnd:'08:00', standMinutes:30,waterMinutes:60,
-    sound: true, purr: true, purrVolume:46, voiceVolume:100, effectVolume:100, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
+    sound: true, purr: true, purrVolume:46, voiceVolume:100, effectVolume:100, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: false,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
-    quality:'auto',worldQuality:'auto',floatingQuality:'auto', scenery: true, visitors: true, snap: true, voiceCaptions:false,
+    quality:'fine',worldQuality:'fine',floatingQuality:'fine', scenery: true, visitors: true, snap: true, voiceCaptions:false,
     remindStand: true, remindWater: true, remindCare: true
   });
 
   function preferences(current, patch) {
-    const next = { ...defaults };
+    const next = { ...defaults, language:systemLanguage() };
+    // Version 0.12 and earlier stored a resolved language, with no indication
+    // whether it was chosen by hand. Keep it until the owner opts into sync.
+    if(current?.followSystem==null&&Object.hasOwn(languages,current?.language))next.followSystem=false;
     // Respect an existing installation's explicit choice to be silent.
     if (current?.music === undefined && (current?.sound === false || current?.volume === 0))
       next.music = false;
@@ -92,6 +107,8 @@
         } else if(k!=='score' && k!=='remindCare' && typeof value === 'boolean') next[k] = value;
       }
     }
+    if(patch?.followSystem==null&&Object.hasOwn(languages,patch?.language))next.followSystem=false;
+    if(patch?.followSystem===true&&!Object.hasOwn(languages,patch?.language))next.language=systemLanguage();
     return next;
   }
 
@@ -160,5 +177,5 @@
       loop:input.loop===true,offline:input.offline===true,bones:input.bones===true,
       side:[1,-1].includes(input.side)?input.side:0};
   }
-  return { capabilities, preferences, defaults, languages, commandText, scores, night,inviteMind,unlockClicks,clips,guests,faces,fragments,previewControl };
+  return { capabilities, preferences, defaults, languages, systemLanguage, commandText, scores, night,inviteMind,unlockClicks,clips,guests,faces,fragments,previewControl };
 });

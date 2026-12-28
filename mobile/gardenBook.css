@@ -129,6 +129,9 @@
 #gardenBook .gb-ingredient .gb-picture{width:clamp(27px,8vw,40px)}
 #gardenBook .gb-ingredient b{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #gardenBook .gb-material-name{min-width:0;overflow-wrap:anywhere}
+#gardenBook .gb-herbarium .gb-unpicked .gb-picture{filter:grayscale(1);opacity:.5}
+#gardenBook .gb-herbarium .gb-desc{flex:1;min-width:0}
+#gardenBook .gb-herbarium .gb-desc :is(b,small){white-space:normal;overflow-wrap:anywhere}
 #gardenBook .gb-stock:not(.gb-cost) .gb-material-name{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 #gardenBook .gb-cost .gb-ingredient:only-child{grid-column:1/-1;justify-self:center;min-width:50%;padding-inline:14px;gap:8px}
 #gardenBook .gb-lacking{background:#ffdac0;color:#953d28}

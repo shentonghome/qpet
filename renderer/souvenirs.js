@@ -104,14 +104,21 @@ function pendant(o,breed,c){
 
 export function souvenir(layer,breed,c){
   const anchor=group(layer,.793,1.01,-.054);
+  anchor.name='Hanging · '+breed;
   const line=group(anchor);
-  stem(line,gold,[[.004,.21],[0,.036],[-.004,-.145],[0,-.214]],.0034);
+  stem(anchor,gold,[[0,0],[.002,.42],[.004,1.62]],.0034);
+  stem(line,gold,[[0,0],[-.004,-.145],[0,-.214]],.0034);
   for(let j=0;j<4;j++)bead(line,j%2?0xf1c99c:c.rim,0,-.062-j*.027,0,.009);
   const bob=group(line,0,-.26);
   pendant(bob,breed,c);inlay(line);
+  let tree;
   if(breed==='samoyed'||breed==='husky'){
-    const tree=group(layer,-.82,-.579,-.049);
+    tree=group(layer,-.82,-.579,-.049);
     pine(tree);inlay(tree);
   }
-  return (t,top=0)=>{anchor.position.y=1.01+top;line.rotation.z=.087*Math.sin(t*1.79)+.033*Math.sin(t*2.83);};
+  return (t,top=0,width=0,toolbar=0)=>{
+    anchor.position.set(.793+width,1.01+top-toolbar,-.054);
+    if(tree)tree.position.set(-.82-width,-.579-top*.84,-.049);
+    line.rotation.z=.087*Math.sin(t*1.79)+.033*Math.sin(t*2.83);
+  };
 }

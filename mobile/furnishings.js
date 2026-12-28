@@ -1,5 +1,7 @@
 import * as T from '../renderer/three.js';
 import {lookingGlass} from './lookingGlass.js';
+import {makeProp} from './props.js';
+import {keepsake} from './keepsakes.js';
 import {Craft,palette,book,daisy,pot} from './craft.js';
 const H=globalThis.QPetHabitat,cream='#fff1cf',wood='#bf7348',peach='#ff9f72',honey='#f5b644',dark='#623c35',brass='#dc9640';
 const rnd=i=>.5+.5*Math.sin(i*237.95);
@@ -108,6 +110,9 @@ export function makeFurniture(mats,item){
   }
   if(info.category!==5&&!H.hanging(item))p.shadow(0,0,w*1.55,d*1.66,.35,item.on?.003:.023);
   switch(item.type){
+    case 'pomBall':case 'snowMat':case 'pressedFrame':keepsake(p,item,mats,ornaments);break;
+    case 'fetchBall':case 'fetchBird':case 'fetchDisc':case 'birdBowl':
+      makeProp(p,item);break;
     case 'sofa':case 'bench': {
       legs(w,d,.22,.064,deep);
       p.b(0,.24,0,w-.06,.22,d,deep,.1);

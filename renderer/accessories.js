@@ -6,6 +6,7 @@ import { Bed } from './bedding.js';
 import { ComfortToy } from './comfort.js';
 import { discFlight, discRadius } from './disc.js';
 import { disposePet } from './petModel.js';
+import { handModel } from './handModel.js';
 const { sin, cos } = Math;
 const vanilla = 0xfff6dc,
   jade = 0x3aaca9,
@@ -256,45 +257,10 @@ function disc(parent) {
   };
 }
 
-// A mitten-soft palm with four tapered fingers and an opposed thumb. Each
-// cross-section follows the curve of the knuckles, with a round fingertip.
 function hand(parent) {
-  const g = group(parent),
-    palm = group(g);
-  const skin = 0xffc39a;
-  let priorStart = null,
-    anchor = null;
-  function digit(x, y, z, r, length, spread, curl) {
-    const mesh = new T.SphereGeometry(1, 24, 28);
-    const pos = mesh.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const t = (pos.getY(i) + 1) / 2;
-      const cap = Math.sqrt(Math.max(0, 1 - Math.pow(Math.max(0, (t - 0.803) / 0.197), 2)));
-      const bulge = (1.06 - 0.13 * t + 0.025 * cos(t * 13)) * cap;
-      const w = (r * bulge) / Math.max(0.00001, Math.sqrt(Math.max(0, 1 - pos.getY(i) ** 2)));
-      pos.setXYZ(i, pos.getX(i) * w, t * length, pos.getZ(i) * w - curl * t * t + 0.037 * sin(t * PI));
-    }
-    mesh.computeVertexNormals();
-    const finger = piece(palm, mesh, skin, V(x, y, z), 6);
-    finger.rotation.z = spread;
-    return finger;
-  }
-  const back = bead(palm, skin, 0.088, -0.637, 0.123, 0.359, 0.402, 0.161);
-  back.rotation.z = -0.085;
-  bead(palm, skin, 0.092, -0.88, 0.15, 0.263, 0.267, 0.146);
-  const fingers = [
-    digit(-0.139, -0.487, 0.096, 0.087, 0.477, 0.096, 0.083),
-    digit(0.019, -0.433, 0.103, 0.089, 0.491, 0.022, 0.087),
-    digit(0.178, -0.448, 0.101, 0.083, 0.442, -0.072, 0.102),
-    digit(0.316, -0.506, 0.095, 0.074, 0.346, -0.181, 0.1)
-  ];
-  const thumb = digit(-0.139, -0.754, 0.092, 0.113, 0.462, 0.685, 0.078);
-  bead(palm, skin, -0.157, -0.674, 0.104, 0.164, 0.242, 0.138).rotation.z = 0.38;
-  const cuff = group(palm);
-  cuff.position.set(0.107, -1.015, 0.165);
-  bead(cuff, 0xa45262, 0, -0.071, 0, 0.322, 0.182, 0.202);
-  for (let i = -3; i <= 3; i++) bead(cuff, 0xf9af9e, 0.08 * i, 0.036, 0, 0.087, 0.117, 0.188);
-  bead(cuff, butter, 0, -0.078, 0.196, 0.054);
+  const g=group(parent);
+  const {palm,fingers,thumb,cuff}=handModel(g);
+  let priorStart=null,anchor=null;
   return {
     g,
     palm,

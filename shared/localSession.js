@@ -28,7 +28,6 @@
       floatBedding:['auto','always'].includes(cfg.floatBedding)?cfg.floatBedding:'off',
       nestBackdrop:cfg.nestBackdrop==='plain'||known(cfg.nestBackdrop)?cfg.nestBackdrop:'auto',
       nestFrost:['off','deep'].includes(cfg.nestFrost)?cfg.nestFrost:'soft',
-      nestOrnaments:cfg.nestOrnaments!==false,
       littleWorld:cfg.littleWorld===true,
       roomMode: ['cool','normal','warm','custom'].includes(cfg.roomMode) ? cfg.roomMode : 'auto',
       roomTemp: Math.max(10,Math.min(36, Number(cfg.roomTemp)||23)),
@@ -140,7 +139,7 @@
     companions() {
       return Object.fromEntries(core.BREEDS.map(({id})=>{
         const s=id===this.state.pet.breed?this.state:this.otherPets[id]?.petState;
-        return [id,s ? {name:s.pet.name,...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
+        return [id,s ? {name:s.pet.name,stats:{energy:s.stats.energy,health:s.stats.health,mood:s.stats.mood},...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
       }));
     }
     room() {
@@ -162,7 +161,7 @@
     }
     brief(now) {
       const s=this.state,cfg=this.config,day=core.mind.day(now),hour=new Date(now).getHours();
-      if(s.appointment?.day<day)s.appointment=null;
+      core.mind.pruneAppointments(s,now);
       if (now-this.lastNudge<60000 || hour<6 || hour>=23 || platform.night(cfg.experience,now) ||
           s.preferences?.quiet || s.waking || s.doze || s.sleeping || s.sick || core.mind.senses(s,now).quiet)
         return false;
@@ -172,7 +171,7 @@
       const rem=note||climate.brief(this.weather,s.pet.breed,now);
       if(!rem||!this.start({...rem,seconds:4.8},note?'promise':'weather',now,true))return false;
       this.lastNudge=now;
-      if(note)s.appointment[note.mark]=true;
+      if(note)core.mind.markAppointment(s,note,now);
       else cfg.briefDay=day;
       this.broadcast();
       return true;
@@ -194,7 +193,7 @@
          !new habitat.Floor(layout,.36).connected())return false;
       const gardenBefore=this.config.garden,other=this.config.otherHabitat;
       const placed=[...layout.items,...(layout.stored||[]),...(other?.items||[]),...(other?.stored||[])];
-      for(const type of ['hammock','blossom']){
+      for(const type of garden.placeables){
         if(placed.filter(f=>f.type===type).length>gardenBefore.stock[type])return false;
       }
       const nextGarden=copy(gardenBefore);
@@ -225,7 +224,8 @@
       if(!available&&!home.inRoom)return;
       const now=this.now(),cfg=this.config;
       const actual=cfg.weather.enabled&&this.fetchedAt&&now-this.fetchedAt<Math.max(60,cfg.weather.refreshMinutes*2)*60000?this.weather:null;
-      const sky=actual?{...actual,ground:seasons.scene(cfg,cfg.household[cfg.habitat.kind],undefined,now).ground}:null;
+      const viewSky=seasons.scene(cfg,cfg.household[cfg.habitat.kind],undefined,now);
+      const sky=actual?{...viewSky,...seasons.profile(actual),isDay:viewSky.isDay,realWeather:true}:viewSky;
       const view=sceneMind.observe(cfg,this.state,home.sense(),home.liveScene?.(),sky,now);
       if(available)return view;
       // Temporarily unable to start a journey (e.g. sick, walking or
@@ -378,8 +378,7 @@
           s.stats.hydration=Math.min(100,before.hydration+n.hydration*(meal.group==='soup'?2:1));
           s.stats.mood=Math.min(100,s.stats.mood+(liked?5:3));
           this.memAdd('event','主人用自己种的食材做了'+meal.name+(liked?'，是我喜欢的味道。':'。'),3);
-          this.queue.push({action:liked?(core.getBreed(s.pet.breed).species==='dog'?'welcome_wag':'knead'):'slow_blink',
-            seconds:3.7,emote:liked?'💕':'♥',mode:'once'});
+          this.queue.push(garden.reaction(this.config.garden,s.pet.breed,meal.id,now));
         }
         if(!meal&&['pet','pat','play','tease','feed','water','heal','bathe','wake',...core.toyActions].includes(id))
           this.notice(res.touch?.style==='highfive'?'和主人击了掌':'主人刚刚互动了'+actions.actionName(id),now);

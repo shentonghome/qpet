@@ -6,6 +6,7 @@ import { makeBack } from './back.js';
 import { catalog } from '../catalog.js';
 import { trimHair } from './trimmings.js';
 import { pearlNecklace } from './pearls.js';
+import { newPendant, adornPendant } from './jewels.js';
 
 const { sqrt, cos, sin, min, max, abs } = Math;
 
@@ -81,6 +82,8 @@ export function createCompanion({geometry, ...S}) {
   ring(charm, 0, -0.066, 0, 0.062, 0.012, gold);
   if (S.charm==='pearls') {
     pearlNecklace(studio,wear,bell);
+  } else if (['sapphire','honey','camellia'].includes(S.charm)) {
+    newPendant(studio,bell,S.charm);
   } else if (S.charm === 'bone') {
     oval(bell, 0, 0, 0, 0.188, 0.067, 0.052, 0xffe5a2, smoothMat, 32, 20);
     for (const x of [-0.144, 0.144])
@@ -121,7 +124,7 @@ export function createCompanion({geometry, ...S}) {
         16
       ).rotation.z = -a;
     }
-  } else {
+  } else if(S.charm==='bell') {
     oval(bell, 0, 0, 0, 0.147, 0.148, 0.146, 0xffbc33, gold);
     ring(bell, 0, 0, 0, 0.146, 0.012, gold).rotation.x = PI / 2;
     oval(bell, 0, -0.056, 0.139, 0.028, 0.027, 0.013, 0x491f19, velvet, 24, 16);
@@ -177,6 +180,7 @@ export function createCompanion({geometry, ...S}) {
     }
     oval(sprig, 0, -0.056, 0.149, 0.062, 0.062, 0.037, 0xffb844, smoothMat, 32, 17);
   }
+  adornPendant(studio,bell,S.charm);
   // A small enamel inlay in the moving pendant, depth-tested with the fur.
   const heartShape = new T.Shape();
   heartShape.moveTo(0,-.86);
@@ -187,7 +191,8 @@ export function createCompanion({geometry, ...S}) {
   const heart = mesh(bell, new T.ShapeGeometry(heartShape,12),
     new T.MeshBasicMaterial({color:0xe94053,toneMapped:false}),
     S.charm==='moon' ? .085 : 0, S.charm==='bell' ? .042 : S.charm==='moon' ? .05 : .002,
-    {bell:.156,pearls:.112,clover:.098,star:.092,moon:.087,fish:.063,bone:.055}[S.charm]??.12);
+    {bell:.156,pearls:.112,clover:.098,star:.124,moon:.087,fish:.063,bone:.086,
+      sapphire:.112,honey:.111,camellia:.129}[S.charm]??.12);
   if(!charm.visible && ornament) {
     ornament.add(heart);
     heart.position.set(0,0,.131);

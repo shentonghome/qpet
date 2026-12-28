@@ -510,3 +510,18 @@ Token 用量|Token usage|トークン使用量|토큰 사용량|Uso de tokens|Je
 天气接口返回为空|No data returned|天気データがありません|날씨 정보 없음|Sin datos meteorológicos|Aucune donnée météo
 返回不是 JSON|Expected a JSON response|JSON 形式ではありません|JSON 형식이 아니에요|La respuesta debe ser JSON|Réponse JSON attendue
 `);
+
+QPetLocale.register(`
+跟随系统语言|Use device language|端末の言語に合わせる|기기 언어 따르기|Usar idioma del dispositivo|Utiliser la langue du système
+隐藏道具手，关闭时显示半透明的手|Hide hand (otherwise translucent)|手を隠す（オフで半透明）|손 숨기기 (끄면 반투명)|Ocultar mano (si no, translúcida)|Masquer la main (sinon translucide)
+悬浮窗音乐|Overlay music|小窓の音楽|플로팅 창 음악|Música en ventana flotante|Musique en fenêtre flottante
+悬浮窗音效|Overlay sounds|小窓の効果音|플로팅 창 효과음|Sonidos en ventana flotante|Sons en fenêtre flottante
+时间与天气|Time and weather|時間と天気|시간과 날씨|Hora y clima|Heure et météo
+跟随当地时间和四季|Use local time and seasons|現地の時間と季節に合わせる|현지 시각 및 계절 따르기|Usar hora y estaciones locales|Suivre l’heure et les saisons locales
+跟随当地天气|Use local weather|現地の天気に合わせる|현지 날씨 따르기|Usar clima local|Suivre la météo locale
+关闭真实时间后，四周过完一年。关闭当地天气后，天气随季节自然变化。|With local time off, one year takes four weeks. With local weather off, the seasons shape the weather.|現地の時間をオフにすると4週間で1年が巡ります。現地の天気をオフにすると季節に合わせて天気が変わります。|현지 시각을 끄면 4주에 1년이 지나가요. 현지 날씨를 끄면 계절에 따라 날씨가 바뀌어요.|Sin la hora local, el año dura cuatro semanas. Sin el clima local, el tiempo cambia con las estaciones.|Sans l’heure locale, une année dure quatre semaines. Sans la météo locale, le temps varie au fil des saisons.
+经纬度|Coordinates|緯度と経度|위도와 경도|Coordenadas|Coordonnées
+查看说明|Show help|説明を表示|도움말 보기|Ver ayuda|Afficher l’aide
+试戴预览暂时不可用，仍可保存搭配。|Preview unavailable. You can still save this outfit.|試着を表示できません。コーデは保存できます。|미리 볼 수 없어도 꾸민 모습은 저장할 수 있어요.|Vista previa no disponible. Aún puedes guardar el conjunto.|Aperçu indisponible. Tu peux tout de même enregistrer la tenue.
+暂时无法定位，请检查系统授权或填写城市。|Location unavailable. Check permissions or enter a city.|位置情報を取得できません。権限を確認するか都市名を入力してください。|위치를 찾을 수 없어요. 권한을 확인하거나 도시를 입력하세요.|No se pudo localizar. Revisa los permisos o escribe una ciudad.|Position indisponible. Vérifie les autorisations ou saisis une ville.
+`);

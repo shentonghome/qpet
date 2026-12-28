@@ -7,12 +7,13 @@ import {PetAnimator} from '../renderer/animator.js';
 import H from '../shared/habitat.js';
 import core from '../shared/petCore.js';
 globalThis.QPetHabitat=H;
+globalThis.QPetCore=core;
 const {Journey}=await import('../mobile/journey.js');
 const {Retrieve}=await import('../mobile/retrieve.js');
 const {atTime,throwAim,toySpace,flight,putDown,doorstep,toySize}=await import('../mobile/toss.js');
 const {PI,cos,sin,hypot}=Math;
 const ids=['bird','disc','ball'];
-let frames=0,checks=0,completed=0,contacts=0;
+let frames=0,checks=0,completed=0,contacts=0,interceptions=0;
 const passive=()=>{};
 const close=(a,b,eps=1e-6)=>assert(Math.abs(a-b)<eps,`${a} versus ${b}`);
 let seed=3471;
@@ -62,7 +63,8 @@ for(const kind of ['cat','dog']){
 
 globalThis.document={hidden:false,addEventListener:passive,body:{classList:{add:passive,remove:passive}},
   documentElement:{clientWidth:390,clientHeight:844}};
-globalThis.window={addEventListener:passive};
+globalThis.window={addEventListener:passive,QPetPlatform:{night:()=>false},QPetLocale:{register:passive}};
+const {Company}=await import('../mobile/company.js');
 const widget=()=>({setAttribute:passive,remove:passive,style:{},dataset:{}});
 function gameFor(pet,breed,clock,world){
   const scene=new Scene(),camera=new PerspectiveCamera(26,.462,.1,320);
@@ -86,6 +88,7 @@ function gameFor(pet,breed,clock,world){
       return walk.follow(point,null,null,species,()=>{this.trip=null;opts.onArrive();},opts);
     }};
   if(world&&['collie','ragdoll'].includes(breed))walk.at={...walk.space.anchor({x:0,z:7.2}),y:0};
+  h.world.group.scale.setScalar(1/dims.meter);
   scene.add(pet.group,h.world.group);
   const g=new Retrieve(h,ui);
   g.controls=()=>{
@@ -98,19 +101,26 @@ function gameFor(pet,breed,clock,world){
     camera.updateMatrixWorld();
     a.homeRoute=a.nookAt=a.habitatGesture=a.stroll=null;
     a.homeYaw=walk.heading;
+    if(h.company.member){
+      h.age+=dt;
+      for(const m of h.company.others)h.company.member(m,dt);
+    }
     if(world&&walk.moving)walk.advance(a,dt);
     g.before(a,dt);
     a.update(dt);
-    h.world.group.position.set(-walk.at.x/dims.meter,0,-walk.at.z/dims.meter);
+    h.world.group.position.set(-walk.at.x/dims.meter,-walk.at.y/dims.meter,-walk.at.z/dims.meter);
+    for(const obj of h.world.furniture?.values()||[])obj.visible=true;
     g.frame(camera);
     if(!g.active)return;
     const pos=g.layer.toy.position;
     assert(Number.isFinite(pos.x+pos.z+pos.y)&&pos.y>0,breed+' invalid toy pose');
     if(g.held>.999){
-      const lip=a.rig.head.localToWorld(a.rig.face.lip.clone()).multiplyScalar(dims.meter);
-      if(world)lip.add(new Vector3(walk.at.x,0,walk.at.z));
+      const rig=g.player.rig;
+      const lip=rig.head.localToWorld(rig.face.lip.clone()).multiplyScalar(dims.meter);
+      if(world)lip.add(new Vector3(walk.at.x,walk.at.y,walk.at.z));
       const miss=Math.abs(hypot(lip.x-pos.x,lip.z-pos.z)-g.hold());
-      assert(miss<.008&&Math.abs(lip.y-pos.y)<.049,breed+' '+g.id+' mouth contact');
+      assert(miss<.008&&Math.abs(lip.y-pos.y)<.049,breed+' '+g.id+' mouth contact '+
+        JSON.stringify({held:g.held,phase:g.phase,u:g.elapsed,miss,lip,pos}));
       contacts++;
     }
     frames++;
@@ -151,6 +161,54 @@ for(const {id:breed} of core.BREEDS){
       assert.equal(g.pick(17,19),false,'floor tap after fetch');
       assert.equal(scene.children.length,2);completed++;
     }
+    if(world&&pet.rig.S.dog){
+      const w=h.walk,item=h.layout.items.find(f=>f.type==='fetchDisc');
+      assert.ok(item,breed+' disc at home');
+      Object.assign(item,{x:0,z:6.56});
+      const other={...item,id:566,x:1.21};
+      h.layout.items.push(other);
+      w.setFloor(h.layout,w.space.radius);
+      w.restore({x:0,z:6.075,heading:0},'dog');
+      const original=new Group(),second=new Group();
+      h.world.furniture=new Map([[item.id,original],[other.id,second]]);
+      h.ui.snapshot=(()=>{
+        const previous=h.ui.snapshot;
+        return ()=>({...previous(),weather:{}});
+      })();
+      assert.equal(g.open('bird',item),false);
+      assert.equal(g.open('disc',{...item}),false,'stale furniture');
+      assert.ok(g.open('disc',item));
+      for(let i=0;i<180&&g.phase!=='ready';i++)tick();
+      assert.equal(g.phase,'ready');
+      for(let i=0;i<16;i++)tick(.034);
+      const n=record.count;
+      assert.ok(!original.visible&&second.visible,'borrow only the selected disc');
+      assert.ok(g.throw(0,0));
+      assert.equal(record.toy?.item,item.id);
+      assert.ok(g.bound,breed+' short open throw must be reachable: '+JSON.stringify({at:w.at,heading:w.heading,origin:g.source,events:g.plan.events}));
+      let maxHeight=0,gripped=false;
+      const prev=g.layer.toy.position.clone();
+      for(let i=0;i<720&&g.phase!=='won';i++){
+        tick(1/60);
+        assert.ok(!original.visible&&second.visible);
+        maxHeight=Math.max(maxHeight,w.at.y);
+        if(g.bound){
+          const pos=g.layer.toy.position;
+          assert.ok(pos.distanceTo(prev)<.089,breed+' abrupt disc correction');
+          if(g.held>.999&&w.at.y>.04)gripped=true;
+        }
+        prev.copy(g.layer.toy.position);
+      }
+      assert.ok(gripped&&maxHeight>.055,breed+' air grip');
+      assert.equal(record.count,n+1);
+      assert.equal(record.toy,null);
+      assert.equal(w.at.y,0);
+      assert.equal(g.phase,'won');
+      g.finish();
+      tick();
+      assert.ok(original.visible&&second.visible);
+      interceptions++;
+    }
     if(world&&breed==='siamese'){
       const n=record.count;
       assert(g.open('ball'));tick();assert(g.throw(0,0));
@@ -181,4 +239,69 @@ for(const {id:breed} of core.BREEDS){
   }
   disposePet(pet);
 }
-console.log('Fetch:',completed,'returns,',frames,'frames,',contacts,'muzzle contacts,',checks,'swept toy segments');
+let turns=0;
+for(const [host,visitor] of [['siamese','bichon'],['golden','tuxedo'],['shiba','collie'],['devon','ragdoll']]){
+  const pet=buildPet(host,.014),companion=buildPet(visitor,.014),clock={t:0};
+  const {h,g,record,tick}=gameFor(pet,host,clock,true);
+  const c=h.company=Object.assign(Object.create(Company.prototype),{home:h,others:[],menu:{}});
+  h.retrieve=g;h.age=0;
+  const a=new PetAnimator(companion.rig,companion,()=>clock.t);
+  const m=c.make(core.createState(visitor),a);
+  Object.assign(m,{node:new Group(),feet:{sample:passive,emit:passive},play:id=>a.play(id,12000,'',{mode:'hold'}),
+    dog:!!companion.rig.S.dog,due:Infinity,leavesAt:Infinity});
+  m.node.scale.setScalar(a.avatar.dimensions().meter);
+  m.node.add(companion.group);h.world.group.add(m.node);
+  h.walk.restore({x:0,z:7,heading:0},pet.rig.S.dog?'dog':'cat');
+  m.walk.restore({x:1.53,z:7.21,heading:-1.45},m.dog?'dog':'cat');
+  m.play('stand');tick();
+  assert(g.open('ball'));
+  for(let i=0;i<16;i++)tick();
+  assert(g.throw(0,0));
+  for(let i=0;i<700&&g.phase!=='won';i++)tick();
+  assert.equal(g.score,1);
+  c.others.push(m);
+  for(let i=0;i<16;i++)tick();
+  const origin={...h.walk.at};
+  assert(g.throw(0,108));
+  assert.equal(g.guest?.breed,visitor,host+' offers second turn to '+visitor);
+  const mesh=g.layer.toy;
+  let held=false;
+  for(let i=0;i<700&&g.phase!=='won';i++){
+    tick(.047);
+    assert.equal(g.layer?.toy,mesh);
+    assert.equal(H.gap(h.walk.at,origin),0);
+    assert(H.gap(h.walk.at,m.at)>.55);
+    if(g.held>.5){
+      assert.equal(g.context().heldBy,visitor);
+      held=true;
+    }
+  }
+  assert(held);assert.equal(g.phase,'won');
+  assert.equal(record.count,2);assert.equal(record.toy,null);
+  assert.equal(m.fetch,null);assert.equal(g.guest,null);
+  assert.equal(m.actor.habitatGesture,null);
+  turns++;
+  if(host==='siamese'){
+    const total=record.count;
+    // Start another visitor turn in the same room and interrupt it on
+    // the way home. The guest releases ownership before the next frame.
+    g.score=3;
+    m.wish=null;m.walk.interrupt();m.due=Infinity;
+    m.walk.restore({x:1.53,z:7.21,heading:-1.45},m.dog?'dog':'cat');
+    for(let i=0;i<16;i++)tick();
+    assert(g.throw(0,109));assert.equal(g.guest?.breed,visitor);
+    for(let i=0;i<700&&g.phase!=='back';i++)tick(.047);
+    assert.equal(g.phase,'back');
+    g.event('call',{});
+    assert(!g.active&&!m.walk.moving&&!m.fetch);
+    assert.ok(record.toy&&record.toy.id==='ball');
+    assert.equal(record.count,total);
+    assert.ok(g.open('ball'));assert.equal(g.recovery,true);
+    for(let i=0;i<700&&g.phase!=='won';i++)tick();
+    assert.equal(g.phase,'won');
+    assert.equal(record.count,total);
+    assert.equal(record.toy,null);
+  }
+  g.dispose();disposePet(pet);disposePet(companion);
+}
+console.log('Fetch:',completed,'returns,',interceptions,'air catches,',turns,'visitor turns,',frames,'frames,',contacts,'muzzle contacts,',checks,'swept toy segments');

@@ -56,7 +56,7 @@ function titleBar(room){
   grip.onlostpointercapture=grip.onpointercancel=grip.onpointerup=()=>{drag=null;};
   // showModal() makes siblings inert, including controls with a high z-index.
   // Put this same bar in the top layer while the garden notebook is open.
-  const sheets=[room.house.book.sheet,room.house.scrapbook?.sheet].filter(Boolean);
+  const sheets=[room.house.book.sheet];
   const mount=()=>{if(room.active)(sheets.find(s=>s.open)||room.house.root).append(bar);};
   const observer=new MutationObserver(mount);
   return {
@@ -155,7 +155,7 @@ export class DesktopRoom {
   build(){
     const {api,ui}=this;
     const adapter={
-      desktop:true,exportPhoto:api.exportPhoto,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
+      desktop:true,exportPhoto:api.exportPhoto,saveConfig:api.saveConfig,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
       onState:api.onState,onConfig:api.onConfig,onAction:api.onAction,onUi:api.onUi,
       onReset:cb=>this.resets.push(cb),onTilt:()=>{},connectHome:()=>{},
       homeMode:()=>this.active,homeMind:()=>{
@@ -235,7 +235,7 @@ export class DesktopRoom {
       this.title.hide();
       h.finish(true);
       h.tools.closeTray();h.tools.discard();
-      h.book.close();h.scrapbook?.close();
+      h.book.close();h.photo?.close();
       h.setMode(false);
       if(h.lens){h.lens.clearViewOffset();h.lens=null;}
       h.root.hidden=true;

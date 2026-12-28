@@ -19,6 +19,7 @@ export function bookTurn(panel,remembered){
       page.classList.remove('beside');
       page.inert=false;
     }
+    panel.classList.remove('turning');
     tab?.style.removeProperty('--sheet-progress');
     tab?.classList.remove('approaching');
     active=other=tab=null;
@@ -41,6 +42,7 @@ export function bookTurn(panel,remembered){
       active=panel.querySelector('section:not([hidden])');
       if(!active)return;
       direction=dir;
+      panel.classList.add('turning');
       if(tab){
         other=document.getElementById(tab.dataset.tab);
         panel.style.setProperty('--sheet-edge',getComputedStyle(panel).paddingLeft);
@@ -65,6 +67,7 @@ export function bookTurn(panel,remembered){
   function settle(commit){
     if(!active||animations.length)return;
     if(reduced.matches)return stop();
+    if(!width||!active.animate){const target=commit&&tab;stop();target?.click?.();return;}
     if(commit&&other){
       const from=panel.scrollTop;
       tab.click();
@@ -80,6 +83,7 @@ export function bookTurn(panel,remembered){
     Promise.allSettled(current.map(a=>a.finished)).then(()=>{if(current===animations)stop();});
   }
   window.addEventListener('resize',stop);
+  panel.addEventListener('touchcancel',stop,{passive:true});
   panel.addEventListener('pointerdown',()=>{if(animations.length)stop();},true);
   nav.addEventListener('pointerdown',stop,true);
   document.addEventListener('visibilitychange',stop);

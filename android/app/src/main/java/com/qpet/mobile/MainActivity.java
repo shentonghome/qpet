@@ -23,6 +23,7 @@ import android.widget.TextView;
 public final class MainActivity extends Activity {
     private FrameLayout room;
     private PetSession session;
+    RoomDisplay display;
     private WeatherLocation weather;
     private final Dictation dictation=new Dictation(this);
     private boolean resumed;
@@ -50,6 +51,7 @@ public final class MainActivity extends Activity {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         session = PetSession.get(this);
+        display = new RoomDisplay(this,session::refresh);
         session.care.capture(getIntent());
         weather = new WeatherLocation(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
@@ -78,9 +80,11 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        room.setKeepScreenOn(true);
         immersive();
         external = false;
         session.enter(this, room);
+        display.start();
         weather.resume();
         if (awaitingPermission) {
             awaitingPermission = false;
@@ -90,6 +94,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        room.setKeepScreenOn(false);
+        display.stop();
         resumed = false;
         dictation.cancel();
         weather.pause();
@@ -194,6 +200,8 @@ public final class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] result) {
         super.onRequestPermissionsResult(id,permissions,result);
         if(id==pendingPermission)pendingPermission=0;
+        if (id==SAVE_PHOTO) session.photoPermission(result.length>0 &&
+                result[0]==android.content.pm.PackageManager.PERMISSION_GRANTED);
         if (id==WeatherLocation.PERMISSION) weather.permissionResult();
         if(id==CareAlerts.PERMISSION&&careRequest!=0){
             session.hostResult(careRequest,session.care.configure(carePatch));
@@ -208,18 +216,7 @@ public final class MainActivity extends Activity {
         return isVisible() && hasWindowFocus() && !PetSession.screenLocked(this);
     }
 
-    private static final int SAVE_PHOTO = 7502;
-
-    boolean choosePhoto() {
-        if (!isVisible() || fileRequest != 0) return false;
-        fileRequest = SAVE_PHOTO;
-        try {
-            Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("image/jpeg").putExtra(Intent.EXTRA_TITLE,"QPet-"+System.currentTimeMillis()+".jpg");
-            startActivityForResult(picker,fileRequest);
-            return true;
-        } catch(RuntimeException ignored) { fileRequest=0;return false; }
-    }
+    static final int SAVE_PHOTO = 7502;
 
     void chooseBackup(boolean exporting) {
         if (!isVisible() || fileRequest != 0) return;
@@ -234,11 +231,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if(request==fileRequest && request==SAVE_PHOTO){
-            fileRequest=0;
-            session.savePhoto(result==RESULT_OK && data!=null?data.getData():null);
-            return;
-        }
         if (request != fileRequest || (request != BackupFiles.OPEN && request != BackupFiles.SAVE)) return;
         fileRequest = 0;
         if (result == RESULT_OK && data != null && data.getData() != null)

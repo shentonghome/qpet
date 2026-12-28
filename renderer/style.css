@@ -275,6 +275,40 @@ body.is-sleeping:not(.no-effects) .zzz {
   -webkit-user-select: text;
 }
 
+.care-gain {
+  position: fixed;
+  pointer-events: none;
+  user-select: none;
+  left: -38px;
+  top: -14px;
+  z-index: 14;
+  width: 76px;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.care-gain span {
+  display:flex; align-items:center; gap:3px;
+  background:linear-gradient(#fffdf8,#ffe3bc);
+  color:#9a4417;
+  border:2px solid #fff;
+  border-radius:18px;
+  padding:2px 8px 2px 4px;
+  box-shadow:0 2px 1px #a963342b,0 4px 12px #4825112e;
+  font:900 18px/1.2 ui-rounded,'Arial Rounded MT Bold',system-ui,sans-serif;
+  animation:care-float 1.6s both;
+}
+.care-gain .water {background:linear-gradient(#fbffff,#ceedff);color:#156084}
+.care-gain svg {width:21px;height:21px}
+@keyframes care-float {
+  from {opacity:0;transform:translateY(8px) scale(.76)}
+  14% {opacity:1;transform:translateY(0) scale(1.08)}
+  25% {transform:translateY(-4px) scale(1)}
+  67% {opacity:1}
+  to {opacity:0;transform:translateY(-41px)}
+}
+@media(prefers-reduced-motion:reduce){.care-gain span{animation:none}}
+.photographing .care-gain,.observing .care-gain {display:none}
 #curiosity {
   position: absolute;
   left: -19px;

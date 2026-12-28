@@ -265,7 +265,11 @@ async function check(win,errors){
         await wait('/1/.test(document.querySelector("#yarnHits").textContent)');
         await click('#yarnStop');await frame();
         const saved=(await snap()).data.habitat;
-        assert.deepEqual(saved.items.find(i=>i.id===wool.id),wool);
+        const settled=saved.items.find(i=>i.id===wool.id);
+        assert.deepEqual([settled.id,settled.type,settled.q,settled.color],[wool.id,wool.type,wool.q,wool.color]);
+        assert.ok(Number.isFinite(settled.x)&&Number.isFinite(settled.z),'the toy settles on the floor');
+        assert.deepEqual(saved.items.filter(i=>i.id!==wool.id),world.data.habitat.items.filter(i=>i.id!==wool.id),
+          'the game only changes the piece that was rolled');
         assert.ok(saved.likes.siamese?.wool>=1);
       }else{
         await wait('!document.getElementById("waypoint").hidden&&/来啦|在这里/.test(document.getElementById("waypoint").textContent)');

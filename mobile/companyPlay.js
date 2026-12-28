@@ -9,6 +9,11 @@ const H=globalThis.QPetHabitat;
 const clamp=v=>Math.max(0,Math.min(1,v));
 const span={greet:3.42,mimic:5.24,nap:13.8,ball:9.74,watch:5.22};
 const closeEnough=(a,b)=>H.gap(a,b)<1.29&&Math.abs(a.y-b.y)<.36;
+export function familiarity(m){return Math.min(1,(m.record?.visits||0)/6);}
+export function greetDistance(m){
+  const shy=['lazy','tsundere'].includes(m.record?.pet.personality);
+  return .992+.044*Number(shy)-.178*familiarity(m);
+}
 
 function tap(actor,walk,p,age,side,focus){
   const dx=p.x-walk.at.x,dz=p.z-walk.at.z;
@@ -54,6 +59,7 @@ export function endPair(h,pair){
   }
   pair.guest.due=h.age+6+Math.random()*6;
   pair.guest.facing=null;
+  if(!pair.noted&&pair.kind!=='watch')pair.guest.socialAt=h.age+30;
 }
 export function atPlay(h,m,kind,target){
   const dog=h.actor.rig.S.dog;
@@ -79,6 +85,7 @@ export function playTogether(h,pair,dt){
     return true;
   }
   if(kind==='nap'||kind==='mimic'){
+    if(!closeEnough(here,there))return false;
     if(!m.walk.perch)turnTo(m.walk,{x:there.x+Math.sin(h.walk.heading),z:there.z+Math.cos(h.walk.heading)},dt);
     if(kind==='mimic'&&!pair.copied&&t>=.87){
       m.play('head_tilt',3.96);pair.copied=true;
@@ -96,7 +103,13 @@ export function playTogether(h,pair,dt){
   if(!pair.noted&&(kind==='ball'?pair.tapped>=2:kind==='nap'?t>5.12&&closeEnough(here,there):
      kind==='mimic'?pair.copied&&t>2.8:t>2.04)){
     pair.noted=true;
-    Promise.resolve(h.api.social?.({id:m.breed,game:kind,invited:kind==='greet'&&!!m.invited})).catch(()=>{});
+    const invited=kind==='greet'&&!!m.invited;
+    if(invited)m.invited=false;
+    Promise.resolve(h.api.social?.({id:m.breed,game:kind,invited})).then(ok=>{
+      if(ok!==true)return;
+      m.record.visits=(m.record.visits||0)+1;
+      m.record.previous=kind;
+    }).catch(()=>{});
   }
   return true;
 }

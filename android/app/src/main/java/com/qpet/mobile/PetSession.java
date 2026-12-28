@@ -23,19 +23,49 @@ import org.json.JSONObject;
  */
 final class PetSession {
     private final Context app;
-    private byte[] pendingPhoto;
-    void savePhoto(Uri uri) {
-        byte[] image=pendingPhoto;
+    private String pendingPhoto;
+    private int photoRequest;
+    private WebView photoOwner;
+    private final Runnable photoTimeout=()->photoPermission(false);
+
+    private void beginPhoto(int id, String data) {
+        if (id<=0 || photoRequest!=0 || !inRoom() || data==null || data.length()>12*1024*1024) {
+            hostResult(id,null);
+            return;
+        }
+        photoRequest=id;
+        photoOwner=web;
+        pendingPhoto=data;
+        String grant=android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
+        if (android.os.Build.VERSION.SDK_INT<29 &&
+                app.checkSelfPermission(grant)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (activity.askPermission(grant,MainActivity.SAVE_PHOTO)) ui.postDelayed(photoTimeout,40000);
+            else photoPermission(false);
+        } else photoPermission(true);
+    }
+
+    void photoPermission(boolean granted) {
+        if (pendingPhoto==null) return;
+        ui.removeCallbacks(photoTimeout);
+        String encoded=pendingPhoto;
         pendingPhoto=null;
-        if(uri==null||image==null||!"content".equals(uri.getScheme()))return;
+        if (!granted || photoOwner!=web) { finishPhoto(false); return; }
         new Thread(()->{
-            try(java.io.OutputStream out=app.getContentResolver().openOutputStream(uri,"wt")){
-                if(out==null)throw new java.io.IOException();
-                out.write(image);
-            } catch(java.io.IOException|RuntimeException failed){
-                ui.post(()->transferMessage(false));
+            try {
+                PetPhotos.write(app,android.util.Base64.decode(encoded,android.util.Base64.NO_WRAP));
+                ui.post(()->finishPhoto(true));
+            } catch(java.io.IOException | RuntimeException failed) {
+                ui.post(()->finishPhoto(false));
             }
         },"QPetPhoto").start();
+    }
+
+    private void finishPhoto(boolean saved) {
+        JSONObject reply=new JSONObject();
+        try { reply.put("saved",saved); } catch(JSONException ignored) {}
+        if (web==photoOwner) hostResult(photoRequest,reply);
+        photoOwner=null;
+        photoRequest=0;
     }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
@@ -457,7 +487,11 @@ final class PetSession {
         CompanionSignals.synchronize();
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
+        RoomDisplay display = overlay==null && activity!=null ? activity.display : null;
         String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"refreshRate\":" + (display==null?60:display.refreshRate)
+                + ",\"thermal\":" + (display==null?0:display.thermal)
+                + ",\"locales\":" + JSONObject.quote(owner.getResources().getConfiguration().getLocales().toLanguageTags())
                 + ",\"conserve\":" + (overlay != null && overlay.conserve())
                 + ",\"version\":" + JSONObject.quote(updates.installedVersion)
                 + ",\"signals\":" + (CompanionSignals.enabled(app) && CompanionSignals.running())
@@ -765,15 +799,8 @@ final class PetSession {
                 return n;
             } catch(RuntimeException unavailable){return 0;}
         }
-        @JavascriptInterface public void exportPhoto(String data) {
-            if(data==null||data.length()>5*1024*1024||!ready())return;
-            try {
-                byte[] jpeg=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
-                if(jpeg.length<8||jpeg[0]!=(byte)255||jpeg[1]!=(byte)216||jpeg[2]!=(byte)255)return;
-                ui.post(()->{
-                    if(inRoom()&&activity.choosePhoto())pendingPhoto=jpeg;
-                });
-            } catch(IllegalArgumentException ignored) { }
+        @JavascriptInterface public void exportPhoto(int id,String data) {
+            ui.post(()->beginPhoto(id,data));
         }
         @JavascriptInterface public void exportBackup(String data) {
             if(data==null || data.length()>4*1024*1024 || !ready())return;
@@ -796,6 +823,12 @@ final class PetSession {
         }
 
         @JavascriptInterface public String environment() { return surface; }
+        @JavascriptInterface public void highRefresh(boolean enabled) {
+            ui.post(()->{
+                if (activity!=null && activity.display!=null && overlay==null)
+                    activity.display.quality(enabled);
+            });
+        }
         @JavascriptInterface public void surfaceFrame(long id,int width,int height) {
             ui.post(()->present(id,width,height));
         }

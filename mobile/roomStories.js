@@ -221,7 +221,7 @@ function roundup(root,mats,layout,walk,item){
 export function makeStory(id,parent,mats,layout,actor,walk,subject){
   const group=new T.Group();
   const place=layout.items.find(f=>f.id===subject);
-  const scene=id==='sill'?sill(group,mats):id==='firefly'?firefly(group,mats):
+  const scene=id==='sill'||id==='windowGuest'?sill(group,mats):id==='firefly'?firefly(group,mats):
     (id==='blanket'||id==='teddy')&&place?cuddle(group,mats,actor,place):
     id==='roundup'&&place?roundup(group,mats,layout,walk,place):null;
   if(!scene)return;
@@ -232,7 +232,7 @@ export function makeStory(id,parent,mats,layout,actor,walk,subject){
 // The owner's pan/rotation takes priority. Ordinary walks never inherit a
 // story's framing, and the lens never changes the animal's pose or position.
 export function storyShot(story,actor,walk,view,target,distance,azimuth,elevation,world){
-  if(!story||!world||world.offset?.lengthSq()>.0001||
+  if(!story||story.id==='windowGuest'||!world||world.offset?.lengthSq()>.0001||
     Math.abs(view.orbitYaw||0)>.035||Math.abs(view.orbitPitch||0)>.035)return;
   const {id,elapsed:t,duration}=story;
   const w=smooth(.04,1.36,t)*smooth(.02,1.07,duration-t);

@@ -48,3 +48,27 @@ QPetLocale.register(`
 修改|Edit|編集|수정|Editar|Modifier
 保存|Save|保存|저장|Guardar|Enregistrer
 `);
+
+QPetLocale.register(`
+服务商|Provider|サービス|제공업체|Proveedor|Fournisseur
+密钥|API key|API キー|API 키|Clave API|Clé API
+模型|Model|モデル|모델|Modelo|Modèle
+复制密钥申请页地址|Copy key page URL|キー発行ページのURLをコピー|키 발급 페이지 주소 복사|Copiar enlace para obtener la clave|Copier le lien de création de clé
+选择模型|Choose model|モデルを選択|모델 선택|Elegir modelo|Choisir un modèle
+上一步|Back|戻る|이전|Atrás|Retour
+智谱开放平台|Zhipu AI|智譜 AI|Zhipu AI|Zhipu AI|Zhipu AI
+有免费模型|Free options|無料モデルあり|무료 모델 제공|Modelos gratis|Modèles gratuits
+按量计费|Pay per use|従量課金|사용량별 과금|Pago por uso|À l’usage
+免费路由|Free route|無料ルート|무료 경로|Ruta gratuita|Routage gratuit
+本机运行|On this device|この端末|이 기기에서 실행|En este equipo|Sur cet appareil
+填写服务地址|Add server URL|接続先 URL を入力|서비스 주소 입력|Añadir URL|Ajouter une URL
+可用密钥，也可以在下方登录授权。|Use a key or sign in below.|キーを入力するか、下でログインしてください。|키를 입력하거나 아래에서 로그인하세요.|Usa la clave o inicia sesión abajo.|Saisis une clé ou connecte-toi ci-dessous.
+服务商列为免费，受限时不会自动改用付费模型。|Listed as free. QPet won’t switch to a paid model if you reach a limit.|提供元の無料モデルです。制限時も有料モデルには切り替えません。|제공업체가 무료로 표시한 모델입니다. 한도에 도달해도 유료 모델로 전환하지 않아요.|El proveedor lo ofrece gratis. Si llegas al límite, no se cambiará a un modelo de pago.|Modèle annoncé gratuit. Aucune bascule vers un modèle payant en cas de limite.
+免费|Free|無料|무료|Gratis|Gratuit
+其他模型|Other model|別のモデル|다른 모델|Otro modelo|Autre modèle
+已复制密钥申请页地址，请在浏览器中打开。|Key page URL copied. Open it in your browser.|キー発行ページのURLをコピーしました。ブラウザで開いてください。|키 발급 페이지 주소를 복사했어요. 브라우저에서 열어 주세요.|Enlace copiado. Ábrelo en tu navegador para obtener la clave.|Lien copié. Ouvre-le dans ton navigateur pour obtenir une clé.
+请检查服务地址|Check the server URL.|接続先URLを確認してください。|서비스 주소를 확인하세요.|Revisa la URL del servicio.|Vérifie l’adresse du service.
+请填写服务密钥|Enter the provider’s API key.|API キーを入力してください。|서비스 API 키를 입력하세요.|Introduce la clave API del proveedor.|Saisis la clé API du fournisseur.
+此模型会按高强度处理。|This model uses high effort.|このモデルは高い推論強度で動作します。|이 모델은 높은 추론 강도를 사용해요.|Este modelo usará una intensidad alta.|Ce modèle utilise un effort élevé.
+强度越高，可能等得越久、用量越多。若模型不支持该强度，会用服务商默认设置。|Higher effort may take more time and tokens. Unsupported levels use the provider’s default.|強度が高いほど、時間やトークンがかかる場合があります。未対応の強度では提供元の既定値を使います。|강도가 높을수록 시간과 토큰이 더 들 수 있어요. 지원하지 않는 수준은 제공업체의 기본값을 사용해요.|Más intensidad puede requerir más tiempo y tokens. En niveles no compatibles se usa el ajuste del proveedor.|Un effort élevé peut prendre plus de temps et consommer plus de jetons. Si le niveau est incompatible, le réglage par défaut du fournisseur s’applique.
+`);

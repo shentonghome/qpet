@@ -185,8 +185,10 @@ try {
   assert.equal(H.choose(trays,cat,start,null,()=>0,{now:noon+1000}),null);
   assert.ok(H.choose(trays,cat,start,null,()=>0,{now:noon+1200000}));
   const archive=H.fresh();
+  const archiveCount=archive.items.length;
   archive.items.pop();
-  assert.equal(archive.items.length,32);
+  archive.nextId=archive.items.length+1;
+  assert.equal(archive.items.length,archiveCount-1);
   assert.deepEqual(H.clean(archive),archive,'never inject a mirror into a furnished home');
   const shared=H.fresh();
   assert.equal(find(shared,'mirror').id,33);

@@ -86,7 +86,7 @@ export class Guide {
     this.meeting = meeting;
     const play = ['先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
         : '左键拍拍，右键顺毛。双击说「贴贴」。'];
-    const care = ['和我一起玩', touch ? '长按再滑动选道具。睡着后，可以盖毯子。'
+    const care = ['和我一起玩', touch ? '长按我，打开环形菜单。滑到想用的道具上再松手。'
         : '按住右键滑选道具。睡着后，可以盖毯子。'];
     const offer=touch&&overlay&&!config.keepFloating;
     this.steps = meeting?.friend ? [
@@ -95,6 +95,7 @@ export class Guide {
     ] : meeting ? [
       [meeting.hello, firstWords[meeting.breed][0]],
       ['靠近一点点',play[1],firstWords[meeting.breed][1]],
+      ...(touch?[[...care,'look']]:[]),
       offer ? ['想带我去桌面吗？','开启悬浮小窗后，我可以陪你看别的应用。要先允许我显示在其他应用上层哦。','gaze','overlay'] :
         touch ? ['看看我的状态','点我的头像看看心情，点旁边就能收起。','gaze'] : [...care,'gaze'],
       ['想和我多聊聊吗？','可以在「心有灵犀」连接大模型。晚点再说也好，我会一直陪你。','slow_blink']

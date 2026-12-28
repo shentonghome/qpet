@@ -466,9 +466,12 @@ export function poseRig(rig, p, t, phase, motion) {
     0.152 * fast * sin(beat - 0.46);
   charm.rotation.x = -0.045 - 0.181 * st - 0.207 * fast * cos(beat) + 0.346 * air;
   bell.getWorldPosition(gleam.value);
-  const clearance = .19 * ribbon.scale.x * charm.scale.x * root.scale.y;
+  // A guest has a local floor at its room node, not at the host's feet.
+  const contact=rig.brush?.contactFrame?.value;
+  const unit=root.scale.y*(contact?.w||1);
+  const clearance = (contact?.y||0)+.19*ribbon.scale.x*charm.scale.x*unit;
   if (gleam.value.y < clearance) {
-    const push = (clearance-gleam.value.y)/Math.max(.01,root.scale.y);
+    const push = (clearance-gleam.value.y)/Math.max(.01,unit);
     ribbon.position.x += push*sin(angle);
     ribbon.position.y += push*cos(angle);
     bell.getWorldPosition(gleam.value);

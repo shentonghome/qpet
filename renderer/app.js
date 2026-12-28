@@ -21,6 +21,7 @@ import {stroke} from './strokes.js';
 import { contactAt } from './contact.js';
 import { Accessories, lightProps } from './accessories.js';
 import { icon, handCursor } from './icons.js';
+import { careSample,careGains } from './careGain.js';
 import {careIcon,updateCareLevels} from './careLevels.js';
 import {Invitation,offeredPaw} from './invitation.js';
 import {Lab} from './lab.js';
@@ -35,7 +36,7 @@ import { buildPet, disposePet } from './petModel.js';
 import { PetAnimator } from './animator.js';
 import {outsideLight} from './daylight.js';
 import {PortraitLens} from './portraitLens.js';
-import {FrameBudget,styleFor,SurfaceFrames,overlayRatio,overlayCadence,reflexInMotion} from './frameBudget.js';
+import {FrameBudget,styleFor,SurfaceFrames,foregroundRate,overlayRatio,overlayCadence,reflexInMotion} from './frameBudget.js';
 import { framePet, hitsPet, petSpan, stagePixelRatio } from './framing.js';
 import {miniDetail} from './miniDetail.js';
 import { ScreenShadow } from './screenShadow.js';
@@ -168,7 +169,6 @@ function meet(){
   }});
   // Consume the per-pet invitation only when the player can actually see it.
   // A forced exit behind settings or during the lid animation can safely retry.
-  yarn?.scrapbook?.album.capture('first',650);
   delete state.arrival;
   void qpet.introduced?.(pet.breed);
   if(!reduced&&!state.sleeping){
@@ -291,7 +291,7 @@ let yarn = null,roomUi,desktopRoom,worldGeneration=0;
 let skySample;
 function worldSky(){
   const h=yarn||desktopRoom?.house;
-  const home=h?.api?.household?.(),view=h?.skyPreview;
+  const home=h?.api?.household?.(),view=undefined;
   const now=Date.now();
   if(skySample?.cfg===config&&skySample.view===view&&skySample.fire===home?.fireLit&&
       skySample.open===home?.windowOpen&&now-skySample.time>=0&&now-skySample.time<1250)return skySample.data;
@@ -661,17 +661,19 @@ function loop(timestamp = 0) {
   const quality=styleFor(prefs,config,world);
   if(budget.begin(config?.floating?'float':world?'world':'pet',quality)||drawnDpr!==(window.devicePixelRatio||1))onResize();
   const floating=!!config?.floating;
+  const desired=foregroundRate(quality,config.refreshRate,config.thermal);
   const hz=floating?overlayCadence(quality,animator?.action,
     firstFrame||timestamp<fastUntil||!!(dragState||rightPress||radialOpen),
     !!(handoff||atmosphere.feature||playdate||animator?.blendFrom||animator?.stroll||animator?.layer||
       animator?.carried>.01||animator?.now-animator?.start<.82||reflexInMotion(animator)),
-    config.conserve):covered?9:quality==='battery'?20:mobile&&quality==='auto'?30:0;
+    config.conserve):covered?9:mobile?desired:0;
   frames.next(hz,timestamp);
   const dt = clock.getDelta();
   if(arrival&&!parcel&&!covered)firstMeeting();
   // Judge missed deadlines relative to the intended cadence. A sleeping
   // companion at 6 fps should not progressively turn into a blurry one.
-  if(quality==='auto'&&budget.sample(hz?dt*hz/30:dt,covered||!!handoff||firstFrame||!!lab.active))onResize();
+  if(!floating&&(mobile||quality==='auto')&&budget.sample(dt,covered||!!handoff||firstFrame||!!lab.active,
+    desired,config.thermal))onResize();
   if (handoff && !handoff.update(dt)) finishHandoff();
   if (animator && !handoff) {
     const heart = animator.rig.heart;
@@ -725,7 +727,6 @@ function loop(timestamp = 0) {
     yarn?.before(animator,dt);
     yarn?.nookWalk?.before(animator,dt);
     yarn?.retrieve?.before(animator,dt);
-    yarn?.scrapbook?.tick(dt);
     const prevStride=animator.phase;
     const delta=lab.advance(animator,dt);
     animator.flight=atmosphere.flight(animator);
@@ -756,6 +757,7 @@ function loop(timestamp = 0) {
   framePet(camera, animator, dt, camCur);
   if(parcel&&!config.settingsOpen&&!config.floating&&!parcel.frame(dt,camera))meet();
   yarn?.frame(camera);
+  yarn?.photo?.frame(camera);
   yarn?.nookWalk?.frame(camera);
   yarn?.retrieve?.frame(camera);
   yarn?.wildlife?.tick(dt);
@@ -794,10 +796,11 @@ function loop(timestamp = 0) {
     return;
   }
   const flight=atmosphere.feature?.flight;
-  const draw=()=>lens.draw(scene,camera,{quality,mobile,floating,room:yarn?.visible?yarn.world:null,weather:outsideLight(config,weather?.outside)});
+  const draw=()=>lens.draw(scene,camera,{quality,mobile,floating,room:yarn?.visible?yarn.world:null,
+    weather:mobile&&!floating?worldSky():outsideLight(config,weather?.outside)});
   if(flight)renderFlight(animator.rig,camera,flight,draw);
   else draw();
-  if(yarn?.scrapbook?.album.request)yarn.scrapbook.album.afterDraw(renderer.domElement);
+  if(yarn?.photo?.job)yarn.photo.afterDraw(renderer.domElement);
   if (pet && firstFrame) {
     firstFrame = false;
     qpet.firstFrame?.();
@@ -806,6 +809,7 @@ function loop(timestamp = 0) {
   if(pet&&firstPrint)clearPrint();
   if (pet) qpet.surfaceFrame?.(!!config?.floating,renderer.domElement,renderer.getPixelRatio());
   updateCuriosity();
+  if(gainTag)positionGain();
   invitation.frame(animator,camera,props,occupied||config?.docked||platform.night(prefs)&&
     !['command','ui'].includes(animator?.lastSource)||!$('#hud').classList.contains('hidden'));
 }
@@ -1193,6 +1197,53 @@ function showBubble(text, ms,verbatim=false,hasButtons=false) {
 // Anchor the thought to the projected head so it follows a low or turned pose.
 // The element stays in screen space, clear of the ears and the window edge.
 const thoughtPoint = new THREE.Vector3();
+let lastCare=null,gainTag=null,gainTimer;
+function clearGain(){
+  clearTimeout(gainTimer);
+  gainTag?.remove();
+  gainTag=null;
+}
+function hideGain(){
+  return !pet||!!(document.hidden||config?.floating||config?.docked||config?.settingsOpen||
+    yarn?.photo?.active||yarn?.observing||handoff||previewTimer||parcel||chatOpen);
+}
+function positionGain(){
+  if(hideGain())return clearGain();
+  const {head,root}=pet.rig;
+  head.getWorldPosition(thoughtPoint).applyMatrix4(camera.matrixWorldInverse);
+  if(thoughtPoint.z>=0)return clearGain();
+  const scale=root.getWorldScale(gainScale).x;
+  thoughtPoint.x+=1.33*scale;
+  thoughtPoint.y+=(pet.rig.S.drop?.98:1.26)*scale;
+  thoughtPoint.applyMatrix4(camera.projectionMatrix);
+  if(Math.abs(thoughtPoint.x)>1.2||Math.abs(thoughtPoint.y)>1.24)return clearGain();
+  const x=Math.max(42,Math.min(innerWidth-42,(1+thoughtPoint.x)*innerWidth/2));
+  const y=Math.max(Math.min(124,innerHeight*.32),Math.min(innerHeight-52,(1-thoughtPoint.y)*innerHeight/2));
+  gainTag.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0)';
+}
+const gainScale=new THREE.Vector3();
+function showGain(s){
+  const next=careSample(s),prev=lastCare;
+  lastCare=next;
+  if(hideGain()||!prev||next?.breed!==pet.breed||
+    (next.meal===prev.meal&&next.drink===prev.drink))return;
+  const results=careGains(prev,next);
+  if(!results.length)return;
+  clearGain();
+  gainTag=document.createElement('div');
+  gainTag.className='care-gain';
+  gainTag.setAttribute('aria-hidden','true');
+  for(const gain of results){
+    const tag=document.createElement('span');
+    tag.className=gain.icon;
+    tag.innerHTML=icon(gain.icon);
+    tag.append('+'+gain.amount);
+    gainTag.append(tag);
+  }
+  document.body.append(gainTag);
+  gainTimer=setTimeout(clearGain,1690);
+  positionGain();
+}
 const curiosity = $('#curiosity');
 function updateCuriosity() {
   const el = curiosity;
@@ -1830,11 +1881,13 @@ function bindUi() {
     desktopWorld:()=>!!config.worldActive,
     allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open &&
       (config.worldActive || e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
-    empty:e=>yarn?.observing||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
+    empty:e=>yarn?.photo?.active||yarn?.observing||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
       !overPetModel(e.clientX,e.clientY)&&!atmosphere?.at(e.clientX,e.clientY,canvas,false),
     tap:e=>yarn?.floorTap?.(e.clientX,e.clientY),
-    pan:(dx,dy)=>yarn?.pan?.(dx,dy),
-    center:()=>yarn?.recenter?.(),
+    pan:(dx,dy)=>yarn?.photo?.active?yarn.photo.pan(dx,dy):yarn?.pan?.(dx,dy),
+    slide:()=>yarn?.photo?.panning,
+    center:()=>yarn?.photo?.active?yarn.photo.center():yarn?.recenter?.(),
+    takeOver:()=>{if(yarn?.cinema)yarn.setCinema(false,true);},
     cancel() {
       cancelRightPress();
       if (dragState) qpet.dragEnd(true);
@@ -1874,7 +1927,7 @@ function bindUi() {
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if(yarn?.observing)return;
+    if(yarn?.observing||yarn?.photo?.active)return;
     if (rightPress?.persistent) return cancelRightPress();
     if (radialOpen || rightPress) return;
     if(e.button===0&&!handoff&&atmosphere?.at(e.clientX,e.clientY,canvas,true)){
@@ -2158,6 +2211,7 @@ function handleTap(hit) {
 // ---------- IPC / boot ----------
 function bindIpc() {
   qpet.onState((s) => {
+    showGain(s);
     const refreshMenu = radialOpen && (state?.sleeping !== s.sleeping || hasPoop() !== !!s.poop?.has);
     const changedSleep = state?.sleeping !== s.sleeping;
     const covering = s.blanket && !state?.blanket && s.sleeping;
@@ -2208,6 +2262,8 @@ function bindIpc() {
     if (!p || !p.state) return;
     endPreview(false);
     state = p.state;
+    clearGain();
+    lastCare=careSample(state);
     if(p.keeper)keeper=p.keeper;
     if(p.reset){slotNotice=null;$('#slotUnlock').hidden=true;}
     configureExperience();
@@ -2312,6 +2368,7 @@ function bindIpc() {
 async function boot() {
   const b = await qpet.bootstrap();
   state = b.state;
+  lastCare=careSample(state);
   keeper=b.keeper;
   config = b.config;
   configureExperience();
@@ -2363,7 +2420,7 @@ async function boot() {
       stage:(renderOnly=false)=>!!animator&&!parcel&&!guide.meeting&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
         (renderOnly||!nook.opened&&!nook.purr)&&!animator.moment?.window&&!animator.moment?.story&&
         (!atmosphere.feature?.visitor||['butterfly','feather','bird','plane','ladybug'].includes(atmosphere.feature.kind)),
-      free:()=>!yarn?.scrapbook?.sheet.open&&!guide.open&&!chatOpen&&!radialOpen&&!orbit.active&&!dragState&&!rightPress&&!config.settingsOpen&&
+      free:()=>!guide.open&&!chatOpen&&!radialOpen&&!orbit.active&&!dragState&&!rightPress&&!config.settingsOpen&&
         !config.paused&&!config.docked&&!document.hidden&&$('#hud').classList.contains('hidden'),
       ready:()=>!!animator && !handoff && !nook.friend && !previewTimer && !chatOpen && !radialOpen && !config.floating,
       playMusic:(id='play')=>{

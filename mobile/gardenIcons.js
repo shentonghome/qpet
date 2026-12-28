@@ -166,6 +166,9 @@ art.pawsMeal='<path d="M9 45Q32 11 54 43C60 59 45 58 35 54Q8 62 9 45Z" fill="#ee
 art.moonMeal='<path d="M33 5C20 34 41 43 58 27C57 62 16 67 7 38Q4 12 33 5Z" fill="#ffe19b"/><path d="M15 28Q15 21 22 18" stroke="#fff3ce" stroke-width="4"/>';
 art.iceMeal=bowl('<path d="M12 31Q12 11 25 15Q30 1 44 11Q54 17 52 31" fill="#fff5e5"/><g transform="translate(23 1) scale(.5)">'+art.berry+'</g>');
 art.plots=art.soil+'<path d="M31 44q7-16-3-26" stroke="#6f8e45" stroke-width="4" fill="none"/>'+leaf(31,29,-116,1.08)+leaf(33,31,-12,1.34);
+art.pomBall='<circle cx="32" cy="33" r="24" fill="#db8175"/><path d="M11 24Q35 19 49 49M19 14Q44 22 54 39M10 41Q26 41 36 55" stroke="#f6b88e" stroke-width="4"/><path d="M32 13L37 25L51 26L40 35L44 48L32 40L20 48L24 35L13 26L27 25Z" fill="#ffe8b6"/><circle cx="32" cy="31" r="5" fill="#f9ba4d"/>';
+art.snowMat='<path d="M8 15L56 9L60 49L12 55Z" fill="#6690bd"/><path d="M12 21L56 15M15 49L59 43M33 17L36 46M21 25L47 36M23 40L45 23" stroke="#fffbeb" stroke-width="3"/><path d="M5 18L8 18M6 26L9 26M6 34L10 34M7 42L11 42M8 50L11 50"/>';
+art.pressedFrame='<rect x="5" y="7" width="54" height="49" rx="4" fill="#c48859"/><rect x="10" y="12" width="44" height="39" fill="#fff6df"/><path d="M32 47L20 28M32 47L37 22M32 47L45 35" stroke="#82905b"/>'+bloom(20,28,.52)+bloom(37,22,.47)+bloom(45,35,.4);
 export function gardenIcon(id) {
   return `<svg class="garden-art" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#90502b" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">${art[id]||art.plots}</svg>`;
 }

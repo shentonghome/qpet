@@ -1,8 +1,9 @@
 import {CompanyWalk,bearing,turnTo} from './companyWalk.js';
 import {CompanyMenu} from './companyMenu.js';
-import {atPlay,playTogether,endPair} from './companyPlay.js';
+import {atPlay,playTogether,endPair,familiarity,greetDistance} from './companyPlay.js';
 import {Footfalls} from './footfalls.js';
 import {floorLift} from './floorContact.js';
+import {contactFrame} from './companyContact.js';
 import {PetGallery} from '../renderer/gallery.js';
 import {PetAnimator} from '../renderer/animator.js';
 import {Group} from '../renderer/three.js';
@@ -27,6 +28,7 @@ function visitor(b,history){
 export class Company extends CompanyWalk{
   constructor(home){
     super(home);
+    home.world.company=this;
     this.menu=new CompanyMenu(this);
     this.generation=0;
     this.loaders=new Map();
@@ -156,6 +158,9 @@ export class Company extends CompanyWalk{
     gallery.select([{id,outfit:record.outfit}],pet=>{
       this.loaders.delete(id);
       if(serial!==this.generation||paused(h)||!h.actor){gallery.close();return;}
+      // This gallery keeps a single animal for the lifetime of the visit.
+      // Its geometry worker and module graph are no longer needed.
+      gallery.worker?.terminate();gallery.worker=null;
       const actor=new PetAnimator(pet.rig,pet,h.actor.clock);
       actor.setModifiers(record,record.life,{awake:1});
       actor.nextLight=h.actor.nextLight;actor.hour=h.actor.hour;
@@ -184,6 +189,7 @@ export class Company extends CompanyWalk{
         if(actor.action!==id||!actor.lastPose)actor.play(id,seconds*1000,'同伴',{mode:C.ACTIONS[id]?.kind==='hold'?'hold':'once'});
       };
       m.play('stand');
+      contactFrame(m);
       actor.update(.017);
       this.others.push(m);
       if(!nearby){
@@ -207,6 +213,7 @@ export class Company extends CompanyWalk{
   }
   goodbye(m){
     if(!m||m.leaving)return;
+    m.fetch?.finish(true);
     if(this.pair?.guest===m||this.request?.guest===m)this.finish();
     m.leaving=true;m.wish='gate';m.due=0;
     this.memory.delete(m.breed);
@@ -246,7 +253,7 @@ export class Company extends CompanyWalk{
       this.others.some(m=>m.wish==='here')))return;
     this.finish();
     for(const m of this.others){
-      if(m.leaving||m.walk.airborne)continue;
+      if(m.leaving||m.walk.airborne||m.fetch)continue;
       if(done&&H.gap(h.walk.at,m.at)<2.26){
         if(!m.walk.moving)m.play(m.dog?'welcome_wag':'head_tilt',2.4);
         continue;
@@ -254,7 +261,7 @@ export class Company extends CompanyWalk{
       const center=watch||meal?floor(h.walk):target;
       m.wish='look';m.stimulus={...target};m.notice=kind;
       m.lookUntil=h.age+(watch?9:meal?7:14);
-      this.approach(m,center,watch||meal?.95:1.08);
+      this.approach(m,center,watch?greetDistance(m):meal?.95:1.08);
     }
   }
   gather(){
@@ -324,6 +331,8 @@ export class Company extends CompanyWalk{
       if(kind==='look'){
         m.facing=m.stimulus;
         m.play(m.notice==='visitor'?'look_up':m.notice==='meal'?'sniff_food':m.dog?'play_bow':'listen',4);
+        if(m.notice==='visitor'&&familiarity(m)>=.5&&this.ready(m)&&H.gap(host.at,m.at)<1.38)
+          this.pair=atPlay(h,m,'watch',m.stimulus);
         if(m.notice==='meal')h.supper?.welcome?.(m,m.stimulus);
       }else if(kind==='here'){
         m.facing=face(m.at,h.world.yaw||0,1);
@@ -340,7 +349,7 @@ export class Company extends CompanyWalk{
       }else m.play('sniff',3.3);
       return;
     }
-    this.approach(m,center,kind==='ball'?1.74:kind==='look'?1.15:kind==='here'?.972:.883);
+    this.approach(m,center,kind==='ball'?1.74:kind==='look'?1.15:kind==='here'?.972:greetDistance(m));
   }
   ready(m){
     const h=this.home;
@@ -352,8 +361,11 @@ export class Company extends CompanyWalk{
     m.due=h.age+7+Math.random()*9;m.facing=null;
     if(quiet(h)||h.ui.snapshot().state.sleeping){m.play(m.dog?'lie':'loaf',14);return;}
     if(this.ready(m)&&d<1.22&&!(m.socialAt>h.age)){
-      m.socialAt=h.age+33;
-      this.pair=atPlay(h,m,m.record.stats.energy<35||Math.random()<.35?'nap':'mimic');return;
+      const bond=familiarity(m);
+      m.socialAt=h.age+42-bond*15;
+      const nap=m.record.stats.energy<35||m.record.previous!=='nap'&&
+        Math.random()<.19+.36*bond+(m.record.pet.personality==='lazy'?.21:0);
+      this.pair=atPlay(h,m,nap?'nap':'mimic');return;
     }
     const occupied=new Set([h.walk.perch?.id,h.trip?.item,...this.supports]);
     const use=item=>H.affordance(item,m.record.pet,h.layout);
@@ -367,7 +379,7 @@ export class Company extends CompanyWalk{
         }})){m.play('stand',26);return;}
       }
     }
-    if(d>2.1||Math.random()<.31){m.wish='greet';this.follow(m);}
+    if(!(m.socialAt>h.age)&&(d>2.1||Math.random()<.19+.3*familiarity(m))){m.wish='greet';this.follow(m);}
     else m.play(pick(m.dog?['head_tilt','listen','sniff','lie']:['slow_blink','listen','loaf_paws','groom']),8);
   }
   member(m,dt){
@@ -379,8 +391,8 @@ export class Company extends CompanyWalk{
       w.setFloor(h.layout,a.avatar.dimensions().radius);
       m.target=m.docked=null;m.due=h.age+.6;
     }
-    const dining=h.supper?.guest?.(m,dt);
-    if(!m.leaving&&!m.wish&&!this.busy&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
+    const dining=!m.fetch&&h.supper?.guest?.(m,dt);
+    if(!m.fetch&&!m.leaving&&!m.wish&&!this.busy&&!(m.socialAt>h.age)&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
       !(m.retry>h.age)&&!w.moving)m.wish='greet';
     if(w.moving){
       if(this.proceed(m,dt)){
@@ -388,11 +400,12 @@ export class Company extends CompanyWalk{
           if(kind==='land')m.feet.emit('land',h.layout,w,a,0,speed,support);
         });
       }
-    }else if(!dining&&!m.leaveAt&&m!==this.pair?.guest&&m.due<=h.age&&!(m.retry>h.age)){
+    }else if(!m.fetch&&!dining&&!m.leaveAt&&m!==this.pair?.guest&&m.due<=h.age&&!(m.retry>h.age)){
       if(m.wish)this.follow(m);
       else if(!this.busy)this.idle(m);
     }
-    if(!dining&&!w.moving&&m.facing&&m.lookUntil>h.age)turnTo(w,m.facing,dt);
+    if(!m.fetch&&!dining&&!w.moving&&m.facing&&m.lookUntil>h.age)turnTo(w,m.facing,dt);
+    if(m.fetch&&a.stroll)a.stroll.retrieve=m.fetch.held>.5;
     a.homeYaw=w.heading;
     if(m.resident&&h.age>(m.savedAt||0)+12&&(w.moving||m.wasMoving))this.save(m,'save');
     if(m.resident&&m.wasMoving&&!w.moving)this.save(m,'arrive');
@@ -408,10 +421,11 @@ export class Company extends CompanyWalk{
       m.shadow.position.set(w.at.x,w.at.y+lift+.002,w.at.z);
       m.shadow.scale.set(.785*size,1,1.14*size);
     }
-    const far=H.gap(w.at,h.walk.at)>4.4&&!h.focus&&!h.observing;
-    const cost=far?.145:w.moving||this.pair?.guest===m?0:.046;
+    const far=!m.fetch&&H.gap(w.at,h.walk.at)>4.4&&!h.focus&&!h.observing&&!h.world.free;
+    const cost=m.fetch||this.pair?.guest===m?0:far?.08:w.moving?0:.046;
     m.elapsed=(m.elapsed||0)+dt;
     if(m.elapsed>=cost){
+      contactFrame(m);
       a.update(Math.min(.09,m.elapsed));m.elapsed=0;
       if(!far)m.feet.sample(h.layout,w,a);
     }

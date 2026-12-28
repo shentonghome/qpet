@@ -233,6 +233,52 @@ public final class PetSessionTest {
         };
     }
 
+    @Test public void displayHintsAndWakefulnessBelongToTheRoom() throws Exception {
+        assertEquals(90,RoomDisplay.choose(new float[]{60,120,90},true,0),.01);
+        assertEquals(0,RoomDisplay.choose(new float[]{60},true,0),.01);
+        assertEquals(0,RoomDisplay.choose(new float[]{60,120},false,0),.01);
+        assertEquals(0,RoomDisplay.choose(new float[]{60,90},true,2),.01);
+        try (ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()) {
+            View room=((ViewGroup)c.get().findViewById(android.R.id.content)).getChildAt(0);
+            assertTrue(room.getKeepScreenOn());
+            PetSession.Host host=(PetSession.Host)shadowOf(web(room)).getJavascriptInterface("QPetHost");
+            host.highRefresh(true);
+            shadowOf(Looper.getMainLooper()).idle();
+            JSONObject env=new JSONObject(host.environment());
+            assertTrue(env.getInt("refreshRate")>0);
+            assertTrue(env.getInt("thermal")>=0);
+            c.pause();
+            assertFalse(room.getKeepScreenOn());
+            assertEquals(0,c.get().getWindow().getAttributes().preferredRefreshRate,.01);
+            c.resume();
+            assertTrue(room.getKeepScreenOn());
+        }
+    }
+
+    @Test public void photoStorageIsOnlyRequestedAtTheLegacyShutter() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        String permission=android.Manifest.permission.WRITE_EXTERNAL_STORAGE;
+        shadowOf(app).denyPermissions(permission);
+        assertThrows(IOException.class,()->PetPhotos.write(app,new byte[64]));
+        assertFalse(PetPhotos.valid(new byte[]{-1,-40,-1,-39}));
+        try (ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity owner=c.get();
+            PetSession.Host host=(PetSession.Host)shadowOf(web(owner.findViewById(android.R.id.content)))
+                    .getJavascriptInterface("QPetHost");
+            host.store(SAVE);
+            assertNull(shadowOf(owner).getLastRequestedPermission());
+            if(android.os.Build.VERSION.SDK_INT<29) {
+                host.exportPhoto(304,"AA==");
+                shadowOf(Looper.getMainLooper()).idle();
+                assertArrayEquals(new String[]{permission},shadowOf(owner).getLastRequestedPermission().requestedPermissions);
+                owner.onRequestPermissionsResult(MainActivity.SAVE_PHOTO,new String[]{permission},
+                        new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
+                assertTrue(owner.askPermission(android.Manifest.permission.RECORD_AUDIO,Dictation.PERMISSION));
+            }
+            assertEquals(SAVE,host.load());
+        }
+    }
+
     @Test public void weatherIsOptionalAndNeverTravelsWithAnArchive() throws Exception {
         try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = c.get();

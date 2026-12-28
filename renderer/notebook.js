@@ -1,6 +1,29 @@
 // An explicitly opened diary is the only place where stored conversation
 // fragments are displayed. Never feed a nickname or memory through translation.
 const $=selector=>document.querySelector(selector);
+let openDay,openPet;
+export function showDaybook(breed,book){
+  const {t,format,lang}=window.qpetI18n;
+  const d=new Date(),today=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000;
+  const pages=(book||[]).filter(page=>page.day<=today);
+  if(pages.at(-1)?.day!==today)pages.push({day:today,entries:[]});
+  const old=$('#dayOlder'),next=$('#dayNewer'),date=$('#dayStamp'),body=$('#dayEntry');
+  const active=breed===openPet?pages.findIndex(p=>p.day===openDay):-1;
+  openPet=breed;
+  function show(index){
+    const page=pages[index],stamp=new Date(page.day*86400000);
+    openDay=index===pages.length-1?null:page.day;
+    old.disabled=!index;
+    next.disabled=index===pages.length-1;
+    date.dateTime=stamp.toISOString().slice(0,10);
+    date.textContent=new Intl.DateTimeFormat(lang,{timeZone:'UTC',year:'numeric',month:'short',day:'numeric',weekday:'short'}).format(stamp);
+    const lines=page.entries.map(row=>row.event?format(row.text,t(row.event)):t(row.text));
+    body.textContent=lines.join(/^zh|^ja/.test(lang)?'':' ')||t('今天这一页还是空的。');
+    old.onclick=()=>show(index-1);
+    next.onclick=()=>show(index+1);
+  }
+  show(active<0?pages.length-1:active);
+}
 const title={pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程'};
 const limit={pin:120,summary:1200,segment:500,chat:300,owner:12,cue:20,date:10};
 const make=(type,text,css)=>{
@@ -43,10 +66,14 @@ export function setupNotebook(api,breed){
     input.setAttribute('aria-label',window.qpetI18n.t(title[kind]));
     if(kind==='date'){
       input.type='date';
-      if(snapshot.occasion)caption.append(' · ',make('span',snapshot.occasion));
+      const occasion=row.occasion||snapshot.occasion;
+      if(occasion){
+        caption.append(' · ',make('span',occasion));
+        input.setAttribute('aria-label',window.qpetI18n.t(title[kind])+' · '+window.qpetI18n.t(occasion));
+      }
     }
     if(input.tagName==='TEXTAREA')input.rows=kind==='summary'?5:3;
-    const save=text=>change({id:row.id,before:row.text,at:row.at,text});
+    const save=text=>change({id:row.id,before:row.text,at:row.at,occasion:row.occasion,text});
     const close=()=>{
       edit.textContent='修改';header.replaceChildren(caption,edit);
       el.replaceChildren(header,body);

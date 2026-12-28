@@ -39,11 +39,15 @@ const recipes=[
   ['iceMeal','雪山莓莓冰','snack',{berry:1,turnip:1}],
   ['wreath','雏菊花冠','craft',{daisy:3,cotton:1}],
   ['hammock','花藤吊床','craft',{daisy:4,cotton:4}],
-  ['blossom','花灯','craft',{sunflower:2,flax:2}]
+  ['blossom','花灯','craft',{sunflower:2,flax:2}],
+  ['pomBall','星铃绒球','craft',{bluebell:2,cotton:2}],
+  ['snowMat','初雪织毯','craft',{viola:2,flax:3,cotton:3}],
+  ['pressedFrame','四季压花相框','craft',{rose:1,cosmos:1,snapdragon:1,zinnia:1}]
 ].map(([id,name,group,cost,species='both'])=>({
   id,name,group,cost,species,kind:group!=='craft'?'meal':id==='wreath'?'wear':'place'
 }));
 const ids=[...crops,...recipes].map(row=>row.id);
+const placeables=recipes.filter(r=>r.kind==='place').map(r=>r.id);
 const byId=new Map(crops.map(c=>[c.id,c])),byRecipe=new Map(recipes.map(r=>[r.id,r]));
 const crop=id=>byId.get(id);
 const recipe=id=>byRecipe.get(id);
@@ -77,7 +81,8 @@ function grounds(now,kind){
 }
 function fresh(now=Date.now()){
   return {version:1,stock:Object.fromEntries(ids.map(id=>[id,0])),previous:{},
-    homes:{cat:grounds(now,'cat'),dog:grounds(now,'dog')},rainedAt:0};
+    homes:{cat:grounds(now,'cat'),dog:grounds(now,'dog')},rainedAt:0,
+    firsts:{},tastings:{}};
 }
 function cleanPlant(p,now,flowersOnly=false){
   const spec=crop(p?.id);
@@ -120,10 +125,20 @@ function clean(value,now=Date.now(),kind='cat'){
   for(const k of ids){
     const n=value.stock?.[k];
     g.stock[k]=Number.isSafeInteger(n)?Math.max(0,Math.min(cap(k),n)):0;
+    const at=integer(value.firsts?.[k],8640000000000000);
+    // Keep the first-crafted timestamp even after the last unit is spent.
+    // It is history, not an inventory assertion, and must survive portable
+    // validation so a legitimate stock decrease reaches rollback checks.
+    if(at&&(crop(k)?.group==='flower'||recipe(k)?.group==='craft'))g.firsts[k]=at;
   }
   for(const b of catalog.breeds){
     const prev=value.previous?.[b.id];
     if(['bow','flower','none'].includes(prev))g.previous[b.id]=prev;
+    const history=value.tastings?.[b.id];
+    if(history)for(const r of recipes){
+      const at=integer(history[r.id],8640000000000000);
+      if(at&&edible(r,b.species))(g.tastings[b.id]||={})[r.id]=at;
+    }
   }
   for(const home of ['cat','dog']){
     const legacy=!value.homes&&home===kind;
@@ -180,6 +195,18 @@ const tastes={
   samoyed:'goldenMeal',shiba:'jerkyMeal',yorkie:'beefMeal'
 };
 function favorite(breed,id){return tastes[breed]===id;}
+// Called on a private draft at actual food contact, never while approaching.
+// Keep the history bounded to a single timestamp for each recipe and pet.
+function reaction(g,breed,id,now){
+  const dog=speciesOf(breed)==='dog',like=favorite(breed,id);
+  const seen=(g.tastings||={})[breed]||={};
+  const prev=seen[id],first=!prev,recent=!!prev&&now-prev<120000;
+  seen[id]=now;
+  const pleased=like&&!recent;
+  const action=pleased?(dog?'welcome_wag':'knead'):recent?'slow_blink':
+    first?'head_tilt':dog?'look_up':'slow_blink';
+  return {action,seconds:pleased?3.7:recent?1.8:2.45,emote:pleased?'💕':recent?'':'♥',mode:'once'};
+}
 function nutrition(id){
   if(id==='spring')return {fullness:0,hydration:21};
   const group=recipe(id)?.group;
@@ -204,12 +231,13 @@ function info(h){
     if(!b)continue;
     const drink=b.id==='spring'||recipe(b.id)?.group==='soup';
     bowls.push({...b,item:item.id,capacity:vessel(b.type).capacity,drink,token:token(state,drink),
+      favorite:favorite(pet.breed,b.id),tastedAt:g.tastings?.[pet.breed]?.[b.id]||0,
       suitable:b.id==='kibble'||b.id==='spring'||edible(recipe(b.id),species)});
   }
   const all=[...layout.items,...(layout.stored||[]),...(config.otherHabitat?.items||[]),...(config.otherHabitat?.stored||[])];
   return {kind,breed:pet.breed,species,plots:home.plots.map((p,i)=>({...progress(p,now),group:groupOf(i)})),
     pots,nursery:home.nursery.map(p=>progress(p,now)),bowls,
-    stock:{...g.stock},petName:pet.name,crops,recipes:recipes.map(r=>({...r,
+    stock:{...g.stock},firsts:{...g.firsts},petName:pet.name,crops,recipes:recipes.map(r=>({...r,
       favorite:favorite(pet.breed,r.id),suitable:r.kind!=='meal'||edible(r,species),
       claimed:r.kind==='place'&&all.some(item=>item.type===r.id)})),
     world:config.littleWorld,wearing:state.outfit?.head==='wreath',
@@ -299,6 +327,7 @@ function handlePlants(home,g,req,now,layout){
     // once and makes room for a different seed.
     if(g.stock[p.id]>=cap(p.id))return no('背包装满了');
     g.stock[p.id]++;
+    (g.firsts||={})[p.id]||=now;
     const sprout=plant(p.id,now);
     sprout.start-=Math.floor((sprout.end-sprout.start)*.46);
     sprout.end=now+Math.ceil(crop(p.id).minutes*60000*.54);
@@ -307,7 +336,9 @@ function handlePlants(home,g,req,now,layout){
   if(op==='harvest'&&p.end<=now){
     const plus=crop(p.id).yield;
     if(g.stock[p.id]+plus>cap(p.id))return no('背包装满了');
-    g.stock[p.id]+=plus;replace({id:null});
+    g.stock[p.id]+=plus;
+    if(crop(p.id).group==='flower')(g.firsts||={})[p.id]||=now;
+    replace({id:null});
     return yes('收进背包啦');
   }
   return stale();
@@ -322,6 +353,7 @@ function work(g,layout,req,now,state){
     for(const [k,n] of Object.entries(r.cost))if(g.stock[k]<n)return no('材料还不够');
     for(const [k,n] of Object.entries(r.cost))g.stock[k]-=n;
     g.stock[id]++;
+    if(r.group==='craft')(g.firsts||={})[id]||=now;
     return yes(r.kind==='meal'?'做好了，去背包里尝尝吧':'手作完成，收进背包了');
   }
   if(op==='fill'||op==='empty')return arrange(home,g,layout.items.find(f=>f.id===req.item),req,state);
@@ -334,7 +366,8 @@ function bite(h,req,now){
   if(s.sleeping||s.sick||s.waking||!h.config.littleWorld||req.kind!==kind||req.breed!==s.pet.breed)return stale();
   const item=layout.items.find(f=>f.id===req.item);
   const original=h.config.garden,g=copy(original),home=g.homes[kind],b=serving(home,item);
-  if(!b||b.qty<1||req.revision!==b.revision||req.id!==b.id)return stale();
+  if(!b||item.on||b.qty<1||req.revision!==b.revision||req.id!==b.id)return stale();
+  if(req.site&&(item.x!==req.site.x||item.z!==req.site.z||item.q!==req.site.q))return stale();
   const r=recipe(b.id),drink=b.id==='spring'||r?.group==='soup';
   if(r&&!edible(r,speciesOf(s.pet.breed)))return stale();
   // The last meal/drink timestamp protects a walk to the bowl from a
@@ -352,6 +385,7 @@ function bite(h,req,now){
   (life.lastCare||={})[drink?'water':'feed']=now;
   life.lastCare[drink?'ownWater':'ownFeed']=now;
   if((drink?['water','thirsty']:['feed','hungry']).includes(next.intent?.type))next.intent=null;
+  if(r)reaction(g,s.pet.breed,b.id,now);
   b.qty--;
   if(!b.qty)b.id=vessel(item.type).key;
   b.revision++;
@@ -409,5 +443,5 @@ function act(h,req={}){
   if(op==='fill')h.notice('主人刚刚添好了'+(recipe(id)?.name||(id==='spring'?'清水':'基础粮')),now);
   return result;
 }
-return {crops,recipes,clean,fresh,progress,favorite,recipe,info,act,reconcile,rain,nutrition};
+return {crops,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
 });

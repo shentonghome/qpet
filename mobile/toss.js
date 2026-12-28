@@ -27,9 +27,9 @@ export function throwAim(x,y,yaw,width,height,ms=240){
 
 // A ball must fit through the gap *and* leave space for a muzzle to reach
 // it. Use the same swept shape as pathfinding, with a toy-sized footprint.
-export function toySpace(layout,radius,peers=[]){
+export function toySpace(layout,radius,peers=[],item){
   if(layout){
-    const track=H.toyTrack(layout,{type:'ball'});
+    const track=H.toyTrack(layout,{type:'ball',id:item?.id});
     track.radius=radius+.008;
     for(const p of peers)if(p.w>0&&p.d>0)track.solids.push({...p});
     return track;
@@ -67,9 +67,12 @@ export function doorstep(space,track,from,to,reach=.41){
 export function flight(id,from,aim,track,weather={},nook=false,guard){
   const {strength}=aim;
   const compact=nook?.382:1,roll=strength<.245;
-  const speed=compact*(.96+strength*(id==='disc'?4.95:id==='bird'?4.47:3.45));
+  // Tapping the soft disc lobs it along a short lane. A swipe is still a
+  // directed throw, so long, fast passes may outrun a dog.
+  const lob=aim.lob&&id==='disc'&&!nook;
+  const speed=lob?1.49:compact*(.96+strength*(id==='disc'?4.95:id==='bird'?4.47:3.45));
   const gravity=id==='disc'?6.8:9.81;
-  let vy=roll?.17:.48+strength*(id==='disc'?2.08:3.55);
+  let vy=lob?2.36:roll?.17:.48+strength*(id==='disc'?2.08:3.55);
   let vx=aim.x*speed,vz=aim.z*speed;
   if(nook)vy*=.64;
   const dir=(weather.windDirection||0)*PI/180;
@@ -134,4 +137,48 @@ export function atTime(plan,seconds){
   const a=plan.frames[Math.floor(i)],b=plan.frames[Math.ceil(i)],t=i%1;
   return {x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),z:lerp(a.z,b.z,t),
     spin:lerp(a.spin,b.spin,t),frame:Math.floor(i),ground:a.ground};
+}
+
+// Lip height and forward reach at the peak of the short fetch bound.
+// In rig units, so a puppy's dimensions affect both grip and jump reach.
+const muzzle={
+  collie:[2.41,2.58],golden:[2.34,2.36],husky:[2.38,2.37],samoyed:[2.37,2.7],
+  shiba:[2.25,2.59],bichon:[2.20,2.40],yorkie:[2.12,2.44]
+};
+export function catchDisc(plan,actor,walk,track,size,guests=[],item){
+  const lip=muzzle[actor.breed];
+  if(!lip||!actor.rig.S.dog||walk.moving||walk.perch||walk.at.y>.01)return;
+  const start=walk.at,space=walk.space,dims=actor.avatar.dimensions();
+  const lane=item&&H.solid(item)?new H.Floor({...space.layout,items:space.layout.items.filter(f=>f!==item)},space.radius):space;
+  const small=['bichon','yorkie'].includes(actor.breed);
+  const reach=lip[1]*dims.step+size.radius*.78;
+  const maxJump=dims.leap*(small?.49:.77);
+  const maxSpeed=(small?2.27:2.89)*Math.min(1,dims.step/.154);
+  for(let i=37;i<plan.frames.length;i++){
+    const now=plan.frames[i],before=plan.frames[i-1],time=i*delta;
+    if(now.ground||now.y<.25||plan.events[0]?.frame<=i)break;
+    if(before.y<now.y||time>.79)continue;
+    const dx=now.x-start.x,dz=now.z-start.z,d=hypot(dx,dz);
+    if(d<reach+.135)continue;
+    const yaw=atan2(dx,dz),angle=yaw-walk.heading;
+    const turn=Math.abs(atan2(sin(angle),cos(angle)));
+    const gather=.183+turn/4.38;
+    if(turn>.73||time-gather<.194)continue;
+    const phase=.585,span=(time-gather)/phase;
+    const travel=(d-reach)/phase;
+    const height=(now.y+size.bottom+.016-lip[0]*dims.step)/(4*phase*(1-phase));
+    if(height<.055||height>maxJump||travel>span*maxSpeed||span>.675)continue;
+    const to={x:start.x+dx*travel/d,y:0,z:start.z+dz*travel/d};
+    if(!space.free(to)||!lane.clear(start,to)||!track.clear(start,to)||
+       !track.clear(to,{x:to.x+dx*reach/d,z:to.z+dz*reach/d}))continue;
+    // Reserve the whole approach and landing, including room for the jaw.
+    const clear=guests.every(m=>{
+      const p=m.walk?.sequence?.[0]?.to||m.at;
+      if(!p)return true;
+      const t=clamp(((p.x-start.x)*dx+(p.z-start.z)*dz)/d/(travel+reach));
+      return hypot(p.x-start.x-t*(travel+reach)*dx/d,p.z-start.z-t*(travel+reach)*dz/d)>
+        dims.radius+(m.walk?.space.radius||.29)+.14;
+    });
+    if(clear)return {to,yaw,contact:time,gather,span,height,lane};
+  }
 }

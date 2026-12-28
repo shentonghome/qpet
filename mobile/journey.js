@@ -180,6 +180,15 @@ export class Journey {
     this.sequence.splice(-1,0,{mode:'drop',time:.68});
     return true;
   }
+  // Catching a disc is a short, timed jump. It uses the usual landing
+  // callback and cannot be redirected while the feet are off the ground.
+  intercept(catchPlan){
+    if(this.moving||this.perch||this.at.y>.01||!this.space.free(catchPlan.to)||
+       !(catchPlan.lane||this.space).clear(this.at,catchPlan.to))return;
+    const step={mode:'leap',dog:true,to:catchPlan.to,support:null,catchPlan};
+    this.sequence=[step];
+    return step;
+  }
   advance(actor,dt,callback=()=>{}){
     const step=this.sequence[0];
     if(!step)return;
@@ -245,25 +254,26 @@ export class Journey {
       const start=step.from,end=step.to,dy=end.y-start.y;
       const distance=H.gap(start,end),height=Math.abs(dy),up=dy>=0;
       const small=!step.skip&&height<.2;
-      const gather=small?.17:step.skip?.32:step.dog?.37:.29;
-      const duration=(small?.38:.412)+Math.sqrt(height)*.205+distance*.118;
-      const cushion=small?.14:step.dog?.294:.246;
+      const disc=step.catchPlan;
+      const gather=disc?.gather??(small?.17:step.skip?.32:step.dog?.37:.29);
+      const duration=disc?.span??((small?.38:.412)+Math.sqrt(height)*.205+distance*.118);
+      const cushion=disc?.22:small?.14:step.dog?.294:.246;
       step.span=(gather+duration+cushion)/(step.slow?.84:1);
       const elapsed=step.age*(step.slow?.84:1);
       const u=clamp((elapsed-gather)/duration),settle=clamp((elapsed-gather-duration)/cushion);
       step.launched=u>0;
       this.speed=0;
-      const arc=small?.071+distance*.031:(step.skip?.138:.152)+.084*distance;
+      const arc=disc?.height??(small?.071+distance*.031:(step.skip?.138:.152)+.084*distance);
       // Rise before crossing an edge. On the way down the front feet clear
       // the lip first and the rump follows before all four touch the floor.
       const lead=small?.05:Math.min(.29,.122+.105*height);
-      const cross=step.skip?ease(u):up?ease((u-lead)/(1-lead)):ease(u/(1-lead));
+      const cross=disc?u:step.skip?ease(u):up?ease((u-lead)/(1-lead)):ease(u/(1-lead));
       at.x=range(start.x,end.x,cross);
       at.z=range(start.z,end.z,cross);
       const power=3+height*.87;
       at.y=range(start.y,end.y,up?1-(1-u)**power:u**power)+4*arc*u*(1-u);
       const tension=pulse(elapsed/gather,0,1),impact=pulse(settle,0,1);
-      const strength=small?.52:1;
+      const strength=disc?1:small?.52:1;
       nav.air=pulse(u,0,.93)*strength;
       nav.hind=clamp(pulse(u,.14,1.18)+.39*(1-ease(settle/.71))*ease((u-.89)/.11))*strength;
       if(settle>0)nav.hind*=1-ease(settle/.69);
@@ -274,6 +284,14 @@ export class Journey {
       nav.watch=(up?.84:-.42)*(1-ease(u/.7))*(small?.28:1);
       nav.prepare=tension;
       nav.impact=impact;
+      if(disc){
+        const amount=wrap(disc.yaw-this.heading);
+        turn=Math.sign(amount)*Math.min(Math.abs(amount),dt*4.62);
+        this.heading=wrap(this.heading+turn);
+        nav.pitch=-.124*nav.air+.11*impact;
+        nav.watch=.16+.19*tension-.22*settle;
+        nav.retrieve=u>.31;
+      }
       if(u===1&&!step.landed){
         step.landed=true;
         callback('land',step.support?.id,Math.min(1,.32+.4*Math.abs(dy)));

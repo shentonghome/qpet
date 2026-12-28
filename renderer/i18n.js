@@ -7,12 +7,14 @@
   const originals=new WeakMap();
   const attrs=['aria-label','aria-description','aria-valuetext','title','placeholder','alt'];
   const exclude='textarea,script,style,[contenteditable],[translate=no],[data-verbatim],#chatHistory,#voiceCaption,#diaryTitle,#modelName[data-user],select[data-language]';
+  let followSystem=true;
   let lang=document.querySelector('select[data-language][data-device-default]')
     ?window.QPetLocale.deviceLanguage(navigator.languages?.length?navigator.languages:navigator.language)
     :'zh-CN';
   try {
     const saved=localStorage.getItem(storageKey);
-    if(valid(saved))lang=saved;
+    followSystem=localStorage.getItem(storageKey+'.pinned')!=='yes';
+    if(valid(saved)&&(!followSystem||!document.querySelector('select[data-device-default]')))lang=saved;
   } catch {}
   const t=s=>translate(s,lang);
   const format=(key,...args)=>window.QPetLocale.format(key,lang,...args);
@@ -71,7 +73,13 @@
   }
   for(const picker of pickers){
     for(const [code,label] of Object.entries(names))picker.add(new Option(label,code));
-    picker.onchange=()=>apply(picker.value,true);
+    picker.onchange=()=>{
+      if(picker.hasAttribute('data-device-default')){
+        followSystem=false;
+        try{localStorage.setItem(storageKey+'.pinned','yes');}catch{}
+      }
+      apply(picker.value,true);
+    };
   }
   // With a pet and its settings open together, config is authoritative.
   // A storage echo may arrive before the owner saves the preference. If the
@@ -83,6 +91,6 @@
     try{current=localStorage.getItem(storageKey);}catch{}
     apply(current||'zh-CN');
   });
-  window.qpetI18n=Object.freeze({t,format,get lang(){return lang;},apply});
+  window.qpetI18n=Object.freeze({t,format,get lang(){return lang;},get followSystem(){return followSystem;},apply});
   apply(lang);
 })();

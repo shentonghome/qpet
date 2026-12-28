@@ -10,17 +10,112 @@
   };
   // Local calendar days survive midnight, DST and a change of time zone.
   const occasions=['面试','考试','答辩','比赛','汇报','会议'];
+  const experiences={
+    feed:'我吃了顿饭。',water:'我喝了水。',play:'我和你玩了一会儿。',chin:'你挠了挠我的下巴。',
+    pet:'你轻轻摸了我。',highfive:'我和你碰了碰掌。',blanket:'我睡着时，你给我盖了小毯子。',
+    nuzzle:'我把脸贴到了你手心。',bathe:'我洗了个澡。',nose_touch:'我和你碰了碰鼻尖。',
+    sill:'我在窗边看见了斑鸠。',watched:'我看着斑鸠吃完玉米飞走了。',chased:'我往前一扑，斑鸠飞走了。',
+    startled:'斑鸠飞走时，我回头看了你一眼。',surprise:'盒盖突然弹开，吓了我一跳。',
+    settle:'盒盖弹开吓了我一跳，你陪我缓了过来。',called:'你叫我，我就来到了你身边。',
+    interrupted:'你叫我时，我停下了追逐。',passed:'你告诉我，{0}很顺利！',
+    missed:'你告诉我，{0}没能如愿。',done:'你告诉我，{0}已经结束了。'
+  };
+  const results=['passed','missed','done'];
+  function cleanDaybook(book,t){
+    if(!Array.isArray(book))return [];
+    const today=day(t),seen=new Set(),clean=[];
+    for(const page of book.slice(-90)){
+      if(!Number.isInteger(page?.day)||page.day>today+1||page.day<0||seen.has(page.day)||!Array.isArray(page.entries))continue;
+      seen.add(page.day);
+      const entries=[];
+      for(const row of page.entries.slice(0,18)){
+        if(!row||!Object.hasOwn(experiences,row.kind)||!Number.isInteger(row.minute)||row.minute<0||row.minute>=1440)continue;
+        if(results.includes(row.kind)&&!occasions.includes(row.event))continue;
+        entries.push({kind:row.kind,minute:row.minute,...(results.includes(row.kind)?{event:row.event}:{})});
+      }
+      if(entries.length)clean.push({day:page.day,entries});
+    }
+    return clean.sort((a,b)=>a.day-b.day);
+  }
+  function noteDay(s,kind,t,event){
+    if(!Number.isFinite(t)||!Object.hasOwn(experiences,kind)||results.includes(kind)&&!occasions.includes(event))return;
+    const today=day(t),stamp=new Date(t),book=s.daybook||=[];
+    let page=book.find(p=>p.day===today);
+    if(!page){
+      page={day:today,entries:[]};
+      book.push(page);
+      if(book.length>90)book.shift();
+    }
+    const list=page.entries;
+    if(event&&list.some(e=>e.event===event&&e.kind===kind))return;
+    if(kind==='pet'&&list.some(e=>e.kind==='chin'))return;
+    const replace=list.findIndex(e=>kind==='chin'?e.kind==='pet':event&&e.event===event);
+    if(replace>=0)list.splice(replace,1);
+    if(list.some(e=>e.kind===kind&&e.event===event))return;
+    if(list.length>=18)list.splice(Math.max(0,list.findIndex(e=>!e.event)),1);
+    list.push({kind,minute:stamp.getHours()*60+stamp.getMinutes(),...(event?{event}:{})});
+  }
+  function dayPages(s){
+    return (s.daybook||[]).map(page=>({day:page.day,entries:page.entries.map(e=>({
+      ...e,text:experiences[e.kind]
+    }))}));
+  }
+  function dayNote(s,t){
+    const entries=s.daybook?.find(p=>p.day===day(t))?.entries;
+    return entries?.map(e=>experiences[e.kind].replace('{0}',e.event||'')).join('')||'';
+  }
+  // Keep the legacy single entry as a view of the next date. After JSON
+  // round-trip only the list is authoritative, including a deliberate [].
+  function appointments(s,today){
+    const source=Array.isArray(s.appointments)?s.appointments:[s.appointment];
+    const seen=new Set();
+    return source.filter(p=>{
+      if(!occasions.includes(p?.event)||!Number.isInteger(p.day)||p.day<today||p.day>today+365)return false;
+      const key=p.day+p.event;
+      if(seen.has(key))return false;
+      seen.add(key);
+      return true;
+    }).sort((a,b)=>a.day-b.day||a.at-b.at).slice(0,24);
+  }
+  function setAppointments(s,rows){
+    const next=rows.slice().sort((a,b)=>a.day-b.day||a.at-b.at);
+    s.appointment=next[0]||null;
+    if(next.length)s.appointments=next;
+    else delete s.appointments;
+  }
+  function pruneAppointments(s,t){
+    if(!s.appointment&&!s.appointments)return;
+    const today=day(t);
+    if(s.appointment&&s.appointment.day>=today&&s.appointments?.[0]===s.appointment)return;
+    setAppointments(s,appointments(s,today));
+  }
   function appointmentStep(s,t){
-    const p=s.appointment,hour=new Date(t).getHours();
-    if(!p||p.day!==day(t)||!occasions.includes(p.event)||hour<6||hour>=23)return;
-    if(!p.am&&hour<16)return {type:'promise',mark:'am',action:'rub',say:'今天要'+p.event+'啦，我给你加油！',emote:'✨'};
-    if(!p.pm&&hour>=18)return {type:'promise',mark:'pm',action:'head_tilt',say:'今天的'+p.event+'还顺利吗？',emote:'💕'};
+    const hour=new Date(t).getHours(),today=day(t);
+    if(hour<6||hour>=23||hour>=16&&hour<18||s.preferences?.quiet||s.sleeping||s.sick||
+       meeting(s,t)||s.intent?.type==='quiet'&&s.intent.until>t)return;
+    const mark=hour<16?'am':'pm',rows=appointments(s,today);
+    if(rows.some(p=>p.sentAt<=t&&t-p.sentAt<15*60000))return;
+    const p=rows.find(p=>p.day===today&&!p[mark]&&!p.pm);
+    if(!p)return;
+    const note={type:'promise',mark,event:p.event,day:p.day,at:p.at};
+    if(mark==='am')return {...note,action:'rub',say:'今天要'+p.event+'啦，我给你加油！',emote:'✨'};
+    return {...note,action:'head_tilt',say:'今天的'+p.event+'还顺利吗？',emote:'💕'};
+  }
+  function markAppointment(s,note,t){
+    const today=day(t),rows=appointments(s,today);
+    const p=rows.find(p=>p.day===today&&p.day===note.day&&p.event===note.event&&p.at===note.at);
+    if(!p||!['am','pm'].includes(note.mark)||p[note.mark])return false;
+    p[note.mark]=true;
+    p.sentAt=t;
+    setAppointments(s,rows);
+    return true;
   }
   function calendarNote(s,t){
-    const p=s.appointment;
-    if(!p||!occasions.includes(p.event)||!Number.isInteger(p.day)||p.day<day(t)||p.day>day(t)+365)return;
-    const when=['今天','明天','后天'][p.day-day(t)]||new Date(86400000*p.day).toISOString().slice(0,10);
-    return when+p.event;
+    const today=day(t);
+    return appointments(s,today).map(p=>{
+      const when=['今天','明天','后天'][p.day-today]||new Date(86400000*p.day).toISOString().slice(0,10);
+      return when+p.event+(p.pm?'（已问候，勿追问）':'');
+    }).join('、')||undefined;
   }
   const hours = (t) => new Date(t).getHours();
   const DOGS=catalog.breeds.filter(b=>b.species==='dog').map(b=>b.id);
@@ -97,13 +192,29 @@
     if(weights[key]&&t-weights[key].at<120000)return;
     weights[key]={value:Math.min(5,strength(weights[key],t)+1),at:t};
   }
+  // Only count days when the owner was available throughout the invitation.
+  // A later reply can soften the inference without changing affection or XP.
+  function noteWindow(s,t,answered){
+    const c=s.corrections||={},key=context(s,t);
+    const windows=c.windows||={},previous=windows[key];
+    const weight=strength(previous,t);
+    if(answered){
+      if(weight<=1.4)delete windows[key];
+      else windows[key]={value:weight-1.4,at:t};
+    }else if(!previous||day(previous.at)!==day(t)){
+      windows[key]={at:t,value:Math.min(5,weight+1)};
+    }
+  }
+  function prefersSpace(s,t){
+    return strength(s.corrections?.windows?.[context(s,t)],t)>=2.7;
+  }
   function preference(s,id,t){
     const kind=actions[id]||id;
     if(!answers.includes(kind))return 1;
     const key=context(s,t)+'/'+kind;
     const c=s.corrections;
-    if(c?.less===kind)return .34;
-    return 1+.17*clamp(strength(c?.weights?.[key],t)-1,0,4);
+    const weight=c?.less===kind ? .34 : 1+.17*clamp(strength(c?.weights?.[key],t)-1,0,4);
+    return weight*(prefersSpace(s,t)?.38:1);
   }
   function coach(s,opts){
     if(!opts||typeof opts!=='object')return;
@@ -115,6 +226,7 @@
     if(opts.less===''||answers.includes(opts.less))c.less=opts.less;
     if(opts.reset===true){
       c.weights={};
+      delete c.windows;
       s.habits={};
       if(s.life)s.life.exchanges=[];
       s.pendingOffer=s.answeredOffer=null;
@@ -126,6 +238,7 @@
     const poses={lie:'趴下',loaf:'收起爪子',sit:'坐好'};
     if(c.meet)notes.push('开会时安静'+poses[meetingPose(s)]);
     if(c.less)notes.push('少邀请'+responses[c.less]);
+    if(prefersSpace(s,t))notes.push('这个时段少打扰');
     const guesses=[];
     for(const session of sessions)for(const kind of answers){
       const power=strength(c.weights?.[session+'/'+kind],t);
@@ -135,11 +248,17 @@
     return {notes,meet:c.meet||'',less:c.less||''};
   }
   function clean(s, t) {
+    if(s.daybook)s.daybook=cleanDaybook(s.daybook,t);
     const c=s.corrections;
     if(c&&typeof c==='object'){
       s.corrections={weights:{}};
       coach(s,{meet:c.meet,less:c.less});
       for(const key of ['until','freeUntil'])if(c[key]>t&&c[key]<=t+3600000)s.corrections[key]=c[key];
+      for(const session of sessions){
+        const row=c.windows?.[session];
+        if(Number.isFinite(row?.at)&&row.at<=t&&strength(row,t)>.12)
+          (s.corrections.windows||={})[session]={value:clamp(row.value,0,5),at:row.at};
+      }
       for(const session of sessions)for(const kind of answers){
         const key=session+'/'+kind,row=c.weights?.[key];
         if(row&&Number.isFinite(row.at)&&row.at<=t&&strength(row,t)>.12)
@@ -166,7 +285,11 @@
     s.promises = (Array.isArray(s.promises) ? s.promises : [])
       .filter((p) => typeof p?.cue === 'string' && typeof p.action === 'string' && p.cue.length <= 24)
       .slice(-8);
-    if(!calendarNote(s,t))s.appointment=null;
+    setAppointments(s,appointments(s,day(t)).map(p=>({
+      event:p.event,day:p.day,at:Number.isFinite(p.at)?p.at:0,
+      ...(p.am===true?{am:true}:{}),...(p.pm===true?{pm:true}:{}),
+      ...(Number.isFinite(p.sentAt)&&p.sentAt>0?{sentAt:p.sentAt}:{})
+    })));
     s.preferences = {
       quiet: !!s.preferences?.quiet,
       owner: typeof s.preferences?.owner === 'string' ? s.preferences.owner.slice(0, 12) : ''
@@ -253,7 +376,10 @@
     const energy = s.stats.energy;
     const safety = clamp(0.36 + (s.life?.bond || 0) * 0.005 + s.stats.mood * 0.002);
     const intent = s.intent?.until > t ? s.intent : null;
+    const recovery=reactions.get(s);
+    const recovering=!!recovery&&t>=recovery.at&&t<recovery.until;
     const quiet =
+      recovering ||
       meeting(s,t) ||
       intent?.initiative === 'quiet' ||
       intent?.type === 'comfort_owner' ||
@@ -281,6 +407,8 @@
       focus: intent?.attention || 'ambient',
       intent,
       quiet,
+      recovering,
+      offer:s.pendingOffer?.until>t?s.pendingOffer.kind:undefined,
       style: intent?.style || 'normal',
       phase: s.sleeping
         ? slept < 10
@@ -296,6 +424,21 @@
               ? '犯困'
               : '清醒'
     };
+  }
+  // The box scene already staged the initial recoil. Keep the next action
+  // quiet while the animal investigates, without persisting a second scare.
+  const reactions=new WeakMap();
+  function recover(s,t,soothed=false){
+    if(s.sleeping||s.sick)return;
+    const span=soothed?4100:s.pet.personality==='clingy'?19500:13900;
+    reactions.set(s,{at:t,until:t+span,soothed});
+  }
+  function reassure(s,t){
+    const current=reactions.get(s);
+    if(current&&t>=current.at&&t<current.until&&!current.soothed){
+      current.until=Math.min(current.until,t+2800);
+      current.soothed=true;
+    }
   }
   // A suggestion from the owner and an unprompted play bout draw on the
   // same preferences. Do not roll while enumerating possible actions.
@@ -452,6 +595,7 @@
     if (t-offer.until>10000) return false;
     const result={kind:offer.kind,at:t,answered};
     s.life.exchanges=history([...(s.life.exchanges||[]),result],t);
+    noteWindow(s,offer.at,answered);
     if (answered) {
       s.answeredOffer=result;
       noticeReply(s,offer.kind,t);
@@ -475,7 +619,7 @@
     const prior=s.life?.exchanges||[], last=prior.at(-1);
     const didNotRespond=last && !last.answered;
     const slow=didNotRespond && prior.at(-2)?.answered===false;
-    const delay=(slow ? 42 : didNotRespond ? 20 : 9)*60000;
+    const delay=(prefersSpace(s,t) ? 105 : slow ? 42 : didNotRespond ? 20 : 9)*60000;
     const pause = s.sleeping || s.doze || s.waking?.end>t || s.waitingPlay>t ||
       s.sick || s.shyUntil>t || s.pendingOffer || s.preferences?.quiet || senses(s,t).quiet ||
       env.ownerTyping || env.locked || env.idleSec>120 || env.busy || env.night ||
@@ -516,8 +660,9 @@
     const action = {offer_paw:'flex_paw',invite_play:'invite',
       seek_touch:quiet?'slow_blink':(info.favorite==='chin'||!dog?'rub':'head_tilt')}[requested];
     if(!action) return [];
-    const seconds=requested==='offer_paw'?7.2:requested==='invite_play'?6.4:3.4;
-    const wait=requested==='offer_paw'?0:info.familiarity>0.35?9:6;
+    const chin=requested==='seek_touch'&&info.habits?.chin?.familiar?info.habits.chin.strength:0;
+    const seconds=requested==='offer_paw'?7.2:requested==='invite_play'?6.4:3.4+chin*.8;
+    const wait=requested==='offer_paw'?0:(info.familiarity>0.35?9:6)+chin*2.4;
     const rest=dog?'chin_rest':quiet?'loaf':'lie';
     const steps=[{ action:intro===action?'look':intro,seconds:2.36,mode:'once' },
       { action,seconds,mode:'once',offer:requested,wait:seconds+wait }];
@@ -564,7 +709,8 @@
     intent,
     intentTypes,
     history, startOffer, resolveOffer, answerMotion, wish, opportunity, offerSteps,
-    meeting, meetingPose, preference, coach, lessons,
-    mischief, lovieInterest, calendarNote, appointmentStep
+    meeting, meetingPose, preference, coach, lessons, prefersSpace,
+    mischief, lovieInterest, calendarNote, appointmentStep, appointments, setAppointments, pruneAppointments, markAppointment,
+    noteDay,dayPages,dayNote,recover,reassure
   };
 });

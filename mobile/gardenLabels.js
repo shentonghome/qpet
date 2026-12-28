@@ -7,6 +7,13 @@ window.QPetLocale.register(`
 田园双拼|Garden duo|畑の二色盛り|텃밭 모둠|Dúo de la huerta|Duo du jardin
 雏菊花冠|Daisy crown|デイジーの花冠|데이지 화관|Corona de flores|Couronne fleurie
 花藤吊床|Floral hammock|花のハンモック|꽃 해먹|Hamaca floral|Hamac fleuri
+星铃绒球|Star pompom|星鈴の毛糸玉|별방울 털공|Pompón de estrella|Pompon étoilé
+初雪织毯|First snow rug|初雪のラグ|첫눈 러그|Alfombra de nieve|Tapis de neige
+四季压花相框|Pressed flower frame|四季の押し花額|사계절 압화 액자|Marco de flores secas|Cadre de fleurs séchées
+制作于|Made on|制作日|만든 날|Fecha de creación|Créé le
+初次采集|First picked|初めて摘んだ日|처음 딴 날|Primera cosecha|Première cueillette
+花卉收藏|Flower collection|花のコレクション|꽃 수집|Colección de flores|Collection de fleurs
+尚未采集|Not picked yet|まだ摘んでいません|아직 따지 않음|Sin cosechar|À cueillir
 花园手账|Garden book|お庭ノート|정원 수첩|Diario del jardín|Carnet du jardin
 种植|Grow|栽培|심기|Cultivar|Cultiver
 制作|Make|作る|만들기|Crear|Créer

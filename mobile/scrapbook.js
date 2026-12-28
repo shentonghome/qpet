@@ -1,154 +1,216 @@
 import './scrapbookLabels.js';
-import {charm} from './charms.js';
-import {KeepsakeAlbum} from './album.js';
-import {inPhoto} from './photoSubject.js';
+import {glyph} from './roomIcons.js';
+import {cropFrame,encodePhoto,priorPhotos,savePriorPhoto} from './album.js';
+import {clamp} from '../renderer/math.js';
 
-const skies={'':'跟随天气设置',sunshine:'和煦晴天',breeze:'悠悠微风',wind:'风起庭院',drizzle:'细雨',
-  rain:'檐下听雨',storm:'远处的雷',flurry:'初雪',snow:'大雪纷飞',thaw:'雪后初晴'};
-const paths={
-  journal:'<path d="M8 3h17a3 3 0 0 1 3 3v21a2 2 0 0 1-2 2H7a3 3 0 0 1-3-3V6q0-3 4-3Z" fill="#e38364"/><path d="M8 3v23h20M5 26h22" stroke="#ffda9f"/><path d="M17 25v6l3-2 3 2v-6" fill="#73bdaf"/><g fill="#fff2cb" stroke="none"><ellipse cx="12" cy="12" rx="2" ry="2.5"/><ellipse cx="17" cy="10" rx="2" ry="2.6"/><ellipse cx="22" cy="12" rx="2" ry="2.5"/><path d="M17 14c-4 0-9 8-3 7l3-.7 3 .7c6 1 1-7-3-7"/></g>',
-  floating:'<rect x="7" y="2" rx="4" width="18" height="28" fill="#91c3cf"/><path d="m11 14-2-4q-1-4 5 0h4q6-4 5 0l-2 4c6 11-16 11-10 0Z" fill="#fff4ca"/><path d="M13 15v1m6-1v1m-4 10h3"/><path d="m25 6 4-3m-2 7h4" stroke="#e49456"/>',
-  camera:'<rect x="2" y="9" width="28" height="18" rx="5" fill="#86bfbf"/><path d="M10 9l2-5h8l2 5M6 6h3" fill="#f4c187"/><circle cx="16" cy="18" r="7" fill="#fff6d1"/><circle cx="16" cy="18" r="4" fill="#6899a0"/><circle cx="25" cy="13" r="1" fill="#fff"/>',
-  friends:'<path d="m4 11-1-7 6 4q4-1 6 1l5-3v8c2 13-22 12-16-3Z" fill="#eda471"/><path d="M8 15v1m6-1v1"/><path d="M16 16q4-5 10-2l5 8-4 1c0 8-15 6-14 0l-4-1Z" fill="#ffedc5"/><path d="M17 20v1m6-1v1m-4 2h2"/>',
-  bird:'<path d="M2 18q14 7 16-6t11-1l-2 3C28 28 6 28 2 18Z" fill="#77b9c9"/><path d="m24 14 6-2-4-2" fill="#f9bf74"/><path d="M19 19Q12 8 6 11q3 11 13 8Z" fill="#fde5a0"/><circle cx="23" cy="9" r="1" fill="currentColor"/><path d="m10 18 3 2m2 0h2" stroke-dasharray="1 2"/>',
-  ball:'<circle cx="16" cy="16" r="12" fill="#ee8f83"/><path d="M4 15q9 6 19-8M9 26q3-10 18-10" stroke="#fff2bd" stroke-width="3"/><ellipse cx="10" cy="10" rx="3" ry="2" fill="#fffbda" stroke="none"/>',
-  disc:'<g transform="rotate(-24 16 16)"><ellipse cx="16" cy="17" rx="14" ry="7" fill="#e78949"/><ellipse cx="16" cy="15" rx="14" ry="6" fill="#f8c164"/><ellipse cx="16" cy="15" rx="8" ry="3.2" fill="#f49454"/><path d="M4 24h9M1 27h5"/></g>',
-  sun:'<circle cx="16" cy="16" r="8" fill="#ffce70"/><path d="M16 1v4m0 22v4M1 16h4m22 0h4M5 5l3 3m16 16 3 3m-22 0 3-3M24 8l3-3"/>',
-  corn:'<ellipse cx="16" cy="15" rx="7" ry="12" fill="#ffc74d" transform="rotate(22 16 15)"/><path d="M14 9l7 3m-9 2 7 3M6 30q12 0 19-10l-12 3q-1-6-8-10Z" fill="#9eb978"/>'
-};
-const picture=key=>'<svg aria-hidden="true" viewBox="0 0 32 32" width="30" height="30" stroke="#754533" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" fill="none">'+paths[key]+'</svg>';
-function button(key,label,art,attr=''){
-  return '<button type="button" data-choice="'+key+'" '+attr+'>'+(art?picture(art):'')+'<span>'+label+'</span></button>';
-}
-export class Scrapbook{
+const control=(id,key,label,attr='')=>'<button type="button" id="'+id+'" aria-label="'+label+'" title="'+label+'" '+attr+'>'+glyph(key)+'</button>';
+
+export class CameraMode {
   constructor(h,ui){
-    this.h=h;this.ui=ui;this.album=new KeepsakeAlbum(h,ui);
-    const root=h.root;
-    root.insertAdjacentHTML('beforeend','<div class="day-buttons">'+
-      button('open','小日子','journal','id="openJournal" aria-haspopup="dialog"')+
-      (!h.api.desktop&&ui.snapshot().config.capabilities.overlay?button('floating','带到桌面','floating','id="nestFloat"'):'')+
-      '</div><button type="button" id="endSky" hidden>'+picture('sun')+'<span>结束赏景</span></button>');
-    this.exit=root.querySelector('#endSky');
-    this.exit.onclick=()=>this.forecast('');
-    const open=root.querySelector('#openJournal');
-    open.onclick=()=>this.open();
-    const float=root.querySelector('#nestFloat');
-    if(float)float.onclick=()=>h.api.requestFloat();
-    const sheet=this.sheet=document.createElement('dialog');
-    sheet.id='windowJournal';sheet.setAttribute('aria-label','窗边手账');
-    root.append(sheet);
-    sheet.innerHTML='<section><header><h2></h2><button type="button" data-choice="close" aria-label="关闭">'+charm('cancel')+'</button></header>'+
-      '<nav>'+button('home','小日子','journal')+button('camera','拍一张','camera')+button('gallery','影集',null)+'</nav>'+
-      '<article class="daybook"></article><article class="gallery" hidden><label><input type="checkbox">自动拍下纪念瞬间</label>'+
-      '<small>只在这台设备上保存</small><div class="snapshots"></div></article></section>';
-    this.book=sheet.querySelector('.daybook');
-    this.list=sheet.querySelector('.gallery');
-    this.list.querySelector('input').onchange=e=>this.album.enable(e.target.checked);
-    sheet.onclick=e=>{
-      const item=e.target.closest('[data-choice]');
-      if(item)this.choose(item);
-      else if(e.target===sheet)this.close();
-    };
-    sheet.onclose=()=>{this.album.clear();this.list.querySelector('.snapshots').replaceChildren();};
+    this.h=h;
+    this.ui=ui;
+    this.mode='photo';
+    const el=this.panel=document.createElement('section');
+    el.id='viewfinder';
+    el.hidden=true;
+    el.setAttribute('aria-label','摄影');
+    el.innerHTML='<div class="crop" aria-hidden="true"></div><div class="shutter-flash"></div>'+
+      '<header>'+control('cameraExit','x','退出摄影')+control('cameraGrid','grid-3x3','构图网格','aria-pressed="false"')+
+      control('cameraTimer','timer','延时三秒','aria-pressed="false"')+
+      '<button type="button" id="oldPhotos" hidden>导出旧照片</button></header>'+
+      '<output aria-live="polite"></output><div class="lens-controls"><nav>'+
+      ['照片','方形','宽幅'].map((name,i)=>'<button type="button" data-crop="'+['photo','square','wide'][i]+'">'+name+'</button>').join('')+
+      '</nav><footer>'+control('cameraPan','move','平移镜头','aria-pressed="false"')+
+      '<button type="button" id="shutter" aria-label="拍一张" title="拍一张"></button>'+
+      control('cameraCenter','crosshair','找回伙伴')+'</footer></div>';
+    h.root.append(el);
+    const $=s=>el.querySelector(s);
+    this.count=$('output');
+    this.shutter=$('#shutter');
+    this.crop=$('.crop');
+    this.exporter=$('#oldPhotos');
+    this.grid=$('#cameraGrid');
+    this.delay=$('#cameraTimer');
+    this.panner=$('#cameraPan');
+    this.panner.onclick=()=>this.panner.setAttribute('aria-pressed',String(!this.panning));
+    this.delay.onclick=()=>this.delay.setAttribute('aria-pressed',String(this.delay.getAttribute('aria-pressed')!=='true'));
+    this.grid.onclick=()=>this.grid.setAttribute('aria-pressed',String(this.crop.classList.toggle('grid')));
+    h.root.querySelector('#cameraMode').onclick=()=>this.open();
+    $('#cameraExit').onclick=()=>this.close();
+    $('#cameraCenter').onclick=()=>this.center();
+    this.shutter.onclick=()=>this.take();
+    this.exporter.onclick=()=>this.exportLegacy();
+    for(const b of el.querySelectorAll('[data-crop]'))b.onclick=()=>this.choose(b.dataset.crop);
     h.api.onConfig(c=>{
       if(c.floating||c.docked||c.paused||c.settingsOpen)this.close();
-      if(!h.inRoom)this.forecast('');
     });
-    h.api.onReset(()=>{this.close();this.forecast('');});
-    h.api.onAction(p=>{
-      if(p.occasion)this.album.capture('special',700,false,p.occasion.id);
+    h.api.onReset(()=>this.close());
+    window.addEventListener('resize',()=>{if(this.active)this.measure();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.close();});
+    window.addEventListener('keydown',e=>{
+      if(!this.active||e.repeat||e.isComposing)return;
+      if(e.key==='Escape'){e.preventDefault();this.close();}
+      else if(e.key===' '&&!e.target.closest?.('button')){e.preventDefault();this.take();}
     });
-    this.time=0;
   }
+  get active(){return !this.panel.hidden;}
+  get panning(){return this.active&&this.panner.getAttribute('aria-pressed')==='true';}
   open(){
-    const h=this.h;
-    if(this.sheet.open||!this.ui.ready()||h.tools.open||h.book.open||h.game.active)return;
+    const {h,ui}=this;
+    if(this.active||!ui.ready()||h.tools.open||h.book.open||h.game.active||h.retrieve?.active||
+        h.company?.menu.visible||ui.guide?.open||!ui.stage(true))return;
+    ui.hideHud();
     h.tools.closeTray();
-    this.sheet.querySelector('h2').textContent=h.enabled?(h.layout.kind==='dog'?'狗狗的小家':'猫咪的小家'):'窗边手账';
-    this.page('home');
-    this.sheet.showModal();
-  }
-  page(which){
-    const home=which==='home';
-    this.list.hidden=home;this.book.hidden=!home;
-    for(const b of this.sheet.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.choice===which));
-    if(home){this.album.clear();this.paint();}
-    else{
-      this.list.querySelector('input').checked=this.album.auto;
-      this.album.list(this.list.querySelector('.snapshots'));
+    const w=h.world,v=ui.view;
+    this.prior={focus:h.focus,fixed:w.fixed,free:w.free,offset:w.offset.clone(),
+      orbitPitch:v.orbitPitch,orbitYaw:v.orbitYaw,zoom:v.zoom};
+    this.dx=this.dy=0;
+    this.panner.setAttribute('aria-pressed','false');
+    this.panel.hidden=false;
+    document.body.classList.add('photographing');
+    this.choose(this.mode);
+    if(h.inRoom&&w.pin())h.focus=false;
+    this.background=null;
+    const back=document.getElementById('nestBackdrop');
+    if(!h.inRoom&&back&&!back.hidden&&back.dataset.place){
+      const img=this.background=new Image();
+      img.src=new URL('../renderer/places/'+back.dataset.place+'.webp',import.meta.url).href;
+    }
+    if(!this.checked){
+      this.checked=true;
+      priorPhotos().then(ids=>{this.legacy=ids;this.exporter.hidden=!ids?.length;}).catch(()=>{});
     }
   }
-  paint(){
-    const h=this.h;
-    const flags=h.api.household()||{};
-    const check=(key,label)=>button(key,label,'','aria-pressed="'+(!!flags[key])+'"');
-    this.book.innerHTML=(h.inRoom?'<div class="host">'+button('friends','约朋友来玩','friends')+
-      button('corn','添点玉米','corn')+'</div>':'')+
-      '<h3>一起玩衔回</h3><div class="toys">'+button('bird','布艺小鸟','bird')+button('disc','软飞盘','disc')+button('ball','弹力球','ball')+'</div>'+
-      (h.inRoom?'<div class="toggles">'+(h.layout.items.some(x=>x.type==='hearth')?check('fireLit','生起炉火'):'')+
-        check('windowOpen','打开窗户')+check('dropIns','邻居来访')+'</div><h3>临时赏景</h3><div class="skies">'+
-        Object.keys(skies).map(k=>button('sky-'+k,skies[k],'','aria-pressed="'+((h.skyPreview||'')===k)+'"')).join('')+
-        '</div><small>仅改变眼前的景色，不影响花草和伙伴。</small>':'');
+  choose(mode){
+    if(this.job)return;
+    this.mode=mode;
+    for(const b of this.panel.querySelectorAll('[data-crop]'))b.setAttribute('aria-pressed',String(b.dataset.crop===mode));
+    this.measure();
   }
-  close(){if(this.sheet.open)this.sheet.close();}
-  forecast(value){
-    this.h.skyPreview=value;this.exit.hidden=!value;
+  measure(){
+    const {x,y,w,h}=cropFrame(innerWidth,innerHeight,this.mode);
+    Object.assign(this.crop.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+    this.compose=!this.manual&&!this.prior?.focus&&!this.prior?.free;
+    this.fitY=this.fitX=0;
+    this.fit=1;
   }
-  async choose(item){
-    const choice=item.dataset.choice,h=this.h;
-    if(choice==='gallery'||choice==='home')return this.page(choice);
-    if(['fireLit','windowOpen','dropIns'].includes(choice)){
-      const on=item.getAttribute('aria-pressed')!=='true';
-      item.disabled=true;
-      try{
-        const changed=await h.api.homeChange({kind:h.layout.kind,op:choice,value:on});
-        if(changed)item.setAttribute('aria-pressed',String(changed[choice]));
-      }finally{item.disabled=false;}
+  center(){
+    this.dx=this.dy=0;
+    this.manual=false;
+    this.fit=1;this.fitX=this.fitY=0;
+    this.compose=true;
+    this.h.recenter();
+  }
+  pan(dx,dy){
+    this.manual=true;
+    this.compose=false;
+    if(this.h.inRoom)return this.h.pan(dx,dy);
+    this.dx=clamp(this.dx-dx/innerWidth,-.44,.44);
+    this.dy=clamp(this.dy-dy/innerHeight,-.42,.42);
+    return true;
+  }
+  frame(camera){
+    if(!this.active)return;
+    if(this.compose){
+      this.resetLens();
+      const a=this.ui.snapshot().actor?.avatar;
+      if(!a)return;
+      const head=a.anchor('head').project(camera);
+      const chest=a.anchor('body').project(camera);
+      const crop=cropFrame(innerWidth,innerHeight,this.mode);
+      const ratio=crop.h/innerHeight;
+      const room=this.h.inRoom;
+      // Leave a little headroom in a landscape frame on a tall phone.
+      this.fit=room?Math.min(1,ratio*2.85):Math.min(1,ratio*1.68);
+      if(ratio<.95&&Math.abs(head.y)<1&&Math.abs(head.x)<1){
+        this.fitX=-(head.x*.79+chest.x*.21)*.5;
+        this.fitY=(head.y*.81+chest.y*.19)*.5;
+      }
+      this.compose=false;
+    }
+    if(this.dx||this.dy||this.fitX||this.fitY||this.fit!==1){
+      const w=innerWidth*this.fit,h=innerHeight*this.fit;
+      camera.setViewOffset(w,h,(w-innerWidth)/2+this.dx*innerWidth-this.fitX*w,
+        (h-innerHeight)/2+this.dy*innerHeight-this.fitY*h,innerWidth,innerHeight);
+      this.lens=camera;
+    }else this.resetLens();
+  }
+  resetLens(){
+    if(this.lens){this.lens.clearViewOffset();this.lens=null;}
+  }
+  close(){
+    if(!this.active)return false;
+    this.panel.hidden=true;
+    document.body.classList.remove('photographing');
+    this.resetLens();
+    const {focus,fixed,free,offset,...view}=this.prior;
+    Object.assign(this.ui.view,view);
+    this.h.focus=focus;
+    Object.assign(this.h.world,{free,fixed});
+    this.h.world.offset.copy(offset);
+    this.job=this.background=this.prior=null;
+    this.manual=false;
+    this.count.textContent='';
+    this.shutter.disabled=!!this.writing;
+    return true;
+  }
+  take(){
+    if(!this.active||this.writing||this.job||document.hidden)return;
+    const {state,config}=this.ui.snapshot();
+    if(config.floating||config.paused||config.settingsOpen||config.docked)return;
+    const wait=this.delay.getAttribute('aria-pressed')==='true'?3000:0;
+    this.shutter.disabled=true;
+    this.job={mode:this.mode,at:performance.now()+wait,breed:state.pet.breed,world:this.h.enabled,
+      background:this.background,frost:config.nestFrost};
+  }
+  afterDraw(canvas){
+    const job=this.job;
+    if(!job)return;
+    const left=job.at-performance.now();
+    if(left>0){
+      const t=String(Math.ceil(left/1000));
+      if(this.count.textContent!==t)this.count.textContent=t;
       return;
     }
-    this.close();
-    if(choice==='camera')return this.album.capture('day',0,true);
-    if(choice==='friends')return h.company?.open();
-    if(choice==='corn'){
-      if(h.wildlife?.feed())this.ui.toast('邻居会闻到香味的。');
-      else this.ui.toast('这会儿先休息一下吧');
+    if(job.background&&!job.background.complete&&left>-2400)return;
+    this.job=null;
+    this.count.textContent='';
+    const {state,config}=this.ui.snapshot();
+    if(!this.active||document.hidden||config.floating||config.docked||config.paused||config.settingsOpen||
+      state.pet.breed!==job.breed||job.world!==this.h.enabled||left< -3000||
+      job.world&&!this.h.visible||job.background&&!job.background.naturalWidth){
+      this.shutter.disabled=false;
+      this.ui.toast('这张没拍好，再试一次吧');
       return;
     }
-    if(choice.startsWith('sky-'))return this.forecast(choice.slice(4));
-    if(['ball','bird','disc'].includes(choice)){
-      if(h.retrieve?.open(choice)===false)this.ui.toast('这会儿先休息一下吧');
+    job.light=job.world?document.body.dataset.sky:document.getElementById('nestBackdrop')?.dataset.light;
+    if(!this.h.reducePeek)this.panel.querySelector('.shutter-flash').animate([{opacity:.58},{opacity:0}],160);
+    this.writing=true;
+    this.write(canvas,job);
+  }
+  async write(canvas,job){
+    let ok=false;
+    try{
+      const data=await encodePhoto(canvas,job);
+      if(!this.active||document.hidden||this.ui.snapshot().state.pet.breed!==job.breed)return;
+      ok=await this.h.api.exportPhoto(data);
+    }catch{}finally{
+      this.writing=this.shutter.disabled=false;
+      if(this.active)this.ui.toast(ok?'已保存到图片文件夹 QPet':'这张没拍好，再试一次吧');
     }
   }
-  event(kind,detail){
-    if(kind==='suspend')this.forecast('');
-    const pending=this.album.request;
-    if(pending&&!pending.manual&&(kind==='suspend'||kind==='call'&&
-      ['fetch','together','cuddle','visitor','neighbor','bloom'].includes(pending.event)))this.album.request=null;
-    if(kind==='fetch'||kind==='together')this.album.capture(kind,kind==='fetch'?170:700);
-    if(kind==='visitor')this.album.capture(['dove','pigeon','parrot'].includes(detail?.id)?'visitor':'neighbor',2300);
-    if(kind==='story'&&detail.story==='sill')this.album.capture('visitor',2470);
-  }
-  tick(dt){
-    const h=this.h;
-    if(!h.inRoom||document.hidden||!this.album.auto)return;
-    this.time+=dt;
-    if(this.time<2)return;
-    this.time=0;
-    const {state,weather}=this.ui.snapshot();
-    if(weather?.preview||!h.visible||h.book.open||h.tools.open||this.sheet.open||document.body.dataset.arriving||
-      this.album.busy||this.album.request||this.album.full||performance.now()<this.album.retryAfter)return;
-    // One photo per memory. A permanent housemate must not prevent first
-    // snowfall or flowers being recorded for the rest of the year.
-    const tryPhoto=(event,delay=0)=>!this.album.seen.has(state.pet.breed+'-'+event)&&
-      inPhoto(h,event)&&this.album.capture(event,delay);
-    if(h.life?.story?.id==='sill'||h.wildlife?.current){
-      if(tryPhoto('visitor')||tryPhoto('neighbor'))return;
+  async exportLegacy(){
+    if(this.writing||this.job||!this.legacy?.length)return;
+    this.writing=this.shutter.disabled=this.exporter.disabled=true;
+    try{
+      while(this.active&&this.legacy.length){
+        if(!await savePriorPhoto(this.h.api,this.legacy[0]))break;
+        this.legacy.shift();
+      }
+    }catch{}finally{
+      this.writing=this.shutter.disabled=this.exporter.disabled=false;
+      this.exporter.hidden=!this.legacy.length;
+      if(this.active)this.ui.toast(!this.legacy.length?'已保存到图片文件夹 QPet':'未全部保存，稍后可继续');
     }
-    if(h.retrieve?.active){tryPhoto('fetch');return;}
-    if(h.company?.pair?.kind==='nap'&&tryPhoto('cuddle'))return;
-    if(h.company?.others?.length&&tryPhoto('together',300))return;
-    if(weather?.snowRate>.02&&this.album.capture('snow'))return;
-    if(state.sleeping&&this.album.capture('nap'))return;
-    tryPhoto('bloom');
   }
 }

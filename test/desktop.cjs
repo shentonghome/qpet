@@ -156,7 +156,7 @@ async function check(win, phase) {
     assert.ok(win.getBounds().width <= 45 && win.getBounds().height <= 64, JSON.stringify(win.getBounds()));
     assert.ok(await run("document.body.matches('.docked') && document.querySelector('#edgeTab svg path') !== null"));
     win.webContents.send('pet:ui', {type:'break', water:true, text:'喝水'});
-    assert.equal(await run("document.querySelector('#edgeNotice').textContent"), '喝水');
+    assert.equal(await run("document.querySelector('#edgeNotice').textContent"), await run("qpetI18n.t('喝水')"));
     await run("document.querySelector('#edgeTab').click()");
     assert.equal(await read(), null);
     assert.equal(win.getBounds().width, before.width);
@@ -327,7 +327,12 @@ async function check(win, phase) {
       }
       requestAnimationFrame(measure);
     })`);
-    const ratio = Math.min(dim[4] * 2, 3, Math.sqrt(3800000 / (dim[0] * dim[1])));
+    const current=await api('bootstrap()');
+    const quality=current.config.experience.quality||'fine';
+    const [scale,limit,megapixels]=({
+      battery:[1,1.2,.72],auto:[2,3,3.8],fine:[2.5,3.5,5.5],ultra:[3,4.25,7.8]
+    })[quality]||[2.5,3.5,5.5];
+    const ratio=Math.min(dim[4]*scale,limit,Math.sqrt(megapixels*1000000/(dim[0]*dim[1])));
     for (const [i, key] of ['width', 'height'].entries()) {
       assert.ok(Math.abs(b[key] - expected[key]) <= 1, size + ' bounds: ' + JSON.stringify(b));
       assert.ok(Math.abs(dim[i] - expected[key]) <= 1, size + ' viewport: ' + dim);
@@ -494,7 +499,9 @@ async function check(win, phase) {
     await inside("document.querySelector('[data-tab=brain]').click()");
     await wait(182);
     const panel = () => inside("document.getElementById('usage').textContent");
-    assert.match(await panel(),/Token 用量.*近 1 天.*近 3 天.*近 7 天/);
+    const heading=await inside("qpetI18n.t('Token 用量')"),windows=await inside("[1,3,7].map(n=>qpetI18n.format('近 {0} 天',[n]))");
+    const escaped=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    assert.match(await panel(),new RegExp(escaped(heading)+'.*'+windows.map(escaped).join('.*')));
     assert.equal(await inside("!document.getElementById('advancedModel').open && !!document.querySelector('#usage svg')"),true);
     assert.deepEqual(await inside(`(() => {
       const $ = selector => document.querySelector(selector);
@@ -509,7 +516,7 @@ async function check(win, phase) {
     })()`),['natural','auto',['light','natural','deep'],3,true]);
     assert.match(await panel(),/2,048.*12\.5%.*50\.0%/);
     await inside("document.querySelectorAll('.usage-tabs button')[1].click()");
-    assert.match(await panel(),/72 小时/);
+    assert.ok((await panel()).includes(windows[1]),'the selected usage window follows the active language');
     await inside("document.getElementById('debugLink').click()");
     await wait(240);
     for(const id of ['chin_rest','duck','hide_box']){

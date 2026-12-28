@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {Wildlife} from '../mobile/wildlife.js';
 import {Group,PerspectiveCamera,Vector3} from '../renderer/three.js';
 import {inPhoto} from '../mobile/photoSubject.js';
-import {KeepsakeAlbum} from '../mobile/album.js';
+import {cropFrame,priorPhotos} from '../mobile/album.js';
 
 // Exercise the actual camera projection. The main pet is at scene origin,
 // a guest and plants belong to a scaled room and a toy has a third parent.
@@ -74,14 +74,14 @@ h.enabled=false;h.visible=false;h.inRoom=false;check('fetch',true);
 layer.visible=false;check('fetch',false);layer.visible=true;
 h.enabled=h.visible=h.inRoom=true;h.retrieve.active=false;
 
-// Turning the camera away during the shutter delay must not consume the
-// one-time album stamp or start an expensive canvas encoding.
-globalThis.document={body:{dataset:{}},hidden:false,getElementById:()=>null,
-  createElement:()=>{throw Error('off-screen photo encoded');}};
-const album=new KeepsakeAlbum(h,h.ui);album.auto=true;
-assert(album.capture('together'));
-focus(5);album.afterDraw({});
-assert.equal(album.request,null);assert(!album.busy);assert(!album.seen.size);
+for(const [w,h] of [[395,883],[344,760],[1920,1080],[823,371],[2048,2048]]){
+  for(const [mode,ratio] of [['photo',w/h],['square',1],['wide',16/9]]){
+    const f=cropFrame(w,h,mode);
+    assert(Math.abs(f.w/f.h-ratio)<.006);
+    assert(f.x>=0&&f.y>=0&&w-2*f.x-f.w<=1&&h-2*f.y-f.h<=1);
+  }
+}
+assert.equal(await priorPhotos(),null);
 const endings=[];
 const yard={inRoom:true,age:3};
 const wild=new Wildlife(yard,{});
@@ -98,4 +98,4 @@ yard.age+=3;wild.event('storyEnd',dove);wild.event('storyEnd',dove);
 wild.event('story',dove);
 yard.age+=2.3;wild.event('storyEnd',{...dove,shoo:true});
 assert.deepEqual(endings,[['dove','watched'],['dove','flew']]);
-console.log('Photo subjects: four camera aspects, cropped views, hidden guests, flowering beds, pot, dove, yard visitor, fetch and a cancelled exposure.');
+console.log('Photo subjects: four camera aspects, hidden guests, flowering beds, pot, dove, yard visitor, fetch and 15 camera crops.');

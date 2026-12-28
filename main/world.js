@@ -55,11 +55,12 @@ class DesktopWorld{
     if(!state)return;
     const {x,z}=this.location;
     const ownerActivity=this.activity?.until>Date.now()?this.activity.id:'';
-    const weather=this.host.weather?.();
+    const actual=this.host.weather?.();
+    const sky=Seasons.scene(this.host.current().config,this.data.household[this.data.habitat.kind]);
+    const weather=actual?{...sky,...Seasons.profile(actual),isDay:sky.isDay,realWeather:true}:sky;
     const home=Habitat.sense(this.data.habitat,state.pet,{x,z},{perch:this.perch||undefined,ownerActivity,
       weather,story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
-    const sky=Seasons.scene(this.host.current().config,this.data.household[this.data.habitat.kind]);
-    return Scene.observe(this.data,state,home,this.scene,weather&&{...weather,ground:sky.ground});
+    return Scene.observe(this.data,state,home,this.scene,weather);
   }
   requestVisit(id,windowEnd,callback){
     const {state}=this.host.current();
@@ -123,7 +124,7 @@ class DesktopWorld{
       return true;
     }
     if(op==='household'){
-      const life=Homes.change(this.data,args.value,keeper);
+      const life=Homes.change(this.data,args.value,keeper,Date.now(),state);
       if(!life)return false;
       this.host.changed();
       return {ok:true,life};

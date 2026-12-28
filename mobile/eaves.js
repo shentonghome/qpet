@@ -236,6 +236,7 @@ export function envelope(mats,kind){
   const cat=kind!=='dog';
   const roof=cat?'#438381':'#bc583d',ridge=cat?'#275660':'#803f32',paint=cat?'#ffe4b5':'#eab777';
   const p=new Craft(mats,'wood');
+  p.distant=true;
   const height=cat?2.34:1.69,run=6.12,span=Math.hypot(height,run),angle=Math.atan2(height,run);
   // Wide eaves, parallel ridge cap and stepped hip flashing.
   p.b(0,2.768,-2,16.96,.238,11.43,pine);

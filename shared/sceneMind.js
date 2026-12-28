@@ -55,6 +55,8 @@ function observe(data,state,home,raw,sky,now=Date.now()){
     garden:garden&&[...garden.plots,...garden.pots].filter(p=>p.id&&(p.ready||p.dry)).map(p=>({
       id:p.id,dry:p.dry,faded:p.faded,flower:G.crops.find(c=>c.id===p.id)?.group==='flower'})),
     sky:climate?{temp:fresh?Math.round(climate.tempC):null,wind:climate.windSpeed,rain:climate.rainRate,
+      simulated:sky.realWeather===false,season:known({spring:'春',summer:'夏',autumn:'秋',winter:'冬'},sky.season),
+      night:sky.isDay===false,virtualTime:sky.realTime===false,
       snow:climate.snowRate,ground:water&&sky.ground.snow>.12,wet:water&&sky.ground.wet>.12}:undefined};
   return {...home,items,scene};
 }
@@ -74,7 +76,8 @@ function describe(scene){
   const unavailable=sample(scene.occupied,5).map(objectName).filter(Boolean);
   return {家:scene.kind==='dog'?'狗狗家':'猫咪家',
     室内:inside?[...(inside.fire==null?[]:[inside.fire?'壁炉点着':'壁炉熄灭']),inside.open?'窗开着':'窗关着']:undefined,
-    院子:sky?[Number.isFinite(sky.temp)?Math.max(-70,Math.min(60,sky.temp))+'℃':'',
+    院子:sky?[sky.simulated?'游戏内天气':null,sky.virtualTime?'游戏内时令':null,
+      sky.season,sky.night?'夜晚':'白天',Number.isFinite(sky.temp)?Math.max(-70,Math.min(60,sky.temp))+'℃':'',
       sky.wind>23?'大风':sky.wind>5?'有风':'',sky.snow>0?'飘雪':sky.rain>0?'下雨':'',
       sky.ground?'有积雪':sky.wet?'地面潮湿':''].filter(Boolean):undefined,
     同伴:people.length?people:undefined,暂时占用:unavailable.length?unavailable:undefined,

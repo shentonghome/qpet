@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.QPetMemory = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'));
+  else root.QPetMemory = factory(root.QPetLife);
+})(typeof self !== 'undefined' ? self : this, function (mind) {
   'use strict';
 
   const DEFAULTS = {
@@ -137,8 +137,11 @@
     const mem=s.memory||{},rows=[];
     const put=(id,text,at=0)=>{if(typeof text==='string'&&text)rows.push({id,text,at});};
     put('owner',s.preferences?.owner);
-    if(s.appointment?.day>=day&&s.appointment.day<=day+365)
-      put('date',new Date(s.appointment.day*86400000).toISOString().slice(0,10));
+    const dates=mind.appointments(s,day);
+    for(const p of dates)rows.push({
+      id:dates.length===1?'date':'date/'+p.event+'/'+p.day,
+      text:new Date(p.day*86400000).toISOString().slice(0,10),at:p.at||0,occasion:p.event
+    });
     (s.promises||[]).forEach((p,i)=>put('cue/'+i,p.cue,p.at));
     (mem.pins||[]).forEach((t,i)=>put('pin/'+i,t));
     put('summary',mem.summary,mem.summaryAt);
@@ -155,7 +158,7 @@
     const max={add:120,pin:120,chat:300,segment:500,summary:1200,owner:12,cue:20,date:10};
     const text=op.text.trim();
     if(!Object.hasOwn(max,kind)||text.length>max[kind]||/[\u0000-\u0008\u000b-\u001f]/.test(text))return false;
-    const before={memory:s.memory,preferences:s.preferences,promises:s.promises,appointment:s.appointment};
+    const before={memory:s.memory,preferences:s.preferences,promises:s.promises,appointment:s.appointment,appointments:s.appointments};
     const m=sanitizeMemory(s.memory),n=Number(index);
     switch(kind){
       case 'add':
@@ -176,10 +179,18 @@
         break;
       }
       case 'date':{
-        if(!text){s.appointment=null;break;}
-        const time=Date.parse(text+'T00:00:00Z'),target=time/86400000;
-        if(!Number.isInteger(target)||new Date(time).toISOString().slice(0,10)!==text||target<day||target>day+365)return false;
-        if(s.appointment.day!==target)s.appointment={event:s.appointment.event,day:target,at:now};
+        const dates=mind.appointments(s,day);
+        if(op.occasion&&op.occasion!==row.occasion)return false;
+        const previous=Date.parse(row.text+'T00:00:00Z')/86400000;
+        const remaining=dates.filter(p=>p.day!==previous||p.event!==row.occasion);
+        if(text){
+          const time=Date.parse(text+'T00:00:00Z'),target=time/86400000;
+          if(!Number.isInteger(target)||new Date(time).toISOString().slice(0,10)!==text||target<day||target>day+365)return false;
+          if(target===previous)break;
+          if(remaining.some(p=>p.day===target&&p.event===row.occasion))return false;
+          remaining.push({event:row.occasion,day:target,at:now});
+        }
+        mind.setAppointments(s,remaining);
         break;
       }
       case 'owner':s.preferences={...s.preferences,owner:text};break;

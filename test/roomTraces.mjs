@@ -120,6 +120,26 @@ assert.ok(!trail.mesh.visible);
 view.snowDepth=0;view.snowFall=0;view.moisture=.52;walkTo(5,24);
 assert.ok(trail.mesh.visible&&trail.marks.every(m=>!m.snow));
 view.moisture=0;
+trail.reset();view.moisture=.49;
+const visitorNode=new T.Group();
+const guest={node:visitorNode,walk:{at:{x:4,y:0,z:6},heading:0},
+  actor:{stroll:{walk:.83},phase:0,moves:actor.moves,avatar:{dimensions:()=>({radius:.273})},
+         rig:{S:{dog:false},legs:[0,1,2,3].map(()=>({foot:new T.Object3D()}))}}};
+for(const {foot} of guest.actor.rig.legs)visitorNode.add(foot);
+parent.add(visitorNode);
+parent.position.set(2,1.2,-6);parent.scale.setScalar(5.1);
+view.company={others:[guest]};
+for(let i=0;i<29;i++){
+  guest.actor.phase=(i*.113)%1;
+  visitorNode.position.set(4,0,6-.08*i);
+  walkTo(1,1);
+}
+assert.ok(trail.marks.length>3&&trail.marks.every(m=>!m.dog&&Math.abs(m.x-4)<.0001));
+assert.equal(trail.wet,0);
+assert.ok(trail.visitors.get(guest).wet>0);
+assert.equal(parent.children.length,2,'all prints share one draw');
+visitorNode.removeFromParent();delete view.company;
+parent.position.set(0,0,0);parent.scale.setScalar(1);view.moisture=0;
 trail.dispose();assert.equal(parent.children.length,0);
 
 for(const [id,type,duration,breed] of [

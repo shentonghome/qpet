@@ -92,7 +92,7 @@
     }
     // Crafted wearables and furniture are permanent. Food and raw material
     // counts legitimately decrease when used.
-    for(const key of ['wreath','hammock','blossom'])
+    for(const key of ['wreath','hammock','blossom','pomBall','snowMat','pressedFrame'])
       if(next.config.garden.stock[key]<previous.config.garden.stock[key])reject('ROLLBACK');
   }
 
@@ -108,7 +108,7 @@
       const source=old.get(p.pet.breed);
       if(!source)continue;
       Object.assign(p,copy(pick(source,['memory','chatHistory','preferences','recentEvents',
-        'corrections','appointment','promises','reminders'])));
+        'corrections','appointment','appointments','daybook','promises','reminders'])));
       Object.assign(p.life,copy(pick(source.life,['memories','exchanges','birthZone'])));
     }
     return result;

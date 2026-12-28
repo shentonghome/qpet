@@ -6,6 +6,8 @@ import {turnTo} from './companyWalk.js';
 const H=globalThis.QPetHabitat;
 const dishes=['water','waterBowl','dish'];
 const vessel=item=>!!item&&dishes.includes(item.type);
+const siteOf=({x,z,q})=>({x,z,q});
+const sameSite=(a,b)=>!!a&&!a.on&&a.x===b.x&&a.z===b.z&&a.q===b.q;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const surface=b=>b.type==='water'?.134+.054*b.qty/b.capacity:.086+.061*b.qty/b.capacity;
 const t=label=>window.qpetI18n.t(label);
@@ -73,12 +75,13 @@ export class Supper {
     if(!vessel(item)||item.on)return;
     info ||= this.home.gardenInfo();
     const b=info.bowls.find(row=>row.item===item.id);
-    if(b)return {item:item.id,revision:b.revision,token:b.token,kind:info.kind,breed:info.breed};
+    if(b)return {item:item.id,revision:b.revision,token:b.token,kind:info.kind,breed:info.breed,site:siteOf(item)};
   }
   changed(order,info=this.home.gardenInfo()){
     const b=info.bowls.find(row=>row.item===order.item);
     if(b&&order.revision===b.revision&&order.token===b.token&&
-      order.breed===info.breed&&order.kind===info.kind)return false;
+      order.breed===info.breed&&order.kind===info.kind&&
+      (!order.site||sameSite(this.home.layout.items.find(f=>f.id===order.item),order.site)))return false;
     this.nextCheck=Math.max(this.nextCheck,this.home.age+35);
     return true;
   }
@@ -140,7 +143,9 @@ export class Supper {
     h.api.visitPlace(item.id,'stand',duration+.35);
     h.readMemory();
     h.walk.heading=Math.atan2(target.x-h.walk.at.x,target.z-h.walk.at.z);
-    this.meal={item,b,breed:info.breed,kind:info.kind,start:h.age,duration,level:surface(b),
+    const special=b.id!=='kibble'&&b.id!=='spring',recent=b.tastedAt&&Date.now()-b.tastedAt<120000;
+    const taste=special&&!recent?(b.favorite?'favorite':!b.tastedAt?'new':null):null;
+    this.meal={item,b,taste,site:siteOf(item),breed:info.breed,kind:info.kind,start:h.age,duration,level:surface(b),
       gap,bitten:0,last:-10,swallowUntil:0,ending:false};
     h.effect={use:'supper',item,start:h.age,duration:duration+.55};
     // Guests gather around the actual dining position. On a long walk,
@@ -155,7 +160,7 @@ export class Supper {
     let result;
     try{
       result=await h.api.gardenAct({op:'bite',kind,breed,item:item.id,
-        id:b.id,revision:b.revision,token:b.token});
+        id:b.id,revision:b.revision,token:b.token,site:meal.site});
     }catch{result=null;}
     meal.pending=false;
     if(this.meal!==meal)return;
@@ -325,14 +330,14 @@ export class Supper {
     const s=h.ui.snapshot().state;
     const elapsed=h.age-m.start,u=elapsed/m.duration;
     if(h.walk.moving||s.sleeping||s.sick||s.pet.breed!==m.breed||
-       h.effect?.use!=='supper'||!h.layout.items.includes(m.item)||u>=1){
+       h.effect?.use!=='supper'||!h.layout.items.includes(m.item)||!sameSite(m.item,m.site)||u>=1){
       this.stop();return;
     }
     const step=actor.avatar.dimensions().step;
     // Approach the next height between bites. On the final swallow the
     // food mesh vanishes but the muzzle must not follow it into the ceramic.
     if(m.b.qty&&m.levelStart)m.level=m.levelStart+(surface(m.b)-m.levelStart)*Math.min(1,Math.max(0,h.age-m.last)*2.3);
-    actor.habitatGesture={use:'home',id:'supper',elapsed,duration:m.duration,
+    actor.habitatGesture={use:'home',id:'supper',elapsed,duration:m.duration,taste:m.taste,bitten:m.bitten,
       drink:m.b.drink,reach:(m.gap-(m.b.type==='water'?.135:.064))/step,
       surface:(m.level+(m.b.drink?0:.023))/step};
     const first=.22+.215*m.bitten;

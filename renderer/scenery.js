@@ -4,6 +4,7 @@ import { TAU, smooth } from './math.js';
 
 import {places} from './places.js';
 import {inlay,souvenir} from './souvenirs.js';
+import {nookSouvenir} from './nookSouvenirs.js';
 export {places};
 
 let art;
@@ -136,7 +137,7 @@ function token(parent,breed,x,y,r,side) {
     }
     blossom(flower,breed,colors.petals);
   }
-  glow(parent,colors.rim,x,y,-0.107,r*4.6,r*4.6,0.35);
+  flower.userData.halo=glow(parent,colors.rim,x,y,-0.107,r*4.6,r*4.6,0.35);
   return flower;
 }
 
@@ -145,6 +146,7 @@ function token(parent,breed,x,y,r,side) {
 function garland(layer,side) {
   const strand = group(layer,side*0.845,0.827,-0.041);
   stem(strand,0xfbd373,[[0,0],[-0.037*side,-0.129],[0,-0.244]],0.006);
+  stem(strand,0xfbd373,[[0,0],[-.012*side,.265],[0,1.62]],.004);
   for (let j=0;j<3;j++)
     bead(strand,j===1?0x38a492:0xffdc83,0,-0.234-j*0.034,0,0.017,0.021,0.015);
   const lotus=group(strand,0,-0.346);
@@ -160,7 +162,8 @@ function garland(layer,side) {
 export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simple=false}={}) {
   const {rim,petals}=places[breed];
   if (!welcome&&!nest) backdrop(layer,breed,stage);
-  const keepsake=(welcome||nest)&&!simple?souvenir(layer,breed,places[breed]):null;
+  const keepsake=(welcome||nest)?souvenir(layer,breed,places[breed]):null;
+  const miniature=nest?nookSouvenir(layer,breed,places[breed]):null;
   const accents=[], drifts=[], chains=[], glints=[];
   const frosty=breed==='husky'||breed==='samoyed';
   for (const side of [-1,1]) {
@@ -182,13 +185,24 @@ export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simp
     obj.material.userData.level=0.88;
     drifts.push({obj,r});
   }
-  return (t,extension=0)=>{
-    keepsake?.(t,extension);
+  return (t,extension=0,width=0)=>{
+    const toolbar=nest?.25*(1-smooth(0,.61,extension)):0;
+    keepsake?.(t,extension,width,toolbar);
+    if(miniature){
+      miniature.position.set(.716+width,-.721-extension*.83,-.085);
+      miniature.rotation.y=-.27+.067*sin(t*.68);
+      miniature.rotation.x=.127;
+    }
     accents.forEach((o,i)=>{
-      o.position.y=(i?-.544:-.638)-extension*.84;
+      o.position.x=(i?1:-1)*(.735+width);
+      o.position.y=(i?(nest?-.392+.09*(1-smooth(0,.61,extension)):-.544):-.638)-extension*.84;
+      o.userData.halo.position.set(o.position.x,o.position.y,-.107);
       o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),breed==='devon'?t*1.721:frosty?t*0.19:0.319*sin(i+1.182*t));
     });
-    chains.forEach((o,i)=>{o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i);});
+    chains.forEach((o,i)=>{
+      o.position.x=Math.sign(o.position.x)*(.845+width);
+      o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i);
+    });
     glints.forEach(({jewel,light,y},i)=>{
       const s=t*2.27+2.05*i;
       jewel.position.y=light.position.y=y+0.04*sin(s*0.44);

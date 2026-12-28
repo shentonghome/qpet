@@ -14,9 +14,12 @@ export function checkpoint(h,reason='save',force=false){
   if(!breed||breed!==h.roomBreed)return;
   const now=Date.now();
   if(!force&&now>=h.savedAt&&now-h.savedAt<2250)return;
-  const goal=savedGoal(h.calls.pending)||h.trip?.goal;
+  const pending=savedGoal(h.calls.pending),goal=pending||h.trip?.goal;
+  const order=!pending&&h.trip?.order;
+  const rest=!goal&&h.effect?.item&&h.effect.item.id===h.walk.perch?.id&&
+    {action:h.effect.action||h.actor?.action,left:h.effect.duration-(h.age-h.effect.start)};
   const record=H.habits.cleanPosition({
-    v:1,breed,kind:h.layout.kind||'cat',savedAt:now,reason,...h.walk.contact(),goal,resting:state.sleeping
+    v:1,breed,kind:h.layout.kind||'cat',savedAt:now,reason,...h.walk.contact(),goal,order,rest,resting:state.sleeping
   },h.layout,breed);
   if(!record)return;
   h.savedAt=now;
@@ -72,20 +75,51 @@ export function advanceAway(walk,actor,seconds){
     walk.sequence.shift();
   }
 }
-const quiet=new Set(['rest','tent','soft','warm','perch','high','fish','listen','gaze','sniff']);
-function nextCorner(h,state,record,seconds,weather,now){
-  if(seconds<150||state.sick||state.sleeping||state.doze||state.waking||state.stats.energy<20||
+const comfortable=new Set(['rest','tent','soft','warm']);
+function nextCorner(h,state,record,seconds,weather){
+  if(seconds<150||state.sick||state.sleeping||state.doze||state.waking||state.stats.energy<7||
      state.preferences?.quiet||record.resting)return;
-  // A stable choice for this absence. Re-entering twice cannot repeatedly
-  // draw new locations or farm visits. Often the pet simply stayed put.
-  let seed=(record.savedAt/30000|0)^state.pet.breed.charCodeAt(0)*193^Math.round(record.x*41+record.z*101);
-  const draw=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
-  if(draw()>(seconds<900?.4:.76))return;
-  const available=h.layout.items.filter(f=>quiet.has(H.affordance(f,state.pet))&&
-    !['dish','waterBowl','water'].includes(f.type));
-  const candidate=H.choose({...h.layout,items:available},state,h.walk.at,h.walk.perch?.id,draw,{weather,now});
-  if(candidate&&h.walk.space.approach(h.walk.ground||h.walk.at,candidate))
-    return {id:candidate.id,type:candidate.type};
+  // Only an actual need warrants a new journey. Rank by route length,
+  // accounting for walls. No portion or care record is spent off-screen.
+  const {energy,fullness,hydration,boredom}=state.stats;
+  const from=h.walk.ground||h.walk.at,wet=H.habits.sky(weather)==='rain';
+  const exposed=h.walk.at.z>4.29&&wet;
+  const hungry=Math.min(fullness,hydration)<42;
+  const tired=energy<34||weather?.isDay===false||exposed;
+  if(!hungry&&!tired&&!(boredom>68&&seconds>=900))return;
+  const bowls=hungry?h.api.gardenInfo?.()?.bowls:[];
+  const seat=h.layout.items.find(f=>f.id===h.walk.perch?.id);
+  if(!hungry&&!exposed&&seat&&comfortable.has(H.catalog[seat.type].use))return;
+  const options=[];
+  for(const f of h.layout.items){
+    if(f===seat||f.on||wet&&f.z>4.29)continue;
+    const use=H.affordance(f,state.pet,h.layout);
+    if(!use)continue;
+    const bowl=bowls?.find(b=>b.item===f.id&&b.suitable&&b.qty);
+    const need=bowl&&(bowl.drink?hydration:fullness);
+    if(bowl&&need<42)options.push({f,priority:64-need});
+    else if(tired&&comfortable.has(use))options.push({f,priority:4+Math.sqrt(H.habits.likes(state.pet.breed,f.type))});
+    else if(!hungry&&!tired&&['fish','gaze','listen','sniff'].includes(use)&&
+        H.habits.likes(state.pet.breed,f.type)>1)options.push({f,priority:2});
+  }
+  let best,score=-Infinity;
+  for(const {f,priority} of options.sort((a,b)=>b.priority-a.priority||H.gap(a.f,from)-H.gap(b.f,from)).slice(0,8)){
+    const path=h.walk.space.approach(from,f);
+    if(!path)continue;
+    const length=path.reduce((n,p,i)=>n+H.gap(p,i?path[i-1]:from),0);
+    if(length>Math.min(seconds*.22,energy*.63)||priority-length*.44<=score)continue;
+    best=f;score=priority-length*.44;
+  }
+  if(best&&H.gap(h.walk.at,best)>.55)return {id:best.id,type:best.type};
+}
+function resumeRest(h,state,record,seconds){
+  if(!record?.rest||!h.walk.perch||h.effect||h.walk.moving||seconds>=12||state.sick||
+    state.sleeping||state.doze||state.waking||state.pendingOffer||state.behavior?.source==='llm')return;
+  const item=h.layout.items.find(f=>f.id===h.walk.perch.id),{action,left}=record.rest;
+  if(!item||left<=seconds+.25||!C.planAllowed(state,action,Date.now()))return;
+  const duration=left-seconds;
+  h.api.homeMotion(action,duration);
+  h.effect={item,action,use:H.catalog[item.type].use,start:h.age,duration};
 }
 function continueGoal(h,actor,s,goal,seconds,savedAt,order){
   const item=goal.id&&h.layout.items.find(f=>f.id===goal.id&&f.type===goal.type);
@@ -134,7 +168,7 @@ export function resumeRoom(h,actor){
   const saved=live?h.pausedRecord:h.layout.positions?.[breed];
   const record=H.habits.cleanPosition(saved,h.layout,breed);
   const seconds=record?Math.max(0,(now-record.savedAt)/1000):0;
-  const order=live&&h.trip?.order;
+  const order=live&&h.trip?.order||record?.order;
   const justCalled=h.calls.pending?.firstFrame;
   if(justCalled)h.calls.pending.firstFrame=false;
   h.roomBreed=breed;h.pausedAt=null;h.pausedRecord=null;
@@ -144,15 +178,16 @@ export function resumeRoom(h,actor){
       h.stopRoute('resume');
       if(!justCalled)h.calls.cancel();
       h.walk.restore(record,C.getBreed(breed).species);
-      const goal=!justCalled&&(record.goal||nextCorner(h,s,record,seconds,weather,now));
+      const goal=!justCalled&&(record.goal||nextCorner(h,s,record,seconds,weather));
       if(goal&&!s.sleeping&&!s.doze&&(!s.sick||goal.manual))
         continueGoal(h,actor,s,goal,seconds,record.savedAt,order);
     }finally{h.restoring=false;}
-  }else if(order&&h.trip.source!=='call'&&h.supper?.changed(order)){
+  }else if(order&&h.trip?.source!=='call'&&h.supper?.changed(order)){
     // The owner may have offered a meal in the overlay, even if the pet
     // is still hungry. An explicit call, unlike a food search, stays put.
     h.stopRoute('meal-changed');
   }
+  if(!justCalled&&!h.calls.pending)resumeRest(h,s,record,seconds);
   checkpoint(h,'resume',true);
   h.emit('resume');
 }

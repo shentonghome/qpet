@@ -33,8 +33,8 @@ function clean(source){
     last:s.last&&typeof s.last.condition==='string'?profile({...s.last,condition:s.last.condition.slice(0,20)}):null};
 }
 function zone(cfg){
-  if(!cfg?.enabled)return '';
-  if(cfg.mode!=='open-meteo')return cfg.mode||'manual';
+  if(!cfg?.enabled||cfg.mode==='manual')return '';
+  if(cfg.mode!=='open-meteo')return cfg.mode||'';
   // This value remains strictly local, outside archives, the prompt and model.
   const w=cfg.openMeteo||{};
   return 'local/'+(Number.isFinite(w.lat)&&Number.isFinite(w.lon)?
@@ -93,14 +93,86 @@ const presets={
   drizzle:['毛毛雨',15,5,9],rain:['中雨',14,11,22],storm:['雷阵雨',12,26,43],
   flurry:['小雪',-1,6,12],snow:['大雪',-5,13,28],thaw:['雪后初晴',5,5,7]
 };
+const seasons=['spring','summer','autumn','winter'];
+const mod=(n,d)=>((n%d)+d)%d;
+const dayMs=24*hour;
+// A synthetic year has four equal weeks. Its date and hour are for the
+// scenery alone. Care, gardens, promises and birthdays use the device clock.
+const epoch=Date.UTC(2026,0,5);
+function calendar(config,now=Date.now()){
+  const real=config?.experience?.realTime===true;
+  const days=(now-epoch)/dayMs;
+  const virtual=days*365/28;
+  const day=mod(virtual,365);
+  const date=real?new Date(now):new Date(Date.UTC(2025,2,1)+day*dayMs);
+  const month=(real?date.getMonth():date.getUTCMonth())+1;
+  const dateDay=real?date.getDate():date.getUTCDate();
+  const h=real?date.getHours()+date.getMinutes()/60+date.getSeconds()/3600:mod(virtual,1)*24;
+  const south=real&&config?.weather?.enabled&&config.weather.openMeteo?.lat<0;
+  const index=real?Math.floor(mod(month-3+(south?6:0),12)/3):Math.floor(mod(days,28)/7);
+  const year=real?date.getFullYear():Math.floor(virtual/365)+1;
+  const slot=real?(now-epoch)/hour:virtual*24;
+  return {realTime:real,hour:h,month,day:dateDay,year,season:seasons[index],slot,index,
+    date:[year,month,dateDay].map(n=>String(n).padStart(2,'0')).join('-'),
+    isDay:h>=[6,5,6.3,7][index]&&h<[18.5,19.7,18,17.2][index]};
+}
+const patterns=[
+  ['sunshine','sunshine','breeze','breeze','wind','drizzle','drizzle','rain'],
+  ['sunshine','sunshine','sunshine','breeze','breeze','drizzle','rain','storm'],
+  ['sunshine','sunshine','breeze','breeze','wind','wind','drizzle','rain'],
+  ['sunshine','breeze','wind','flurry','flurry','flurry','snow','sunshine']
+];
+function roll(n){
+  n=Math.imul(n^(n>>>16),0x45d9f3b);
+  n=Math.imul(n^(n>>>16),0x45d9f3b);
+  return ((n^(n>>>16))>>>0)/4294967296;
+}
+function forecastAt(slot,index,h){
+  const seed=slot*13+771;
+  const name=patterns[index][Math.floor(roll(seed)*8)];
+  const [condition,,windSpeed,windGust]=presets[name];
+  const temp=[15,26,13,-1][index]+(roll(seed+1)-.5)*7+3.8*Math.cos((h-14)*Math.PI/12);
+  const speed=windSpeed*(.54+roll(seed+2)*.76);
+  return profile({condition,tempC:/雪/.test(condition)?Math.min(temp,0):temp,
+    windDirection:roll(seed+3)*360,windSpeed:speed,windGust:Math.max(speed,windGust),
+    cloud:(name==='sunshine'?4:name==='wind'||name==='breeze'?42:78)+roll(seed+4)*19});
+}
+// Integrate the most recent weather in fixed blocks. No timer, extra save
+// or accumulation on re-entry. The oldest contributions fade continuously.
+function generated(c){
+  const block=4,id=Math.floor(c.slot/block),phase=c.slot-id*block;
+  const sky=forecastAt(id,c.index,c.hour);
+  const ground={snow:0,shade:0,roof:0,wet:0,drip:0};
+  for(let i=12;i>=0;i--){
+    const dt=i?block:phase;
+    const elapsed=i*block+phase;
+    const season=c.realTime?c.index:Math.floor(mod((c.slot-elapsed)/24,365)*4/365);
+    const w=i?forecastAt(id-i,season,mod(c.hour-elapsed+2,24)):sky;
+    const sun=w.cloud<35?1:.33;
+    const melt=.04+.057*Math.max(0,w.tempC)+sun*.11+w.rainRate*.21;
+    const fall=w.snowRate*(i===12?1-phase/block:1);
+    const decay=(n,rate,flow)=>n*Math.exp(-rate*dt)+flow*(1-Math.exp(-rate*dt))/rate;
+    const prev=ground.roof;
+    ground.snow=decay(ground.snow,melt,fall);
+    ground.roof=decay(ground.roof,melt*1.47,fall*.81);
+    ground.shade=decay(ground.shade,melt*.61,fall*.93);
+    const runOff=Math.max(0,prev-ground.roof)/Math.max(.001,dt);
+    ground.wet=cap(decay(ground.wet,.23+Math.max(0,w.tempC)*.014+sun*.12,w.rainRate*.83+runOff));
+    ground.drip=cap(decay(ground.drip,1.52,w.rainRate*1.8+runOff*.71));
+  }
+  return {sky,ground};
+}
 function scene(config,home,preview,now=Date.now()){
+  const clock=calendar(config,now);
   const place=zone(config?.weather);
-  const s=advance(clean(place&&config?.yard?.zone===place?config.yard:null),now);
+  let s=advance(clean(place&&config?.yard?.zone===place?config.yard:null),now);
   const w=config?.weatherStatus;
   const fresh=!!(place&&w?.hasData&&w.fetchedAt<=now&&now-w.fetchedAt<Math.max(hour,(config.weather.refreshMinutes||30)*120000));
   const v=fresh?w.data:s.last&&now<=s.until?s.last:null;
-  const sky=profile(v||{});
-  if(!v)sky.windSpeed=2.7;
+  const local=v?null:generated(clock);
+  const sky=v?profile(v):local.sky;
+  if(!v&&!s.last)s=local.ground;
+  if(!clock.realTime||typeof sky.isDay!=='boolean')sky.isDay=clock.isDay;
   if(Object.hasOwn(presets,preview)){
     const [condition,tempC,windSpeed,windGust]=presets[preview];
     Object.assign(sky,profile({condition,tempC,windSpeed,windGust,isDay:true}),{preview:true});
@@ -112,8 +184,10 @@ function scene(config,home,preview,now=Date.now()){
     }
   }
   const {snow,shade,roof,wet,drip}=s;
-  return {...sky,ground:{snow,shade,roof,wet,drip},
+  const {hour:clockHour,month,day,year,season,date,realTime}=clock;
+  return {...sky,hour:clockHour,month,day,year,season,date,realTime,realWeather:!!v&&!sky.preview,
+    ground:{snow,shade,roof,wet,drip},
     fireLit:home?.fireLit!==false,windowOpen:home?.windowOpen===true};
 }
-return {clean,profile,zone,observe,advance,scene,presets};
+return {clean,profile,zone,observe,advance,scene,calendar,presets};
 });

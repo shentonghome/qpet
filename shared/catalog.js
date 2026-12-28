@@ -57,9 +57,10 @@
   const map=f=>Object.fromEntries(breeds.map(b=>[b.id,f(b)]));
   const items=Object.entries({
     off:'不戴项圈',plain:'素色项圈',bell:'小金铃',moon:'弯月',fish:'小鱼',star:'星星',clover:'四叶花',bone:'骨头',
-    pearls:'珍珠红坠',bow:'蝴蝶结',flower:'小雏菊',wreath:'雏菊花冠',none:'不戴头饰'
+    pearls:'珍珠红坠',sapphire:'星海蓝宝石',honey:'琥珀蜜蜂',camellia:'珍珠山茶',
+    bow:'蝴蝶结',flower:'小雏菊',wreath:'雏菊花冠',butterfly:'琉璃蝶结',tiara:'月光小冠',none:'不戴头饰'
   }).map(([id,title])=>Object.freeze({id,title,author:'QPet',version:1,license:'MIT',rig:1,
-    slot:['none','bow','flower','wreath'].includes(id)?'head':'neck',sound:id==='bell'?'chime':null}));
+    slot:['none','bow','flower','wreath','butterfly','tiara'].includes(id)?'head':'neck',sound:id==='bell'?'chime':null}));
   function fits(item,b) {
     return !!(item && b && item.rig===b.rig && b.slots.includes(item.slot) &&
       (!item.species||b.species===item.species) && (!item.coats||item.coats.includes(b.coat)));

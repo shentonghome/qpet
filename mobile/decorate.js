@@ -1,5 +1,6 @@
 import {palette} from './craft.js';
 import {charm} from './charms.js';
+import {glyph} from './roomIcons.js';
 import './traceLabels.js';
 import './studioLabels.js';
 const H=window.QPetHabitat;
@@ -7,25 +8,56 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 const categories=['休息','陈设','厨房','玩乐','花园','地毯','墙和地板','收纳箱'];
 const tiles=Object.keys(H.catalog);
 const tile=type=>{
+  const sign={fetchBird:'bird',fetchBall:'circle-dot',fetchDisc:'disc',birdBowl:'wheat'}[type];
+  if(sign)return '<i class="tile tool-tile '+type+'">'+glyph(sign)+'</i>';
   const i=tiles.indexOf(type);
   if(i>=30)return '<i class="tile craft-tile" style="background-position:'+100*((i-30)%4)/3+'% '+50*Math.floor((i-30)/4)+'%"></i>';
   return '<i class="tile" style="background-position:'+100*(i%8)/7+'% '+100*Math.floor(i/8)/3+'%"></i>';
 };
 const frame=(id,key,text)=>'<button type="button" id="'+id+'" aria-label="'+text+'">'+charm(key)+'</button>';
-const issues={garden:'绕开花圃和风车吧',wall:'这里有墙，稍微挪一下',boundary:'放到屋里或花园内',
+const issues={outside:'小鸟碗要放在花园里',garden:'绕开花圃和风车吧',wall:'这里有墙，稍微挪一下',boundary:'放到屋里或花园内',
   occupied:'这里已经有东西啦',door:'别挡住门口呀',support:'需要给桌上的东西留点地方',
   mount:'换面墙试试，给窗和门留些位置',pet:'给伙伴留一点落脚的地方',route:'给门口和过道留一点空间'};
-const crafts=new Set(['hammock','blossom']);
+const crafts=new Set(['hammock','blossom','pomBall','snowMat','pressedFrame']);
 const contents=new Set(['dish','water','waterBowl','flowerpot']);
 const swatches=prefix=>H.themes.map((name,n)=>'<button type="button" data-'+prefix+'="'+n+'" aria-label="'+name+
   '" style="--paint:'+palette[n][0]+';--halo:'+palette[n][1]+'"></button>').join('');
 const grid=x=>Math.round(x*20)/20;
+// Align bounding edges, keeping one grid cell of clearance for collision rounding.
+export function alignEdges(layout,item){
+  if(H.hanging(item)||item.on)return item;
+  const b=H.box(item),delta={x:.126,z:.126};
+  function test(other,wall){
+    const gapX=Math.abs(b.x-other.x)-(b.w+other.w)/2,gapZ=Math.abs(b.z-other.z)-(b.d+other.d)/2;
+    if(gapX>1.2||gapZ>1.2)return;
+    for(const k of ['x','z']){
+      if(wall&&(k==='x'?other.along:!other.along))continue;
+      const d=k==='x'?'w':'d',sign=b[k]>other[k]?1:-1;
+      const snap=target=>{
+        const diff=grid(target)-b[k];
+        if(Math.abs(diff)<Math.abs(delta[k]))delta[k]=diff;
+      };
+      if((k==='x'?gapZ:gapX)<.03)snap(other[k]+sign*((other[d]+b[d])/2+.05));
+      if(!wall){
+        snap(other[k]);
+        snap(other[k]+(b[d]-other[d])/2);
+        snap(other[k]-(b[d]-other[d])/2);
+      }
+    }
+  }
+  for(const wall of H.walls)test(wall,true);
+  for(const f of layout.items)if(f.id!==item.id&&f.type===item.type&&!f.on)test(H.box(f),false);
+  const x=delta.x===.126?item.x:item.x+delta.x,z=delta.z===.126?item.z:item.z+delta.z;
+  if(x===item.x&&z===item.z)return item;
+  const snapped=H.project(layout,{...item,x,z});
+  return H.valid(layout,snapped)?snapped:item;
+}
 const roomFor=p=>H.roomAt(p.x,p.z);
-const fabric=new Set(['sofa','bed','nest','cushion','tent','hammock','rug','mat','round','wool','basket']);
+const fabric=new Set(['sofa','bed','nest','cushion','tent','hammock','rug','mat','round','wool','basket','fetchBird','pomBall','snowMat']);
 const ceramic=new Set(['water','dish','bath','plant','flower','aquarium','lamp','waterBowl','flowerpot','blossom','teapot']);
 const assembled=new Set(['bench','table','desk','books','piano','hearth','pantry','tree','shelf','windowseat','kennel','trellis']);
 function drop(ui,type,adding=false){
-  if(type==='ball')return ui.foley?.('bounce');
+  if(type==='ball'||type==='fetchBall')return ui.foley?.('bounce');
   const surface=type==='litter'?'sand':fabric.has(type)?'fabric':ceramic.has(type)?'stone':'wood';
   ui.foley?.(adding&&assembled.has(type)?'build':'place',{surface});
 }
@@ -47,6 +79,7 @@ export class Decorate{
       <div id="placeSheet" hidden>
         <div class="place-page">
           <header><strong>房间与花园</strong><button type="button" id="viewRoof">${charm('home')}<span>看整座家</span></button>${frame('placesClose','cancel','关闭')}</header>
+          <div id="roomCalendar"><span></span><time></time><span></span></div>
           <div id="zoneTiles"></div>
           <div class="visit-mode">
             <button type="button" id="visitUse" aria-pressed="true">试试看</button>
@@ -67,6 +100,8 @@ export class Decorate{
           <div id="furnitureTools">
             <span id="furnitureName"></span>
             <div class="paintStrip">${swatches('color')}</div>
+            <button type="button" id="studioMore" aria-label="同款再摆一件" title="同款再摆一件">${glyph('copy-plus')}</button>
+            <button type="button" id="studioAlign" aria-label="对齐边缘" title="对齐边缘" aria-pressed="true">${glyph('magnet')}</button>
             ${frame('studioTurn','turn','旋转')}${frame('studioStore','storage','收起来')}
             <button type="button" id="studioDelete" aria-label="删除摆件">
               <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -119,6 +154,15 @@ export class Decorate{
     $('#studioRedo').onclick=()=>this.undo(true);
     $('#studioTidy').onclick=()=>this.tidy();
     $('#studioTurn').onclick=()=>this.turn();
+    this.align=true;
+    $('#studioAlign').onclick=()=>{
+      this.align=!this.align;
+      $('#studioAlign').setAttribute('aria-pressed',String(this.align));
+    };
+    $('#studioMore').onclick=()=>{
+      const f=this.selection;
+      if(f&&!crafts.has(f.type)&&!this.drag&&!this.turning)this.add(f.type,null,f);
+    };
     $('#studioStore').onclick=()=>this.store();
     $('#studioDelete').onclick=()=>this.confirmDelete(true);
     $('#keepFurniture').onclick=()=>this.confirmDelete(false);
@@ -164,11 +208,15 @@ export class Decorate{
       },{passive:false});
     }
   }
-  focus(){this.$('#overview').setAttribute('aria-pressed',String(!!this.home.focus));}
+  focus(){
+    this.$('#overview').setAttribute('aria-pressed',String(this.home.focus===true));
+    this.$('#findPet')?.setAttribute('aria-pressed',String(!this.home.focus&&!this.world.free));
+  }
   get zone(){return H.rooms[this.areaId];}
   update(at,llm){
+    if(this.tray&&Date.now()>=this.nextClock)this.calendar();
     const place=roomFor(at);
-    const viewing=this.home.focus?.name?this.home.focus:place;
+    const viewing=this.world.free&&this.world.aim?roomFor(this.world.aim):this.home.focus?.name?this.home.focus:place;
     if(place!==this.room||viewing!==this.viewing){
       this.room=place;this.viewing=viewing;this.$('#places span').textContent=viewing.name;
     }
@@ -177,7 +225,9 @@ export class Decorate{
       this.lastLink=connected;
       this.$('#roomHeart').classList.toggle('connected',connected);
     }
-    if(this.lastFocus!==this.home.focus){this.focus();this.lastFocus=this.home.focus;}
+    if(this.lastFocus!==this.home.focus||this.lastFree!==this.world.free){
+      this.focus();this.lastFocus=this.home.focus;this.lastFree=this.world.free;
+    }
   }
   tell(what){
     const tag=this.$('#waypoint');
@@ -193,8 +243,23 @@ export class Decorate{
     const $=this.$;
     if(!this.home.calls.pending?.blocked)this.home.calls.cancel();
     this.tray=true;
-    this.inspect(this.home.focus?.name?this.home.focus:this.room||roomFor(this.home.walk.at));
+    this.calendar();
+    this.inspect(this.viewing||this.room||roomFor(this.home.walk.at));
     $('#placeSheet').hidden=false;
+  }
+  calendar(){
+    this.nextClock=Date.now()+2000;
+    const sky=this.ui.snapshot().weather;
+    const bar=this.$('#roomCalendar');
+    bar.hidden=!sky?.season;
+    if(bar.hidden)return;
+    const tr=k=>window.qpetI18n?.t(k)||k;
+    const [season,clock,weather]=bar.children;
+    const pad=n=>String(Math.floor(n)).padStart(2,'0');
+    season.textContent=tr({spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季'}[sky.season]);
+    clock.textContent=tr(sky.realTime?'本地时间':'小屋时间')+' '+pad(sky.month)+'/'+pad(sky.day)+' '+pad(sky.hour)+':'+pad(sky.hour*60%60);
+    const condition=sky.snowRate>0?'降雪':sky.rainRate>0?'降雨':sky.cloud>=72?'阴天':sky.cloud>33?'多云':'晴天';
+    weather.textContent=tr(sky.realWeather?'当地天气':'小屋天气')+' · '+tr(condition);
   }
   inspect(zone){
     const $=this.$,layout=this.home.layout;
@@ -340,6 +405,8 @@ export class Decorate{
     $('#angleRange').value=H.degrees(f.q);
     for(const b of this.root.querySelectorAll('[data-color]'))b.setAttribute('aria-pressed',String(+b.dataset.color===f.color));
     $('#studioTurn').disabled=H.hanging(f)||f.type==='round';
+    $('#studioMore').hidden=crafts.has(f.type);
+    $('#studioAlign').hidden=H.hanging(f);
     if(H.hanging(f))this.hintSpot('靠墙摆放，自动调整朝向',true);
     else if(H.small(f)&&!f.on)this.hintSpot('挪到桌边试试',true);
   }
@@ -534,12 +601,13 @@ export class Decorate{
     if(!next)return this.hintSpot(issues[this.problem(target)]||'这里太挤了',true);
     if(this.commitPose(next))this.ui.foley?.('turn');
   }
-  add(type,id){
+  add(type,id,copy){
     if(!this.canMove())return;
     const items=this.draft.items,stored=this.draft.stored||[];
     const old=stored.find(f=>f.id===id);
     if(id&&!old)return;
     if(old)type=old.type;
+    if(type==='birdBowl'&&this.zone.id!=='garden')return this.hintSpot(issues.outside,true);
     if(!old&&crafts.has(type)&&[...items,...stored].some(i=>i.type===type))return this.ui.toast('这件手作已经摆好或收起来了');
     const parts=old&&stored.filter(f=>f.on===old.id);
     if(items.length+(parts?.length||0)>=H.capacity)return this.ui.toast('先收起一件家具吧');
@@ -547,7 +615,11 @@ export class Decorate{
       i?{...f,y:H.catalog[candidate.type].h}:f):undefined;
     const off=this.world.editShift;
     const base={type,id:id||H.nextId(this.draft),x:grid(this.zone.x+(off?.x||0)),z:grid(this.zone.z+(off?.z||0)),q:old?.q||0,color:old?.color||0};
-    const item=this.freeSpot(H.project(this.draft,base),7,shifted)||this.freeSpot({...base,q:H.quarter(base.q+1)},7,shifted);
+    if(copy){
+      const b=H.box(copy);
+      Object.assign(base,{x:grid(copy.x+b.w+.05),z:copy.z,color:copy.color,q:copy.q});
+    }
+    const item=this.freeSpot(H.project(this.draft,base),7,shifted)||(!copy&&this.freeSpot({...base,q:H.quarter(base.q+1)},7,shifted));
     if(!item)return this.hintSpot(H.hanging(base)?issues.mount:'这里太挤了',true);
     const group=shifted?.(item)||[item];
     const reason=this.problem(item,true,group);
@@ -622,7 +694,8 @@ export class Decorate{
       if(!d?.target||!d.origin||Math.hypot(d.x-x,d.y-y)<4)return;
       const p=this.world.homePoint(x,y);if(!p)return;
       if(this.home.walk.moving||this.home.walk.perch?.id===d.target.id)return;
-      const item=d.next=H.project(this.draft,{...d.target,x:grid(d.target.x+p.x-d.origin.x),z:grid(d.target.z+p.z-d.origin.z)});
+      const raw=H.project(this.draft,{...d.target,x:grid(d.target.x+p.x-d.origin.x),z:grid(d.target.z+p.z-d.origin.z)});
+      const item=d.next=this.align?alignEdges(this.draft,raw):raw;
       const issue=this.problem(item);
       this.preview(item,issue);
     };

@@ -381,7 +381,7 @@ document.querySelector('form').onsubmit = e => {
     locked = $('adopt').disabled = true;
     try {
       await fadeOut();
-      if (await window.intro.adopt({...info,language:qpetI18n.lang})) return true;
+      if (await window.intro.adopt({...info,language:qpetI18n.lang,followSystem:qpetI18n.followSystem})) return true;
     } catch {}
     locked = $('adopt').disabled = false;
     updateMusic();

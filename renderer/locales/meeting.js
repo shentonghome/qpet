@@ -1,4 +1,5 @@
 QPetLocale.register(`
+长按我，打开环形菜单。滑到想用的道具上再松手。|Hold me to open the wheel. Slide to a tool and let go.|私を長押しするとリングメニューが開くよ。道具まで指を滑らせて離してね。|나를 길게 누르면 원형 메뉴가 열려요. 도구 위로 손가락을 옮긴 뒤 떼세요.|Mantenme pulsado para abrir la rueda. Desliza hasta un objeto y suelta.|Appuie longtemps sur moi pour ouvrir la roue. Glisse vers un objet et relâche.
 曼谷的金塔、重檐与盛开的鸡蛋花|Golden spires, tiered roofs and plumerias in bloom in Bangkok|バンコクの金の塔、重なる屋根と満開のプルメリア|방콕의 황금빛 탑과 겹지붕, 활짝 핀 플루메리아|Agujas doradas, tejados escalonados y frangipanes en flor en Bangkok|Flèches dorées, toits étagés et frangipaniers en fleurs à Bangkok
 英式宫殿前的金门和玫瑰拱廊|Gilded gates and arches of roses at an English palace|英国の宮殿を飾る金の門とバラのアーチ|영국 궁전 앞 황금 문과 장미 아치|Puertas doradas y arcos de rosas ante un palacio inglés|Grilles dorées et arches de roses devant un palais anglais
 中国乡村的油菜花田、白墙黛瓦与小石桥|Yellow fields of rapeseed, white houses with dark roofs and a stone bridge in rural China|中国の田舎の菜の花畑、白壁と黒瓦の家、小さな石橋|중국 시골의 유채꽃밭과 하얀 벽에 검은 기와를 얹은 집, 작은 돌다리|Colza en flor, casas blancas de tejas oscuras y un puente de piedra en la China rural|Champs de colza, maisons blanches aux tuiles sombres et petit pont de pierre en Chine rurale

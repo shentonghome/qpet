@@ -159,7 +159,7 @@ try {
   ctx.resume=async()=>{ctx.state='running';wakes++;};
   tick(100);
   const mixer=new PetSound(),listen=new Listening();
-  const settings={...prefs,voice:true,autoVoice:true,sound:true,volume:100,systemEvents:true,listenAlong:true};
+  const settings={...prefs,voice:true,autoVoice:true,sound:true,volume:100,systemEvents:true,listenAlong:true,floatingMusic:true};
   mixer.ctx=ctx;
   mixer.master=ctx.createGain();
   mixer.buffer=async()=>({duration:1.2});

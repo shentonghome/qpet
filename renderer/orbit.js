@@ -26,7 +26,7 @@ export class Orbit {
   interrupt() {
     if(this.points.size)this.finish?.();
   }
-  bind(canvas, { allowed, cancel, release, empty, tap, pan, center, desktopWorld }) {
+  bind(canvas, { allowed, cancel, release, empty, tap, pan, slide, center, desktopWorld, takeOver }) {
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
     const finish = this.finish = () => {
       for(const id of this.points.keys()){
@@ -73,15 +73,18 @@ export class Orbit {
       if (!this.active) return;
       stop(e);
       if (e.pointerType === 'touch' && this.points.size < 2 && this.multi) return;
+      const dx = (e.clientX - last[0]) / this.points.size;
+      const dy = (e.clientY - last[1]) / this.points.size;
+      this.travel += Math.hypot(dx, dy);
+      if(!this.travel)return;
+      takeOver?.();
+      // Pin a room preset before zooming so the first pinch is not lost.
+      if(!(other||this.panning||slide?.())||!pan?.(dx,dy))this.rotate(dx, dy, Math.min(canvas.clientWidth, canvas.clientHeight));
       if(other){
         const dist=(x,y)=>Math.max(10,Math.hypot(x-other[0],y-other[1]));
         const ratio=dist(last[0],last[1])/dist(e.clientX,e.clientY);
         this.view.zoom=clamp((this.view.zoom||1)*ratio,.62,2.3);
       }
-      const dx = (e.clientX - last[0]) / this.points.size;
-      const dy = (e.clientY - last[1]) / this.points.size;
-      this.travel += Math.hypot(dx, dy);
-      if(!(other||this.panning)||!pan?.(dx,dy))this.rotate(dx, dy, Math.min(canvas.clientWidth, canvas.clientHeight));
     }, true);
     const up = (e) => {
       if (!this.points.delete(e.pointerId) || !this.active) return;
@@ -95,6 +98,7 @@ export class Orbit {
     for (const name of ['pointerup', 'pointercancel']) document.addEventListener(name, up, true);
     canvas.addEventListener('wheel', (e) => {
       if ((!desktopWorld?.()&&!e.shiftKey) || !allowed(e)) return;
+      takeOver?.();
       if(desktopWorld?.()&&!e.shiftKey){
         stop(e);
         const factor=Math.exp(clamp(e.deltaY*(e.deltaMode?.075:.0011),-.35,.35));

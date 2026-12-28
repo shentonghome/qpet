@@ -8,7 +8,8 @@ import {PetAnimator} from '../renderer/animator.js';
 import {framePet} from '../renderer/framing.js';
 import {Accessories} from '../renderer/accessories.js';
 
-const outfits=[{head:'bow',neck:'off'},{head:'flower',neck:'moon'},{head:'wreath',neck:'plain'}];
+const outfits=[{head:'bow',neck:'off'},{head:'flower',neck:'moon'},{head:'wreath',neck:'plain'},
+  {head:'butterfly',neck:'honey'},{head:'tiara',neck:'sapphire'},{head:'tiara',neck:'camellia'}];
 const rimPoint=new Vector3(), project=new Matrix4();
 let samples=0, discs=0, worst=0;
 let seed=375;

@@ -78,7 +78,7 @@ export function feelings(actor,p,ctx,speaking){
   const age=actor.now-actor.start;
   const preview=actor.facePreview, m=actor.moment;
   const open=still.has(ctx.action), petting=canComfort.has(ctx.action);
-  const unsafe=actor.mods.sleeping||actor.mods.sick||actor.vitals.quiet||p.sleep>.02||actor.encounter||
+  const unsafe=actor.mods.sleeping||actor.mods.sick||actor.vitals.quiet&&!actor.vitals.recovering||p.sleep>.02||actor.encounter||
     actor.drag.active||actor.stroll||actor.yarn||actor.shot||actor.carried>.01||actor.cursorVisit;
   if(unsafe){actor.alarm=null;return;}
   // Short pulses are anchored to their own clocks, never frame counts.
@@ -119,6 +119,10 @@ export function feelings(actor,p,ctx,speaking){
       p.look=lerp(p.look,-alarm.side*(dog?.09:.354),weight);
       p.arch=lerp(p.arch,dog?.028:.596,weight);
       p.headZ-=.177*flinch;
+      p.headZ-=.055*watch;
+      p.earL+=.092*watch*alarm.side;
+      p.earR-=.092*watch*alarm.side;
+      p.tailLift-=.145*watch;
       p.headY+=.07*flinch-(dog?.157:.036)*braced;
       p.nod+=.094*braced-.12*flinch;
       p.brace=braced;

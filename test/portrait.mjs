@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import H from '../shared/habitat.js';
 import platform from '../shared/platform.js';
-import {FrameBudget,SurfaceFrames,styleFor,overlayRatio,overlayCadence,reflexInMotion} from '../renderer/frameBudget.js';
+import {FrameBudget,SurfaceFrames,styleFor,foregroundRate,overlayRatio,overlayCadence,reflexInMotion} from '../renderer/frameBudget.js';
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
 import {PortraitLens,portraitSamples} from '../renderer/portraitLens.js';
@@ -51,10 +51,27 @@ for(let i=0;i<240;i++)budget.sample(.084,false);
 assert.equal(budget.scale,.68);
 for(let i=0;i<480;i++)budget.sample(.02,true);
 assert.equal(budget.scale,.68);
-for(let i=0;i<3000;i++)budget.sample(.02,false);
+for(let i=0;i<4400;i++)budget.sample(1/60,false);
 assert.equal(budget.scale,1);
 assert(budget.begin('float','auto'));
 assert(!budget.begin('float','auto'));
+for(const quality of ['battery','auto','fine','ultra']){
+  for(const hz of [60,90,120]){
+    const rate=foregroundRate(quality,hz);
+    assert.equal(rate,quality==='ultra'&&hz>60?90:60);
+    assert.equal(foregroundRate(quality,hz,2),60);
+    const b=new FrameBudget();
+    b.begin('world',quality);
+    for(let i=0;i<840;i++)b.sample(1/60,false,rate);
+    assert(!b.simple&&b.scale===1);
+    for(let i=0;i<90;i++)b.sample(1/33,false,rate);
+    assert(b.simple&&b.scale===1);
+    for(let i=0;i<500;i++)b.sample(1/60,false,60,2);
+    assert(b.scale<=.88&&b.scale>=.68);
+    for(let i=0;i<12000;i++)b.sample(1/rate,false,rate);
+    assert(!b.simple&&b.scale===1);
+  }
+}
 
 // Simulate a long session including 120 Hz refresh, repeated lock/unlock,
 // notifications and a stream of drag events. No queued timers after pause.

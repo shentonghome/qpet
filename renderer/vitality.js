@@ -54,7 +54,17 @@ export function character(a, p, ctx, settled, age) {
     p.gazeY += 0.058 * hear;
   }
   if (idle || expressivePose) {
-    if (m.intent?.type === 'seek_touch' && a.learned?.chin) p.nod -= 0.134;
+    const habit=a.learned?.chin;
+    if(habit&&!gentle&&!contact&&!a.alarm&&!a.stroll&&!a.shot&&!a.yarn&&!a.mods?.sick&&sleepy<.12){
+      const ask=m.intent?.type==='seek_touch'||m.offer==='seek_touch';
+      const lift=ask&&['sit','idle','look','rub','slow_blink','head_tilt'].includes(action)?
+        gate(age,0,2.35+habit.strength*1.5,.62):habit.familiar&&action==='rub'?.64*look:0;
+      const k=lift*(.42+.58*habit.strength);
+      p.nod-=.235*k;
+      p.headZ+=.085*k;
+      p.headY+=.052*k;
+      p.eyes*=1-.25*k;
+    }
     if (m.style === 'eager') {
       p.ears += 0.08;
       p.wag *= 1.25;
