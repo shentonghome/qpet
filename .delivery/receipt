@@ -1,2 +1,10 @@
 source=2b463fd433868df1b5765499ac1d12511959ef92
 run=52301756983
+start success
+check success
+windows success
+mac abandoned
+linux success
+publish=skipped
+see run=52301756983
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"cancelled","failed":[],"name":"mac"},{"conclusion":null,"failed":["Verify build statuses"],"name":"publish"}]
