@@ -420,7 +420,7 @@ Lv.{0} · 累计 {1} 经验 · 今日 +{2}|Lv.{0} · {1} XP · Today +{2}|Lv.{0}
 {0} 个卡槽|{0} places|{0} 部屋|{0}자리|{0} plazas|{0} places
 卡槽 {0} · 认识新伙伴|Place {0} · Meet a pet|お部屋 {0} · 仲間に会う|자리 {0} · 새 친구|Plaza {0} · Nuevo amigo|Place {0} · Un nouvel ami
 卡槽 {0}，领养新伙伴|Place {0}, adopt a pet|お部屋 {0} に迎える|자리 {0}에 입양|Plaza {0}, adoptar|Place {0}, adopter
-已用 {0} / {1} 个卡槽。每种伙伴只能领养一次，领养后不能替换或删除。|{0} of {1} places filled. One pet per breed. Adoption is permanent. No swaps or removals.|{0} / {1} 部屋使用中。同じ種類は1匹のみ、入れ替えや削除はできません。|{0} / {1}자리 사용 중. 품종별 한 마리이며 입양 후 교체나 삭제는 불가능해요.|{0} de {1} plazas. Una mascota por raza. Adopción definitiva, sin cambios ni bajas.|{0} places sur {1}. Un compagnon par race. Adoption définitive sans échange ni suppression.
+已用 {0} / {1} 个卡槽。每种伙伴只能领养一次，领养后不能替换或删除。|{0} of {1} places filled. One pet per breed. Adoption is permanent. No swaps or removals.|{0} / {1} 部屋使用中。同じ種類は1匹のみ、入れ替えや削除はできません。|{0} / {1}자리 사용 중. 품종별 한 마리이며 입양 후 교체나 삭제는 불가능해요.|{0} de {1} plazas. Una mascota por raza. Adopción definitiva, sin cambios ni bajas.|Places occupées · {0} sur {1}. Un compagnon par race. Adoption définitive sans échange ni suppression.
 {0} · 相识第 {1} 天|{0} · Day {1}|{0} · {1}日目|{0} · {1}일째|{0} · Día {1}|{0} · Jour {1}
 {0} · 相识 {1} 天 · 见过 {2} 天 · 生日 {3}|{0} · Day {1} · Visits {2} · Born {3}|{0} · {1}日目 · 会った日 {2} · 誕生日 {3}|{0} · {1}일째 · 만남 {2}일 · 생일 {3}|{0} · Día {1} · Visitas {2} · Cumple {3}|{0} · Jour {1} · Visites {2} · Né le {3}
 默契 Lv.{0} · {1} 点|Bond Lv.{0} · {1} pts|絆 Lv.{0} · {1} 点|교감 Lv.{0} · {1}점|Vínculo Nv.{0} · {1} pts|Lien Niv.{0} · {1} pts

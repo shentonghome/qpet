@@ -129,6 +129,11 @@ for(const lang of Object.keys(locale.names)){
 }
 assert.equal(translate('三花猫 · 领养后占用 1 / 3 个卡槽','en-US'),'Calico · 1 of 3 places filled');
 assert.equal(translate('Lv.4 解锁第 5 个卡槽','en-US'),'Place 5 at Lv.4');
+for(const used of [0,1,2,3]){
+  const notice=translate(`已用 ${used} / 3 个卡槽。每种伙伴只能领养一次，领养后不能替换或删除。`,'fr-FR');
+  assert.ok(notice.startsWith(`Places occupées · ${used} sur 3.`),notice);
+  assert.ok(notice.includes('sans échange ni suppression'),notice);
+}
 assert.equal(translate('默契 Lv.2  ·  11 点','en-US'),'Bond Lv.2 · 11 pts');
 assert.equal(translate('默契 Lv.2  ·  1 点','en-US'),'Bond Lv.2 · 1 pt');
 const live=new Set(['今天是我们认识的第 1 天啦！','相识第 1 天 · 初相识','我满1岁啦！陪我一起吹蜡烛吧。',
