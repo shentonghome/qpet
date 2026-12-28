@@ -657,6 +657,7 @@ export class House {
   cardX=0;
   cardY=0;
   cardScale=1;
+  introductionTime=0;
   frameBook(camera,c){
     if(this.book.open&&this.book.tab!=='plots'&&!c.floating&&!c.docked&&!c.paused){
       const sheet=this.book.sheet,w=innerWidth,h=innerHeight,wide=w/h>=1.18;
@@ -667,16 +668,25 @@ export class House {
       this.lens=camera;
       this.cardX=this.cardY=0;
       this.cardScale=1;
+      this.introductionTime=0;
       return;
     }
     const intro=this.ui.guide?.space;
+    const reset=c.floating||c.paused||c.docked||this.book.open;
+    if(!intro||reset||this.statusSpace)this.introductionTime=0;
     if(intro||this.statusSpace||this.cardX||this.cardY||this.cardScale!==1){
-      const inset=this.statusSpace||intro,reset=c.floating||c.paused||c.docked||this.book.open;
-      const k=reset||this.reducePeek||(intro&&this.cardScale===1)?1:1-Math.exp(-this.dt*18);
+      const inset=this.statusSpace||intro;
+      // The parcel camera ends centred. While the card fades in, carry that
+      // view into the measured gap without a cut (also on a wide screen).
+      const entering=intro&&!reset&&!this.statusSpace&&!this.reducePeek&&this.introductionTime<1;
+      if(entering)this.introductionTime=Math.min(1,this.introductionTime+this.dt/.38);
+      const u=entering?this.introductionTime:1;
+      const mix=u*u*(3-2*u);
+      const k=reset||this.reducePeek||entering?1:1-Math.exp(-this.dt*18);
       const to=(v,target=0)=>Math.abs(target-v)<.5?target:v+(target-v)*k;
-      this.cardX=reset?0:to(this.cardX,inset?.x);
-      this.cardY=reset?0:to(this.cardY,inset?.y);
-      const scale=reset?1:inset?.scale||1;
+      this.cardX=reset?0:to(this.cardX,(inset?.x||0)*mix);
+      this.cardY=reset?0:to(this.cardY,(inset?.y||0)*mix);
+      const scale=reset?1:1+((inset?.scale||1)-1)*mix;
       this.cardScale=Math.abs(scale-this.cardScale)<.002?scale:this.cardScale+(scale-this.cardScale)*k;
       if(this.cardX||this.cardY||this.cardScale!==1){
         // Shift the projection, never the orbit, the world or the touch plane.

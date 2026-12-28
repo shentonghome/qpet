@@ -150,6 +150,10 @@ html,body.touch {
 .touch.index #firstSteps { width: min(87%,340px); bottom: calc(clamp(11px,4vh,42px) + 78px); font-size: 14px; padding: 10px 14px; }
 .touch.index #firstSteps button { min-height: 35px; padding-inline: 12px; font-size: 13px; }
 .touch.index #firstSteps .step-header { font-size: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .touch.index #firstSteps[data-meeting]:not([hidden]) { animation: firstHello .38s ease-out; }
+  @keyframes firstHello { 0%,38% { opacity: 0; } 100% { opacity: 1; } }
+}
 .touch.index .bubble { top: max(81px,12%); max-width: 75%; font-size:14px; border-color:#2c665a; color:#255847; padding:8px 15px; }
 .touch.index .toast { font-size:14px; bottom: 107px; }
 .touch.index #hud { left:50%; transform:translateX(-50%); width:min(92%,325px); top:9%; gap:12px; padding:17px; }

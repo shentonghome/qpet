@@ -214,6 +214,31 @@ app.whenReady().then(async()=>{
   }
   assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('柚子')"));
   assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length) && !!document.querySelector('#nestBackdrop').getClientRects().length"),'Keep the shy introduction clear of the toolbar');
+  // Sample the real off-axis camera from parcel -> card, independently of
+  // screenshot timing. A 120 px jump in one frame used to look like a teleport.
+  const layouts=await js(`(async()=>{
+    const {House}=await import('../mobile/house.js');
+    const reports=[];
+    for(const fps of [15,30,60,120])for(const [x,y] of [[0,120],[-144,8]]){
+      const view={setViewOffset(){},clearViewOffset(){}};
+      const h={book:{open:false},ui:{guide:{space:{x,y,scale:.8}}},dt:1/fps,
+        cardX:0,cardY:0,cardScale:1,introductionTime:0};
+      const step=c=>House.prototype.frameBook.call(h,view,c||{});
+      const progress=()=>x?h.cardX/x:h.cardY/y;
+      const t=[0];
+      for(let i=0;i<Math.ceil(fps*.45);i++){step();t.push(progress());}
+      const monotone=t.slice(1).every((v,i)=>v>=t[i]&&v<=1);
+      const peak=Math.max(...t.slice(1).map((v,i)=>v-t[i]));
+      const framed=progress()===1&&Math.abs(h.cardScale-.8)<.001;
+      step({floating:true});
+      const reset=!h.cardX&&!h.cardY&&h.cardScale===1&&!h.lens;
+      h.reducePeek=true;
+      step();
+      reports.push({fps,monotone,peak,framed,reset,reduced:progress()===1});
+    }
+    return reports;
+  })()`);
+  for(const r of layouts)assert.ok(r.monotone&&r.peak<.28&&r.framed&&r.reset&&r.reduced,JSON.stringify(r));
   await snap('guide');
   for(let step=0;step<3;step++){
     if(step===2) {
