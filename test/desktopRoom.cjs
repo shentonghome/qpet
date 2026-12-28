@@ -30,8 +30,8 @@ function launch(){
       assert.equal(saved.dwelling.habitat.walls,2);
       assert.equal(saved.dwelling.garden.stock.pumpkin,2);
       assert.equal(saved.dwelling.garden.stock.pumpkinMeal,0);
-      assert.equal(saved.dwelling.garden.plots[0].id,'carrot');
-      assert.equal(saved.dwelling.garden.plots[0].watered,true);
+      assert.equal(saved.dwelling.garden.homes.cat.plots[0].id,'carrot');
+      assert.equal(saved.dwelling.garden.homes.cat.plots[0].watered,true);
       assert.ok(saved.stats.fullness>54);
       const cfg=JSON.parse(fs.readFileSync(path.join(folder,'config.json')));
       assert.ok(cfg.window.width<600);
@@ -230,7 +230,7 @@ async function check(win,errors){
   }else{
     assert.equal(world.data.habitat.walls,2);
     assert.equal(world.data.garden.stock.pumpkin,2);
-    assert.equal(world.data.garden.plots[0].id,'carrot');
+    assert.equal(world.data.garden.homes.cat.plots[0].id,'carrot');
     await click('#watchWorld');
     await wait('document.getElementById("room").classList.contains("observing")');
     assert.equal(await js('getComputedStyle(document.getElementById("toolFx")).display'),'none');
@@ -238,23 +238,22 @@ async function check(win,errors){
     await click('#watchWorld');
     await click('#places');await shot('rooms');await click('#placesClose');
     await frame();
-    // Only seed the synchronous draw at the invitation. The actual pet
-    // still checks its needs, motion, cooldown and delayed acceptance.
+    // Neither a high random draw nor an immediate repeat may cancel a
+    // call. A visit to a ball still requires walking all the way there.
     assert.equal(await js("!!document.querySelector('#roomWalk,#roomYarn')"),false);
     const wool=world.data.habitat.items.find(f=>f.type==='wool');
-    const invite=async(id,wants)=>{
+    const invite=async(id,play)=>{
       await click('#places');
       const selector=id?'#visitList [data-visit="'+id+'"]':'#goArea';
       if(id&&!await js('!!document.querySelector('+JSON.stringify(selector)+')'))await click('[data-zone="0"]');
-      const start=Date.now();
       await wait('document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
-      const heard=await js(`(()=>{const original=Math.random,draws=${wants?'[.01,.9,.1]':'[.99,.1]'};
-        try{Math.random=()=>draws.shift()??.5;document.querySelector(${JSON.stringify(selector)}).click();}
+      const heard=await js(`(()=>{const original=Math.random;
+        try{Math.random=()=>.999;document.querySelector(${JSON.stringify(selector)}).click();}
         finally{Math.random=original;}
         return !document.getElementById("waypoint").hidden;
       })()`);
       assert.ok(heard,id+' was heard');
-      if(wants){
+      if(play){
         await wait('document.body.classList.contains("playing-yarn")');
         await frame();await sleep(420);
         assert.equal(await js('document.body.classList.contains("playing-yarn")'),true,id+' remains active after the desktop pose arrives');
@@ -269,11 +268,19 @@ async function check(win,errors){
         assert.deepEqual(saved.items.find(i=>i.id===wool.id),wool);
         assert.ok(saved.likes.siamese?.wool>=1);
       }else{
-        await wait('!document.getElementById("waypoint").hidden&&/耳朵|待一会儿|赖一会儿|那边看看/.test(document.getElementById("waypoint").textContent)');
+        await wait('!document.getElementById("waypoint").hidden&&/来啦|在这里/.test(document.getElementById("waypoint").textContent)');
+        const until=Date.now()+18000;
+        let saved;
+        do{
+          saved=(await snap()).data.habitat.positions?.siamese;
+          if(saved?.reason==='arrive')break;
+          await sleep(90);
+        }while(Date.now()<until);
+        assert.equal(saved?.reason,'arrive','the call really reached its goal');
+        assert.ok(!saved.goal&&!saved.perch);
         assert.equal(await js('document.body.classList.contains("playing-yarn")'),false);
-        await shot('declined-call');
+        await shot('answered-call');
       }
-      await sleep(Math.max(0,2080-(Date.now()-start)));
     };
     const toyArgs={serial:world.serial,start:true,mode:'yarn',id:wool.id};
     for(const args of [{...toyArgs,mode:'stroll'},{...toyArgs,id:world.data.habitat.items.find(f=>f.type==='sofa').id},

@@ -142,7 +142,10 @@ async function run(){
   assert.equal(d.state.pet.breed,'siamese');
   assert.deepEqual(d.keeper.slots,['siamese','samoyed','calico']);
   assert.deepEqual(d.config.garden,latest.config.garden);
-  assert.equal(d.config.habitat.floor,4);
+  assert.equal(d.config.habitat.kind,'cat');
+  assert.equal(d.config.habitat.floor,b.config.habitat.floor);
+  assert.equal(d.config.otherHabitat.kind,'dog');
+  assert.equal(d.config.otherHabitat.floor,4);
   assert.equal(d.config.model.apiKey,secret);
   assert.deepEqual(d.config.experience,a.config.experience);
   assert.deepEqual(d.config.weather,a.config.weather);

@@ -1,0 +1,107 @@
+// A shared, deliberately small projection of what this animal can see.
+// No camera coordinates, imported labels, guest conversations or location metadata.
+(function(root,make){
+  if(typeof module==='object'&&module.exports)
+    module.exports=make(require('./petCore'),require('./habitat'),require('./garden'),require('./seasons'));
+  else root.QPetSceneMind=make(root.QPetCore,root.QPetHabitat,root.QPetGarden,root.QPetSeasons);
+})(globalThis,function(core,H,G,S){
+'use strict';
+const names={dove:'珠颈斑鸠',pigeon:'鸽子',parrot:'鹦鹉',squirrel:'松鼠',butterfly:'蝴蝶',
+  ladybug:'瓢虫',dragonfly:'蜻蜓',firefly:'萤火虫',snail:'蜗牛',cricket:'蟋蟀'};
+const phases={prepare:'准备',ready:'等主人抛出',fly:'飞行中',chase:'追逐中',grab:'正在拾取',back:'正叼回来',drop:'正在放下',won:'已交还',call:'回应召唤'};
+const critter={leaving:'离开中',arriving:'刚到',eating:'在吃东西',visiting:'在花园'};
+const toys={disc:'飞盘',ball:'小球',bird:'布鸟'};
+const events={depart:'动身',arrive:'已到达',cancel:'途中被打断',fetch:'已交还',call:'主人刚召唤',
+  visitor:'来过',story:'正在玩',storyEnd:'刚结束'};
+const known=(dict,key)=>typeof key==='string'&&Object.hasOwn(dict,key)?dict[key]:undefined;
+const count=(n,max=100)=>Number.isFinite(n)?Math.min(max,Math.max(0,Math.floor(n))):0;
+const sample=(arr,n=3)=>Array.isArray(arr)?arr.slice(0,n):[];
+const room=id=>H.rooms.find(r=>r.id===id)?.name;
+const breed=id=>known(core.catalog.byId,id)?.name;
+const label=id=>known(H.catalog,id)?.name;
+// Validate at the IPC boundary before retaining anything in the main process.
+function live(raw,layout){
+  const {visitor,game,action}=raw||{};
+  const item=id=>Number.isSafeInteger(id)&&layout.items.find(f=>f.id===id);
+  const guests=sample(raw?.guests,2).filter(g=>breed(g?.breed)).map(g=>({
+    breed:g.breed,room:room(g.room)?g.room:undefined,leaving:g.leaving===true,moving:g.moving===true,
+    pose:known(core.ACTIONS,g.pose)?g.pose:undefined,near:g.near===true
+  }));
+  return {guests,occupied:sample(raw?.occupied,8).filter(id=>item(id)),
+    visitor:known(names,visitor?.id)&&known(critter,visitor.state)?
+      {id:visitor.id,state:visitor.state,near:visitor.near===true,familiar:visitor.familiar===true}:null,
+    game:known(toys,game?.id)&&known(phases,game.phase)?{id:game.id,phase:game.phase,round:count(game.round)}:null,
+    action:known(events,action?.kind)?{kind:action.kind,item:item(action.item)?.id,
+      subject:known(names,action.subject)||known(toys,action.subject)?action.subject:undefined}:null};
+}
+function observe(data,state,home,raw,sky,now=Date.now()){
+  const layout=data?.habitat;
+  if(!layout||!home||!Array.isArray(home.items)||!state)return home;
+  const life=data.household?.[layout.kind];
+  const facts=live(raw,layout);
+  const occupied=new Set(facts.occupied);
+  const items=occupied.size?home.items.filter(o=>!occupied.has(o.id)):home.items;
+  const garden=data.garden?.homes?.[layout.kind]&&G.info({config:data,state,now:()=>now});
+  const water=!!sky?.ground;
+  const climate=sky&&!sky.preview?S.profile(sky):null;
+  const fresh=climate&&Number.isFinite(sky.tempC);
+  const see=state.pet.breed;
+  const scene={...facts,
+    kind:layout.kind,inside:life?{fire:layout.items.some(f=>f.type==='hearth')?life.fireLit!==false:null,open:life.windowOpen===true}:undefined,
+    guests:facts.guests.filter(v=>v.breed!==see).map(g=>({...g,
+      resident:!!life?.residents?.includes(g.breed),count:count(state.friends?.[g.breed]?.count)})),
+    objects:layout.items.filter(f=>occupied.has(f.id)||f.id===facts.action?.item).map(f=>({id:f.id,type:f.type})),
+    bowls:garden?.bowls.map(b=>({qty:b.qty,drink:b.drink,suitable:b.suitable,occupied:occupied.has(b.item)})),
+    garden:garden&&[...garden.plots,...garden.pots].filter(p=>p.id&&(p.ready||p.dry)).map(p=>({
+      id:p.id,dry:p.dry,faded:p.faded,flower:G.crops.find(c=>c.id===p.id)?.group==='flower'})),
+    sky:climate?{temp:fresh?Math.round(climate.tempC):null,wind:climate.windSpeed,rain:climate.rainRate,
+      snow:climate.snowRate,ground:water&&sky.ground.snow>.12,wet:water&&sky.ground.wet>.12}:undefined};
+  return {...home,items,scene};
+}
+function describe(scene){
+  if(!scene||typeof scene!=='object')return;
+  const {visitor,game,action,inside,sky}=scene;
+  const objectName=id=>Number.isInteger(id)?label(sample(scene.objects,9).find(f=>f?.id===id)?.type):null;
+  const when=known(events,action?.kind);
+  const people=sample(scene.guests,2).filter(v=>breed(v?.breed)).map(v=>[
+    breed(v.breed),v.resident?'同住':'来客',v.near?'身边':room(v.room),v.leaving?'告别':v.moving?'走动':known(core.ACTIONS,v.pose)?v.pose:'在场',
+    count(v.count)>0?'相遇'+count(v.count)+'次':'刚认识']);
+  const bowls=sample(scene.bowls,6).filter(Boolean).map(b=>[b.drink?'水或汤':'食物',count(b.qty,30),b.occupied?'有伙伴在用':b.suitable?'可用':'不合口味']);
+  const garden=sample(scene.garden,4).filter(p=>p?.id).flatMap(p=>{
+    const plant=G.crops.find(c=>c.id===p.id);
+    return plant?[[plant.name,p.faded?'花谢':p.dry?'偏干':p.flower?'开花':'成熟']]:[];
+  });
+  const unavailable=sample(scene.occupied,5).map(objectName).filter(Boolean);
+  return {家:scene.kind==='dog'?'狗狗家':'猫咪家',
+    室内:inside?[...(inside.fire==null?[]:[inside.fire?'壁炉点着':'壁炉熄灭']),inside.open?'窗开着':'窗关着']:undefined,
+    院子:sky?[Number.isFinite(sky.temp)?Math.max(-70,Math.min(60,sky.temp))+'℃':'',
+      sky.wind>23?'大风':sky.wind>5?'有风':'',sky.snow>0?'飘雪':sky.rain>0?'下雨':'',
+      sky.ground?'有积雪':sky.wet?'地面潮湿':''].filter(Boolean):undefined,
+    同伴:people.length?people:undefined,暂时占用:unavailable.length?unavailable:undefined,
+    碗和剩余份数:bowls.length?bowls:undefined,花圃菜地:garden.length?garden:undefined,
+    小访客:known(names,visitor?.id)?[names[visitor.id],known(critter,visitor.state),visitor.near?'身边':'远处',
+      visitor.familiar?'老朋友':'刚认识']:undefined,
+    捡回游戏:known(toys,game?.id)?[toys[game.id],known(phases,game.phase),count(game.round)]:undefined,
+    最近的事:when?[when,objectName(action.item)||known(names,action.subject)||known(toys,action.subject)].filter(Boolean):undefined};
+}
+function signature(home){
+  const s=home?.scene;
+  if(!s)return '';
+  return [s.visitor?.id,s.visitor?.state,s.game?.phase,s.action?.kind,s.action?.item,
+    sample(s.guests,2).map(g=>g?.breed).join(','),sample(s.occupied,8).join(','),
+    sample(s.bowls,6).map(b=>b?.qty).join(',')].join('/');
+}
+// A chat reply can still be shown when the scene changes. Its motion must
+// never chase a guest that has gone or replace a throw the owner just began.
+function changed(before,after,target){
+  if(!before||!after)return !!before!==!!after;
+  const a=before.scene,b=after.scene;
+  if(!a||!b)return false;
+  if(a.visitor&&a.visitor.state!=='leaving'&&(a.visitor.id!==b.visitor?.id||b.visitor.state==='leaving'))return true;
+  if(a.game?.id!==b.game?.id||a.game?.round!==b.game?.round)return true;
+  if(a.guests.some(g=>!g.leaving&&!b.guests.some(v=>v.breed===g.breed&&!v.leaving)))return true;
+  if(target&&b.occupied.includes(target))return true;
+  return false;
+}
+return {observe,describe,signature,live,changed};
+});

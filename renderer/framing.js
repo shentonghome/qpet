@@ -6,17 +6,19 @@ import { retrieves, discFlight, discRadius } from './disc.js';
 
 // The welcome carousel and room share the same GPU budget on large tablets.
 export function stagePixelRatio(width, height, dpr, touch, quality='auto',world=false) {
-  // The floating window is tiny. An indoor scene on a large PC monitor is
-  // not a phone surface and should be allowed a native-resolution floor.
-  if(world&&!touch){
-    const [scale,ceiling,mp]=({battery:[1,1.2,1.45],auto:[1.21,2,3.7],fine:[1.56,2.4,6.2],ultra:[2,3,9.2]})[quality]||[1.21,2,3.7];
-    return Math.min((dpr||1)*scale,ceiling,Math.sqrt(mp*1e6/(width*height)));
-  }
-  if(quality==='ultra')return Math.min((dpr||1)*(touch?1.25:2.1),3.5,Math.sqrt((touch?4350000:7200000)/(width*height)));
-  if(quality==='battery')return Math.min(dpr||1,1.2,Math.sqrt(540000/(width*height)));
-  if(quality==='fine')return Math.min((dpr||1)*(touch?1:1.65),2.5,Math.sqrt(2550000/(width*height)));
-  if (!touch) return Math.min((dpr || 1) * 1.45, 2);
-  return Math.min(dpr || 1, 1.75, Math.sqrt(880000 / (width * height)));
+  // Respect high DPI on small surfaces, bound both fill rate and attachment
+  // memory on tablets/4K. The native overlay has its own much smaller buffer.
+  const profile=touch?(world?[
+    [1,1.2,.54],[1,2.65,1.66],[1.1,3.2,2.85],[1.32,3.85,4.8]
+  ]:[
+    [1,1.2,.54],[1,2.95,2.25],[1.15,3.5,3.55],[1.42,4,5.2]
+  ]):world?[
+    [1,1.2,1.45],[1.55,2.35,4.6],[1.92,2.9,6.5],[2.4,3.5,9.2]
+  ]:[
+    [1,1.2,.72],[2,3,3.8],[2.5,3.5,5.5],[3,4.25,7.8]
+  ];
+  const [scale,limit,mp]=profile[['battery','auto','fine','ultra'].indexOf(quality)]||profile[1];
+  return Math.min((dpr||1)*scale,limit,Math.sqrt(mp*1e6/Math.max(1,width*height)));
 }
 
 // Give a wide action room BEFORE the animal turns or launches. Hold this

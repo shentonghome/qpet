@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState','onProgress','onUpdate','onLlm','onPresence'])
+    for (const name of ['onConfig','onState','onProgress','onUpdate','onReleaseNotice','onLlm','onPresence'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -65,13 +65,13 @@
     if (!native[key] || surface.paused || (surface.floating&&key!=='modelRequest') || !session.state) return Promise.resolve(null);
     const id=++requestId;
     return new Promise(resolve=>{
-      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},op==='download'?600000:45000);
+      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},op==='download'?600000:key==='authorizeRouter'?252000:45000);
       callbacks.set(id,raw=>{
         clearTimeout(timer);
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(['update','enterAdmin','modelRequest','dictate','careNotices'].includes(key))native[key](id,op);
+      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -82,7 +82,7 @@
     let data=null,source='手动',error='';
     lastWeather=Date.now();
     try {
-      if (w.mode==='manual') data=climate.normalizeData(w.manual);
+      if (w.mode==='manual') data=climate.normalizeData({...w.manual,manual:true});
       else {
         source='Open-Meteo';
         if (!w.openMeteo.city && (w.openMeteo.lat==null || w.openMeteo.lon==null))
@@ -122,7 +122,9 @@
       write(data,commit) {
         const encoded=JSON.stringify(data);
         if (encoded!==lastSave) {
-          if ((commit && native.commitHome ? native.commitHome(encoded) : native.store(encoded))===false)return false;
+          try{
+            if ((commit && native.commitHome ? native.commitHome(encoded) : native.store(encoded))===false)return false;
+          }catch{return false;}
           lastSave=encoded;
         }
       },
@@ -132,7 +134,8 @@
   let session,link=null;
   try { session=loadRoom(); }
   catch {
-    const message='已保留原存档\n暂时无法读取这个小窝。请更新 QPet 后再试，伙伴和卡槽不会被覆盖。';
+    const message=['已保留原存档','小窝暂时无法读取。请先解锁设备或更新应用，原有数据不会被覆盖。']
+      .map(text=>window.qpetI18n?.t(text)||text).join('\n');
     document.body.classList.add('home-locked');
     window.qpet={bootstrap:()=>Promise.reject(message)};
     // A late host callback can still arrive while the error page is visible.
@@ -199,15 +202,17 @@
   // a grace period from the last real interaction with our own surface.
   const contacts=new Set();
   let lastContact=Date.now(),lastMovement=0;
-  const presence=()=>({away:session.presence.away,surprisesReady:session.presence.surprisesReady});
+  const welcoming=()=>!!session.state?.arrival||!!document.body?.dataset?.parcel||
+    !!document.querySelector('#firstSteps:not([hidden])');
+  const presence=()=>({away:session.presence.away,surprisesReady:!welcoming()&&session.presence.surprisesReady});
   function attention(){
     const now=Date.now();
     return {
-      visible:!surface.paused&&!document.hidden,locked:!!surface.locked,docked:!!surface.docked,
+      visible:!surface.paused&&!document.hidden,locked:!!surface.locked,docked:!!surface.docked,floating:!!surface.floating,
       idleSec:Math.max(0,(now-lastContact)/1000),
       typing:chatOpen,engaged:contacts.size>0||settingsVisible()||playing,
       moving:contacts.size>0||now-lastMovement<300,
-      busy:!!(dwelling?.busy||contacts.size||companionMode||settingsVisible()||chatOpen||playing||(!surface.floating&&surface.focused===false)||
+      busy:!!(session.state?.arrival||document.body?.dataset?.parcel||dwelling?.busy||contacts.size||companionMode||settingsVisible()||chatOpen||playing||(!surface.floating&&surface.focused===false)||
         $('.radial:not(.hidden),.hud:not(.hidden),dialog[open],#firstSteps:not([hidden]),#stage.orbiting,#holdRing:not(.hidden)'))
     };
   }
@@ -319,7 +324,9 @@
     if (!sheet) return;
     if(lab)send('preview',{op:'close'});
     lab=false;
+    downloadTicket++;downloading=false;
     if(native.update)native.update(++requestId,'cancel');
+    if(native.authorizeRouter)native.authorizeRouter(0,'cancel');
     sheet.contentWindow?.flushPreferences?.();
     sheet.contentWindow?.detachPetSheet?.();
     sheet.remove();
@@ -341,7 +348,22 @@
       send('config');
     });
   }
-  let nextPlayback=0,tickTimer;
+  let nextPlayback=0,tickTimer,notices,nextProbe=0,downloading=false,downloadTicket=0;
+  function releaseWatch(){
+    if(!notices&&window.QPetReleaseNotice){
+      notices=new window.QPetReleaseNotice.ReleaseNotice({
+        version:surface.version,record:session.config.releaseNotice,
+        probe:()=>askHost('update','probe'),
+        save:entry=>{
+          const owner=parked?.session||session;
+          owner.config.releaseNotice=entry;
+          if(owner===session)owner.persist();
+        },
+        notify:value=>send('releaseNotice',value)
+      });
+    }
+    return notices;
+  }
   function paceSession(){
     clearInterval(tickTimer);
     // One transition informs the care/break clock. A locked WebView may
@@ -361,6 +383,11 @@
         !surface.docked && !document.hidden && performance.now()>=nextPlayback) {
       nextPlayback=performance.now()+(surface.floating?10000:4000);
       send('ui',{type:'playback',players:native.mediaPlayers()});
+    }
+    if(window.__qpetReady&&native.update&&!downloading&&!parked&&!surface.floating&&!surface.docked&&
+       !surface.paused&&!surface.locked&&!document.hidden&&Date.now()>=nextProbe){
+      nextProbe=Date.now()+30000;
+      releaseWatch()?.tick();
     }
     const w=session.config.weather;
     if (w.enabled && !surface.paused && !surface.locked && !surface.floating && !document.hidden && !sheet &&
@@ -502,6 +529,18 @@
     connectHome:world=>{dwelling=session.home=world;},
     homeMode:()=>session.config.littleWorld,
     homeLayout:()=>clone(session.config.habitat),
+    household:()=>session.config.household?.[session.config.habitat.kind],
+    company:async()=>clone(window.QPetVisits.company(session.state,session.otherPets)),
+    social:async value=>{
+      if(!dwelling?.inRoom||!window.QPetVisits.socialize(session.state,session.otherPets,value))return false;
+      if(window.QPetVisits.playerSocial(value))session.credit('together');
+      session.broadcast();return true;
+    },
+    homeChange:async value=>{
+      const life=window.QPetHomes.change(session.config,value,session.keeper);
+      if(life)session.persist();
+      return life?clone(life):null;
+    },
     gardenInfo:()=>clone(session.gardenInfo()),
     gardenAct:request=>{
       if(surface.floating||surface.paused||surface.docked||surface.locked||sheet||parked||changingHome)
@@ -511,22 +550,48 @@
     saveLayout:layout=>session.furnish(layout),
     visitPlace:(id,action,seconds)=>session.visitPlace(id,action,seconds),
     homeIntent:()=>{session.invalidateMind();contact();},
-    considerCall:async proposal=>{
-      if(!link||!session.state)return null;
-      const brain=link,pet=session.state,layout=session.config.habitat,revision=session.revision,world=dwelling;
-      return brain.considerCall(pet,layout,proposal,()=>brain===link&&world===dwelling&&world?.inRoom&&
-        pet===session.state&&layout===session.config.habitat&&revision===session.revision&&
-        !surface.floating&&!surface.docked&&!surface.paused&&!surface.locked&&surface.focused!==false&&
-        !document.hidden&&!settingsVisible()&&!chatOpen&&!playing&&!companionMode&&!changingHome);
+    considerCall:async ()=>'come',
+    homeWake:()=>{
+      if(!window.QPetHomes.wake(session.state))return false;
+      session.invalidateMind();
+      session.playImmediate({actionId:'wake',dur:920,source:'system'});
+      session.broadcast();return true;
+    },
+    retrieveDone:id=>{
+      if(surface.floating||surface.paused||!window.QPetHomes.retrieve(session.state,id))return false;
+      session.credit('play');session.broadcast();session.persist();return true;
+    },
+    saveHomePosition:record=>{
+      if(!window.QPetHomes.remember(session.config,record,session.state.pet.breed,session.keeper))return false;
+      session.persist();return true;
     },
     homeMotion:(action,seconds)=>{
       if(!session.state||session.state.sleeping||session.state.sick||!core.planAllowed(session.state,action))return false;
       return session.start({action,seconds,mode:core.ACTIONS[action]?.kind==='hold'?'hold':'once'},'habitat',Date.now(),false);
     },
     homeMind:()=>!!(link?.status.ready&&!link?.failures),
-    update:op=>{
-      if(!sheet)return Promise.resolve(null);
+    onReleaseNotice:listen('releaseNotice'),
+    update:async op=>{
+      if(!sheet)return null;
+      const watch=releaseWatch();
+      if(op==='status')return watch?.status();
+      if(op==='autoOn'||op==='autoOff')return watch?.setAuto(op==='autoOn');
+      if(op==='check')return watch?.check();
+      if(op==='cancel'){downloadTicket++;downloading=false;}
       if(op==='open')session.persist();
+      if(op==='download'){
+        const offer=watch?.available,page=sheet;
+        if(!offer||downloading)return null;
+        const ticket=++downloadTicket;
+        downloading=true;
+        try{
+          const info=await askHost('update','check');
+          if(ticket!==downloadTicket||!info||sheet!==page||!settingsVisible())return null;
+          watch.record(info);
+          if(info.version!==offer.version||info.file!==offer.file)return {error:'版本有变化，请重新检查。'};
+          return await askHost('update','download');
+        }finally{if(downloadTicket===ticket)downloading=false;}
+      }
       return askHost('update',op);
     },
     onUpdate:listen('update'),
@@ -548,6 +613,29 @@
       if(!report)throw Error('读取失败');
       return {...window.QPetUsage.aggregate(report.rows,Date.now(),link?.config.llm.model),unsaved:!!report.unsaved};
     },
+    notebook:async edit=>{
+      if(!settingsVisible()||!session.state||surface.locked||surface.floating||surface.paused)return null;
+      const now=Date.now(),day=core.mind.day(now);
+      if(edit){
+        if(!window.QPetMemory.revise(session.state,edit,now,day,()=>session.persist(true)))return null;
+        session.invalidateMind();session.broadcast();
+      }
+      return window.QPetMemory.notebook(session.state,day);
+    },
+    authorizeRouter:native.authorizeRouter&& (async mode=>{
+      if(mode==='cancel'){native.authorizeRouter(0,'cancel');return null;}
+      if(!settingsVisible()||!link||!session.state)return null;
+      const prev=link.generation;
+      const reply=await askHost('authorizeRouter',mode);
+      if(!reply||reply.error||prev!==link.generation)return null;
+      // Re-read the current native config so a late callback cannot revive a replaced connection.
+      const saved=JSON.parse(native.modelConfig());
+      if(!saved?.llm?.freeOnly||!saved.hasKey)return null;
+      link.update(saved,true);
+      session.invalidateMind();
+      send('config');
+      return config();
+    }),
     saveConfig:async patch=>{
       if(link&&patch.llm){
         if(!sheet)throw Error('请在配置页保存');
@@ -570,6 +658,14 @@
     setTool:async tool=>{
       if(touchTools().some(t=>t.id===tool))session.saveConfig({tool});
       return config();
+    },
+    introduced:async breed=>{
+      if(breed!==session.state?.pet.breed||!session.state.arrival)return false;
+      const pending=session.state.arrival;
+      delete session.state.arrival;
+      if(session.persist(true))return true;
+      session.state.arrival=pending;
+      return false;
     },
     markHintSeen:async()=>{session.saveConfig({hintGestureSeen:true});return config();},
     showGuide:()=>{closeSettings();send('ui','guide');},
@@ -653,6 +749,9 @@
       } else native.chooseBackup(true);
     }),
     openSettings, closeSettings,
+    exportPhoto:data=>{
+      if(!surface.paused&&!surface.floating&&!sheet)native.exportPhoto?.(data);
+    },
     requestFloat() {
       if (!caps().overlay) return;
       closeSettings();

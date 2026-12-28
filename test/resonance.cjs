@@ -47,6 +47,10 @@ assert.ok(http.prepare(modern,turns,{kind:'chat'}).max_completion_tokens);
 assert.ok(http.prepare(base,turns,{kind:'chat'}).max_tokens);
 for(const resonance of ['light','natural','deep']){
   const conf={llm:{...base,resonance},autonomySeconds:45};
+  const free={...conf,llm:{...conf.llm,freeOnly:true}};
+  assert.ok(R.interval(free,{engaged:true,requested:1})>=90);
+  assert.ok(R.interval(free,{})>=300);
+  assert.ok(R.interval(free,{unchanged:true,requested:1})>=600);
   assert.ok(R.interval(conf,{quiet:true})>R.interval(conf,{}));
   assert.ok(R.interval(conf,{engaged:true})<R.interval(conf,{}));
   assert.ok(R.interval(conf,{unchanged:true})>R.interval(conf,{}));

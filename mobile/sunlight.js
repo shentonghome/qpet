@@ -6,8 +6,8 @@ import * as T from '../renderer/three.js';
 export class Sunlight{
   constructor(mats){
     this.mats=mats;this.u=mats.china.uniforms;
-    this.camera=new T.OrthographicCamera(-9.1,9.1,9.1,-9.1,.1,41);
-    this.focus=new T.Vector3(0,.3,1.8);
+    this.camera=new T.OrthographicCamera(-13.3,13.3,13.3,-13.3,.1,48);
+    this.focus=new T.Vector3(0,.3,1.6);
     this.depth=new T.MeshBasicMaterial({colorWrite:false,side:T.DoubleSide});
     this.scene=new T.Scene();
     this.generation=0;

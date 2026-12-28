@@ -2,19 +2,68 @@ import * as T from '../renderer/three.js';
 import {Craft,daisy} from './craft.js';
 const H=globalThis.QPetHabitat,TAU=Math.PI*2;
 
+// One transparent batch per cutaway wall. Slowly moving beads and the
+// narrow trail behind them only appear on panes facing the weather.
+export function wetWindow(mats,centres,width){
+  const u=mats.china.uniforms,vertices=[],indices=[];
+  for(const x of centres){
+    const n=vertices.length/3;
+    for(const [dx,y] of [[-1,1.111],[1,1.111],[1,2.327],[-1,2.327]])
+      vertices.push(x+dx*width*.5,y,.022);
+    indices.push(n,n+1,n+2,n,n+2,n+3);
+  }
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeBoundingSphere();
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+    uniforms:{time:u.time,fall:u.fall,wind:u.wind,sky:u.sky},
+    vertexShader:`
+      varying vec2 pos;
+      varying float exposed;
+      uniform vec4 wind;
+      void main(){
+        pos=position.xy;
+        exposed=.67+.33*dot(normalize(modelMatrix[2].xz),wind.xy)*wind.z;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec2 pos;
+      varying float exposed;
+      uniform float time;
+      uniform vec4 fall;
+      uniform vec3 sky;
+      float rand(float x){return fract(318.4931*sin(x*78.117));}
+      void main(){
+        float col=pos.x*16.,seed=rand(floor(col));
+        vec2 q=vec2(fract(col)-.12-.76*seed,
+          fract(pos.y*2.+seed*7.+time*(.075+seed*.34+fall.x*.12))-.16);
+        q.x+=.036*sin(pos.y*13.+seed*9.4);
+        float bead=1.-smoothstep(.009,.014,dot(q*vec2(1.,4.9),q*vec2(1.,4.9)));
+        float edge=1.-smoothstep(.01,.081,abs(q.x));
+        float trail=edge*step(0.,q.y)*(1.-smoothstep(.0,.63,q.y));
+        float power=exposed*min(1.,fall.x+.22*fall.w);
+        float opacity=power*(.039+.173*trail+.54*bead);
+        vec3 c=mix(vec3(.24,.414,.529),sky*(.9+.32*bead),smoothstep(-.018,.008,q.y));
+        gl_FragColor=vec4(c,opacity);
+        #include <colorspace_fragment>
+      }`});
+  g.addEventListener('dispose',()=>mat.dispose());
+  const obj=new T.Mesh(g,mat);
+  obj.visible=false;obj.userData.weatherGlass=true;return obj;
+}
+
 // A single batch of curved, two-sided blades. Random order lets low-power
 // devices draw a smaller prefix without creating a bald half of the lawn.
 export function meadow(mats,rng){
   const p=new Craft(mats,'blade');
   const shades=[0x83ab4f,0x618e46,0x99bd5b,0xb2ce61,0x72a452,0x558949].map(c=>new T.Color(c));
-  for(let tuft=0;tuft<4272;tuft++){
-    const x=rng()*12.28-6.14,z=3.63+4.87*rng();
+  for(let tuft=0;tuft<7272;tuft++){
+    const x=rng()*16.98-8.49,z=3.63+7.23*rng();
     const inPath=H.stones.some(s=>{
       const a=x-s.x,b=z-s.z;
       return ((a*s.cos-b*s.sin)/.474)**2+((b*s.cos+a*s.sin)/.261)**2<1;
     });
     if(inPath||H.plots.some(b=>Math.abs(x-b.x)<.68&&Math.abs(z-b.z)<.49))continue;
-    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>8.16||Math.abs(x)>5.85?1.55:1);
+    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>10.56||Math.abs(x)>8.25?1.55:1);
     for(let j=0;j<3;j++){
       const a=rng()*TAU,dx=Math.cos(a),dz=Math.sin(a);
       const w=.006+rng()*.013,h=height*(.8+.46*rng());
@@ -59,16 +108,18 @@ export function borders(mats,rng){
       p.e(x,y+.011,z-.008,h*.804,h*.569,h*.801,'#ffc053');
     }
   };
-  for(let i=0;i<74;i++){
+  for(let i=0;i<101;i++){
     const a=rng();
-    const x=i%3===0?(i%2?-1:1)*(6.16+.18*rng()):-6+12*a;
-    const z=i%3===0?3.82+4.61*a:8.55+.42*rng();
+    const x=i%3===0?(i%2?-1:1)*(8.67+.18*rng()):-8.39+16.78*a;
+    const z=i%3===0?3.82+6.97*a:11.15+.42*rng();
+    if(Math.abs(x)<.83)continue;
     const r=.187+.308*rng();
     p.e(x,.038,z,r*1.6,r,r*1.41,i%3?'#6a9f4c':'#93b94d');
     if(i%2)for(let j=0;j<3;j++)bloom(x+.183*j-.16,z-.292+.082*Math.sin(i),i+5*j);
   }
-  for(let i=0;i<28;i++){
-    const x=Math.sin(i*2.399)*5.9,z=9.32+Math.cos(i*2.399)*.523;
+  for(let i=0;i<36;i++){
+    const x=Math.sin(i*2.399)*8.3,z=11.97+Math.cos(i*2.399)*.523;
+    if(Math.abs(x)<1.32)continue;
     p.e(x,.36,z,.83,.91,.74,i%3?'#4e8f57':'#7caa55');
   }
   return p.group();
@@ -78,53 +129,68 @@ export function borders(mats,rng){
 // of glow-worms. Drops exist outside the house and are depth-tested.
 export function air(mats){
   const u=mats.china.uniforms;
-  const count=1120,geo=new T.BufferGeometry(),seed=[],indices=[];
+  const count=2220,geo=new T.BufferGeometry(),seed=[],indices=[];
   let state=73;
   const r=()=>((state=state*16807%2147483647)/2147483647);
   for(let i=0;i<count;i++){
-    let x=r()*17-8.5,z=r()*16-6.9;
-    if(i%3===0){x=r()*12-6;z=3.89+4.47*r();}
-    else if(Math.abs(x)<6.25&&z>-4.58&&z<3.78)z=-4.68-r()*1.48;
-    seed.push(x,r()*5,z);indices.push(i);
+    let x=r()*24-12,z=r()*24-10;
+    if(i%3===0){x=r()*16.8-8.4;z=3.79+6.99*r();}
+    else if(Math.abs(x)<8.55&&z>-7.69&&z<3.77)z=-7.94-r()*1.86;
+    seed.push(x,r()*7.2,z);indices.push(i);
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(seed,3));geo.setIndex(indices);geo.computeBoundingSphere();
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
-    uniforms:{time:u.time,climate:u.climate,sun:u.sun},
+    uniforms:{time:u.time,climate:u.climate,sun:u.sun,fall:u.fall,wind:u.wind,home:u.home},
     vertexShader:`
       uniform float time,sun;
-      uniform vec4 climate;
-      varying vec2 kind;
+      uniform vec4 climate,fall,wind;
+      uniform vec3 home;
+      varying vec4 kind;
       void main(){
         vec3 q=position;
         float r=fract(dot(position,vec3(14.113,2.874,6.095)));
-        float rain=climate.z,snow=climate.w;
+        float wet=climate.z+climate.w;
+        float snow=step(r,fall.y/max(.001,fall.x+fall.y))*step(.5,wet);
+        float rain=(1.-snow)*step(.5,wet);
         float speed=mix(.179+r*.27,3.17+r*.92,rain);
-        q.y=mod(q.y-time*speed,5.);
-        q.x+=rain*q.y*.186+snow*.16*sin(q.y*1.4+time*.89+r*6.);
-        if(rain+snow<.5){
+        q.y=mod(q.y-time*speed,7.2);
+        q.xz+=(3.3-q.y)*wind.xy*wind.z*(.23+snow*.34);
+        q.x+=snow*.16*sin(q.y*1.4+time*.89+r*6.);
+        if(wet<.5){
           q.y=.11+.754*r+.144*sin(time*.84+position.z*4.23);
           q.x+=.146*cos(time*.67+r*6.281);
         }
         vec4 mv=modelViewMatrix*vec4(q,1.);
         gl_Position=projectionMatrix*mv;
         float distance=max(.03,-mv.z/length(modelMatrix[0].xyz));
-        float px=(rain>.5?54.:snow>.5?26.:29.)*(.72+.56*r);
-        gl_PointSize=clamp(px/distance,1.4,34.);
-        kind=vec2(r,smoothstep(.39,1.1,distance)*smoothstep(.0,.13,q.y));
+        float px=(rain>.5?77.:snow>.5?37.:29.)*(.72+.56*r);
+        float size=clamp(px/distance,rain>.5?3.4:1.65,34.);
+        gl_PointSize=size;
+        float edge=max(abs(q.x)-8.4,abs(q.z+2.)-5.6);
+        float visible=smoothstep(.11,.31,edge)*smoothstep(.39,1.1,distance)*smoothstep(.0,.13,q.y);
+        // A cutaway may put the camera outside the room. Hide all rain
+        // and snow between the removed wall and the lens, while keeping
+        // flakes behind the far window. Leave overhead estate views intact.
+        float room=1.-smoothstep(-.34,.07,max(abs(home.x)-8.4,abs(home.z+2.)-5.6));
+        float range=length((modelViewMatrix*vec4(home,1.)).xyz)/length(modelMatrix[0].xyz);
+        visible*=1.-room*(1.-smoothstep(7.,17.,range))*(1.-smoothstep(-.53,.03,distance-range));
+        visible*=1.-smoothstep(-.06,.05,max(abs(q.x)-10.5,abs(q.z-1.6)-11.46));
+        float lean=dot(vec2(viewMatrix[0].x,viewMatrix[2].x),wind.xy)*wind.z;
+        kind=vec4(r,visible,rain,lean);
       }`,
     fragmentShader:`
       uniform float time,sun;
-      uniform vec4 climate;
-      varying vec2 kind;
+      uniform vec4 climate,fall;
+      varying vec4 kind;
       void main(){
         vec2 q=gl_PointCoord-.5;
         float r=kind.x;
         float d=dot(q,q),opacity;
         vec3 c=vec3(.73,.875,1.);
-        if(climate.z>.5){
-          q.x+=.17*q.y;
-          opacity=(1.-smoothstep(.019,.086,abs(q.x)))*(1.-smoothstep(.0,.5,abs(q.y)))*.86;
-        }else if(climate.w>.5){
+        if(kind.z>.5){
+          q.x-=.28*kind.w*q.y;
+          opacity=(1.-smoothstep(.026,.108,abs(q.x)))*(1.-smoothstep(.0,.5,abs(q.y)))*(.49+.43*fall.x);
+        }else if(climate.z+climate.w>.5){
           opacity=(1.-smoothstep(.018,.212,d))*.885;
         }else{
           c=vec3(1.6,1.149,.36);
@@ -136,4 +202,61 @@ export function air(mats){
   const points=new T.Points(geo,mat);points.userData.motes=true;
   geo.addEventListener('dispose',()=>mat.dispose());
   return points;
+}
+
+// Soft smoke puffs drift from the actual chimney cap. Drips continue to
+// fall for a while after rain, or as the snow on the eaves melts.
+export function roofAir(mats,chimney){
+  const u=mats.china.uniforms,g=new T.BufferGeometry(),seed=[],indices=[];
+  for(let i=0;i<112;i++){
+    const v=i/112;
+    if(i<22)seed.push(chimney.x,v*5,chimney.z);
+    else seed.push(((i-22)*7%90)/90*17.32-8.66,v,i%3===0?-8.19:4.29);
+    indices.push(i);
+  }
+  g.setIndex(indices);g.setAttribute('position',new T.Float32BufferAttribute(seed,3));g.computeBoundingSphere();
+  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{time:u.time,wind:u.wind,sky:u.sky,fire:u.fire,fall:u.fall,top:{value:chimney.y}},
+    vertexShader:`
+      varying vec2 puff;
+      uniform vec4 wind,fall;
+      uniform float time,fire,top;
+      void main(){
+        vec3 p=position;
+        bool smoke=p.z<-5.&&p.z>-8.;
+        float t=fract(p.y+time*(smoke?.218:1.43));
+        float alpha=0.,size=.0;
+        if(smoke){
+          p.y=top+t*3.52;
+          p.xz+=wind.xy*wind.z*t*(1.+t*3.82);
+          p.x+=t*.41*sin(t*8.6+time*1.6);
+          p.z+=t*.22*cos(t*6.1+time*1.27);
+          alpha=fire*.28*smoothstep(.0,.13,t)*(1.-smoothstep(.27,1.,t));
+          size=389.+t*1318.;
+        }else{
+          p.y=2.678*(1.-t*t);
+          p.xz+=wind.xy*.24*wind.z*t;
+          alpha=.77*smoothstep(.01,.183,t)*(1.-smoothstep(.74,1.,t))*fall.w;
+          size=48.;
+        }
+        vec4 eye=modelViewMatrix*vec4(p,1.);
+        float dist=max(1.,-eye.z/length(modelMatrix[0].xyz));
+        gl_Position=projectionMatrix*eye;
+        gl_PointSize=clamp(size/dist,1.32,86.);
+        puff=vec2(alpha,smoke?1.:0.);
+      }`,
+    fragmentShader:`
+      varying vec2 puff;
+      uniform vec3 sky;
+      void main(){
+        vec2 p=gl_PointCoord-.5;
+        if(puff.y<.5)p.x*=3.1;
+        vec3 c=mix(vec3(.74,.88,1.),vec3(1.,.921,.832),puff.y);
+        float opacity=1.-smoothstep(.0,.235,dot(p,p));
+        gl_FragColor=vec4(c*(.42+.68*sky),opacity*puff.x);
+        #include <colorspace_fragment>
+      }`});
+  const obj=new T.Points(g,mat);obj.frustumCulled=false;
+  g.addEventListener('dispose',()=>mat.dispose());
+  return obj;
 }

@@ -2,7 +2,7 @@ import * as T from '../renderer/three.js';
 
 // Tileable relief maps. Furniture can mix a varnished foot, a fabric
 // seat and a brass button in the same geometry, using a byte per vertex.
-export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20});
+export const finish=Object.freeze({matte:0,wood:1,cloth:2,glaze:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20,slate:21,curtain:22,pane:23,powder:24});
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const value=value=>({value});
 function relief(name){
@@ -29,28 +29,54 @@ uniform sampler2D shade;
 uniform float time;
 uniform vec4 dent;
 uniform vec4 climate;
+uniform vec4 wind;
+uniform vec4 drift;
 void main(){
   albedo=color.rgb;
   vec3 displaced=position;
   bool sling=finish>9.5&&finish<10.5;
-  fabric=sling?2.:finish;
-  if(finish==8.){
-    vec3 anchor=(modelMatrix*vec4(position,1.)).xyz*meter+home;
-    float wind=sin(time*1.46+anchor.z*1.34+anchor.x*1.069)+.36*sin(time*2.77+anchor.z*2.89);
-    float breeze=smoothstep(.04,1.62,position.y)*(.013+.016*climate.z);
-    displaced.x+=wind*breeze;displaced.z+=breeze*.37*cos(time+anchor.x);
-  }
+  fabric=sling||finish==22.?2.:finish;
   if(sling)displaced.y-=sag*max(0.,1.-position.x*position.x*1.75);
   vec4 wm=modelMatrix*vec4(displaced,1.);
   world=wm.xyz*meter+home;
+  if(finish==24.){
+    // Thin pads in the bench and fence batches acquire real height as
+    // snow collects. Sink into the seat under a resting companion.
+    float depth=mix(drift.x,drift.y,smoothstep(.0,6.1,abs(world.x)));
+    if(max(drift.x,drift.y)<.25){gl_Position=vec4(2.,2.,2.,1.);return;}
+    float height=clamp((depth-.25)*.0083,.0,.143);
+    float press=(1.-smoothstep(.17,.56,length(world.xz-home.xz)))*
+      (1.-smoothstep(.06,.25,abs(world.y-home.y)));
+    float rise=(.37+.63*smoothstep(-.985,.91,normal.y))*height*(1.-press);
+    rise-=.027+.013*press-.027*smoothstep(.29,2.62,depth);
+    world.y+=rise;wm.y+=rise/meter;
+  }
+  if(finish==8.||finish==22.||finish==16.){
+    // Bend in world coordinates so a rotated plant, curtain and grass
+    // patch share the same gust. Wavelength increases on taller foliage.
+    float crosswind=dot(world.xz,wind.xy);
+    float gust=.66+.28*sin(time*2.37-crosswind*1.63)+.12*sin(time*4.5-crosswind*3.7);
+    float outdoors=max(step(3.6,world.z),max(step(8.42,abs(world.x)),step(world.z,-7.61)));
+    float flex=smoothstep(.04,1.62,position.y)*.107*mix(.11*wind.w,1.,outdoors);
+    if(finish==22.)flex=(1.-smoothstep(1.03,2.49,position.y))*.109*wind.w;
+    if(finish==16.)flex=smoothstep(-.012,.125,position.y)*.075;
+    vec2 offset=flex*wind.z*(wind.xy*gust+vec2(-wind.y,wind.x)*.147*cos(world.z*3.-time*4.9));
+    world.xz+=offset;wm.xz+=offset/meter;
+  }
+  #ifdef HOUSE_SHELL
+    // A soft lip of fresh snow sits proud of the slates along the eaves.
+    if(finish==21.){
+      float lift=clamp(drift.z*.008,.0,.098);
+      world.y+=lift;wm.y+=lift/meter;
+    }
+  #endif
   if(finish==16.){
-    vec2 tex=(world.xz+vec2(6.,4.4))/12.8;
+    vec2 tex=(world.xz+vec2(8.4,7.6))/18.4;
     float mask=texture2D(shade,clamp(tex,0.,1.)).g;
     float lengthen=smoothstep(-.012,.125,position.y);
     vec2 delta=world.xz-home.xz;
     float underfoot=exp(-9.5*dot(delta,delta))*step(home.y,.19);
-    float wind=sin(time*2.04+world.z*2.+world.x*.836)+.38*sin(time*3.65+world.x*3.);
-    vec3 bend=vec3(lengthen*wind*(.024+.018*climate.z),-mask*.25,0.);
+    vec3 bend=vec3(0.,-mask*.25-lengthen*min(.113,drift.x*.009),0.);
     bend.xz+=delta*underfoot*lengthen*.38;
     bend.y-=lengthen*underfoot*.062;
     world+=bend;wm.xyz+=bend/meter;
@@ -88,6 +114,11 @@ uniform sampler2D sunDepth;
 uniform mat4 toSun;
 uniform float sunTexel;
 uniform vec4 climate;
+uniform vec4 drift;
+uniform vec4 fall;
+uniform float fire;
+uniform float unfold;
+uniform float uncovered;
 uniform vec3 feet[4];
 uniform vec3 contact;
 uniform vec3 trunk;
@@ -125,6 +156,14 @@ float softrect(float x,float edge,float blur){
   return 1.-smoothstep(edge-blur,edge+blur,abs(x));
 }
 void main(){
+  #ifdef HOUSE_SHELL
+    float cut=(world.z+8.9)*.068;
+    if(abs(cut-unfold)<.032){
+      float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      cut+=.063*(grain-.5);
+    }
+    if(cut>unfold)discard;
+  #endif
   vec3 n=normalize(norm);
   vec3 a=abs(localNorm);
   bool top=a.y>=a.x&&a.y>=a.z;
@@ -135,13 +174,14 @@ void main(){
   float spec=.015,shine=19.,fiber=0.;
   float strength=.26,contrast=.43;
   float id=floor(fabric+.5);
+  if(id==24.&&world.z<3.884)discard;
   vec3 data=vec3(0.);
   if(id==1.||id==14.||id==19.){
     vec2 grainUV=uv*vec2(.673,.98);
     // Offset each cut board independently, with the stagger from floors().
     if(id==19.){
-      float row=floor((local.z+4.4)/.32);
-      float col=floor((local.x+6.-.53*mod(row,3.))/1.6);
+      float row=floor((local.z+7.6)/.32);
+      float col=floor((local.x+8.4-.53*mod(row,3.))/1.6);
       grainUV+=row*vec2(.247,.123)+col*vec2(.189,.367);
     }
     if(id==14.)grainUV=grainUV.yx;
@@ -170,6 +210,8 @@ void main(){
         data.z+=thread*.167*(1.-smoothstep(.0,.021,fold))*smoothstep(.53,.81,abs(n.y));
       }
     }
+  }else if(id==24.){
+    data=pattern(grass,uv*.819);strength=.092;contrast=.2;fiber=.136;spec=.087;
   }else if(id==16.){
     strength=0.;contrast=0.;fiber=.154;spec=0.;
   }else if(id==4.||id==8.){
@@ -184,6 +226,24 @@ void main(){
     data.xy+=.264*ripple+.093*cos(wave);
     data.z+=.17*pow(max(.0,.5+.5*sin(uv.x*26.+ripple.y+time)*cos(uv.y*36.+ripple.x*.85)),4.);
     strength=.21;contrast=.66;spec=.551;shine=87.;
+  }else if(id==21.){
+    // Half-lapped, staggered slate courses with worn, rounded edges.
+    bool across=abs(n.x)>abs(n.z);
+    // Project along the roof plane. Using absolute Z here folds the UVs
+    // at the living room and stretches half of the courses into stripes.
+    vec2 q=vec2(across?local.z:local.x,local.y/max(.23,length(n.xz)));
+    data=pattern(limestone,q*2.63);
+    vec2 cell=q*vec2(2.47,3.06);
+    cell.x+=.5*mod(floor(cell.y),2.);
+    vec2 a=fract(cell);
+    float px=max(fwidth(q.x),fwidth(q.y));
+    float fade=1.-smoothstep(.04,.185,px);
+    float lip=1.-smoothstep(.003,.073+px,abs(a.y-.068-.13*pow(abs(2.*a.x-1.),5.)));
+    float seam=1.-smoothstep(.0,.047+px,abs(a.x-.034));
+    float jitter=fract(sin(dot(floor(cell),vec2(7.147,14.32)))*913.17);
+    data.z+=fade*(.152*jitter-.26*lip-.12*seam+.095*a.y-.039);
+    data.xy+=fade*vec2(seam*.197,lip*.321);
+    contrast=1.4;strength=.41;shine=29.;spec=.111+.279*fall.z;
   }else if(id!=7.&&id!=18.){
     data=pattern(glaze,uv*1.85);
     spec=id==5.?.73:id==3.?.24:.016;
@@ -193,7 +253,7 @@ void main(){
       if(quality>.5)data+=.48*pattern(limestone,uv*.85);
       contrast=.82;strength=.24;spec=.25;shine=58.;
     }
-    if(id==11.){data=pattern(limestone,uv*1.547);contrast=1.46;strength=.51;spec=.047+.39*climate.z*step(3.6,world.z);}
+    if(id==11.){data=pattern(limestone,uv*1.547);contrast=1.46;strength=.51;spec=.047+.39*fall.z*step(3.6,world.z);}
   }
   if(quality>.5){
     n=normalize(n+strength*(u*data.x+v*data.y));
@@ -203,8 +263,8 @@ void main(){
     // Round over only the last few millimetres. Fade out subpixel relief
     // in the overview so a camera move cannot make grout or joints flicker.
     bool tile=id==20.;
-    vec2 pitch=tile?vec2(3.7/8.,4./9.):vec2(1.6,.32);
-    vec2 grid=local.xz+vec2(tile?-2.3:6.,4.4);
+    vec2 pitch=tile?vec2(6.1/13.,.45):vec2(1.6,.32);
+    vec2 grid=local.xz+vec2(tile?-2.3:8.4,7.6);
     if(!tile)grid.x-=.53*mod(floor(grid.y/.32),3.);
     vec2 cell=fract(grid/pitch)-.5;
     vec2 edge=(.5-abs(cell))*pitch;
@@ -224,13 +284,15 @@ void main(){
   float gleam=pow(max(0.,dot(normalize(l+eye),n)),shine)*spec;
   // Bounds in metres. Orbiting or lifting the camera must not turn the
   // house into distant scenery, even in the portrait editor.
-  vec2 outside=abs(world.xz-vec2(0.,-.4))-vec2(6.,4.);
+  vec2 outside=abs(world.xz-vec2(0.,-2.))-vec2(8.4,5.6);
   float indoors=1.-smoothstep(-.09,.13,max(outside.x,outside.y));
   float direct=1.,shadow=0.,sunbeam=0.;
   vec3 tintSky=sky;
   if(placed>.5){
-    vec2 s=(world.xz+vec2(6.,4.4))/12.8;
-    shadow=texture2D(shade,clamp(s,0.,1.)).r;
+    vec2 s=(world.xz+vec2(8.4,7.6))/18.4;
+    vec3 stamps=texture2D(shade,clamp(s,0.,1.)).rgb;
+    float inYard=1.-smoothstep(.0,.43,max(abs(world.x)-8.43,abs(world.z-1.6)-9.22));
+    shadow=stamps.r*inYard;
     if(sunTexel>0.)direct=sunlight(world,n);
     else{
       vec2 q=world.xz+vec2(.36,1.)*(world.y-.05);
@@ -253,15 +315,57 @@ void main(){
     tintSky+=.109*max(0.,n.z)+.042*side;
     tintSky*=1.-air*night*vec3(.56,.39,.18);
     tintSky*=1.-shadow*(1.-smoothstep(.035,.56,world.y))*.7;
+    #ifdef HOUSE_SHELL
+      air=1.;
+    #endif
     if(air>.01){
+      float porch=smoothstep(3.39,3.6,world.z)*(1.-smoothstep(3.91,4.26,world.z))*softrect(world.x,8.42,.376);
+      if(world.y<.84){
+        float h=smoothstep(.21,.83,unfold)*(1.-smoothstep(.15,.83,world.y));
+        float throwShade=softrect(world.x+climate.x*1.04,8.718,.422)*softrect(world.z-1.42,3.444,.516);
+        tintSky*=1.-h*(.162*porch+.342*sun*throwShade);
+        // A pool of warm reflected light lies below the sill at night.
+        float pane=softrect(abs(world.x)-3.26,1.044,.37)+softrect(abs(world.x)-6.53,1.044,.37);
+        tintSky+=h*night*vec3(.691,.37,.151)*(pane+.846*softrect(world.x,.986,.374))*
+          exp(-pow(max(0.,world.z-3.697),2.)*.94);
+      }
       if(id==4.||id==16.){
         vec2 patchUV=world.xz*.137+vec2(.006*time,0.);
         float leafShade=smoothstep(-.168,.149,pattern(grass,patchUV).z);
         tint*=mix(vec3(.68,.78,.82),vec3(1.12,1.04,.93),leafShade);
       }
-      float snow=climate.w*smoothstep(.04,.73,n.y+data.z*.35)*(id==16.?.49:1.);
-      tint=mix(tint,vec3(.806,.871,.952),snow*air*(id==6.?.18:.88));
-      tint*=1.-air*(climate.z*.097+.13*sun);
+      // Snow belongs to the ground, not to the falling-particle switch.
+      // Depth, exposure and local relief determine which tips remain visible.
+      float depth=mix(drift.x,drift.y,clamp(shadow+.34*(1.-direct),0.,1.));
+      if(id==21.){
+        depth=drift.z;
+        vec2 chimney=world.xz-vec2(1.134,-5.983);
+        depth=max(.0,depth-3.18*fire*exp(-dot(chimney,chimney)*.827));
+      }else{
+        float old=1.-smoothstep(.49,.68,stamps.b);
+        float cover=stamps.b*mix(1.12,2.26*uncovered,old);
+        float beneath=clamp(cover,0.,1.)*inYard*(1.-smoothstep(.026,.089,world.y));
+        depth*=1.-max(.884*porch,.92*beneath);
+      }
+      float fleck=data.z*.28;
+      if(depth>.01)fleck+=.281*pattern(grass,world.xz*.51+world.y*.317).z;
+      float cover=smoothstep(.0,1.21,max(0.,depth)*(.82+fleck));
+      float snow=cover*smoothstep(.11,.76,n.y+fleck);
+      if(id==24.)snow=1.;
+      if(id==16.)snow*=smoothstep(.0,3.,depth)*.76;
+      if(id==6.||id==7.||id==18.||id==23.||world.y<-.079)snow=0.;
+      if(id==21.)snow*=.49+.51*smoothstep(.17,1.36,depth);
+      float rain=fall.z*(1.-snow);
+      tint*=1.-air*(rain*.127+.13*sun);
+      if(id==11.||id==4.){
+        float puddle=rain*smoothstep(.032,.17,-data.z+.089*cos(world.x*3.13+world.z*1.11))*smoothstep(.86,.984,n.y);
+        vec2 ripple=fract(world.xz*2.3)-.5;
+        float age=fract(time*1.18+47.1*sin(dot(floor(world.xz*2.3),vec2(7.,16.))));
+        float ring=fall.x*(1.-smoothstep(.0,.029,abs(length(ripple)-.47*age)))*(1.-age);
+        tint=mix(tint,sky*(.49+.31*ring),.46*puddle);
+        gleam+=puddle*(.072+.139*ring);
+      }
+      tint=mix(tint,vec3(.847,.893,.959)*(1.+fleck*.19),snow*air);
       if(id==8.)tint*=vec3(.917,.952,.942);
     }
   }else tintSky*=.68+.48*side;
@@ -275,7 +379,7 @@ void main(){
       float d=dot(delta,delta);
       float fall=max(0.,1.-d*(i==0?.125:.178));
       if(fall<=0.)continue;
-      float flame=i==0?1.+.073*sin(time*6.5)+.048*sin(time*9.8):.86-.42*sun;
+      float flame=i==0?fire*(1.+.073*sin(time*6.5)+.048*sin(time*9.8)):.86-.42*sun;
       vec3 dir=normalize(delta+vec3(.0001));
       float k=fall*fall*flame*(.134+.88*max(0.,dot(n,dir)));
       vec3 bulb=i==0?vec3(.698,.235,.045):vec3(.666,.384,.141);
@@ -299,7 +403,8 @@ void main(){
     float bounce=softrect(r.x+.47*r.y-.166,.29,.197)*(.25+.75*direct);
     diffuse+=vec3(.13,.104,.072)*sun*bounce*pow(1.-facing,1.7);
   }
-  if(id==7.)diffuse=tint*(1.29+.115*sin(6.*time))+vec3(.19,.069,.015);
+  if(id==7.)diffuse=mix(tint*.081,tint*(1.29+.115*sin(6.*time))+vec3(.19,.069,.015),fire);
+  if(id==23.)diffuse=mix(vec3(.98,.548,.146)*(.92+.25*albedo),sky*vec3(.541,.732,.787),smoothstep(.09,.89,sun));
   if(id==18.){
     float glow=.78+.126*cos(time*1.73+world.x*5.31);
     diffuse=tint*(.78+glow*(1.72-1.15*sun))+.64*pow(facing,2.3)*vec3(1.,.74,.45);
@@ -327,7 +432,7 @@ void main(){
     }
   }
   if(placed>.5){
-    float border=max(abs(world.x)-6.2,abs(world.z-2.05)-6.61);
+    float border=max(abs(world.x)-8.61,abs(world.z-1.6)-9.41);
     float haze=smoothstep(.0,9.,border)*(.275+.21*max(climate.z,climate.w));
     vec3 horizon=mix(vec3(.075,.19,.235),vec3(.685,.751,.8),smoothstep(.1,.31,sun));
     diffuse=mix(diffuse,horizon*sky,haze);
@@ -403,6 +508,8 @@ export function finishMaterial(){
       quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),
       feet:value(Array.from({length:4},()=>vector(0,-200,0))),contact:value(vector(1,0,0)),trunk:value(vector()),cheek:value(vector()),
       climate:value(new T.Vector4(-.31,1,0,0)),dent:value(new T.Vector4()),
+      wind:value(new T.Vector4(1,0,.16,1)),drift:value(new T.Vector4()),fall:value(new T.Vector4()),
+      unfold:value(0),uncovered:value(0),fire:value(1),
       toSun:value(new T.Matrix4()),sunDepth:value(null),sunTexel:value(0),
       sky:value(new T.Color(0xffffff)),home:value(vector()),
       emitters:value(Array.from({length:4},()=>vector(0,-200,0)))
@@ -424,7 +531,8 @@ export function castShadows(mats,layout){
   for(const f of layout.items){
     if(f.type==='hearth'){
       const p=H.local(f,0,.39);emitter[0].set(p.x,.47,p.z);
-    }else if(f.type==='lamp'&&lamp<4)emitter[lamp++].set(f.x,1.26,f.z);
+    }else if((f.type==='lamp'||f.type==='blossom')&&lamp<4)
+      emitter[lamp++].set(f.x,(f.y||0)+(f.type==='lamp'?1.26:.336),f.z);
   }
   // A warm night-light is sewn into the headboard. Explicit lamps win.
   for(const f of layout.items)if(f.type==='bed'&&lamp<4){
@@ -441,32 +549,70 @@ export function castShadows(mats,layout){
   }
   const ctx=u.shade.value.image.getContext('2d');
   ctx.resetTransform();ctx.fillStyle='#000';ctx.fillRect(0,0,512,512);
-  ctx.scale(40,40);ctx.translate(6,4.4);
-  function paint(r,h){
+  ctx.scale(512/18.4,512/18.4);ctx.translate(8.4,7.6);
+  function paint(r,h,q=0){
     const d=Math.hypot(r.w,r.d);
     if(!d)return;
-    const startX=r.x-r.w*.5,startZ=r.z-r.d*.5;
     // Several soft offsets give a penumbra that widens with height.
     for(let i=0;i<6;i++){
       const t=(i+.5)/6,b=.04+t*.063;
-      ctx.fillStyle='rgba(255,255,255,'+(.124-.067*t)+')';
+      ctx.fillStyle='rgba(255,255,0,'+(.124-.067*t)+')';
       ctx.beginPath();
-      ctx.roundRect(startX+t*h*.32-b,startZ-t*h*.23-b,r.w+2*b,r.d+2*b,.099+t*.072);
+      ctx.save();ctx.translate(r.x+t*h*.32,r.z-t*h*.23);ctx.rotate(-q*Math.PI/2);
+      ctx.roundRect(-r.w*.5-b,-r.d*.5-b,r.w+2*b,r.d+2*b,.099+t*.072);ctx.restore();
       ctx.fill();
     }
   }
-  for(const f of layout.items)if(H.solid(f))paint(H.box(f),H.catalog[f.type].h);
+  for(const f of layout.items)if(H.solid(f)){
+    const spec=H.catalog[f.type];
+    paint({x:f.x,z:f.z,w:spec.w,d:spec.d},spec.h,f.q);
+  }
   for(const w of H.walls)paint(w,.94);
   if(H.plots)for(const r of H.plots)paint(r,.25);
+  for(const m of H.landmarks)paint(m,2.15);
   // Green is a separate grass exclusion mask. Use additive blending so
   // placing a rug never erases the contact shadows in the red channel.
   ctx.globalCompositeOperation='lighter';ctx.fillStyle='#0f0';
+  const covered=new Map();
   for(const item of layout.items){
     if(item.z<2.56)continue;
-    const b=H.box(item);
+    const b=H.catalog[item.type];
+    if(item.z>3.66&&H.solid(item)&&b.w>.56)covered.set(item.id,{...item});
     ctx.beginPath();
-    ctx.roundRect(b.x-b.w*.5-.02,b.z-b.d*.5-.02,b.w+.04,b.d+.04,.064);ctx.fill();
+    ctx.save();ctx.translate(item.x,item.z);ctx.rotate(-item.q*Math.PI/2);
+    ctx.roundRect(-b.w*.5-.02,-b.d*.5-.02,b.w+.04,b.d+.04,.064);ctx.fill();ctx.restore();
   }
+  // Blue stores soft shelter footprints. A bench moved after snowfall
+  // leaves a fading impression on this lawn, never in another dwelling.
+  const now=u.time.value;
+  const packed=Math.max(u.drift.value.x,u.drift.value.y)>.05&&mats.yardKind===layout.kind;
+  if(!packed||now-(mats.movedAt??-120)>84)mats.vacated=[];
+  if(packed)for(const item of mats.covered?.values()||[]){
+    const live=covered.get(item.id);
+    if(!live||item.x!==live.x||item.z!==live.z||item.q!==live.q){
+      mats.vacated??=[];
+      mats.vacated.push(item);
+      if(mats.vacated.length>8)mats.vacated.shift();
+      mats.movedAt=now;
+    }
+  }
+  mats.yardKind=layout.kind;mats.covered=covered;
+  function shelter(item,old){
+    const b=H.catalog[item.type];
+    const rounded=['bath','table','nest','plant'].includes(item.type);
+    ctx.save();ctx.translate(item.x,item.z);ctx.rotate(-item.q*Math.PI/2);
+    ctx.fillStyle=old?'rgba(0,0,255,.078)':'rgba(0,0,255,.174)';
+    for(let i=0;i<5;i++){
+      const w=b.w-.242+.069*i,d=b.d-.242+.069*i;
+      ctx.beginPath();
+      if(rounded)ctx.ellipse(0,0,w*.5,d*.5,0,0,Math.PI*2);
+      else ctx.roundRect(-w*.5,-d*.5,w,d,.141);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  for(const item of mats.vacated||[])shelter(item,true);
+  for(const item of covered.values())shelter(item,false);
   ctx.globalCompositeOperation='source-over';
   u.shade.value.needsUpdate=true;
 }

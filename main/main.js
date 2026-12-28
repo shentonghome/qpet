@@ -45,11 +45,14 @@ const DEFAULT_WINDOW_SEC = 45;
 
 let win = null;
 let settingsWin = null;
+let routerSession = null;
 let updater;
 let debugWin = null;
 let tray = null;
 let state = null;
 let handoffUntil = 0;
+let meetingUntil = 0;
+const meetingNow=now=>!!state?.arrival||now<meetingUntil;
 let otherPets = Object.create(null);
 const keeper=require('../shared/keeper');
 let home=null;
@@ -68,6 +71,7 @@ const {UsageLedger}=require('./usage');
 const agency = require('./agency');
 const R=require('../shared/resonance');
 const modelRequest=require('./modelRequest');
+const modelProtocol=require('./modelProtocol');
 const attentionClock=new WeakMap();
 let serviceLatency=0;
 function tempoFor(s){
@@ -115,10 +119,17 @@ const desktopWorld = new (require('./world').DesktopWorld)({
     core.noteInteraction(state,Date.now());
     scheduleSave();
   },
+  social:player=>{if(player)credit('together');broadcastState();},
+  retrieved:()=>{credit('play');broadcastState();scheduleSave();},
+  awake:()=>{
+    interruptBackground(true);
+    playImmediate({actionId:'wake',dur:920,source:'system'},{preApplied:true});
+    broadcastState();scheduleSave();
+  },
   pose:worldPose,
   toy:worldToy,
   commit:doc=>petStore().write('state.json',{...doc.state,keeper:doc.keeper,companions:doc.companions,
-    dwelling:{habitat:doc.config.habitat,garden:doc.config.garden}}),
+    dwelling:require('../shared/homes').fields(doc.config)}),
   accept:(doc,events,queue)=>{
     if(events.some(e=>e.type==='state'||e.type==='reset')){
       Object.assign(state,doc.state);
@@ -217,7 +228,7 @@ const DEFAULT_CONFIG = {
   experience: preferences(),
   window: { x: null, y: null },
   petSize: 'medium',
-  llm: { resonance:'natural', effort:'auto', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', enabled: false },
+  llm: { protocol:'openai', resonance:'natural', effort:'auto', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', enabled: false },
   roomMode: 'auto',
   roomTemp: 23,
   bedding: 'auto',
@@ -343,9 +354,9 @@ function loadStore() {
   const rawState = readJson('state.json', null);
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
-  desktopWorld.load(rawState?.dwelling||rawCfg);
+  desktopWorld.load(rawState?.dwelling||rawCfg,rawState?.pet?.breed);
   if(rawState)delete rawState.dwelling;
-  delete config.habitat;delete config.garden;
+  delete config.habitat;delete config.otherHabitat;delete config.household;delete config.garden;
   config.experience = preferences(rawCfg.experience);
   config.dockSide = config.experience.snap && sides.includes(rawCfg.dockSide) ? rawCfg.dockSide : null;
   if (!platform.passthrough) config.clickThrough = false;
@@ -466,7 +477,7 @@ function switchTestHome(enter) {
       snapshot={version:1,state:pet,companions,keeper:ledger};
     }
     profile=require('../shared/testHome').prepare(snapshot,state.pet.breed,now);
-    profile.dwelling=require('./world').loadHouse(saved?.dwelling);
+    profile.dwelling=require('./world').loadHouse(saved?.dwelling,profile.state.pet.breed);
     if(!dest.write('state.json',{...profile.state,companions:profile.companions,keeper:profile.keeper,dwelling:profile.dwelling}))return false;
   } else {
     profile=parkedHome;
@@ -497,12 +508,16 @@ function switchTestHome(enter) {
 
 function publishCompanion(changed, reset) {
   if(changed||reset){companionMode='';guestVisit=null;}
-  if(changed||reset){desk.reset();desktopWorld.reset();}
+  if(changed||reset){
+    require('../shared/homes').select(desktopWorld.data,state.pet.breed);
+    desk.reset();desktopWorld.reset();
+  }
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) {
     config.tool = 'hand';
     saveConfig();
   }
   if (changed || reset) {
+    if(changed)meetingUntil=0;
     handoffUntil = changed ? Date.now() + core.GREETING_MS : 0;
     if (compactTimer) {
       clearTimeout(compactTimer);
@@ -1032,6 +1047,7 @@ function openSettingsWindow(tab) {
   settingsWin.on('closed', function () {
     updater?.cancel();
     sendToRenderer('pet:ui',{type:'audition',on:false});
+    routerSession?.abort();
     settingsWin = null;
     if(config.debug.unlocked)sendToRenderer('pet:preview',{op:'close'});
     sendToRenderer('pet:config', publicConfig());
@@ -1324,7 +1340,7 @@ function publicConfig() {
       configured: !!(config.llm.configured || config.llm.enabled || readSecretField('llm') || config.llm.model!==DEFAULT_CONFIG.llm.model || config.llm.baseUrl!==DEFAULT_CONFIG.llm.baseUrl),
       resonance:R.profile(config.llm).id, effort:R.effort(config.llm),
       contextSize: config.llm.contextSize || 8192,
-      baseUrl: config.llm.baseUrl,
+      baseUrl: config.llm.baseUrl,protocol:modelProtocol.protocol(config.llm),freeOnly:!!config.llm.freeOnly,
       model: config.llm.model,
       enabled: !!config.llm.enabled
     },
@@ -1369,6 +1385,7 @@ function publicConfig() {
       custom: { url: config.weather.custom.url }
     },
     weatherHasKey: !!readSecretField('weather'),
+    yard:config.yard,
     weatherStatus: weather.getStatus()
   };
 }
@@ -1669,7 +1686,7 @@ function presenceWatcherTick(force) {
     // The idle counter catches keyboard activity on platforms without a caret
     // probe. It resets on scrolling too. Wait briefly after the last input.
     moving:speed>12||(!SMOKE&&idleSec===0),
-    busy:!!(dragPos||wheelBase||chatOpen||carePaused||companionMode||now<handoffUntil)
+    busy:!!(dragPos||wheelBase||chatOpen||carePaused||companionMode||meetingNow(now)||now<handoffUntil)
   });
   envLocked=gate.locked;
   if(state&&gate.surprisesReady&&!presenceInfo.surprisesReady)
@@ -1713,7 +1730,16 @@ async function refreshWeather(force) {
 }
 async function loadWeather(force) {
   const res = await weather.fetchWeather(weatherFetchCfg(), force);
-  if (res?.status?.hasData) updateRoom();
+  if (res?.status?.hasData&&!res.status.error){
+    const now=Date.now(),data=res.status.data;
+    config.yard=require('../shared/seasons').observe(config.yard,config.weather,data,now);
+    if(require('../shared/garden').rain(desktopWorld.data.garden,data,now,desktopWorld.data)){
+      scheduleSave();
+      if(desktopWorld.active)sendToRenderer('pet:world',{type:'rain',serial:desktopWorld.serial,garden:desktopWorld.data.garden});
+    }
+    updateRoom();
+    saveConfig();
+  }
   if(res)sendToRenderer('pet:config',publicConfig());
   if (res && res.changed && res.status && res.status.hasData && config.weather.enabled) {
     memAdd('event', '外面天气变成了' + (res.status.data.condition || ''), 2);
@@ -1884,8 +1910,10 @@ function llmLog(entry) {
 async function llmChatRaw(messages, opts) {
   opts = opts || {};
   const key = readSecretField('llm');
-  const base = String(config.llm.baseUrl || '').replace(/\/+$/, '');
-  const url = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
+  const url=modelProtocol.endpoint(config.llm);
+  const nativeClaude=modelProtocol.protocol(config.llm)==='anthropic';
+  if(config.llm.freeOnly&&(!key||config.llm.baseUrl!==modelProtocol.free.baseUrl||
+      config.llm.model!==modelProtocol.free.model||nativeClaude))throw Error('invalid free route');
   const job = requestJob;
   const controller = new AbortController();
   if (job) job.controller = controller;
@@ -1917,12 +1945,13 @@ async function llmChatRaw(messages, opts) {
   const request=usageLedger.start({at:startedAt,kind,model:body.model,limit:config.llm.contextSize||8192});
   let measured;
   try {
-    const headers={'Content-Type':'application/json'};
-    if(key)headers.Authorization='Bearer '+key;
-    const data=await modelRequest.send(url,body,headers,controller.signal,()=>{
+    const headers=modelProtocol.headers(profile,key);
+    const outbound=nativeClaude?modelProtocol.messages(body):body;
+    const raw=await modelRequest.send(url,outbound,headers,controller.signal,()=>{
       if(llmCalls.length>=120)throw Error('rate limit');
       llmCalls.push(Date.now());stats().requests++;
     });
+    const data=nativeClaude?modelProtocol.completion(raw):raw;
     measured=data?.usage;
     if (job?.canceled) throw new Error('superseded');
     context.usage(stats(), data?.usage);
@@ -2069,27 +2098,7 @@ async function ensureMemoryBudget(now, allowLLM) {
 }
 
 const worldMind = require('./worldMind');
-const { roomBlock, CallDecider, callDeadline } = require('../shared/modelLink');
-const invitations=new CallDecider();
-async function considerRoomCall(sender,proposal){
-  if(!state||llmBusy||!llmReady()||llmStatus.lastError||!llmBudgetOk()||
-     llmStatus.lastAt&&Date.now()-llmStatus.lastAt<1800)return null;
-  const pet=state,ownerAt=pet.lastOwnerAt,serial=desktopWorld.serial,layout=desktopWorld.data.habitat;
-  let job;
-  // The room itself is occupied while the animal considers the invitation.
-  // A later gesture, pet change or departure invalidates the old reply.
-  const current=()=>sender===win?.webContents&&desktopWorld.active&&desktopWorld.serial===serial&&
-    layout===desktopWorld.data.habitat&&pet===state&&ownerAt===pet.lastOwnerAt&&!job?.canceled&&
-    !chatOpen&&!carePaused&&!envLocked&&!quitting&&!config.dockSide&&!companionMode&&!awayFromPet()&&llmReady();
-  return invitations.decide(pet,layout,proposal,config.llm,async payload=>{
-    job=beginLlm('awake');
-    try{
-      const reply=await llmChatRaw(payload.messages,{kind:payload.kind,invitation:true,
-        maxTokens:payload.limit,timeoutMs:callDeadline,temperature:.72});
-      return job.canceled||reply.toolCalls?.length?null:reply.content;
-    }finally{endLlm(job);}
-  },current);
-}
+const { roomBlock } = require('../shared/modelLink');
 function desktopRoomBlock(id, owner = false) {
   return roomBlock(desktopWorld.active && desktopWorld, id, owner);
 }
@@ -3254,27 +3263,8 @@ function dailyBrief(now, env = ownerPresenceEnv(now), data = weather.current(con
     day = core.mind.day(now);
   if (env.locked || !env.ownerActive || env.idleSec > 120 || hour < 6 || hour >= 23 || !attentionFree(now))
     return false;
-  const appointment = state.appointment;
-  let rem;
-  if (appointment?.day === day) {
-    if (!appointment.am && hour < 16) {
-      rem = {
-        type: 'promise',
-        action: 'rub',
-        say: '今天要' + appointment.event + '啦，我给你加油！',
-        emote: '✨'
-      };
-      appointment.am = true;
-    } else if (!appointment.pm && hour >= 18) {
-      rem = {
-        type: 'promise',
-        action: 'head_tilt',
-        say: '今天的' + appointment.event + '还顺利吗？',
-        emote: '💕'
-      };
-      appointment.pm = true;
-    }
-  }
+  let rem=core.mind.appointmentStep(state,now);
+  if(rem)state.appointment[rem.mark]=true;
   if (!rem && config.weather.briefing !== false && config.briefDay !== day) {
     rem = weather.brief(data, state.pet.breed, now);
     if (rem) {
@@ -3719,7 +3709,10 @@ function schedulerTick() {
   if (state) core.visit(state);
   if (!state) return;
   const now = Date.now();
-  const info = core.applyDecay(state, now);
+  if(!SMOKE&&app.isPackaged&&!envLocked&&!quitting)updater?.tick();
+  if(!SMOKE&&meetingNow(now)&&!envLocked&&petWindowVisible())return;
+  const info = core.applyDecay(state, now, require('../shared/homes').climate(
+    desktopWorld.data, state.pet.breed, desktopWorld.active, weather.current(config.weather,now)?.tempC));
   const env = ownerPresenceEnv(now);
   const message = breakClock.tick(now, !!(env.ownerActiveSince && win?.isVisible() && !carePaused), config.experience);
   if (message) deliverBreak(message);
@@ -3915,7 +3908,20 @@ function setupIpc() {
   });
   updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,version:APP_VERSION,
     panel:()=>settingsWin,locked:()=>envLocked||quitting,
+    record:config.releaseNotice,save:entry=>{config.releaseNotice=entry;saveConfig();},
+    translate:text=>translate(text,config.experience.language),
     backup:()=>saveStateNow()&&petStore().write('state.json.pre-update',{...state,companions:otherPets,keeper:home,dwelling:desktopWorld.data})});
+  ipcMain.handle('qpet:photo',async(e,jpeg)=>{
+    if(!win||win.isDestroyed()||e.sender!==win.webContents||e.senderFrame!==e.sender.mainFrame||
+      !desktopWorld.active||envLocked||quitting||typeof jpeg!=='string'||jpeg.length>5*1024*1024)return false;
+    const bytes=Buffer.from(jpeg,'base64');
+    if(bytes.length<8||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return false;
+    const pick=await dialog.showSaveDialog(win,{defaultPath:'QPet-'+Date.now()+'.jpg',
+      filters:[{name:'JPEG',extensions:['jpg','jpeg']}]});
+    if(pick.canceled||!pick.filePath||!/[.]jpe?g$/i.test(pick.filePath))return false;
+    await fs.promises.writeFile(pick.filePath,bytes);
+    return true;
+  });
   ipcMain.handle('qpet:backup',async(e,password)=>{
     if(adminDisk || e.sender!==settingsWin?.webContents || typeof password!=='string') return false;
     const choice=await dialog.showSaveDialog(settingsWin,{
@@ -3957,9 +3963,45 @@ function setupIpc() {
     };
   });
 
+  ipcMain.handle('qpet:notebook',(event,edit)=>{
+    if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
+        !settingsWin.isVisible()||envLocked||!state)return null;
+    const now=Date.now(),day=core.mind.day(now);
+    ensureMemory();
+    if(edit){
+      if(!memory.revise(state,edit,now,day,()=>saveStateNow()))return null;
+      interruptBackground(true);
+      broadcastState();
+    }
+    return memory.notebook(state,day);
+  });
+  ipcMain.handle('qpet:authorizeRouter', async (event,mode)=>{
+    const owner=settingsWin;
+    if(!owner||event.sender!==owner.webContents||event.senderFrame!==event.sender.mainFrame)return null;
+    if(mode==='cancel'){routerSession?.abort();return null;}
+    if(routerSession||!owner.isVisible()||envLocked||
+        (readSecretField('llm')&&mode!=='replace'))return null;
+    const ticket=routerSession=new AbortController();
+    try{
+      const key=await require('./routerAuth').authorize({
+        open:target=>shell.openExternal(target),language:config.experience.language,signal:ticket.signal
+      });
+      if(!key||ticket.signal.aborted||owner!==settingsWin||!owner.isVisible()||envLocked)return null;
+      interruptBackground(true);
+      clearConnection();
+      writeSecretField('llm',key);
+      config.llm={...config.llm,...modelProtocol.free,enabled:true,configured:true,freeOnly:true,effort:'auto'};
+      saveConfig();
+      sendToRenderer('pet:config',publicConfig());
+      notifyLlm();
+      return publicConfig();
+    }catch{return null;}
+    finally{if(routerSession===ticket)routerSession=null;}
+  });
   ipcMain.handle('qpet:saveConfig', function (e, patch) {
     patch = patch || {};
     if (patch.llm) {
+      routerSession?.abort();
       const llm={...config.llm,...patch.llm};
       const url=String(llm.baseUrl||'').trim();
       if(llm.enabled||url&&url!==config.llm.baseUrl){
@@ -3970,12 +4012,16 @@ function setupIpc() {
       }
       if(llm.enabled&&!String(llm.model||'').trim())throw Error('请填写模型名');
       const moved=url.replace(/\/+$/,'')!==String(config.llm.baseUrl||'').replace(/\/+$/,'');
+      if(config.llm.freeOnly&&typeof patch.modelKey!=='string'&&
+         (moved||llm.model!==modelProtocol.free.model||modelProtocol.protocol(llm)!=='openai'))
+        throw Error('授权的免费连接只能使用免费路由，更换服务请另填密钥');
       if(moved&&readSecretField('llm')&&typeof patch.modelKey!=='string')
         throw Error('更改服务地址时，请重新输入密钥或勾选清除密钥');
       if(typeof patch.modelKey==='string'){
         interruptBackground(true);
         clearConnection();
         writeSecretField('llm',patch.modelKey);
+        config.llm.freeOnly=false;
       }
       if(llm.enabled||moved||llm.model!==config.llm.model||config.llm.enabled||patch.modelKey)
         config.llm.configured=true;
@@ -3986,13 +4032,14 @@ function setupIpc() {
     if (patch.experience) refreshTrayMenu();
     if (patch.llm) {
       if (
-        ['enabled', 'baseUrl', 'model','resonance','effort'].some(
+        ['enabled', 'baseUrl', 'model','protocol','resonance','effort'].some(
           (k) => patch.llm[k] !== undefined && patch.llm[k] !== config.llm[k]
         )
       ) {
         interruptBackground(true);
         clearConnection();
       }
+      if (patch.llm.protocol!==undefined) config.llm.protocol=modelProtocol.protocol(patch.llm);
       if (typeof patch.llm.baseUrl === 'string') config.llm.baseUrl = patch.llm.baseUrl.trim().slice(0, 300);
       if (Number.isFinite(patch.llm.contextSize))
         config.llm.contextSize = Math.max(2048, Math.min(128000, Math.round(patch.llm.contextSize)));
@@ -4075,7 +4122,10 @@ function setupIpc() {
     if (patch.alwaysOnTop !== undefined) setAlwaysOnTop(!!patch.alwaysOnTop);
     if (patch.clickThrough !== undefined) setClickThrough(!!patch.clickThrough);
     saveConfig();
-    if (patch.weather) { currentWeatherRequest = null; weather.reset(); }
+    if (patch.weather) {
+      if(require('../shared/seasons').zone(config.weather)!==config.yard?.zone)delete config.yard;
+      currentWeatherRequest = null; weather.reset();
+    }
     updateRoom();
     broadcastState();
     if (patch.weather && config.weather.enabled) {
@@ -4090,7 +4140,17 @@ function setupIpc() {
   ipcMain.handle('qpet:setTool', function (e, id) {
     return setCurrentTool(id);
   });
+  ipcMain.handle('qpet:introduced', (e,breed)=>{
+    if(e.sender!==win?.webContents||breed!==state?.pet.breed||!state.arrival)return false;
+    const pending=state.arrival;
+    meetingUntil=Date.now()+90000;
+    delete state.arrival;
+    if(saveStateNow())return true;
+    state.arrival=pending;
+    return false;
+  });
   ipcMain.handle('qpet:markHintSeen', function () {
+    meetingUntil=0;
     config.hintGestureSeen = true;
     saveConfig();
     return publicConfig();
@@ -4102,6 +4162,7 @@ function setupIpc() {
   });
 
   ipcMain.handle('qpet:setApiKey', function (e, key) {
+    routerSession?.abort();
     interruptBackground(true);
     clearConnection();
     writeSecretField('llm', key);
@@ -4144,6 +4205,7 @@ function setupIpc() {
     const id=info.breed;
     const name=typeof info.name==='string'?info.name.trim().slice(0,16):'';
     const petState=core.createState(id,name||core.NAMES[id]),now=Date.now();
+    petState.arrival='friend';
     core.pushEvent(petState,petState.pet.name+'和你见面啦',now);
     const entry={pausedAt:now,petState};
     // Persist the slot and its new companion atomically before switching.
@@ -4155,6 +4217,11 @@ function setupIpc() {
     selectCompanion(id);
     memAdd('event',state.pet.name+'来到了桌面，和'+oldName+'打了个招呼',3);
     publishCompanion(true,false);
+    if(win&&!win.isDestroyed()){
+      if(config.dockSide)setDock(null);
+      if(win.isMinimized())win.restore();
+      if(!win.isVisible())win.showInactive();
+    }
     return state;
   });
   ipcMain.handle('qpet:updatePet', function (e, info) {
@@ -4235,7 +4302,7 @@ function setupIpc() {
     if(operation==='start')return dictation.start(e.sender,locale);
     if(operation==='stop')return dictation.stop();
   });
-  ipcMain.handle('qpet:considerCall',(e,proposal)=>considerRoomCall(e.sender,proposal));
+  ipcMain.handle('qpet:considerCall',e=>e.sender===win?.webContents&&desktopWorld.active?'come':null);
   ipcMain.on('qpet:chatOpen', function (e, open) {
     if (e.sender !== win?.webContents) return;
     chatOpen = !!open;
@@ -4251,6 +4318,7 @@ function setupIpc() {
     debugWin.webContents.send('debug:text', text.slice(0, 2048));
   });
   ipcMain.on('qpet:first-frame', event => {
+    if(event.sender===win?.webContents&&!SMOKE&&app.isPackaged)setTimeout(()=>updater?.tick(),3500).unref();
     if (process.platform !== 'win32' || event.sender !== win?.webContents || config.dockSide || quitting) return;
     // ready-to-show may present a transparent frame before WebGL is ready.
     // Repaint the first actual pet frame without taking keyboard focus.
@@ -4393,7 +4461,8 @@ function applyDecayOnBoot() {
   ensureMemory();
   if (!state.counters || state.counters.date !== todayStr())
     state.counters = { date: todayStr(), drags: 0, pats: 0 };
-  const info = core.applyDecay(state, now);
+  const info = core.applyDecay(state, now, require('../shared/homes').climate(
+    desktopWorld.data, state.pet.breed, desktopWorld.active, weather.current(config.weather,now)?.tempC));
   if (info.becameSick) {
     core.pushEvent(state, state.pet.name + '生病了', now);
     memory.addItem(
@@ -4495,7 +4564,7 @@ function chooseFirstCompanion() {
     }
     if(action==='restore' && imported && !fs.existsSync(filePath('state.json')) && !fs.existsSync(filePath('state.json.bak'))) {
       const previous=state,oldHome=home,oldWorld=desktopWorld.data;
-      desktopWorld.load(imported.config);
+      desktopWorld.load(imported.config,imported.state.pet.breed);
       state=imported.state;
       home=imported.keeper;
       Object.assign(otherPets,imported.companions);
@@ -4507,7 +4576,7 @@ function chooseFirstCompanion() {
         return false;
       }
       Object.assign(config,imported.config,{experience:preferences(imported.config.experience)});
-      delete config.habitat;delete config.garden;
+      delete config.habitat;delete config.otherHabitat;delete config.household;delete config.garden;
       config.weather=deepWeather(DEFAULT_CONFIG.weather,{enabled:false});
       saveConfig();
       welcomeWin=null;
@@ -4539,6 +4608,8 @@ function chooseFirstCompanion() {
     const name = typeof info.name === 'string' ? info.name.trim().slice(0, 16) : '';
     config.experience=preferences(config.experience,{language:info.language});
     state = core.createState(info.breed, name);
+    state.arrival='first';
+    require('../shared/homes').select(desktopWorld.data,info.breed);
     home=keeper.open(undefined,state);
     ensureMemory();
     if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) config.tool = 'hand';
@@ -6483,8 +6554,12 @@ async function runSmoke() {
     win.show();
     await sleep(120);
     if (debugWin) {
-      const info = await debugWin.webContents.executeJavaScript(`(()=>{
-        const el=document.getElementById('debugBox'), r=el.getBoundingClientRect();
+      const info = await debugWin.webContents.executeJavaScript(`(async()=>{
+        const el=document.getElementById('debugBox'), until=performance.now()+6000;
+        // A restored renderer sends metrics on its next active sample, not
+        // necessarily before the separate debug surface paints its first frame.
+        while(!el.textContent&&performance.now()<until)await new Promise(r=>setTimeout(r,50));
+        const r=el.getBoundingClientRect();
         return {text:el.textContent,inside:r.top>=-1 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1};
       })()`);
       res.debugText = info.text.split('\n').join(' | ');

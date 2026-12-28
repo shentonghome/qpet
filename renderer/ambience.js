@@ -5,8 +5,9 @@ import { TAU, smooth } from './math.js';
 // The mixer pre-schedules the next breath. Each source has a short overlap
 // with its predecessor, so even a slightly irregular recording can rest.
 export class BedPlayer {
-  constructor(mixer) {
+  constructor(mixer,sink) {
     this.mixer=mixer;
+    this.sink=sink;
     this.nodes=new Set();
     this.version=0;
   }
@@ -21,7 +22,7 @@ export class BedPlayer {
         if(this.version!==serial)return;
         if(!data || ctx.state!=='running')return this.stop();
         this.bus=ctx.createGain();
-        this.bus.connect(clip==='purr' ? this.mixer.purrBus : this.mixer.master);
+        this.bus.connect(this.sink||(clip==='purr' ? this.mixer.purrBus : this.mixer.ambianceBus||this.mixer.master));
         this.bus.gain.value=0;
         this.bus.gain.linearRampToValueAtTime(this.level,ctx.currentTime+3.3);
         this.data=data;
@@ -66,25 +67,26 @@ export class BedPlayer {
       gain.disconnect();
       source.disconnect();
       this.nodes.delete(source);
-      if(!--bus.activeSources&&this.bus!==bus)bus.disconnect();
+      if(!--bus.activeSources&&this.bus!==bus){bus.disconnect();bus.drained?.();}
     };
     source.start(at,offset);
     source.stop(end);
     this.next=end-xfade;
   }
-  stop(fade=2.6) {
-    if(!this.clip)return;
+  stop(fade=2.6,drained) {
+    if(!this.clip){drained?.();return;}
     this.clip=null;
     this.version++;
     this.data=null;
-    if(!this.bus)return;
+    if(!this.bus){drained?.();return;}
     const t=this.mixer.ctx.currentTime;
     const gain=this.bus.gain;
     hold(gain,t);
     gain.linearRampToValueAtTime(0,t+fade);
     for(const node of this.nodes)node.stop(t+fade+.02);
     this.nodes.clear();
-    if(!this.bus.activeSources)this.bus.disconnect();
+    if(!this.bus.activeSources){this.bus.disconnect();drained?.();}
+    else this.bus.drained=drained;
     this.bus=null;
   }
 }

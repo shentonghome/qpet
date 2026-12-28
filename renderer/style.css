@@ -31,6 +31,20 @@ body {
 .hidden {
   display: none !important;
 }
+.float-sample:not([hidden]) {
+  position:relative;float:right;margin:3px 0 5px 11px;width:40px;height:65px;
+  border:3px solid #765464;border-radius:10px;
+  background:linear-gradient(154deg,#fff3cd,#ffd0a4 51%,#ed8876 52%,#d05967);
+  box-shadow:0 3px 6px #75343225;pointer-events:none;
+}
+.float-sample::before,.float-sample::after {
+  content:"";position:absolute;top:4px;left:13px;width:14px;height:3px;border-radius:4px;background:#765464;
+}
+.float-sample::after {top:auto;bottom:4px;background:#fff7e7}
+.float-sample img {position:absolute;right:0;bottom:9px;width:30px;height:30px;object-fit:contain;filter:drop-shadow(0 2px 2px #572b3544)}
+#firstSteps[data-meeting] {isolation:isolate}
+#firstSteps[data-meeting] .step-footer {clear:both;flex-wrap:wrap}
+#firstSteps[data-meeting] .step-header b {white-space:normal;overflow-wrap:anywhere}
 #skipParcel {position:absolute;right:9px;top:12px;border:none;background:#fff9edee;box-shadow:0 2px 7px #54272822;
   border-radius:20px;padding:6px 12px;font-size:12px;color:#644537;z-index:32;cursor:pointer}
 #firstSteps {
@@ -68,7 +82,7 @@ body:has(.chatbar:not(.hidden),.radial:not(.hidden),.hud:not(.hidden),#stage[dat
   background: none;
   color: #526c61;
 }
-#firstSteps [data-skip] { font-size: 11px; margin-right: -5px; }
+#firstSteps [data-skip] { font-size: 11px; }
 #firstSteps [data-next] { background: #226552; color: #fffcf6; }
 #firstSteps button:hover { text-decoration: underline; }
 #firstSteps .step-footer span { display: flex; gap: 4px; }

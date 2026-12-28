@@ -50,6 +50,79 @@ public final class ModelGatewayTest {
         assertEquals(150,row.getInt("total"));
         assertEquals(15,row.getInt("cached"));
     }
+    @Test public void claudeReceivesSystemBlockAndUsesOnlyPetPlans() throws Exception {
+        ModelGateway client=new ModelGateway(app,vault,(dest,key,data)->{
+            assertEquals("https://demo.invalid/v1/messages",dest.toString());
+            assertEquals("local-secret",key);
+            JSONObject out=new JSONObject(new String(data,StandardCharsets.UTF_8));
+            assertEquals("you are a pet",out.getString("system"));
+            assertEquals("pet_plan",out.getJSONArray("tools").getJSONObject(0).getString("name"));
+            assertEquals(1,out.getJSONArray("messages").length());
+            assertTrue(out.has("max_tokens"));
+            assertFalse(out.has("thinking")||out.has("reasoning_effort"));
+            return new JSONObject("{\"content\":[{\"type\":\"tool_use\",\"name\":\"other\",\"input\":{\"cmd\":\"no\"}},"+
+                    "{\"type\":\"tool_use\",\"name\":\"pet_plan\",\"input\":{\"steps\":[],\"reply\":\"mew\"}}],"+
+                    "\"usage\":{\"input_tokens\":10,\"output_tokens\":5,\"cache_creation_input_tokens\":2,\"cache_read_input_tokens\":80}}");
+        });
+        JSONObject patch=settings();
+        patch.getJSONObject("llm").put("protocol","anthropic");
+        assertTrue(new JSONObject(client.configure(patch.toString())).getBoolean("hasKey"));
+        JSONObject reply=client.call("{\"kind\":\"chat\",\"messages\":[{\"role\":\"system\",\"content\":\"you are a pet\"},"+
+                "{\"role\":\"user\",\"content\":\"hello\"}]}");
+        assertTrue(reply.optBoolean("ok"));
+        assertEquals("mew",new JSONObject(reply.getString("content")).getString("reply"));
+        assertFalse(reply.toString().contains("cmd"));
+        JSONObject row=client.history().getJSONArray("rows").getJSONObject(0);
+        assertEquals(97,row.getInt("total"));
+        assertEquals(80,row.getInt("cached"));
+    }
+    @Test public void deepSeekMessagesPreservesRealtimeMode() throws Exception {
+        ModelGateway client=new ModelGateway(app,vault,(dest,key,data)->{
+            assertEquals("https://api.deepseek.com/anthropic/v1/messages",dest.toString());
+            JSONObject out=new JSONObject(new String(data,StandardCharsets.UTF_8));
+            assertEquals("disabled",out.getJSONObject("thinking").getString("type"));
+            assertFalse(out.has("output_config"));
+            return new JSONObject("{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}");
+        });
+        JSONObject patch=settings();
+        patch.getJSONObject("llm").put("protocol","anthropic").put("model","deepseek-flash")
+            .put("baseUrl","https://api.deepseek.com/anthropic");
+        assertTrue(new JSONObject(client.configure(patch.toString())).getBoolean("hasKey"));
+        assertTrue(client.call(new JSONObject(TEST).put("options",new JSONObject()
+            .put("thinking",new JSONObject().put("type","disabled"))).toString()).getBoolean("ok"));
+    }
+    @Test public void freeSignInIsPinnedAndCannotReplaceAnEditedConnection() throws Exception {
+        ModelGateway client=new ModelGateway(app,vault,(dest,key,data)->{
+            assertEquals("https://openrouter.ai/api/v1/chat/completions",dest.toString());
+            assertEquals("unit-only",key);
+            assertEquals("openrouter/free",new JSONObject(new String(data,StandardCharsets.UTF_8)).getString("model"));
+            return new JSONObject("{\"choices\":[{\"message\":{\"content\":\"hello\"}}]}");
+        });
+        int prior=client.generation();
+        client.configure(settings().toString());
+        assertNull(client.authorize("old-token",prior));
+        JSONObject approved=client.authorize("unit-only",client.generation());
+        assertTrue(approved.getJSONObject("llm").getBoolean("freeOnly"));
+        assertFalse(approved.toString().contains("unit-only"));
+        approved.getJSONObject("llm").put("model","paid");
+        assertTrue(new JSONObject(client.configure(approved.toString())).has("error"));
+        assertTrue(client.call(TEST).getBoolean("ok"));
+    }
+    @Test public void browserCallbackUsesFreshVerifierPathAndState() throws Exception {
+        RouterAuth first=new RouterAuth(), other=new RouterAuth();
+        android.net.Uri auth=first.authUrl(51234);
+        assertNull(auth.getQueryParameter("code_verifier"));
+        assertEquals("S256",auth.getQueryParameter("code_challenge_method"));
+        assertNotEquals(auth.getQueryParameter("code_challenge"),other.authUrl(51234).getQueryParameter("code_challenge"));
+        android.net.Uri callback=android.net.Uri.parse(auth.getQueryParameter("callback_url"));
+        assertEquals("localhost",callback.getHost());
+        assertEquals(51234,callback.getPort());
+        String route=callback.getPath();
+        assertNull(first.code(android.net.Uri.parse(route+"?code=fake&state=wrong")));
+        android.net.Uri valid=android.net.Uri.parse(route+"?code=demo&state="+auth.getQueryParameter("state"));
+        assertEquals("demo",first.code(valid));
+        assertNull(other.code(valid));
+    }
     @Test public void protectEndpointAndFailClosed() throws Exception {
         ModelGateway client=new ModelGateway(app,vault,(dest,key,data)->{throw new java.net.SocketTimeoutException("private");});
         JSONObject next=settings();

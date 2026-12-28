@@ -208,6 +208,19 @@ public final class MainActivity extends Activity {
         return isVisible() && hasWindowFocus() && !PetSession.screenLocked(this);
     }
 
+    private static final int SAVE_PHOTO = 7502;
+
+    boolean choosePhoto() {
+        if (!isVisible() || fileRequest != 0) return false;
+        fileRequest = SAVE_PHOTO;
+        try {
+            Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("image/jpeg").putExtra(Intent.EXTRA_TITLE,"QPet-"+System.currentTimeMillis()+".jpg");
+            startActivityForResult(picker,fileRequest);
+            return true;
+        } catch(RuntimeException ignored) { fileRequest=0;return false; }
+    }
+
     void chooseBackup(boolean exporting) {
         if (!isVisible() || fileRequest != 0) return;
         fileRequest = exporting ? BackupFiles.SAVE : BackupFiles.OPEN;
@@ -221,6 +234,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==fileRequest && request==SAVE_PHOTO){
+            fileRequest=0;
+            session.savePhoto(result==RESULT_OK && data!=null?data.getData():null);
+            return;
+        }
         if (request != fileRequest || (request != BackupFiles.OPEN && request != BackupFiles.SAVE)) return;
         fileRequest = 0;
         if (result == RESULT_OK && data != null && data.getData() != null)

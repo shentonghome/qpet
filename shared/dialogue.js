@@ -206,7 +206,32 @@
         forget(s, cleaned) ? ['slow_blink', '好，这件事以后不提啦。'] : ['head_tilt', '你想取消哪件约定呀？']
       );
     }
-    if (appointments.test(text) && /取消|不去|不用|没有了|推迟|改期/.test(text)) {
+    // A reschedule replaces the previous day; a vague postponement clears it.
+    // Prefer the date AFTER “改到” even if the previous date occurs first.
+    const update=cleaned.match(/(?:改期到?|改到|改成|推到|推迟到|延到|延期到|提前到|改为)(.*)$/);
+    const subject=cleaned.match(appointments)?.[0]||s.appointment?.event;
+    const date=(update?update[1]:cleaned).match(/今天|明天|后天|(?:下|这)?(?:周|星期)[一二三四五六日天]|\d{1,2}月\d{1,2}[日号]/)?.[0];
+    if(subject&&date&&(update||appointments.test(cleaned)&&date!=='明天')&&
+       !/取消|不去|不用|没有|如果|假如|可能|朋友|同事|他|她|是不是|吗|几号|[?？]/.test(text)){
+      const day=mind.day(t);
+      let target=day+['今天','明天','后天'].indexOf(date);
+      if(/周|星期/.test(date)){
+        const weekStart=day-(new Date(t).getDay()+6)%7;
+        target=weekStart+'一二三四五六日'.indexOf(date.slice(-1).replace('天','日'))+(date.startsWith('下')?7:0);
+        if(target<day&&!date.startsWith('这'))target+=7;
+      }else if(date.includes('月')){
+        const [month,dayOfMonth]=date.match(/\d+/g).map(Number),year=new Date(t).getFullYear();
+        let stamp=Date.UTC(year,month-1,dayOfMonth);
+        if(stamp<day*86400000)stamp=Date.UTC(year+1,month-1,dayOfMonth);
+        target=new Date(stamp).getUTCMonth()===month-1&&dayOfMonth>=1?stamp/86400000:-1;
+      }
+      if(target>=day&&target<=day+365){
+        s.appointment={day:target,event:subject,at:t};
+        mind.intent(s,t,'comfort_owner',explicit);
+        return say(['slow_blink','记下这一天啦，到时候给你加油！']);
+      }
+    }
+    if (appointments.test(text) && /取消|不去|不用|没有了|推迟|改期|延期/.test(text)) {
       if (s.appointment && text.includes(s.appointment.event)) s.appointment = null;
       return say(['slow_blink', '嗯，我不会再提醒啦。']);
     }

@@ -30,11 +30,12 @@ for(const r of [.18,.23,.26,.3,.31,.36]){
   const floor=new H.Floor(layout,r);
   assert(floor.connected());
   assert(!floor.free(bed));
-  assert(!floor.free({x:0,z:9}));
+  assert(floor.free({x:0,z:9}),'the garden now extends beyond the former fence');
+  assert(!floor.free({x:0,z:H.bounds.f+.2}));
   assert(!floor.route(initial,{x:Infinity,z:NaN}));
   for(const plot of H.plots){
     const path=floor.route(initial,plot,1.36);
-    assert(path&&H.gap(path.at(-1),plot)<1.1,'reachable outside each planting bed');
+    assert(path&&H.gap(path.at(-1),plot)<Math.max(plot.w,plot.d)*.5+r+.2,'reachable outside each planting bed to within a grid step');
   }
   for(const room of H.rooms){
     const path=floor.route(initial,{x:room.focus[0],z:room.focus[1]},.8);

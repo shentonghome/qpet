@@ -24,7 +24,8 @@ async function run(){
   const info=()=>s.gardenInfo();
   assert.deepEqual(old.gardenInfo(),info());
   assert.equal(old.state.pet.name,s.state.pet.name);
-  assert.deepEqual(info().plots.map(p=>p.ready),[true,true,false,false]);
+  assert.deepEqual(info().plots.map(p=>p.ready),[true,false,false,false,true,false,false,false,false,false]);
+  assert.deepEqual(info().plots.map(p=>p.group),['crop','crop','crop','crop','flower','flower','flower','flower','fiber','fiber']);
   const perform=(op,slot,id)=>s.gardenAct({op,slot,id});
   const ok=(...args)=>assert(perform(...args).ok,args.join(' '));
   const no=(...args)=>{
@@ -41,18 +42,19 @@ async function run(){
   t+=300000;
   assert(s.interact('feed').ok);
   assert.equal(JSON.stringify(info().stock),empty);
-  for(const invalid of [-1,.25,NaN,'1',4,null,{}])no('harvest',invalid);
+  for(const invalid of [-1,.25,NaN,'1',10,null,{}])no('harvest',invalid);
   for(const id of ['__proto__','constructor','wreath','hammock','unknown'])no('plant',3,id);
   no('craft',0,'constructor');no('craft',0,'wreath');
   assert.equal(s.gardenAct(null).ok,false);
   fail=true;no('harvest',0);fail=false;
   ok('harvest',0);no('harvest',0);
-  ok('harvest',1);no('harvest',1);
+  ok('harvest',4);no('harvest',4);
   assert.equal(info().stock.pumpkin,3);
   ok('plant',0,'carrot');no('harvest',0);
   ok('water',0);no('water',0);
   assert.equal(info().plots[0].remaining,252);
-  ok('plant',1,'daisy');ok('plant',3,'cotton');
+  no('plant',2,'daisy');no('plant',6,'cotton');no('plant',9,'carrot');
+  ok('plant',4,'daisy');ok('plant',9,'cotton');
   const at=t,config=snapshot().config;
   const restored=new LocalSession({data:snapshot(),now:()=>at+252000});
   assert.equal(restored.gardenInfo().plots[0].ready,true);
@@ -61,16 +63,16 @@ async function run(){
   assert.equal(earlier.gardenInfo().plots[0].remaining,252);
   t+=1200000;
   s.saveConfig({experience:{sound:false}});
-  for(let i=0;i<4;i++)ok('harvest',i);
+  for(const i of [0,4,8,9])ok('harvest',i);
   no('craft',0,'unknown');
   fail=true;no('craft',0,'pumpkinMeal');fail=false;
   ok('craft',0,'pumpkinMeal');ok('craft',0,'gardenMeal');ok('craft',0,'wreath');
   no('craft',0,'wreath');
   assert.equal(info().stock.daisy,3);
   assert.equal(info().stock.cotton,5);
-  ok('plant',1,'daisy');
+  ok('plant',4,'daisy');
   t+=60*86400000;
-  assert(info().plots[1].ready);ok('harvest',1);
+  assert(info().plots[4].ready);ok('harvest',4);
   const layout=H.fresh();
   const novel={id:1+Math.max(...layout.items.map(f=>f.id)),type:'hammock',x:1.35,z:7.5,q:0,color:1};
   assert(H.valid(layout,novel));
@@ -135,6 +137,6 @@ async function run(){
       assert.equal(pet.state.outfit.head,expected);
     }
   }
-  console.log('Garden: four plots, offline growth, harvest, crafting, all breeds, ordinary food, atomic meals, retained outfits, layout and backups passed.');
+  console.log('Garden: ten zoned beds, offline growth, harvest, crafting, all breeds, ordinary food, atomic meals, retained outfits, layout and backups passed.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -39,15 +39,17 @@ final class WeatherClient {
         }
         String url = "https://api.open-meteo.com/v1/forecast?latitude=" + point.getDouble("lat")
                 + "&longitude=" + point.getDouble("lon")
-                + "&current=temperature_2m,relative_humidity_2m,weather_code,is_day"
+                + "&current=temperature_2m,relative_humidity_2m,weather_code,is_day,cloud_cover,rain,showers,snowfall"
+                + ",wind_speed_10m,wind_direction_10m,wind_gusts_10m"
                 + "&timezone=auto&past_days=1&forecast_days=1"
                 + "&daily=weather_code,temperature_2m_min,temperature_2m_max,"
-                + "precipitation_probability_max,wind_speed_10m_max&hourly=precipitation_probability";
+                + "precipitation_probability_max,wind_speed_10m_max&hourly=precipitation_probability,snow_depth";
         JSONObject result = transport.get(url);
         JSONObject out = new JSONObject();
         for (String key : new String[] {"current","daily","hourly"}) {
             if (result.optJSONObject(key)!=null) out.put(key, result.getJSONObject(key));
         }
+        if (result.has("utc_offset_seconds")) out.put("utc_offset_seconds",result.optInt("utc_offset_seconds"));
         if (!out.has("current")) throw new JSONException("Empty weather");
         return out;
     }

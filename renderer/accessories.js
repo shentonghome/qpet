@@ -502,6 +502,10 @@ export class Accessories {
     a.rig.root.updateWorldMatrix(true, true);
     camera.updateMatrixWorld();
     item.update(u, a.lastPose, a.rig, camera, a, this.contact);
+    if(key==='feed'||key==='water'){
+      item.g.position.x=a.nookAt?.x||0;
+      item.g.position.z+=a.nookAt?.z||0;
+    }
   }
   dispose() {
     disposePet({ group: this.root });

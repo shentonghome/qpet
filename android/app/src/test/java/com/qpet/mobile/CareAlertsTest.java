@@ -27,6 +27,23 @@ public final class CareAlertsTest {
               .put("stats",new JSONObject().put("fullness",23).put("hydration",19))
               .put("lastTick",now).put("life",new JSONObject().put("met",12)));
     }
+    @Test public void alertsUseTheSavedLanguageAndAnOpaqueName() throws Exception{
+        String name="开心 $& 100%";
+        JSONObject home=state(1712345678901L);
+        home.getJSONObject("state").getJSONObject("pet").put("name",name);
+        java.util.Set<String> titles=new java.util.HashSet<>();
+        for(String code:new String[]{"zh-CN","en-US","ja-JP","ko-KR","es-ES","fr-FR"}){
+            home.getJSONObject("config").getJSONObject("experience").put("language",code);
+            CareSchedule data=new CareSchedule(home.toString());
+            assertTrue(titles.add(data.words.title()));
+            assertNotEquals(data.words.channel(true),data.words.channel(false));
+            assertFalse(data.words.hidden().contains(name));
+            for(String kind:new String[]{"water","feed","scoop","heal"}){
+                assertTrue(data.message(kind,false).contains(name));
+                assertTrue(data.message(kind,true).contains(name));
+            }
+        }
+    }
     @Test public void localTimeQuietHoursAndNoPhantomCare() throws Exception{
         long now=Instant.parse("2026-12-25T15:35:00Z").toEpochMilli();
         JSONObject home=state(now);

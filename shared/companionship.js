@@ -8,6 +8,20 @@
     const d = new Date(t);
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
   };
+  // Local calendar days survive midnight, DST and a change of time zone.
+  const occasions=['面试','考试','答辩','比赛','汇报','会议'];
+  function appointmentStep(s,t){
+    const p=s.appointment,hour=new Date(t).getHours();
+    if(!p||p.day!==day(t)||!occasions.includes(p.event)||hour<6||hour>=23)return;
+    if(!p.am&&hour<16)return {type:'promise',mark:'am',action:'rub',say:'今天要'+p.event+'啦，我给你加油！',emote:'✨'};
+    if(!p.pm&&hour>=18)return {type:'promise',mark:'pm',action:'head_tilt',say:'今天的'+p.event+'还顺利吗？',emote:'💕'};
+  }
+  function calendarNote(s,t){
+    const p=s.appointment;
+    if(!p||!occasions.includes(p.event)||!Number.isInteger(p.day)||p.day<day(t)||p.day>day(t)+365)return;
+    const when=['今天','明天','后天'][p.day-day(t)]||new Date(86400000*p.day).toISOString().slice(0,10);
+    return when+p.event;
+  }
   const hours = (t) => new Date(t).getHours();
   const DOGS=catalog.breeds.filter(b=>b.species==='dog').map(b=>b.id);
   const timing = { siamese: 1, british: 1.12, orange: 1.23, american: 0.77, husky: 1.13, golden: 0.72 };
@@ -152,11 +166,7 @@
     s.promises = (Array.isArray(s.promises) ? s.promises : [])
       .filter((p) => typeof p?.cue === 'string' && typeof p.action === 'string' && p.cue.length <= 24)
       .slice(-8);
-    if (
-      !['面试', '考试', '答辩', '比赛', '汇报', '会议'].includes(s.appointment?.event) ||
-      ![day(t), day(t) + 1].includes(s.appointment.day)
-    )
-      s.appointment = null;
+    if(!calendarNote(s,t))s.appointment=null;
     s.preferences = {
       quiet: !!s.preferences?.quiet,
       owner: typeof s.preferences?.owner === 'string' ? s.preferences.owner.slice(0, 12) : ''
@@ -555,6 +565,6 @@
     intentTypes,
     history, startOffer, resolveOffer, answerMotion, wish, opportunity, offerSteps,
     meeting, meetingPose, preference, coach, lessons,
-    mischief, lovieInterest
+    mischief, lovieInterest, calendarNote, appointmentStep
   };
 });

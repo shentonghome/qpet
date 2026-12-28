@@ -595,6 +595,66 @@
     const d = new Date(time);
     return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
   }
+  // Body condition is an appearance trend, separate from age and health.
+  // Accumulate observed time, never the number of feed clicks or frames.
+  // The daily exposure saturates so an idle desktop running all night
+  // cannot change shape dramatically by the next morning.
+  function bodyHistory(now,old) {
+    const safe=(n,low=-1,high=1)=>Number.isFinite(n)?clamp(n,low,high):0;
+    const live=Number.isFinite(old?.period)&&old.period<=now&&now-old.period<86400000;
+    return {
+      period:live?old.period:now,
+      hours:live?safe(old.hours,0,24):0,
+      condition:safe(old?.condition),
+      winter:safe(old?.winter)
+    };
+  }
+  function physique(state) {
+    const history=state?.life?.body;
+    const percent=v=>Math.round(50+50*clamp(Number.isFinite(v)?v:0,-1,1));
+    const conditionPct=percent(history?.condition),coatPct=percent(history?.winter);
+    return {
+      condition:conditionPct<=38?'lean':conditionPct>=62?'round':'fit',
+      conditionPct,
+      coat:coatPct<=38?'soft':coatPct>=62?'deep':'classic',
+      coatPct,
+      season:coatPct<=38?'light':coatPct>=62?'plush':'normal'
+    };
+  }
+  function trackBody(state,now,hours,climate) {
+    if(!state.life||!(hours>0)||hours>24)return;
+    if(climate?.preview)climate=null;
+    const life=state.life;
+    // A 24-hour observation window starts with the first check-in. A
+    // midnight, time-zone change or time rollback never grants two days.
+    if(now<life.body?.period)return;
+    if(!life.body?.period||now-life.body.period>=86400000)life.body=bodyHistory(now,life.body);
+    const b=life.body;
+    const from=b.hours;
+    // Only a short sample of a gap with no observations is meaningful.
+    b.hours=Math.min(24,from+Math.min(hours,.35));
+    const exposure=Math.exp(-from/2.8)-Math.exp(-b.hours/2.8);
+    const current=state.behavior?.actionId||state.activity;
+    const moving=climate?.world&&climate.at?.goal;
+    const active=!!moving||['wander','run','play','come','pom','pounce','chase','hop','dance','stalk','bat_ball'].includes(current);
+    const recent=key=>Math.max(0,1-Math.abs(now-(life.lastCare?.[key]||0))/7200000);
+    const asleep=!!state.sleeping;
+    const appetite=clamp(((state.stats?.fullness??71)-71)/29,-.91,.91);
+    const effort=asleep?0:Math.max(active?.59:0,recent('play')*.54);
+    const target=clamp(appetite+.129*recent('feed')+(asleep?.059:0)-effort,-1,1);
+    b.condition+=(target-b.condition)*(1-Math.exp(-.248*exposure));
+    // Use only the current indoor/outdoor warmth. No temperature, location
+    // or activity log is retained in the save or shared with the model.
+    const room=Number.isFinite(state.roomC)?clamp(state.roomC,10,36):23;
+    const p=climate?.world&&climate.at;
+    const outside=p&&p.z>3.6;
+    const coldAir=Number.isFinite(climate?.tempC)?clamp(climate.tempC,-28,48):room;
+    let warmth=room+(coldAir-room)*(outside?.83:p&&climate.open?.19:0);
+    if(p&&!outside&&climate.fire)warmth+=1.9;
+    if(asleep&&state.blanket)warmth+=2.3;
+    const thermal=clamp((23-warmth)/8,-1,1);
+    b.winter+=(thermal-b.winter)*(1-Math.exp(-.205*exposure));
+  }
   function newLife(now) {
     return {
       met: now,
@@ -607,6 +667,7 @@
       exchanges: [],
       touches: {},
       memories: [],
+      body: bodyHistory(now),
       firsts: {},
       lastCare: {},
       daily: {},
@@ -632,6 +693,7 @@
       life.daysTogether = Math.max(1, Math.floor(Number(old.daysTogether) || 1));
       life.lastVisit = Number(old.lastVisit) || calendarDay(life.met);
       if (Number.isFinite(old.bond)) life.bond = Math.max(0, Math.floor(old.bond));
+      life.body=bodyHistory(now,old.body);
       life.exchanges = mind.history(old.exchanges,now);
       for (const k of Object.keys(PARTS))
         life.touches[k] = clamp(Number(old.touches && old.touches[k]) || 0, 0, 1e7);
@@ -645,6 +707,8 @@
     for (const key of [
       'feed',
       'water',
+      'ownFeed',
+      'ownWater',
       'bathe',
       'heal',
       'scoop',
@@ -686,6 +750,7 @@
       days,
       stage,
       size,
+      physique: physique(state),
       bond,
       trust,
       level: 1 + Math.floor(bond / 10),
@@ -2649,7 +2714,7 @@
     if (state.recentEvents.length > 16) state.recentEvents.shift();
   }
 
-  function applyDecay(state, now) {
+  function applyDecay(state, now, climate) {
     now = now || Date.now();
     if (!state.lastTick) state.lastTick = now;
     let dt = (now - state.lastTick) / 3600000;
@@ -2657,6 +2722,7 @@
       state.lastTick = now;
       return { dt: 0, becameSick: false, recovered: false, bad: false, badReasons: [] };
     }
+    trackBody(state,now,dt,climate);
     dt = Math.min(dt, 36);
     state.lastTick = now;
     const s = state.stats;
@@ -3714,6 +3780,7 @@
     PARTS,
     NAMES,
     lifeSummary,
+    physique,
     visit,
     recordCare,
     touchResponse,

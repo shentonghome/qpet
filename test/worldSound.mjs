@@ -4,8 +4,9 @@ import {PetSound} from '../renderer/sound.js';
 import {effectsGain,outputBus,purrBus} from '../renderer/mix.js';
 const platform=(await import('../shared/platform.js')).default??globalThis.QPetPlatform;
 const prefs=platform.preferences({volume:100,quietNight:false});
-const surfaces=['wood','grass','stone','fabric','sand','tile'];
-const jobs=['build','store','turn','paint','finish','plant','water','harvest','weave','cook','wear','serve','bounce'];
+const surfaces=['wood','grass','stone','fabric','sand','tile','snow','damp'];
+const jobs=['build','store','turn','paint','finish','plant','water','harvest','weave','cook','wear','serve','bounce',
+  'throw','disc','chirpToy','fetchDrop'];
 function meter(samples,trim=1){
   let peak=0,sum=0,edge=0,prev=0;
   for(const x of samples){
@@ -96,6 +97,11 @@ if(typeof window==='undefined'){
   }
   assert.ok(edge.catgrass>edge.catsand&&edge.catsand>edge.catfabric);
   assert.ok(edge.dogtile>edge.dogfabric*2&&edge.dogwood>edge.dogfabric*2);
+  assert.ok(edge.dogsnow<edge.dogstone&&edge.catsnow<edge.catgrass);
+  const print=play('step',{surface:'grass',snow:2,wet:.89});
+  assert.ok([...sound.worldSounds.cache].some(([name,clip])=>name.includes('/snow/')&&clip.getChannelData(0)===print.samples));
+  const splash=play('step',{surface:'stone',snow:0,wet:.51});
+  assert.ok([...sound.worldSounds.cache].some(([name,clip])=>name.includes('/damp/')&&clip.getChannelData(0)===splash.samples));
   const near=play('step',{pan:-.86,distance:2}),far=play('step',{pan:.86,distance:16});
   assert.ok(near.pan<-.5&&far.pan>.5&&near.rms>far.rms*3);
   assert.ok(play('step',{stealth:true}).rms<.35*near.rms);
@@ -174,8 +180,9 @@ if(typeof window==='undefined'){
   const heard=[],ui={foley:(kind,opts)=>heard.push([kind,opts?.surface]),toast(){}};
   const world={setLayout(){},position(){},select(){},pick:()=>edit.selection,homePoint:(x,z)=>({x:x/10,z:z/10})};
   const edit=Object.assign(Object.create(Decorate.prototype),{
-    ui,world,open:true,areaId:0,history:[],draft:{items:[],floor:0,walls:0},
-    freeSpot:f=>f,select(f){this.selection=f;},tab(){},$:()=>({}),fits:()=>true
+    ui,world,open:true,areaId:0,history:[],redo:[],draft:{items:[],stored:[],floor:0,walls:0},
+    home:{walk:{at:{x:0,z:.4},space:{radius:.36}}},
+    select(f){this.selection=f;},tab(){},$:()=>({hidden:true})
   });
   edit.add('table');edit.turn();edit.paint('color',1);edit.paint('color',1);
   const pad={setPointerCapture(){}};
@@ -188,7 +195,9 @@ if(typeof window==='undefined'){
     pad.onpointerup({...e,type});
   }
   drag('pointercancel',6);drag('pointerup',8);
-  edit.fits=()=>false;drag('pointerup',10);
+  const check=edit.problem;
+  edit.problem=()=> 'occupied';drag('pointerup',10);
+  edit.problem=check;
   edit.store();edit.add('rug');edit.undo();
   edit.add('ball');edit.add('litter');
   edit.freeSpot=()=>null;edit.add('bed');

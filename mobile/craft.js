@@ -165,6 +165,40 @@ export class Craft{
     const g=cached('pot'+taper+':'+n,()=>new T.CylinderGeometry(.5*taper,.5,1,n));
     this.cast(g,x,y,z,w,h,d,col,rx,ry,rz);
   }
+  // Closed, slightly cupped blades keep the edge visible from both above
+  // and below. Only four unit meshes are cached, never a size or a seed.
+  blade(from,to,up,width,tint,form='leaf'){
+    const g=cached('blade-'+form,()=>{
+      const positions=[],indices=[],n=6,sections=6;
+      for(let k=0;k<=sections;k++){
+        const t=k/sections,s=Math.sin(t*Math.PI);
+        const radius=Math.max(.012,form==='petal'?Math.pow(s,.51)*(.48+.75*t):
+          form==='rush'?Math.pow(s,.65)*(1.28-t):form==='fan'?Math.pow(s,.39):Math.pow(s,.72));
+        for(let j=0;j<n;j++){
+          const a=j*TAU/n,x=.5*radius*Math.cos(a);
+          const bend=form==='petal'?-.081*s:form==='rush'?.17*s:.082*s;
+          const y=bend+.037*Math.sin(a)*radius+Math.abs(x)*(form==='petal'?.17:.106);
+          positions.push(x,y,t);
+          if(!k)continue;
+          const v=(k-1)*n+j,w=(k-1)*n+(j+1)%n;
+          indices.push(v,w,v+n,w,w+n,v+n);
+        }
+      }
+      const g=new T.BufferGeometry();
+      g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+      g.setIndex(indices);g.computeVertexNormals();
+      return g;
+    });
+    const z=new T.Vector3(to[0]-from[0],to[1]-from[1],to[2]-from[2]),length=z.length();
+    if(length<.0001)return;
+    z.normalize();
+    const x=new T.Vector3(...up).cross(z);
+    if(x.lengthSq()<.0001)x.set(1,0,0).cross(z);
+    x.normalize();
+    const y=new T.Vector3().crossVectors(z,x);
+    const rot=new T.Quaternion().setFromRotationMatrix(matrix.makeBasis(x,y,z));
+    this.cast(g,...from,width,length,length,tint,0,0,0,0,rot);
+  }
   stick(a,b,r,col){
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2],len=Math.hypot(dx,dy,dz);
     if(len<.00001)return;

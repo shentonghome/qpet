@@ -23,6 +23,20 @@ import org.json.JSONObject;
  */
 final class PetSession {
     private final Context app;
+    private byte[] pendingPhoto;
+    void savePhoto(Uri uri) {
+        byte[] image=pendingPhoto;
+        pendingPhoto=null;
+        if(uri==null||image==null||!"content".equals(uri.getScheme()))return;
+        new Thread(()->{
+            try(java.io.OutputStream out=app.getContentResolver().openOutputStream(uri,"wt")){
+                if(out==null)throw new java.io.IOException();
+                out.write(image);
+            } catch(java.io.IOException|RuntimeException failed){
+                ui.post(()->transferMessage(false));
+            }
+        },"QPetPhoto").start();
+    }
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final SharedPreferences prefs;
     private final MutableContextWrapper context;
@@ -53,7 +67,8 @@ final class PetSession {
     private boolean locked, recovered;
     private volatile String incoming;
     private boolean transferring;
-    private boolean querying, updating;
+    private boolean querying, updating, checkingVersion;
+    private RouterAuth pendingAuth;
     private final ReleaseClient updates;
 
     static PetSession get(Context context) {
@@ -132,7 +147,7 @@ final class PetSession {
             snapshot=text;
             return true;
         } catch(Exception unavailable) {
-            ui.post(()->Toast.makeText(app,"小窝没有保存成功，请检查设备解锁状态和可用空间。",Toast.LENGTH_LONG).show());
+            ui.post(()->Toast.makeText(app,R.string.save_failed,Toast.LENGTH_LONG).show());
             return false;
         }
     }
@@ -276,12 +291,12 @@ final class PetSession {
 
     void enter(MainActivity owner, ViewGroup room) {
         if(locked) {
-            new android.app.AlertDialog.Builder(owner).setTitle("已保留原存档")
-                .setMessage("小窝暂时无法读取。请先解锁设备或更新应用，原有数据不会被覆盖。")
-                .setCancelable(false).setPositiveButton("关闭",(d,w)->owner.finish()).show();
+            new android.app.AlertDialog.Builder(owner).setTitle(R.string.save_protected)
+                .setMessage(R.string.save_unreadable)
+                .setCancelable(false).setPositiveButton(R.string.close,(d,w)->owner.finish()).show();
             return;
         }
-        if(recovered) Toast.makeText(owner,"已从上一次保存的进度恢复小窝。",Toast.LENGTH_LONG).show();
+        if(recovered) Toast.makeText(owner,R.string.save_recovered,Toast.LENGTH_LONG).show();
         activity = owner;
         if (overlay != null) {
             parked = overlay;
@@ -410,9 +425,12 @@ final class PetSession {
     }
 
     private void setPaused(boolean value) {
+        boolean resuming=paused&&!value;
         paused = value;
-        if(!value)care.foreground(snapshot);
-        else if(!locked&&!"null".equals(snapshot))care.background(snapshot,overlay!=null||parked!=null);
+        // Attaching to the overlay and its first screen-state callback can both
+        // request a resume. Remount the view, but cancel care jobs only once.
+        if(resuming)care.foreground(snapshot);
+        if(value&&!locked&&!"null".equals(snapshot))care.background(snapshot,overlay!=null||parked!=null);
         if (value || overlay != null) tilt.enable(false);
         if (web != null && !value) web.onResume();
         refresh();
@@ -509,6 +527,42 @@ final class PetSession {
         return ready() && !paused && overlay==null && activity!=null && activity.isVisible();
     }
 
+    private void authorizeRouter(int id,String mode) {
+        if("cancel".equals(mode)){
+            if(pendingAuth!=null)pendingAuth.cancel();
+            pendingAuth=null;
+            return;
+        }
+        if(!inRoom()||pendingAuth!=null){hostResult(id,null);return;}
+        try{
+            if(new JSONObject(model.config()).optBoolean("hasKey")&&!"replace".equals(mode)){
+                hostResult(id,null);return;
+            }
+        }catch(JSONException unavailable){hostResult(id,null);return;}
+        int original=model.generation();
+        WebView owner=web;
+        RouterAuth flow=pendingAuth=new RouterAuth();
+        String language=java.util.Locale.getDefault().getLanguage();
+        new Thread(()->{
+            String key=flow.connect(url->ui.post(()->{
+                if(owner!=web||flow!=pendingAuth||!inRoom()){flow.cancel();return;}
+                try{activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,url));}
+                catch(RuntimeException unavailable){flow.cancel();}
+            }),language);
+            ui.post(()->{
+                JSONObject reply=null;
+                if(flow==pendingAuth){
+                    pendingAuth=null;
+                    if(key!=null&&web==owner&&!locked){
+                        try{reply=model.authorize(key,original);}
+                        catch(Exception ignored){ /* never expose credentials in renderer errors */ }
+                    }
+                }
+                if(web==owner)hostResult(id,reply);
+            });
+        },"QPet browser approval").start();
+    }
+
     private void requestUpdate(int id,String op) {
         if ("cancel".equals(op)) {
             updates.cancel();
@@ -516,6 +570,23 @@ final class PetSession {
             return;
         }
         if (!inRoom() || op==null) { hostResult(id,null); return; }
+        if ("probe".equals(op)) {
+            if (checkingVersion || updating) { hostResult(id,null); return; }
+            // Discovery never touches the trusted installer or the user's download.
+            checkingVersion=true;
+            WebView owner=web;
+            new Thread(() -> {
+                JSONObject info=null;
+                try { info=new ReleaseClient(app).checkRelease(); }
+                catch (Exception unavailable) { /* Retry later in the foreground. */ }
+                final JSONObject result=info;
+                ui.post(() -> {
+                    checkingVersion=false;
+                    if (web==owner && web!=null) hostResult(id,result);
+                });
+            },"QPet version").start();
+            return;
+        }
         String path=null;
         switch(op) {
             case "home":path="";break;
@@ -640,6 +711,8 @@ final class PetSession {
         if(pageCheck!=null)ui.removeCallbacks(pageCheck);
         pageCheck=null;
         updates.cancel();
+        if(pendingAuth!=null)pendingAuth.cancel();
+        pendingAuth=null;
         tilt.enable(false);
         if (web != null) {
             detach();
@@ -691,6 +764,16 @@ final class PetSession {
                 }
                 return n;
             } catch(RuntimeException unavailable){return 0;}
+        }
+        @JavascriptInterface public void exportPhoto(String data) {
+            if(data==null||data.length()>5*1024*1024||!ready())return;
+            try {
+                byte[] jpeg=android.util.Base64.decode(data,android.util.Base64.NO_WRAP);
+                if(jpeg.length<8||jpeg[0]!=(byte)255||jpeg[1]!=(byte)216||jpeg[2]!=(byte)255)return;
+                ui.post(()->{
+                    if(inRoom()&&activity.choosePhoto())pendingPhoto=jpeg;
+                });
+            } catch(IllegalArgumentException ignored) { }
         }
         @JavascriptInterface public void exportBackup(String data) {
             if(data==null || data.length()>4*1024*1024 || !ready())return;
@@ -762,6 +845,7 @@ final class PetSession {
         }
 
         @JavascriptInterface public void update(int id,String op) { ui.post(() -> requestUpdate(id,op)); }
+        @JavascriptInterface public void authorizeRouter(int id,String mode){ui.post(()->PetSession.this.authorizeRouter(id,mode));}
         @JavascriptInterface public String modelConfig(){ return model.config(); }
         @JavascriptInterface public String saveModel(String patch){ return model.configure(patch); }
         @JavascriptInterface public void modelRequest(int id,String request) {

@@ -55,11 +55,16 @@ final class ModelGateway {
         return fallback;
     }
 
-    private static URI endpoint(String base) throws Exception {
+    private static final String FREE_HOST="https://openrouter.ai/api/v1";
+    private static final String FREE_MODEL="openrouter/free";
+
+    private static URI endpoint(String base,boolean claude) throws Exception {
         URI url=new URI(base);
         if(!"https".equalsIgnoreCase(url.getScheme())||url.getHost()==null||
                 url.getUserInfo()!=null||url.getRawFragment()!=null||url.getRawQuery()!=null||
                 url.getPort()>65535||url.getPort()==0||base.length()>300)throw new IllegalArgumentException();
+        if(claude)return new URI(base.endsWith("/messages")?base:
+                base+(base.endsWith("/v1")?"/messages":"/v1/messages"));
         return new URI(base.endsWith("/chat/completions")?base:base+"/chat/completions");
     }
 
@@ -74,6 +79,8 @@ final class ModelGateway {
             return new JSONObject().put("llm",new JSONObject()
                     .put("enabled",settings.optBoolean("enabled"))
                     .put("configured",settings.optBoolean("configured")||prefs.contains("connection")&&settings.length()==0)
+                    .put("protocol",settings.optString("protocol","openai"))
+                    .put("freeOnly",settings.optBoolean("freeOnly"))
                     .put("model",settings.optString("model","gpt-4o-mini"))
                     .put("baseUrl",settings.optString("baseUrl","https://api.openai.com/v1"))
                     .put("resonance",settings.optString("resonance","natural"))
@@ -85,14 +92,30 @@ final class ModelGateway {
         } catch(Exception ignored){return "{}";}
     }
 
-    synchronized String configure(String text) {
+    synchronized String configure(String text) { return configure(text,false); }
+
+    synchronized JSONObject authorize(String key,int expected) throws Exception {
+        if(generation!=expected || key==null || key.trim().length()<8 || key.length()>4096)return null;
+        JSONObject patch=new JSONObject(config());
+        patch.getJSONObject("llm").put("baseUrl",FREE_HOST).put("model",FREE_MODEL)
+                .put("protocol","openai").put("enabled",true).put("effort","auto");
+        patch.put("modelKey",key);
+        return new JSONObject(configure(patch.toString(),true));
+    }
+    synchronized int generation(){return generation;}
+
+    private String configure(String text,boolean authorized) {
         if(text==null||text.length()>12000)return failed("模型配置过长").toString();
         try {
             JSONObject patch=new JSONObject(text), l=patch.getJSONObject("llm");
             String base=l.optString("baseUrl").trim().replaceAll("/+$","");
             String name=l.optString("model").trim();
             boolean enabled=l.optBoolean("enabled");
-            if(enabled||!base.isEmpty())endpoint(base);
+            String protocol=choice(l.optString("protocol",settings.optString("protocol")),"openai","anthropic");
+            boolean freeOnly=authorized||settings.optBoolean("freeOnly")&&!patch.has("modelKey");
+            if(freeOnly&&(!FREE_HOST.equals(base)||!FREE_MODEL.equals(name)||!"openai".equals(protocol)))
+                return failed("授权的免费连接只能使用免费路由，更换服务请另填密钥").toString();
+            if(enabled||!base.isEmpty())endpoint(base,"anthropic".equals(protocol));
             if(name.length()>120||enabled&&name.isEmpty())return failed("请检查模型名").toString();
             String old=settings.optString("key","");
             boolean changed=!base.equals(settings.optString("baseUrl","https://api.openai.com/v1"));
@@ -103,6 +126,7 @@ final class ModelGateway {
             boolean configured=settings.optBoolean("configured")||enabled||!key.isEmpty()||changed||
                     !name.equals(settings.optString("model","gpt-4o-mini"));
             JSONObject next=new JSONObject().put("enabled",enabled).put("baseUrl",base).put("key",key)
+                .put("protocol",protocol).put("freeOnly",freeOnly)
                 .put("model",name).put("configured",configured)
                 .put("resonance",choice(l.optString("resonance",settings.optString("resonance")),"natural","light","deep"))
                 .put("effort",choice(l.optString("effort",settings.optString("effort")),"auto","default","none","low","medium","high"))
@@ -133,6 +157,20 @@ final class ModelGateway {
                                       String limitName,boolean plain) throws Exception {
         int max=Math.min(4096,cfg.optInt("contextSize",8192)/2);
         int limit=number(req,"limit","test".equals(kind)?64:384,32,max);
+        if("anthropic".equals(cfg.optString("protocol"))){
+            JSONObject body=ClaudeMessages.request(cfg,kind,messages,limit);
+            JSONObject options=plain?null:req.optJSONObject("options");
+            JSONObject thinking=options==null?null:options.optJSONObject("thinking");
+            if(thinking!=null&&cfg.optString("model").matches("(?i)deepseek-(?:flash|v4-).*")
+                    &&"api.deepseek.com".equalsIgnoreCase(endpoint(cfg.getString("baseUrl"),true).getHost())){
+                String mode=choice(thinking.optString("type"),"","disabled","enabled");
+                if(!mode.isEmpty())body.put("thinking",new JSONObject().put("type",mode));
+                String effort=choice(options.optString("reasoning_effort"),"","low","high");
+                if("enabled".equals(mode)&&!effort.isEmpty())
+                    body.put("output_config",new JSONObject().put("effort",effort));
+            }
+            return body;
+        }
         JSONObject body=new JSONObject().put("model",cfg.getString("model")).put("messages",messages)
                 .put(limitName,limit).put("stream",false);
         if(!plain) {
@@ -174,7 +212,10 @@ final class ModelGateway {
             JSONArray messages=req.getJSONArray("messages");
             if(messages.length()==0||messages.length()>12)return failed("消息数量无效");
             if(limitName==null)limitName=req.optBoolean("modern")?"max_completion_tokens":"max_tokens";
-            URI dest=endpoint(cfg.getString("baseUrl"));
+            boolean claude="anthropic".equals(cfg.optString("protocol"));
+            if(cfg.optBoolean("freeOnly")&&(claude||!FREE_HOST.equals(cfg.getString("baseUrl"))||
+                    !FREE_MODEL.equals(cfg.getString("model"))))return failed("连接已取消");
+            URI dest=endpoint(cfg.getString("baseUrl"),claude);
             for(int pass=0;pass<2;pass++){
                 JSONObject json=payload(req,cfg,kind,messages,limitName,plain);
                 long stamp=System.currentTimeMillis();
@@ -186,6 +227,7 @@ final class ModelGateway {
                 JSONObject answer=null;
                 try {
                     answer=transport.post(dest,cfg.optString("key",""),json.toString().getBytes(StandardCharsets.UTF_8));
+                    if(claude&&!answer.has("http"))answer=ClaudeMessages.result(answer);
                 } finally {
                     usage.record(stamp,cfg,kind,answer==null?null:answer.optJSONObject("usage"));
                 }
@@ -196,7 +238,7 @@ final class ModelGateway {
                     int status=answer.getInt("http");
                     // Retry only a named unsupported generation parameter. A
                     // timeout, auth failure or rate limit must never be replayed.
-                    if(pass==0&&(status==400||status==422)) {
+                    if(!claude&&pass==0&&(status==400||status==422)) {
                         String rejected=answer.optString("unsupported");
                         if(limitName.equals(rejected)){
                             limitName="max_tokens".equals(limitName)?"max_completion_tokens":"max_tokens";
@@ -261,7 +303,10 @@ final class ModelGateway {
             http.setUseCaches(false);
             http.setRequestMethod("POST");
             http.setRequestProperty("Content-Type","application/json; charset=utf-8");
-            if(!key.isEmpty())http.setRequestProperty("Authorization","Bearer "+key);
+            if(destination.getPath().endsWith("/messages")){
+                http.setRequestProperty("anthropic-version","2023-06-01");
+                if(!key.isEmpty())http.setRequestProperty("x-api-key",key);
+            }else if(!key.isEmpty())http.setRequestProperty("Authorization","Bearer "+key);
             http.setDoOutput(true);
             http.setFixedLengthStreamingMode(body.length);
             try(OutputStream stream=http.getOutputStream()){stream.write(body);}

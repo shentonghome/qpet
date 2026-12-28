@@ -8,14 +8,25 @@ export function createFitting(canvas) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.06;
-  renderer.setSize(360,414,false);
   lightProps(scene);
   let pet,yaw=0,drag,key;
+  let drawnDpr=0;
   function draw() {
+    const dpr=window.devicePixelRatio||1;
+    if(drawnDpr!==dpr){
+      // The fitting card has a fixed aspect, but the monitor can change.
+      drawnDpr=dpr;
+      renderer.setDrawingBufferSize(360,414,Math.max(1,Math.min(2,dpr)));
+    }
     camera.position.set(10*Math.sin(yaw),3.1,10*Math.cos(yaw));
     camera.lookAt(0,2,.3);
     renderer.render(scene,camera);
   }
+  const refresh=()=>{if(pet)draw();};
+  const observer=new ResizeObserver(refresh);
+  try{observer.observe(canvas,{box:'device-pixel-content-box'});}
+  catch{observer.observe(canvas);}
+  window.addEventListener('resize',refresh);
   canvas.onpointerdown=e=>{
     if(!e.isPrimary||e.button!==0)return;
     drag={id:e.pointerId,x:e.clientX,yaw};
@@ -57,6 +68,8 @@ export function createFitting(canvas) {
     },
     clear,
     dispose(){
+      observer.disconnect();
+      window.removeEventListener('resize',refresh);
       canvas.removeEventListener('touchmove',turn);
       canvas.onpointerdown=canvas.onpointermove=canvas.onlostpointercapture=canvas.onkeydown=null;
       clear();renderer.dispose();

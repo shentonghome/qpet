@@ -110,6 +110,16 @@ assert.equal(trail.mesh.count,24);
 assert.ok(trail.marks.every(m=>m.dog&&m.snow>0));
 trail.update(layout,actor,walk,.01,{edit:true},view);
 assert.ok(!trail.mesh.visible);
+trail.reset();view.day.wet=false;view.day.snow=false;
+view.snowDepth=2;view.snowFall=0;walkTo(8,24);
+assert.ok(trail.marks.some(m=>m.snow>0));
+trail.update(layout,actor,walk,25,{},view);
+assert.ok(trail.mesh.visible);
+view.snowFall=4;trail.update(layout,actor,walk,8,{},view);
+assert.ok(!trail.mesh.visible);
+view.snowDepth=0;view.snowFall=0;view.moisture=.52;walkTo(5,24);
+assert.ok(trail.mesh.visible&&trail.marks.every(m=>!m.snow));
+view.moisture=0;
 trail.dispose();assert.equal(parent.children.length,0);
 
 for(const [id,type,duration,breed] of [
@@ -141,26 +151,30 @@ for(const [id,type,duration,breed] of [
   scene.dispose();assert.equal(parent.children.length,0);
 }
 
-// Sweep the bird's mesh through the actual tea-room sill, centre post,
-// adjacent mullion and horizontal rail, including interrupted takeoffs.
+// Check the real bird against all four building elevations. The inward
+// normal and opening width are shared with the actual window trim.
 const point=new T.Vector3();
-for(const shooAt of [3.11,6.6,8.4]){
+const openings=[...new Map(H.windows.map(s=>[s.nx+','+s.nz,s])).values()];
+assert.equal(openings.length,4);
+for(const sill of openings)for(const shooAt of [3.11,6.6,8.4]){
   const scene=makeStory('sill',parent,mats,layout,actor,walk,site('table').id);
   const bird=parent.children[0].children[0];
   for(const start of [1.215,shooAt]){
     for(let frame=0;frame<60;frame++){
       const elapsed=start+frame/60;
-      scene.update({elapsed,shooAt});
-      bird.updateMatrixWorld(true);
+      scene.update({elapsed,shooAt,sill});
+      parent.updateMatrixWorld(true);
       bird.traverse(o=>{
         if(!o.isMesh)return;
         const vertices=o.geometry.attributes.position;
-        for(let i=0;i<vertices.count;i+=3){
+        for(let i=0;i<vertices.count;i++){
           const {x,y,z}=point.fromBufferAttribute(vertices,i).applyMatrix4(o.matrixWorld);
-          const dx=Math.abs(x+6);
-          if(x>=-6.135&&x<=-5.773&&y<1.0915||
-             dx<.08&&(Math.abs(z-1.73)<.0265||Math.abs(y-1.702)<.0245)||
-             dx<.06&&Math.abs(z-1.11774)<.0175)assert.fail('dove crossed window trim at '+elapsed);
+          const normal=(x-sill.x)*sill.nx+(z-sill.z)*sill.nz+.15;
+          const side=Math.abs((z-sill.z)*sill.nx-(x-sill.x)*sill.nz);
+          if(normal>=-.135&&normal<=.227&&y<sill.y-.0005||
+             Math.abs(normal)<.08&&(side<.0265||Math.abs(y-1.702)<.0245)||
+             Math.abs(normal)<.06&&Math.abs(side-sill.w*.242)<.0175)
+            assert.fail('dove crossed window trim '+JSON.stringify({elapsed,normal,side,y,sill}));
         }
       });
     }

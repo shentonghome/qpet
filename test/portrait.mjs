@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import H from '../shared/habitat.js';
 import platform from '../shared/platform.js';
-import {FrameBudget,SurfaceFrames,styleFor,overlayRatio,overlayCadence} from '../renderer/frameBudget.js';
+import {FrameBudget,SurfaceFrames,styleFor,overlayRatio,overlayCadence,reflexInMotion} from '../renderer/frameBudget.js';
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
-import {portraitSamples} from '../renderer/portraitLens.js';
+import {PortraitLens,portraitSamples} from '../renderer/portraitLens.js';
 import * as T from '../renderer/three.js';
 
 const upgrade=platform.preferences({quality:'fine'});
@@ -22,15 +22,28 @@ for(const [w,h] of [[88,112],[148,192],[255,342],[1200,2600]]){
     const values=['battery','auto','fine','ultra'].map(q=>overlayRatio(w,h,dpr,q));
     assert.deepEqual(values,values.slice().sort((a,b)=>a-b));
     assert(values.every(k=>k>0&&k<=dpr));
-    assert(w*h*values[1]**2<=90000.1);
-    assert(w*h*values[3]**2<=240000.1);
+    assert(w*h*values[1]**2<=116000.1);
+    assert(w*h*values[3]**2<=254000.1);
     assert.equal(overlayRatio(w,h,dpr,'ultra',true),values[0]);
   }
 }
 assert(overlayCadence('auto','sleep')<overlayCadence('auto','sit'));
 assert(overlayCadence('auto','sit')<overlayCadence('auto','walk'));
 assert(overlayCadence('auto','sit',false,true)>overlayCadence('auto','sit'));
-assert.equal(overlayCadence('auto','sleep',true),30);
+assert.equal(overlayCadence('auto','sleep',true),60);
+assert.equal(overlayCadence('auto','run'),30);
+assert(reflexInMotion({now:11,nextBlink:11.04}));
+assert(reflexInMotion({now:11,earStart:[10.91,-1]}));
+assert(!reflexInMotion({now:11,nextBlink:13,earStart:[-1,-1]}));
+for(const dpr of [1,1.25,1.5,2,3,4])for(const room of [false,true]){
+  for(const [w,h,mobile] of [[385,854,true],[940,430,true],[1100,1600,true],[1440,874,false],[380,400,false]]){
+    const levels=['battery','auto','fine','ultra'].map(q=>stagePixelRatio(w,h,dpr,mobile,q,room));
+    assert.deepEqual(levels,[...levels].sort((a,b)=>a-b));
+    assert(levels[3]**2*w*h<=9200001);
+  }
+}
+assert(stagePixelRatio(390,844,3,true)>2.5);
+assert(stagePixelRatio(380,392,1,false)>=2);
 assert(overlayCadence('ultra','run',false,true,true)<overlayCadence('ultra','run'));
 const budget=new FrameBudget();
 budget.begin('pet','auto');
@@ -52,7 +65,7 @@ const cancel=key=>jobs.delete(key);
 const host={setTimeout:after,clearTimeout:cancel,requestAnimationFrame:fn=>after(fn,1000/120),
   cancelAnimationFrame:cancel,performance:{now:()=>now}};
 const frames=new SurfaceFrames(t=>{draws++;frames.next(10,t);},host);
-for(let i=0;i<120000;i++){
+for(let i=0;i<330000&&draws<60000;i++){
   if(i%913===0){
     frames.cancel();
     assert.equal(jobs.size,0);
@@ -68,7 +81,33 @@ for(let i=0;i<120000;i++){
 }
 frames.cancel();
 assert.equal(jobs.size,0);
-assert(draws>59000&&draws<63000&&now>3600000);
+assert.equal(draws,60000);
+assert(now>5400000&&now<=6000000);
+// Use a vsync grid instead of a setTimeout approximation. Timers can
+// be late by up to 4ms; this must not turn 30Hz into 20Hz.
+for(const refresh of [60,90,120]){
+  const tick=1000/refresh;
+  host.requestAnimationFrame=fn=>after(fn,(Math.floor(now/tick+.0001)+1)*tick-now);
+  host.setTimeout=(fn,d)=>after(fn,d+3.9);
+  for(const target of [6,12,15,30,60]){
+    now=0;
+    const seen=[];
+    const loop=new SurfaceFrames(t=>{seen.push(t);loop.next(target,t);},host);
+    loop.soon();
+    while(seen.length<target*120+1){
+      assert.equal(jobs.size,1);
+      const [k,j]=jobs.entries().next().value;
+      jobs.delete(k);now=j.at;j.fn(now);
+    }
+    loop.cancel();
+    assert(Math.abs(seen.at(-1)-seen[0]-120000)<tick+.1);
+    for(let i=1;i<seen.length;i++){
+      const diff=seen[i]-seen[i-1];
+      assert(diff>0&&Math.abs(diff-1000/target)<tick+.01);
+      if(target===30)assert(Math.abs(diff-1000/30)<.1);
+    }
+  }
+}
 assert(daylight('rain',14).wet);
 assert(daylight('雪',13).snow);
 assert(daylight('',17).dusk);
@@ -81,8 +120,32 @@ assert.equal(portraitSamples([4,2],440,640,false,false),4);
 assert.equal(portraitSamples([2],440,640,false,false),2);
 assert.equal(portraitSamples([],440,640,false,false),0);
 assert.equal(portraitSamples([4,2],900,1100,true,false),2);
-assert.equal(portraitSamples([4,2],900,1100,true,true),0);
+assert.equal(portraitSamples([4,2],900,1100,true,true),2);
 assert.equal(portraitSamples([4,2],2560,1600,false,false),0);
+
+// Resolve in the existing colour sample. Even on a single-sample floating
+// point attachment, a one-pixel highlight must retain a majority of its light.
+{
+  const gl={getInternalformatParameter:()=>[4,2]};
+  const lens=new PortraitLens({capabilities:{isWebGL2:true},extensions:{has:()=>true},getContext:()=>gl});
+  for(const [w,h,rich,mobile,samples] of [
+    [744,828,true,false,4], [1302,1449,true,false,2], [1280,2771,true,true,0],
+    [1550,3354,true,true,0], [1550,3354,false,true,0], [744,828,true,false,4]
+  ]){
+    lens.resize(w,h,rich,mobile,false);
+    assert.equal(lens.frame.samples,samples);
+    assert.equal(lens.frame.texture.magFilter,T.LinearFilter);
+    const phase=lens.out.material.uniforms.resolveOffset.value;
+    const x=phase.x*w,y=phase.y*h;
+    assert(Math.abs(x-y)<1e-6);
+    if(!rich||samples===4)assert.equal(x,0);
+    else {
+      assert(x>.12&&(1-x)*(1-y)>.5);
+      if(!samples)assert(255*(1-x)<212);
+    }
+  }
+  lens.dispose();
+}
 
 globalThis.QPetHabitat=H;
 const {floorLift}=await import('../mobile/floorContact.js');
@@ -173,7 +236,13 @@ for(const breed of ['siamese','samoyed','devon','ragdoll','tuxedo']){
     for(const [g] of snapshots)assert(g.index.array.subarray(0,g.drawRange.count).every(v=>v<g.attributes.position.count));
     miniDetail(pet,true,'battery',88);
     for(const [g] of locks)assert.equal(g.attributes.position.count,g.userData.coat.size*g.userData.coat.ends[3]);
+    miniDetail(pet,false,'battery',390);
+    const low=count();
+    miniDetail(pet,false,'auto',390);
+    const mid=count();
     miniDetail(pet,false,'fine',390);
+    assert(low<mid&&mid<count()&&count()<full);
+    miniDetail(pet,false,'ultra',390);
     for(const [g,[attrs,index]] of locks){
       assert.equal(g.attributes,attrs);assert.equal(g.index,index);
     }

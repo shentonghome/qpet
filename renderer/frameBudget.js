@@ -9,7 +9,7 @@ export class FrameBudget{
   begin(mode,quality){
     const key=mode+'-'+quality;
     if(this.key===key)return false;
-    this.key=key;this.scale=1;this.clear();return true;
+    this.key=key;this.room=mode==='world';this.scale=1;this.simple=false;this.clear();return true;
   }
   clear(){this.seconds=0;this.count=0;this.good=0;}
   sample(dt,limited){
@@ -17,12 +17,20 @@ export class FrameBudget{
     this.seconds+=dt;
     this.count++;
     if(this.seconds<3.8)return false;
-    const fps=this.count/this.seconds,old=this.scale;
+    const fps=this.count/this.seconds,old=this.scale,simple=this.simple;
     this.good=fps>28?this.good+1:0;
-    if(fps<21)this.scale=Math.max(.68,old-.16);
-    if(this.good>=3){this.scale=Math.min(1,old+.08);this.good=0;}
+    if(fps<22){
+      // Reflections, snowfall and the shadow pass yield before the pet does.
+      if(this.room&&!simple)this.simple=true;
+      else this.scale=Math.max(.68,old-.16);
+    }
+    if(this.good>=3){
+      if(old<1)this.scale=Math.min(1,old+.08);
+      else this.simple=false;
+      this.good=0;
+    }
     this.seconds=this.count=0;
-    return this.scale!==old;
+    return this.scale!==old||simple!==this.simple;
   }
 }
 
@@ -34,16 +42,26 @@ const restful=new Set(['idle','daze','loaf','loaf_paws','sit','stand','lie','chi
 // The clock for actions and the wall clock for the pet's needs stay independent.
 export function overlayRatio(w,h,dpr,quality,conserve=false){
   const [limit,pixels]=conserve||quality==='battery'?[1.2,48000]:
-    quality==='ultra'?[2.6,240000]:quality==='fine'?[2.15,154000]:[1.65,90000];
+    quality==='ultra'?[3,254000]:quality==='fine'?[2.5,178000]:[2.18,116000];
   return Math.min(dpr||1,limit,Math.sqrt(pixels/Math.max(w*h,1)));
 }
 
 export function overlayCadence(quality,action,interactive,motion,conserve=false){
   const low=quality==='battery'||conserve;
-  if(interactive)return low?20:30;
-  if(motion||!restful.has(action))return low?12:quality==='auto'?20:24;
+  if(interactive)return low?24:60;
+  if(motion||!restful.has(action))return low?15:30;
   if(action==='sleep'||action==='curl'||action==='paws_sleep')return low?4:6;
-  return low?7:quality==='auto'?10:12;
+  return low?8:12;
+}
+
+// Anticipate a reflex by one quiet frame. Keep the faster cadence through
+// the full blink, ear rebound or raised tail, even when the body is still.
+export function reflexInMotion(a){
+  if(!a)return false;
+  const t=a.now,awake=!a.mods?.sleeping;
+  return !!(a.chirp||a.dream?.active||a.reaction?.remaining>0||
+    awake&&(a.blinkStart>0||a.nextBlink-t<.1||a.nextEar?.some(n=>n-t<.1)||
+      a.earStart?.some(n=>n>0)||Math.abs(a.lastPose?.wag)>.32));
 }
 
 // Do not ask the compositor for every vsync while only drawing a few times
@@ -52,7 +70,11 @@ export function overlayCadence(quality,action,interactive,motion,conserve=false)
 export class SurfaceFrames{
   constructor(draw,host=window){
     this.host=host;
-    this.render=t=>{this.raf=0;draw(t);};
+    this.render=t=>{
+      this.raf=0;
+      if(this.due&&t<this.due-1.1)this.wake();
+      else draw(t);
+    };
     this.wake=()=>{
       this.timer=0;
       if(!this.raf)this.raf=host.requestAnimationFrame(this.render);
@@ -62,16 +84,24 @@ export class SurfaceFrames{
   cancel(){
     if(this.raf)this.host.cancelAnimationFrame(this.raf);
     if(this.timer)this.host.clearTimeout(this.timer);
-    this.timer=this.raf=0;
+    this.timer=this.raf=this.due=this.rate=0;
   }
   soon(){
     if(this.timer)this.host.clearTimeout(this.timer);
+    this.due=this.rate=0;
     this.wake();
   }
   next(hz,t){
     if(this.pending)return;
-    const wait=hz?t+1000/hz-this.host.performance.now()-10:0;
-    if(wait>5)this.timer=this.host.setTimeout(this.wake,wait);
+    // Keep phase on the display clock. Chaining 33ms timers from the *last*
+    // presented frame used to slip a whole vsync on 60/90/120Hz panels.
+    // Skip missed deadlines on resume instead of replaying late frames.
+    if(!hz){this.due=this.rate=0;this.wake();return;}
+    const period=1000/hz;
+    this.due=hz!==this.rate||!this.due||t-this.due>=period-1.1?t+period:this.due+period;
+    this.rate=hz;
+    const wait=this.due-this.host.performance.now()-19;
+    if(hz<25&&wait>5)this.timer=this.host.setTimeout(this.wake,wait);
     else this.wake();
   }
 }

@@ -43,7 +43,7 @@ try {
       });
       assert.doesNotMatch(JSON.stringify(first.turn.messages), /PRIVATE/);
       assert.match(first.turn.messages[1].content, /做宠物加餐/);
-      assert.match(first.turn.messages[1].content, /小鱼缸/);
+      assert.match(first.turn.messages[1].content, core.getBreed(id).species==='dog'?/寻宝玩具篮/:/小鱼缸/);
       assert.equal(first.turn.maxTokens, kind === 'chat' ? 420 : 650);
       const outcome = first.run();
       assert.equal(outcome.action, 'walk');
@@ -65,7 +65,7 @@ try {
       assert.equal(brain.allows(world, 'pounce'), false);
       assert.equal(brain.allows(world, 'dance'), false);
       assert.equal(world.busy, false);
-      const visit = propose(kind, 'aquarium', { steps: [], reply: '鱼游过来啦！' });
+      const visit = propose(kind, core.getBreed(id).species==='dog'?'bath':'aquarium', { steps: [], reply: '鱼游过来啦！' });
       assert.equal(visit.run().traveling, true);
       world.report({ perch: null });
       assert.equal(arrive(), true);

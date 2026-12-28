@@ -1,13 +1,22 @@
-const fmt=new Intl.NumberFormat('zh-CN');
+const t=s=>window.qpetI18n.t(s);
+const phrase=(key,...args)=>window.qpetI18n.format(key,...args);
+let language,fmt,percent;
+function setFormats(){
+  if(language===window.qpetI18n.lang)return;
+  language=window.qpetI18n.lang;
+  fmt=new Intl.NumberFormat(language);
+  percent=new Intl.NumberFormat(language,{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1});
+}
 const node=(tag,content,cls='')=>{
   const el=document.createElement(tag);
   if(content!==undefined)el.textContent=content;
   if(cls)el.className=cls;
   return el;
 };
-const value=(row,key)=>!row.known[key]?'服务商未返回':(row.known[key]===row.requests?'':'≥ ')+fmt.format(row[key]);
-const ratio=(v,base)=>base>0?(100*v/base).toFixed(1)+'%':'服务商未返回';
-const labels={test:'测试连接',chat:'聊天',compact:'记忆整理',awake:'自主陪伴',sleep:'浅睡',wake:'唤醒',reminder:'关心'};
+const value=(row,key)=>!row.known[key]?t('服务商未返回'):(row.known[key]===row.requests?'':'≥ ')+fmt.format(row[key]);
+const ratio=(v,base)=>base>0?percent.format(v/base):t('服务商未返回');
+const requests=n=>n===1?t('1 次请求'):phrase('{0} 次请求',fmt.format(n));
+const labels={test:'测试连接',chat:'对话',compact:'记忆整理',awake:'自主陪伴',sleep:'浅睡',wake:'唤醒',reminder:'关心'};
 function meter(label,text,n){
   const row=node('div',undefined,'meter');
   row.append(node('span',label),node('b',text));
@@ -21,7 +30,7 @@ function meter(label,text,n){
 }
 // Values are the measured totals for disjoint intervals, not running sums.
 // A missing measurement breaks the line. Blank hours really had no requests.
-function history(w){
+function history(w,previous){
   const buckets=w.buckets, n=buckets.length;
   const svg=(name,attrs={})=>{
     const el=document.createElementNS('http://www.w3.org/2000/svg',name);
@@ -56,7 +65,8 @@ function history(w){
   function show(i){
     const b=buckets[i];
     cursor.setAttribute('d','M '+x(i)+' 2 v 96');
-    const text=format.format(b.end)+' 截止  ·  '+(b.requests?b.requests+' 次  ·  输入 '+value(b,'input')+'  ·  输出 '+value(b,'output'):'无请求');
+    const text=[phrase('截至 {0}',format.format(b.end)),...(b.requests?
+      [requests(b.requests),t('输入')+' '+value(b,'input'),t('输出')+' '+value(b,'output')]:[t('无请求')])].join(' · ');
     slider.value=i;
     slider.setAttribute('aria-valuetext',text);
     readout.textContent=text;
@@ -67,7 +77,7 @@ function history(w){
     const rect=graph.getBoundingClientRect();
     show(Math.max(0,Math.min(n-1,Math.round(((e.clientX-rect.left)/rect.width*364-12)*(n-1)/340))));
   };
-  show(n-1);
+  show(previous!=null&&previous>=0&&previous<n?Number(previous):n-1);
   pane.append(heading,graph,slider,readout);
   return pane;
 }
@@ -76,8 +86,9 @@ export function setupUsage(api,watchPanel){
   const root=document.querySelector('#usage');
   const panel=document.querySelector('#brain');
   let index=0,report;
-  function render(){
+  function render(previous){
     if(!report)return;
+    setFormats();
     const tabs=node('div',undefined,'usage-tabs');
     tabs.append(node('strong','Token 用量'));
     for(const [i,w] of report.windows.entries()){
@@ -100,7 +111,7 @@ export function setupUsage(api,watchPanel){
       fields.append(stat);
     }
     root.append(fields);
-    if(w.buckets?.length && (w.known.input||w.known.output))root.append(history(w));
+    if(w.buckets?.length && (w.known.input||w.known.output))root.append(history(w,previous));
     const l=report.latest;
     const fraction=l?.input!=null&&l.limit?l.input/l.limit:null;
     const text=fraction===null?'服务商未返回':fmt.format(l.input)+' / '+fmt.format(l.limit)+' · '+ratio(l.input,l.limit);
@@ -111,21 +122,32 @@ export function setupUsage(api,watchPanel){
     desc.append(node('summary','按模型和用途查看'));
     for(const g of w.groups){
       const line=node('div',undefined,'usage-row');
-      line.append(node('span',(g.model||'未知模型')+' · '+(labels[g.kind]||g.kind)),
-        node('span',g.requests+' 次 · '+value(g,'total')+' Token'));
+      const model=node('span',g.model||t('未知模型'));
+      model.translate=false;
+      const source=node('span');
+      source.append(model,' · ',node('span',labels[g.kind]||g.kind));
+      const tokens=value(g,'total');
+      const amount=!g.known.total?tokens:tokens==='1'?phrase('1 Token'):phrase('{0} Token',tokens);
+      line.append(source,node('span',requests(g.requests)+' · '+amount));
       desc.append(line);
     }
     root.append(desc);
     const note=['按最近 '+24*w.days+' 小时统计。上下文按当前模型最近一次输入与当时配置上限计算。'];
     if(w.known.total!==w.requests||w.known.input!==w.requests||w.known.output!==w.requests)
       note.push('仅统计服务返回的用量。≥ 表示部分请求缺少数据。');
-    if(w.known.cached>0)note.push('缓存覆盖 '+w.known.cached+' / '+w.requests+' 次请求，命中部分已计入输入。');
+    if(w.known.cached>0)note.push(phrase('缓存覆盖 {0} / {1} 次请求，命中部分已计入输入。',
+      fmt.format(w.known.cached),fmt.format(w.requests)));
     note.push('费用以服务商账单为准。');
     if(report.unsaved)note.push('部分统计未能写入本机。');
     const help=node('p',undefined,'hint');
     for (const sentence of note)help.append(node('span',sentence),' ');
     root.append(help);
   }
+  window.addEventListener('qpet-language',()=>{
+    // Refresh units, decimals and the local calendar without asking for the
+    // history again or moving the selected hour to the end of the graph.
+    if(report&&root.querySelector('.usage-tabs'))render(root.querySelector('.usage-plot input')?.value);
+  });
   let revision=0;
   const active=watchPanel(panel,load);
   async function load(){

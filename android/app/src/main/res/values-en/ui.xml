@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · Watch together</string>
     <string name="signal_description">When you opt in and your pet is visible in a floating window on an unlocked screen, it can react to scrolling, input focus and text change events. QPet does not read text, keystrokes or page content or take screenshots. It never stores or uploads these signals. Turn this off in QPet or Android settings.</string>
     <string name="app_name">QPet</string>
+    <string name="close">Close</string>
+    <string name="save_failed">Couldn’t save. Check that your device is unlocked and has free space.</string>
+    <string name="save_protected">Original save kept</string>
+    <string name="save_unreadable">Can’t load your home. Unlock your device or update QPet. Your save won’t be overwritten.</string>
+    <string name="save_recovered">Home restored from the previous save.</string>
+    <string name="update_not_installed">Update not installed. Your current version was kept.</string>
     <string name="floating_channel">Floating pet</string>
     <string name="floating_title">Your pet is keeping you company</string>
     <string name="floating_return">Tap to return to QPet and hide the floating window</string>

@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · Miramos juntos</string>
     <string name="signal_description">Si activas esta opción, tu mascota puede reaccionar al desplazamiento, a la selección de un campo de texto y a los cambios de texto solo cuando la ventana flotante está visible y la pantalla está desbloqueada. QPet no lee el texto, las teclas ni el contenido de la pantalla. No hace capturas ni guarda o envía estas señales. Puedes desactivarla en QPet o en los ajustes de Android.</string>
     <string name="app_name">QPet</string>
+    <string name="close">Cerrar</string>
+    <string name="save_failed">No se pudo guardar. Comprueba que el dispositivo esté desbloqueado y tenga espacio libre.</string>
+    <string name="save_protected">Partida original conservada</string>
+    <string name="save_unreadable">No se pudo cargar el hogar. Desbloquea el dispositivo o actualiza QPet. Tu partida se conservará.</string>
+    <string name="save_recovered">Hogar restaurado desde la última partida.</string>
+    <string name="update_not_installed">Actualización no instalada. Conservas tu versión.</string>
     <string name="floating_channel">Mascota flotante</string>
     <string name="floating_title">Tu mascota te acompaña en una ventana flotante</string>
     <string name="floating_return">Toca para volver a QPet y ocultar la ventana flotante</string>

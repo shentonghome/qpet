@@ -26,10 +26,12 @@ contextBridge.exposeInMainWorld('qpet', {
   setTool: function (id) {
     return ipcRenderer.invoke('qpet:setTool', id);
   },
+  introduced:breed=>ipcRenderer.invoke('qpet:introduced',breed),
   markHintSeen: function () {
     return ipcRenderer.invoke('qpet:markHintSeen');
   },
   showGuide: () => ipcRenderer.invoke('qpet:guide'),
+  exportPhoto:data=>ipcRenderer.invoke('qpet:photo',data),
   backup: password=>ipcRenderer.invoke('qpet:backup',password),
   setApiKey: function (key) {
     return ipcRenderer.invoke('qpet:setApiKey', key);
@@ -39,6 +41,7 @@ contextBridge.exposeInMainWorld('qpet', {
   },
   weatherCredit: target=>ipcRenderer.invoke('qpet:weatherCredit',target),
   update:op=>ipcRenderer.invoke('qpet:update',op),
+  onReleaseNotice:cb=>on('qpet:update-notice',cb),
   onUpdate:callback=>ipcRenderer.on('qpet:update-progress',(_,value)=>callback(value)),
   locateWeather: () => ipcRenderer.invoke('qpet:locate'),
   weatherRefresh: function () {
@@ -106,6 +109,8 @@ contextBridge.exposeInMainWorld('qpet', {
   onState: function (cb) {
     return on('pet:state', cb);
   },
+  notebook:edit=>ipcRenderer.invoke('qpet:notebook',edit),
+  authorizeRouter:mode=>ipcRenderer.invoke('qpet:authorizeRouter',mode),
   testLlm:()=>ipcRenderer.invoke('qpet:testLlm'),
   onOpenBrain:cb=>on('qpet:openBrain',cb),
   usage:()=>ipcRenderer.invoke('qpet:usage'),

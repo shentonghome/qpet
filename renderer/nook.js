@@ -62,6 +62,7 @@ export class Nook {
       portrait.alt='';
       portrait.src='./portraits/'+id+'.webp';
       const label=document.createElement('span');
+      label.translate=!member?.name;
       label.textContent=member?.name||name;
       const info=document.createElement('small');
       info.textContent=name+(member?.stage?' · 家人':'');
@@ -70,6 +71,7 @@ export class Nook {
     }
   }
   choose(id){
+    if(id==='friends'&&!this.friend&&this.worldGuests?.())return;
     if(id==='friends'&&!this.friend)return this.friends();
     if(id==='back')return this.show();
     this.close();
@@ -105,9 +107,15 @@ export class Nook {
     }
     if(state.sleeping&&actor.action!=='sleep')actor.play('sleep',3600000,'睡觉',{mode:'hold'});
     this.toast(minutes?'陪你呼噜 '+minutes+' 分钟':'一直陪你呼噜 · 在小窝里可以停下');
+    if(!state.sleeping)Object.assign(this.purr,{actor,started:actor.start});
   }
   end(){
     if(!this.purr)return;
+    const {actor,started}=this.purr;
+    if(actor&&actor.start===started&&actor.action!=='sleep'){
+      actor.hold=false;
+      actor.dur=Math.min(actor.dur,Math.max(.4,actor.now-actor.start+.25));
+    }
     this.purr=null;
     this.api.companionMode('');
     this.snapshot().sound.breath.stop();

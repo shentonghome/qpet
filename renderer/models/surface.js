@@ -17,7 +17,8 @@ export function devonCurl({x,y,z}, out) {
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
 export function makeStudio(S, transfer) {
   const density = S.density ?? .34;
-  const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},ruffle:{value:new T.Vector4()}};
+  const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},
+    ruffle:{value:new T.Vector4()},season:{value:new T.Vector2()}};
   const dark = { value: 0 },
     mouth = { value: 0 },
     opening = { value: new T.Vector4() },
@@ -68,6 +69,7 @@ attribute vec3 tint;
 #endif
 #ifdef HAIR
  attribute float fibre;
+ uniform vec2 season;
  uniform vec4 press,ruffle;
  uniform vec3 strokeDir;
  #if defined(TRUNK) || defined(BRUSH_TAIL)
@@ -116,6 +118,19 @@ void main(){
  world=(modelMatrix*vec4(local,1.)).xyz;
  col=tint;norm=normalMatrix*normal0;pos=position;
  #ifdef HAIR
+ // Only existing dark cocoa points change with long-term warmth. Eyes,
+ // whiskers, fabric and the pale bib are outside this mask. Keep roots
+ // anchored while the tips of the winter undercoat lift slightly.
+ if(abs(season.y)>.001){
+   float points=(1.-smoothstep(.36,.922,tint.r))*smoothstep(.012,.083,tint.r-tint.b);
+   col*=1.-.261*season.y*points;
+ }
+ if(fibre>0.&&abs(season.x)>.001){
+   // The finest fibres around the ankles and ears are very short. Even
+   // a light summer coat must retain its silhouette above the base mesh.
+   float loft=season.x>0.?.014:.002;
+   world+=mat3(modelMatrix)*normal0*(loft*season.x*fibre);
+ }
  // Lift only the tips. Cluster the guard hairs in bind space so that
  // adjacent strands stay together when the spine flexes and the tail turns.
  #ifdef TRUNK
@@ -401,7 +416,7 @@ void main(){
     // Worker and direct builds must write the same interleaved lock order.
     // Recreate the tiny draw plan on read; only the vertex buffers travel.
     const size=fleece?7:soft?5:3;
-    const plan=density<=.21&&count>=256?coatPlan(count,size):null;
+    const plan=count>=256?coatPlan(count,size):null;
     if(transfer?.read)return attachCoat(o,receive('fur',count,len),plan);
     len *= length;
     width *= girth * 1.33;

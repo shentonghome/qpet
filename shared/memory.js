@@ -26,6 +26,7 @@
   function sanitizeMemory(m) {
     if (!m || typeof m !== 'object') return createMemory();
     const out = createMemory();
+    if(Array.isArray(m.pins))out.pins=m.pins.filter(txt=>typeof txt==='string'&&txt.trim()).slice(-8).map(txt=>txt.slice(0,120));
     out.summary = typeof m.summary === 'string' ? m.summary.slice(0, 1200) : '';
     out.segments = Array.isArray(m.segments)
       ? m.segments
@@ -128,6 +129,80 @@
     mem.compactedCount = (mem.compactedCount || 0) + old.length;
     mem.summaryAt = now;
     return true;
+  }
+  // Keep the owner's own words outside generated summaries. A correction
+  // replaces the object identity, invalidating pending summary work.
+  function notebook(s,day){
+    if(!s?.pet)return;
+    const mem=s.memory||{},rows=[];
+    const put=(id,text,at=0)=>{if(typeof text==='string'&&text)rows.push({id,text,at});};
+    put('owner',s.preferences?.owner);
+    if(s.appointment?.day>=day&&s.appointment.day<=day+365)
+      put('date',new Date(s.appointment.day*86400000).toISOString().slice(0,10));
+    (s.promises||[]).forEach((p,i)=>put('cue/'+i,p.cue,p.at));
+    (mem.pins||[]).forEach((t,i)=>put('pin/'+i,t));
+    put('summary',mem.summary,mem.summaryAt);
+    (mem.segments||[]).forEach((v,i)=>put('segment/'+i,v,mem.summaryAt));
+    for(const item of (mem.items||[]).filter(it=>['chat_user','chat_pet'].includes(it.kind)).reverse())
+      put('chat/'+item.id,item.text,item.t);
+    return {breed:s.pet.breed,rows,occasion:s.appointment?.event};
+  }
+  function revise(s,op,now,day,commit=()=>true){
+    if(!s?.memory||op?.breed!==s.pet?.breed||typeof op?.id!=='string'||typeof op.text!=='string')return false;
+    const lookup=notebook(s,day),row=lookup.rows.find(o=>o.id===op.id);
+    if(op.id!=='add'&&(!row||row.text!==op.before||row.at!==op.at))return false;
+    const [kind,index]=op.id.split('/');
+    const max={add:120,pin:120,chat:300,segment:500,summary:1200,owner:12,cue:20,date:10};
+    const text=op.text.trim();
+    if(!Object.hasOwn(max,kind)||text.length>max[kind]||/[\u0000-\u0008\u000b-\u001f]/.test(text))return false;
+    const before={memory:s.memory,preferences:s.preferences,promises:s.promises,appointment:s.appointment};
+    const m=sanitizeMemory(s.memory),n=Number(index);
+    switch(kind){
+      case 'add':
+        if(!text||(m.pins||[]).length>=8||m.pins?.includes(text))return false;
+        (m.pins||=[]).push(text);
+        break;
+      case 'pin':
+        if(text)m.pins[n]=text;else m.pins.splice(n,1);
+        break;
+      case 'summary':m.summary=text;break;
+      case 'segment':
+        if(text)m.segments[n]=text;else m.segments.splice(n,1);
+        break;
+      case 'chat':{
+        const i=m.items.findIndex(it=>it.id===n&&it.t===op.at&&it.text===op.before&&['chat_user','chat_pet'].includes(it.kind));
+        if(i<0)return false;
+        if(text)m.items[i].text=text;else m.items.splice(i,1);
+        break;
+      }
+      case 'date':{
+        if(!text){s.appointment=null;break;}
+        const time=Date.parse(text+'T00:00:00Z'),target=time/86400000;
+        if(!Number.isInteger(target)||new Date(time).toISOString().slice(0,10)!==text||target<day||target>day+365)return false;
+        if(s.appointment.day!==target)s.appointment={event:s.appointment.event,day:target,at:now};
+        break;
+      }
+      case 'owner':s.preferences={...s.preferences,owner:text};break;
+      case 'cue':
+        if(text&&s.promises.some((p,i)=>i!==n&&p.cue===text))return false;
+        s.promises=text?s.promises.map((p,i)=>i===n?{...p,cue:text,at:now}:p):s.promises.filter((_,i)=>i!==n);
+        break;
+      default:return false;
+    }
+    s.memory=m;
+    try{if(commit()!==false)return true;}catch{}
+    Object.assign(s,before);
+    return false;
+  }
+  function pins(m,limit=360){
+    if(!Array.isArray(m?.pins))return '';
+    let result='';
+    for(const txt of m.pins.slice(-8).reverse()){
+      if(typeof txt!=='string'||!txt.trim())continue;
+      const piece=txt.slice(0,120);
+      if(result.length+piece.length+1<=limit)result+=(result?' / ':'')+piece;
+    }
+    return result;
   }
   function history(mem) {
     return [mem.summary, ...(mem.segments || [])].filter(Boolean).join('\n');
@@ -343,6 +418,7 @@
   }
 
   return {
+    notebook, revise, pins,
     pressure,
     condense,
     history,

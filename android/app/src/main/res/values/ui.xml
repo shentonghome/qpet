@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · 小窗一起看</string>
     <string name="signal_description">仅在你开启联动、设备解锁且宠物小窗可见时，宠物才会对滚动方向、输入框焦点和文字变化事件作出反应。QPet 不读取文字、按键或页面内容，不截屏，不保存或上传这些信号。可随时在 QPet 或系统设置中关闭。</string>
     <string name="app_name">QPet</string>
+    <string name="close">关闭</string>
+    <string name="save_failed">小窝没有保存成功，请检查设备解锁状态和可用空间。</string>
+    <string name="save_protected">已保留原存档</string>
+    <string name="save_unreadable">小窝暂时无法读取。请先解锁设备或更新应用，原有数据不会被覆盖。</string>
+    <string name="save_recovered">已从上一次保存的进度恢复小窝。</string>
+    <string name="update_not_installed">没有安装更新，已保留原版本。</string>
     <string name="floating_channel">宠物悬浮小窗</string>
     <string name="floating_title">QPet 正在小窗中陪你</string>
     <string name="floating_return">轻点回到应用并收起小窗</string>

@@ -5,6 +5,7 @@
 const model = require('../shared/modelLink');
 const core = require('../shared/petCore');
 const dialogue = require('../shared/dialogue');
+const scene = require('../shared/sceneMind');
 
 function request(world, s, kind, config, now, { text, event, phase, occasion, latency } = {}) {
   if (!world?.active || !['chat', 'awake'].includes(kind)) return null;
@@ -65,7 +66,8 @@ function dispatch(world, turn, plan, host) {
   const valid = () => current(world, turn, state()) && now() < plan.windowEnd;
   if (!valid()) return { superseded: true };
   // Answer a question during owner-directed play without taking over the body.
-  if (world.busy) return { action: null, notice: !!plan.reply };
+  if (world.busy||scene.changed(turn.home,world.sense(),plan.destination))
+    return { action: null, notice: !!plan.reply };
   const item = turn.home.items.find(f => f.id === plan.destination);
   if (item && available() && world.sense()?.items.some(f => f.id === item.id && f.type === item.type)) {
     const accepted = world.requestVisit(item.id, plan.windowEnd, () => {

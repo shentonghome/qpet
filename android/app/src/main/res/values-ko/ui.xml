@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · 함께 보기</string>
     <string name="signal_description">직접 켜면 화면 잠금이 풀리고 작은 창에 반려동물이 보일 때만 스크롤 방향, 입력란 선택, 글자 변경에 반응해요. 글자나 키 입력, 페이지 내용을 읽거나 화면을 캡처하지 않아요. 이 신호는 저장하거나 전송하지 않으며 QPet 또는 Android 설정에서 언제든지 끌 수 있어요.</string>
     <string name="app_name">QPet</string>
+    <string name="close">닫기</string>
+    <string name="save_failed">저장하지 못했어요. 기기 잠금을 해제하고 저장 공간을 확인해 주세요.</string>
+    <string name="save_protected">기존 저장 데이터 보존</string>
+    <string name="save_unreadable">보금자리를 불러오지 못했어요. 잠금을 풀거나 앱을 업데이트하세요. 기존 자료는 덮어쓰지 않아요.</string>
+    <string name="save_recovered">이전 저장 내용에서 보금자리를 복구했어요.</string>
+    <string name="update_not_installed">업데이트를 설치하지 않았어요. 기존 버전을 유지해요.</string>
     <string name="floating_channel">반려동물 작은 창</string>
     <string name="floating_title">작은 창에서 곁을 지키고 있어요</string>
     <string name="floating_return">눌러서 작은 창을 숨기고 QPet으로 돌아가세요</string>

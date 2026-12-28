@@ -23,10 +23,9 @@ function supportedSamples(gl,format){
   return [4,2].filter(n=>colors.includes(n)&&depths.includes(n));
 }
 export function portraitSamples(counts,w,h,mobile,room){
-  // Bound the extra storage for the pet. The large world buffer instead
-  // uses its own resolution budget. The Android overlay bypasses this pass.
-  if(room)return 0;
-  const budget=mobile?2400000:5500000;
+  // Use only sample counts shared by the color and depth attachments.
+  // The tiny overlay bypasses this pass. Large buffers already supersample.
+  const budget=mobile?(room?3350000:2600000):(room?7600000:6400000);
   return counts.find(n=>n*w*h<=budget)||0;
 }
 // Downsample highlights in linear light. Two low-resolution passes keep the
@@ -51,7 +50,7 @@ void main(){
 const compose=`
 varying vec2 uv0;
 uniform sampler2D source,depthMap,light;
-uniform vec2 pixel,planes;
+uniform vec2 pixel,planes,resolveOffset;
 uniform vec4 style;
 uniform float bloom;
 float depthAt(vec2 p){
@@ -59,11 +58,12 @@ float depthAt(vec2 p){
   return planes.x*planes.y/max(.0001,planes.y*(1.-z)+z*planes.x);
 }
 void main(){
-  vec4 raw=texture2D(source,uv0);
+  vec2 tap=uv0+resolveOffset;
+  vec4 raw=texture2D(source,tap);
   if(raw.a<.002){gl_FragColor=vec4(0.);return;}
   vec3 base=raw.rgb/raw.a;
   float focus=style.x;
-  float z=depthAt(uv0);
+  float z=depthAt(tap);
   vec3 rgb=base;
   // Aperture follows the animal in metres. Never defocus the HUD, editors,
   // close companions or a transparent desktop. Reject foreground samples.
@@ -73,7 +73,7 @@ void main(){
     float sum=1.;
     vec2 d=vec2(.99,.12);
     for(int i=0;i<10;i++){
-      vec2 p=uv0+d*pixel*(coc*sqrt((float(i)+.5)*.1));
+      vec2 p=tap+d*pixel*(coc*sqrt((float(i)+.5)*.1));
       float keep=smoothstep(-.24,-.055,(depthAt(p)-z)/max(z,.3));
       vec4 neighbor=textureLod(source,p,0.);
       float weight=keep*(1.+.66*max(max(neighbor.r,neighbor.g),neighbor.b));
@@ -90,7 +90,7 @@ void main(){
     vec2 d=vec2(.955,.296);
     for(int i=0;i<5;i++){
       vec2 p=d*pixel*radius*(.34+.165*float(i));
-      vec2 dz=(vec2(z)-vec2(depthAt(uv0+p),depthAt(uv0-p)))/max(.27,z*.11);
+      vec2 dz=(vec2(z)-vec2(depthAt(tap+p),depthAt(tap-p)))/max(.27,z*.11);
       float bend=smoothstep(.006,.21,dz.x+dz.y);
       vec2 occ=smoothstep(vec2(.012),vec2(.18),dz)*(1.-smoothstep(vec2(.32),vec2(1.63),dz));
       ao+=bend*(occ.x+occ.y);
@@ -98,7 +98,7 @@ void main(){
     }
     rgb*=1.-min(.38,ao*.094)*style.z;
   }
-  vec3 halo=texture2D(light,uv0).rgb;
+  vec3 halo=texture2D(light,tap).rgb;
   rgb+=halo*bloom*(1.-min(1.,dot(rgb,vec3(.135))));
   // Soft shoulder and a small amount of warmth in bright light.
   vec3 excess=max(vec3(0.),rgb-.76);
@@ -120,7 +120,7 @@ export class PortraitLens{
     this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
     this.blur=pass(filter,{source:v(null),stepUV:v(new T.Vector2()),extract:v(0)});
     this.out=pass(compose,{source:v(null),depthMap:v(null),light:v(null),pixel:v(new T.Vector2()),
-      planes:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11)});
+      planes:v(new T.Vector2()),resolveOffset:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11)});
     this.supported=renderer.capabilities.isWebGL2;
     this.hdr=this.supported&&renderer.extensions.has('EXT_color_buffer_float');
     this.samples=new Map();
@@ -133,7 +133,7 @@ export class PortraitLens{
   }
   resize(w,h,rich,mobile,room){
     const type=this.hdr&&rich?T.HalfFloatType:T.UnsignedByteType;
-    if(!room&&!this.samples.has(type)){
+    if(!this.samples.has(type)){
       const gl=this.renderer.getContext();
       this.samples.set(type,supportedSamples(gl,type===T.HalfFloatType?gl.RGBA16F:gl.RGBA8));
     }
@@ -142,6 +142,12 @@ export class PortraitLens{
     this.free();this.rich=rich;
     this.frame=buffer(w,h,type,true);
     this.frame.samples=samples;
+    // Large fine/ultra portraits can lose MSAA. Reuse the existing bilinear
+    // lookup to blend adjacent premultiplied colour and coverage before the
+    // divide. A fixed subpixel phase keeps fine hair stable in motion. The
+    // centre still contributes at least .72² so iris glints survive.
+    const offset=rich&&samples<4?(samples===2?.18:.28):0;
+    this.out.material.uniforms.resolveOffset.value.set(offset/w,offset/h);
     const smallW=Math.max(2,Math.ceil(w/5)),smallH=Math.max(2,Math.ceil(h/5));
     this.a=buffer(smallW,smallH,type);this.b=buffer(smallW,smallH,type);
   }

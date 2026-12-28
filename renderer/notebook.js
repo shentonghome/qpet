@@ -1,0 +1,92 @@
+// An explicitly opened diary is the only place where stored conversation
+// fragments are displayed. Never feed a nickname or memory through translation.
+const $=selector=>document.querySelector(selector);
+const title={pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程'};
+const limit={pin:120,summary:1200,segment:500,chat:300,owner:12,cue:20,date:10};
+const make=(type,text,css)=>{
+  const node=document.createElement(type);
+  if(css)node.className=css;
+  if(text)node.textContent=text;
+  if(type==='button')node.type='button';
+  return node;
+};
+export function setupNotebook(api,breed){
+  if(!api.notebook)return;
+  const panel=$('#memoryBook'),list=$('#memoryEntries'),form=$('#pinForm'),note=$('#newMemory'),status=$('#memoryStatus');
+  let snapshot,ticket=0,busy=false;
+  async function change(edit){
+    if(busy)return;
+    const pet=breed(),request=++ticket;
+    if(edit&&pet!==snapshot?.breed)return;
+    busy=true;
+    panel.setAttribute('aria-busy','true');
+    try{
+      const data=await api.notebook(edit?{...edit,breed:pet}:undefined);
+      if(ticket!==request||!panel.open||pet!==breed())return;
+      if(data?.breed!==pet)throw Error();
+      snapshot=data;
+      if(edit?.id==='add')note.value='';
+      status.textContent=edit?'记忆已更新':'';
+      render();
+    }catch{status.textContent='暂时无法更新，请重新打开记忆册';}
+    finally{busy=false;panel.removeAttribute('aria-busy');}
+  }
+  function entry(row){
+    const kind=row.id.split('/')[0];
+    const el=make('article'),header=make('div'),caption=make('strong',title[kind]);
+    const body=make('p',row.text),edit=make('button','修改','paperEdit');
+    const cancel=make('button','取消','paperEdit'),remove=make('button','忘记这条','paperEdit');
+    const input=make(kind==='date'||kind==='owner'||kind==='cue'?'input':'textarea');
+    body.translate=input.translate=false;
+    input.maxLength=limit[kind];
+    input.autocomplete='off';
+    input.setAttribute('aria-label',window.qpetI18n.t(title[kind]));
+    if(kind==='date'){
+      input.type='date';
+      if(snapshot.occasion)caption.append(' · ',make('span',snapshot.occasion));
+    }
+    if(input.tagName==='TEXTAREA')input.rows=kind==='summary'?5:3;
+    const save=text=>change({id:row.id,before:row.text,at:row.at,text});
+    const close=()=>{
+      edit.textContent='修改';header.replaceChildren(caption,edit);
+      el.replaceChildren(header,body);
+    };
+    edit.onclick=()=>{
+      if(el.contains(input)){
+        if(input.value.trim())save(input.value);
+        return;
+      }
+      edit.textContent='保存';
+      header.replaceChildren(caption,cancel,edit);
+      el.replaceChildren(header,input,remove);
+      input.value=row.text;
+      input.focus({preventScroll:true});
+    };
+    remove.onclick=()=>save('');
+    cancel.onclick=close;
+    close();
+    return el;
+  }
+  let count=10;
+  function render(){
+    list.replaceChildren(...snapshot.rows.slice(0,count).map(entry));
+    const full=snapshot.rows.filter(r=>r.id.startsWith('pin/')).length>=8;
+    form.hidden=full;
+    if(full&&!status.textContent)status.textContent='已经记了八件小事，可以修改或忘记一条。';
+    if(snapshot.rows.length>count){
+      const older=make('button','更早的回忆','mini-btn');
+      older.onclick=()=>{count+=10;render();};
+      list.append(older);
+    }
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(note.value.trim()&&snapshot)change({id:'add',text:note.value});
+  };
+  panel.ontoggle=()=>{
+    if(panel.open){count=10;change();}
+    else{ticket++;snapshot=null;list.replaceChildren();note.value=status.textContent='';}
+  };
+  // Switching to a different companion must not leave the old notes on screen.
+  api.onState(s=>{if(snapshot&&s.pet?.breed!==snapshot.breed)panel.open=false;});
+}

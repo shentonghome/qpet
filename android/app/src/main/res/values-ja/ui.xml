@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · いっしょに見る</string>
     <string name="signal_description">有効にすると、画面ロックが解除され、ペットの小窓が表示されている間だけ、スクロールの方向、入力欄への移動、文字の変更にペットが反応します。文字やキー入力、ページの内容は読み取らず、画面も撮影しません。これらの信号は保存、送信されません。QPet または Android の設定からいつでもオフにできます。</string>
     <string name="app_name">QPet</string>
+    <string name="close">閉じる</string>
+    <string name="save_failed">保存できませんでした。端末のロックが解除され、空き容量があるか確認してください。</string>
+    <string name="save_protected">元のデータを保持しました</string>
+    <string name="save_unreadable">おうちを読み込めません。端末のロックを解除するか、更新してください。元のデータは上書きしません。</string>
+    <string name="save_recovered">直前の保存データからおうちを復元しました。</string>
+    <string name="update_not_installed">更新はインストールされませんでした。現在のバージョンのままです。</string>
     <string name="floating_channel">ペットの小窓</string>
     <string name="floating_title">小窓でペットがそばにいます</string>
     <string name="floating_return">タップして小窓を隠し、QPet に戻ります</string>

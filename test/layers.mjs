@@ -9,10 +9,13 @@ import { Blanket } from '../renderer/blanket.js';
 import { Group, PerspectiveCamera, Vector3 } from '../renderer/three.js';
 
 const now = new Date(2026, 10, 2, 14).getTime();
-assert.equal(stagePixelRatio(420, 720, 3, true), Math.sqrt(880000 / (420 * 720)));
-assert.ok(stagePixelRatio(2560, 1440, 2, true) < 0.5);
-assert.equal(stagePixelRatio(255, 342, 2, true), 1.75);
-assert.equal(stagePixelRatio(420, 720, 3, false), 2);
+// Default high-DPI portraits and the larger world have separate pixel budgets.
+assert.equal(stagePixelRatio(420, 720, 3, true), Math.sqrt(2250000 / (420 * 720)));
+assert.equal(stagePixelRatio(420, 720, 3, true, 'auto', true), Math.sqrt(1660000 / (420 * 720)));
+assert.ok(stagePixelRatio(2560, 1440, 2, true) < 0.8);
+assert.equal(stagePixelRatio(255, 342, 2, true), 2);
+assert.equal(stagePixelRatio(420, 720, 3, false), 3);
+assert.ok(stagePixelRatio(2560, 1440, 2, true, 'battery') < 0.4);
 const none = () => {};
 const host = { active: null, bumpCounter: none, memAdd: none, playImmediate: none, emitAction: none,
   beginSleepTimeline: none, broadcastState: none, interruptBackground: none };

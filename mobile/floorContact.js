@@ -19,8 +19,7 @@ export function floorLift(layout,at,support){
     }
   }
   for(const item of layout.items)if(H.catalog[item.type].category===5){
-    const b=H.box(item),dx=Math.abs(x-b.x),dz=Math.abs(z-b.z);
-    const overlap=item.type==='round'?b.w*.5-Math.hypot(dx,dz):Math.min(b.w*.5-dx,b.d*.5-dz);
+    const overlap=H.edge(item,at);
     if(overlap>-.15)floor=Math.max(floor,floor+(.016-floor)*soften(overlap));
   }
   return floor*(1-Math.max(0,y/.032));

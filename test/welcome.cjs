@@ -48,7 +48,7 @@ function run() {
       }
     }
     console.log(
-      'Welcome: cancel, all animated previews, name drafts, adoption and restart, tray, shortcuts, animation preview, diary and silent handoff passed.'
+      'Welcome: cancel, all animated previews, name drafts, adoption and restart, tray, shortcuts, animation preview, diary and second adoption unboxing passed.'
     );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
@@ -131,6 +131,8 @@ async function check(w, app, phase, getMenu, press) {
     assert.equal(await js("!!document.body.dataset.parcel"),false);
     assert.equal(await js('typeof qpet'), 'undefined');
     if (phase === 'cancel') return;
+    assert.ok(await js("qpetI18n.lang===(localStorage.getItem('qpet.language')||QPetLocale.deviceLanguage(navigator.languages))"));
+    await js("qpetI18n.apply('zh-CN',true)");
     const choices = await js('document.querySelectorAll("#choices button").length');
     assert.equal(choices,core.BREEDS.length);
     assert.equal(await js("document.getElementById('audition').getAttribute('aria-pressed')"),'true');
@@ -347,7 +349,7 @@ async function check(w, app, phase, getMenu, press) {
   await again.close();
   const created = once(app, 'browser-window-created');
   await api('openSettings()');
-  const [, settings] = await created;
+  let [, settings] = await created;
   await ready(settings);
   await nativeFrame(settings,'settings');
   const ui = (code) => settings.webContents.executeJavaScript(code);
@@ -449,29 +451,31 @@ async function check(w, app, phase, getMenu, press) {
   await snap(settings,'final-confirmation');
   await ui("document.querySelector('#adoptCancel').click()");
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,null]);
-  // The handoff starts on adoption. Capture its first painted frames in
-  // the pet's renderer before awaiting screenshots or slow audio decoding
-  // in the other window, which can outlast the entire greeting.
-  await js(`(()=>{
-    const observer=new MutationObserver(()=>{
-      if(!document.body.classList.contains('handoff'))return;
-      observer.disconnect();
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        window.handoffFrame={
-          visible:document.body.classList.contains('handoff'),
-          silent:!document.querySelector('.toast.show,.bubble.show,.emote.show')
-        };
-      }));
-    });
-    observer.observe(document.body,{attributes:true,attributeFilter:['class']});
-  })()`);
+  // A permanent adoption closes the picker before the box starts. Only
+  // switching established companions uses the short two-pet handoff.
+  const closed=once(settings,'closed');
   await ui("document.querySelector('#pickAdopt').click();document.querySelector('#adoptConfirm').click()");
-  for(let i=0;i<50 && await ui("document.querySelector('#confirmAdoption').open");i++)await wait(25);
-  assert.ok(await ui("!document.querySelector('dialog[open]') && document.querySelector('#breedGrid .active').dataset.id==='orange'"),await ui("document.querySelector('#err').textContent"));
-  for(let i=0;i<100&&!await js('!!window.handoffFrame');i++)await wait(35);
-  assert.deepEqual(await js('window.handoffFrame'),{visible:true,silent:true});
-  await snap(w,'handoff');
+  await closed;
+  for(let i=0;i<120&&!await js("document.body.dataset.parcel || !document.querySelector('#firstSteps').hidden");i++)await wait(35);
+  if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
+    assert.equal(await js("document.body.dataset.parcel"),'home');
+    await wait(1030);
+    await snap(w,'slot-box');
+  }
+  for(let i=0;i<300&&await js("!!document.body.dataset.parcel");i++)await wait(65);
+  assert.ok(await js("!document.querySelector('#firstSteps').hidden && document.querySelector('#firstSteps b').textContent.includes('橘饼')"));
+  await snap(w,'slot-intro');
+  await js("document.querySelector('#firstSteps [data-next]').click()");
+  assert.ok(await js("document.querySelector('#firstSteps [data-connect]').hidden"));
+  await js("document.querySelector('#firstSteps [data-next]').click()");
+  assert.equal((await api('getState()')).arrival,undefined);
   assert.deepEqual((await api('bootstrap()')).keeper.slots,['husky',null,'orange']);
+  const reopened=once(app,'browser-window-created');
+  await api('openSettings()');
+  [,settings]=await reopened;
+  await ready(settings);
+  settings.webContents.setAudioMuted(true);
+  assert.ok(await ui("document.querySelector('#breedGrid .active').dataset.id==='orange'"));
   assert.ok(await ui("document.querySelector('#voiceMood option[value=howl]').hidden"));
   await snap(settings,'family-2');
   await ui("document.querySelector('[data-tab=comfort]').click()");

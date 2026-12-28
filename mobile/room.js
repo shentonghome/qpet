@@ -1,26 +1,37 @@
 import {icon} from '../renderer/icons.js';
 import {welcomeTint} from '../renderer/atmosphere.js';
 import {House} from './house.js';
+import {Wildlife} from './wildlife.js';
+import {Retrieve} from './retrieve.js';
+import {Scrapbook} from './scrapbook.js';
+import {NookWalk} from './nookWalk.js';
 import {charm} from './charms.js';
 import {places,placeImage} from '../renderer/places.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
 
 // Keep the illustration behind the transparent pet canvas. This also lets
 // the WebView discard its decoded image when it moves to the floating window.
-function attachNest(api,ui) {
+function attachNest(api,ui,nook) {
   const backdrop=document.createElement('div');
   backdrop.id='nestBackdrop';
   backdrop.setAttribute('aria-hidden','true');
   document.body.prepend(backdrop);
   let shown=null,minute=-1;
   function update(config,breed,force=false){
-    const mode=config.nestBackdrop;
+    // Each new friend introduces itself in its own setting. Leave the player's
+    // backdrop choice and the paused house untouched until the card closes.
+    const meeting=!!document.body.dataset.arriving;
+    const mode=meeting?'auto':config.nestBackdrop;
     const place=Object.hasOwn(places,mode)?mode:breed;
-    const next=mode==='plain'||config.littleWorld||config.floating||config.docked||config.paused||
+    const next=mode==='plain'||(!meeting&&config.littleWorld)||config.floating||config.docked||config.paused||
       !Object.hasOwn(places,place)?null:place;
+    const plain=config.experience?.quality==='battery';
+    nook.dress(config.nestOrnaments===false?null:next,plain);
+    backdrop.dataset.frost=config.nestFrost||'soft';
     if(shown!==next){
       shown=next;
       backdrop.style.backgroundImage=placeImage(next);
+      backdrop.dataset.place=next||'';
       backdrop.hidden=!next;
       minute=-1;
     }
@@ -35,6 +46,9 @@ function attachNest(api,ui) {
   const refresh=config=>update(config,ui.snapshot().state.pet.breed,true);
   api.onConfig(refresh);
   api.onState(s=>update(ui.snapshot().config,s.pet.breed));
+  new MutationObserver(()=>refresh(ui.snapshot().config)).observe(document.body,{
+    attributes:true,attributeFilter:['data-arriving']
+  });
   refresh(ui.snapshot().config);
 }
 
@@ -246,8 +260,34 @@ export function attachRoom(api, state, ui) {
   show(state);
   api.onState(show);
   const house=new House(api,ui,room);
+  house.scrapbook=new Scrapbook(house,ui);
+  house.retrieve=new Retrieve(house,ui);
+  house.wildlife=new Wildlife(house,ui);
+  let lastEvent=null;
+  // Both the native and the touch planner read this same momentary view.
+  // Return catalogue IDs and relative proximity, never guest saves/positions.
+  house.liveScene=()=>{
+    const v=house.wildlife.context(),game=house.retrieve.context(),walk=house.walk;
+    const guests=(house.company?.others||[]).map(m=>({
+      breed:m.breed,room:window.QPetHabitat.roomAt(m.at.x,m.at.z).id,leaving:!!m.leaving,
+      moving:!!m.walk.moving,pose:m.actor.action,near:Math.hypot(m.at.x-walk.at.x,m.at.z-walk.at.z)<2.25
+    }));
+    return {guests,occupied:house.company?.supports||[],
+      visitor:v&&!ui.snapshot().weather?.preview?{id:v.id,state:v.state,near:v.nearby,familiar:v.familiar}:null,
+      game:game?{id:game.id,phase:game.phase,round:game.round}:null,
+      action:lastEvent&&Date.now()<lastEvent.until?lastEvent.value:null};
+  };
+  house.events=(kind,detail)=>{
+    if(kind==='suspend'||kind==='resume')lastEvent=null;
+    else if(['call','depart','arrive','cancel','story','storyEnd','visitor','fetch'].includes(kind))
+      lastEvent={value:{kind,item:detail?.item,subject:detail?.id},until:Date.now()+48000};
+    house.scrapbook.event(kind,detail);
+    house.retrieve?.event(kind,detail);
+    house.wildlife?.event(kind,detail);
+  };
   if(handheld) {
-    attachNest(api,ui);
+    house.nookWalk=new NookWalk(house,ui);
+    attachNest(api,ui,house.nookWalk);
     $('.room-top').prepend($('#worldMode'),house.pouch);
     // Only measure when the card opens or its contents change. Reading
     // layout in the 3D render loop would wake a hidden WebView on every tick.

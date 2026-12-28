@@ -320,6 +320,11 @@ export class PetAnimator {
 
   setModifiers(state, life, senses) {
     if (!state) return;
+    const body=state.life?.body,shape=life?.physique;
+    this.condition=clamp(body?.condition??((shape?.conditionPct??50)-50)/50,-1,1);
+    this.winter=clamp(body?.winter??((shape?.coatPct??50)-50)/50,-1,1);
+    const pile=this.rig.brush?.season?.value;
+    if(pile)pile.set(this.winter,this.breed==='siamese'?this.winter:0);
     if (life) {
       this.rig.root.scale.setScalar(life.size??1);
       this.stage = life.stage;
@@ -404,7 +409,10 @@ export class PetAnimator {
         this.play(this.layer.base, 12000, '', { mode: 'hold' });
       else this.play('idle', 1200, '');
     }
-    const anim = this.action;
+    // Stage clips assume an empty, fixed-size stage. In a furnished room a
+    // route supplies the actual stride and leap, or a grounded glance when
+    // there is no safe travel distance. Never apply the old clip as well.
+    const anim = this.homeRoute===this.action?'stand':this.action;
     const age = Math.max(0, t - this.start),
       elapsed = age*this.rate + this.phaseOffset;
     const fraction=clamp(age/this.dur);
@@ -650,9 +658,18 @@ export class PetAnimator {
       const nav=this.stroll;
       p.x=nav.x;
       p.z=nav.z;
-      p.yaw=nav.yaw;
+      // Store poses in body space. Putting the route yaw in lastPose here
+      // would apply it a second time when blending to a seated action.
+      p.yaw=0;
       p.walk=nav.walk;
+      p.run=nav.run||0;
       p.stand=lerp(p.stand,1,nav.ready);
+      p.lie*=1-nav.ready;
+      p.loaf*=1-nav.ready;
+      if(nav.stalk){
+        p.bow+=.36*nav.stalk;p.nod+=.18*nav.stalk;
+        p.pupil+=.177*nav.stalk;
+      }
       p.sway+=.029*nav.turn;
       p.look=lerp(p.look,nav.look,.88*nav.ready);
       p.gazeX=lerp(p.gazeX,nav.gaze,nav.ready);
@@ -661,22 +678,26 @@ export class PetAnimator {
       p.earL-=.1*Math.max(0,-nav.turn);
       p.earR-=.1*Math.max(0,nav.turn);
       p.wag+=nav.walk*.14;
-      if(nav.air||nav.spring){
-        p.bow+=(nav.spring||0)*.38;
+      if(nav.retrieve)p.jaw=Math.max(p.jaw,.26);
+      if(nav.air||nav.spring||nav.hind){
+        p.bow+=(nav.spring||0)*.24;
         p.tuck+=.44*(nav.air||0);
+        p.homeHindTuck=.51*(nav.hind??nav.air??0);
+        p.land+=nav.press||0;
         p.pitch+=nav.pitch||0;
         p.reach+=nav.reach||0;
         p.arch+=.13*(nav.air||0);
+        p.earBack+=.134*(nav.air||0);
+        p.tailLift+=.218*(nav.prepare||0)-.11*(nav.impact||0);
       }
     }
     if(this.habitatGesture&&awake&&!this.stroll){
       const {use,age,weight:k}=this.habitatGesture;
       if(use==='home'||use==='heard')homeGesture(p,this.habitatGesture,this,anim);
       else if(use==='call'){
-        // One ear picks up the call before the head follows. A reluctant
-        // animal turns its gaze back to what it was doing without getting up.
-        const {towards:x,stay}=this.habitatGesture;
-        const turn=k*smooth(.064,.41,age)*(stay?1-smooth(.55,.99,age):1);
+        // One ear picks up the call before the head follows.
+        const {towards:x}=this.habitatGesture;
+        const turn=k*smooth(.034,.27,age);
         const twitch=k*(.36+.64*Math.exp(-Math.pow((age-.26)/.18,2)));
         p.earL+=twitch*(x<0?.29:.11);p.earR+=twitch*(x>0?.29:.11);
         p.look+=.28*x*turn;
@@ -743,7 +764,7 @@ export class PetAnimator {
     const down=cuddle?smooth(.52,.66,u):1;
     p.lovie=cuddle?gateTouch(u,0,1,.071):nap!=='none'?smooth(.14,1.48,napAge):0;
     p.besideToy=Number(nap==='beside');
-    if(this.carried>.01||this.encounter||this.stroll||this.yarn)p.lovie=0;
+    if(this.carried>.01||this.encounter||this.stroll||this.yarn||this.habitatGesture?.id==='retrieve')p.lovie=0;
     p.carryToy=cuddle?1-down:0;
     if(this.stroll?.carry&&awake&&this.carried<.01&&!this.encounter&&!this.yarn){
       // The existing muzzle attachment follows the jaw through turns, with
@@ -779,6 +800,7 @@ export class PetAnimator {
       const rate=dt*(anim==='shake'||this.stroke?.shaking?6.32:2.48);
       p.tilt=clamp(p.tilt,this.lastPose.tilt-rate,this.lastPose.tilt+rate);
     }
+    p.condition=this.condition||0;
     this.lastPose = { ...p };
     // Blinks, ear flicks and breathing stay live through crossfades.
     const purr = this.purr || 0;
@@ -807,13 +829,20 @@ export class PetAnimator {
       (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
     this.happyTail.update(p,dt,this.rig.S.dog,this.mods.mood??70,
       this.mods.sleeping||this.mods.sick||p.brace>.08||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
-    if(!this.stroll&&Number.isFinite(this.homeYaw))p.yaw+=this.homeYaw;
+    if(this.stroll&&awake)p.yaw=this.stroll.yaw;
+    else if(Number.isFinite(this.homeYaw))p.yaw+=this.homeYaw;
     this.petX = p.x;
     this.petYaw = p.yaw;
     const gait = this.moves.gait;
     const strideRate=moving.has(anim)||this.loop ? this.rate : 1+(this.rate-1)*(1-2*fraction);
     this.phase = (this.phase + dt * (this.stroll?.cadence ?? tempo * strideRate * (gait.walkHz * p.walk + gait.runHz * p.run))) % 1;
     this.avatar.apply(this,p,{...gait,tailRate:amb.tailRate},this.carried>.016?null:post,dt);
+    // Keep the short walk outside the pose blend. Interaction targets and
+    // contact shadows follow the same model transform without sliding home.
+    if(this.nookAt){
+      this.rig.root.position.x+=this.nookAt.x;
+      this.rig.root.position.z+=this.nookAt.z;
+    }
   }
 
   updateFacing(dt, t, lockFace, canBody) {

@@ -3,6 +3,12 @@
     <string name="signal_name">QPet · Regarder ensemble</string>
     <string name="signal_description">Si vous activez cette option, votre compagnon peut réagir au défilement, à la sélection d’un champ de saisie et aux modifications de texte uniquement quand la fenêtre flottante est visible et l’écran déverrouillé. QPet ne lit ni le texte, ni les touches, ni le contenu des pages. Aucune capture d’écran ni sauvegarde ou transmission de ces signaux. Vous pouvez désactiver cette option dans QPet ou les paramètres Android.</string>
     <string name="app_name">QPet</string>
+    <string name="close">Fermer</string>
+    <string name="save_failed">Échec de l’enregistrement. Vérifie que ton appareil est déverrouillé et dispose d’assez d’espace.</string>
+    <string name="save_protected">Sauvegarde originale conservée</string>
+    <string name="save_unreadable">Impossible de charger le foyer. Déverrouille l’appareil ou mets QPet à jour. Ta sauvegarde est préservée.</string>
+    <string name="save_recovered">Foyer restauré depuis la sauvegarde précédente.</string>
+    <string name="update_not_installed">Mise à jour non installée. Version actuelle conservée.</string>
     <string name="floating_channel">Compagnon flottant</string>
     <string name="floating_title">Votre compagnon reste près de vous</string>
     <string name="floating_return">Touchez pour revenir dans QPet et masquer la fenêtre flottante</string>

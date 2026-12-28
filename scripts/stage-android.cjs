@@ -2,11 +2,16 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const root = path.resolve(__dirname, '..');
-const generated = path.join(root,'android/app/build/generated/qpet');
-const web = path.join(generated,'assets');
-const res = path.join(generated,'res');
+// The renderer test uses the exact APK asset pipeline without replacing
+// any inputs of a Gradle task that may still be reading them.
+function destination(fixture=false){
+  const relative=fixture?'dist/mobile-check/generated':'android/app/build/generated/qpet';
+  const generated=path.join(root,relative);
+  return {relative,generated,web:path.join(generated,'assets'),res:path.join(generated,'res')};
+}
 
-function stage() {
+function stage(fixture=false) {
+  const {relative,generated,web,res}=destination(fixture);
   // Local assets are the same renderer and the npm-locked Three.js build.
   // Only these explicit subtrees are distributable. No config, test fixtures,
   // developer tools, recordings or keys from the working directory.
@@ -26,7 +31,7 @@ function stage() {
     }
   }
   if (fs.existsSync(generated)) {
-    if (fs.realpathSync(generated)!==path.join(fs.realpathSync(root),'android/app/build/generated/qpet'))
+    if (fs.realpathSync(generated)!==path.join(fs.realpathSync(root),relative))
       throw Error('Unsafe output path '+generated);
     fs.rmSync(generated,{recursive:true,force:true});
   }
@@ -34,7 +39,7 @@ function stage() {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css|webp|png)$/);
-  const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','modelLink','localSession','archive','visits'];
+  const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','seasons','sceneMind','modelLink','releaseNotice','homes','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');
@@ -64,5 +69,5 @@ function stage() {
   put(path.join(res,'drawable-nodpi/qpet.png'),get('assets/icon.png'));
   return {web,res};
 }
-module.exports={stage,web,res,generated};
+module.exports={stage,...destination(),fixture:destination(true)};
 if (require.main===module) console.log(stage());

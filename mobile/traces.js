@@ -29,6 +29,8 @@ function trail(){
       }
       void main(){
         vec2 p=vec2(st.x,-st.y);
+        float powder=step(1.,mark.y);
+        p*=1.+1.38*powder;
         float heel=oval(p,vec2(0.,-.22),vec2(.46,.39));
         heel=max(heel,oval(vec2(abs(p.x),p.y),vec2(.273,-.39),vec2(.253,.247)));
         vec2 toe=vec2(abs(p.x),p.y);
@@ -36,7 +38,22 @@ function trail(){
                                oval(toe,vec2(.618,.27),vec2(.17,.216))));
         if(mark.z>.5)ink=max(ink,.72*max(oval(toe,vec2(.228,.821),vec2(.052,.09)),
                                             oval(toe,vec2(.685,.57),vec2(.057,.086))));
-        gl_FragColor=vec4(mix(vec3(.109,.068,.062),vec3(.647,.774,.848),mark.y),ink*mark.x);
+        float tone=powder>.5?.16:mark.y;
+        vec3 color=mix(vec3(.109,.068,.062),vec3(.647,.774,.848),tone);
+        if(powder>.5){
+          float age=mark.y-1.;
+          float spray=0.;
+          for(int i=0;i<7;i++){
+            float k=float(i),a=2.39996*k;
+            float radius=.48+age*(1.45+.35*sin(k*12.61));
+            vec2 v=p-vec2(cos(a),sin(a))*radius;
+            spray+=1.-smoothstep(.058,.157,length(v));
+          }
+          spray*=1.-smoothstep(.16,.94,age);
+          color=mix(color,vec3(.98,.99,1.09),spray);
+          ink=max(ink,spray);
+        }
+        gl_FragColor=vec4(color,ink*mark.x);
         #include <colorspace_fragment>
       }`
   });
@@ -59,14 +76,16 @@ export class PawTrail{
   update(layout,actor,walk,dt,settings,view){
     const before=this.phase;
     this.phase=actor.phase;
-    if(!view.day?.wet&&!this.wet&&!this.marks.length)return;
-    if(!settings.edit&&!walk.perch&&walk.at.y<.025&&actor.stroll?.walk>.16){
+    const powder=view.snowDepth==null?view.day?.snow:view.snowDepth>.076;
+    const wet=view.day?.wet||powder||view.moisture>.06;
+    if(!wet&&!this.wet&&!this.marks.length)return;
+    if(!settings.edit&&!walk.perch&&walk.at.y<.025&&Math.max(actor.stroll?.walk||0,actor.stroll?.run||0)>.16){
       const foot=view.mats.china.uniforms.feet?.value;
       for(const {paw} of footContacts(actor,before)){
         const spot=foot?.[paw];
         if(!spot||!Number.isFinite(spot.x)||!Number.isFinite(spot.z))continue;
         const {x,z}=spot,out=z>3.6;
-        if(out&&view.day?.wet){this.wet=1;this.snow=view.day.snow;}
+        if(out&&wet){this.wet=powder?1:clamp((view.moisture??1)*1.4,.16,1);this.snow=powder;}
         if(this.wet<.075)continue;
         const {surface,y}=groundAt(layout,spot);
         const dog=!!actor.rig.S.dog;
@@ -82,8 +101,14 @@ export class PawTrail{
       }
     }
     this.wet=Math.max(0,this.wet-dt*.016);
-    for(const m of this.marks)m.age+=dt;
-    while(this.marks[0]?.age>=24)this.marks.shift();
+    // A print compressed into dry powder lasts longer than a wet toe
+    // mark. Fresh snowfall gradually fills the depression, even at rest.
+    const fill=powder?.47+Math.min(3,view.snowFall||0)*.58:1.65;
+    for(let i=this.marks.length-1;i>=0;i--){
+      const m=this.marks[i];
+      m.age+=dt*(m.snow===.16?fill:1);
+      if(m.age>=24)this.marks.splice(i,1);
+    }
     if(!this.marks.length){
       if(this.mesh)this.mesh.visible=false;
       return;
@@ -95,11 +120,12 @@ export class PawTrail{
     this.marks.forEach(({x,y,z,angle,size,weight,age,snow,dog},i)=>{
       this.stamp.position.set(x,y,z);
       this.stamp.rotation.y=angle;
-      this.stamp.scale.setScalar(size);
+      const powder=snow===.16;
+      this.stamp.scale.setScalar(size*(powder?2.38:1));
       this.stamp.updateMatrix();
       this.mesh.setMatrixAt(i,this.stamp.matrix);
       const opacity=weight*clamp(age*8)*(1-age/24)**1.36;
-      this.mesh.setColorAt(i,this.ink.setRGB(opacity,snow,+dog));
+      this.mesh.setColorAt(i,this.ink.setRGB(opacity,powder?1+clamp(age*1.87):snow,+dog));
     });
     this.mesh.instanceMatrix.needsUpdate=true;this.mesh.instanceColor.needsUpdate=true;
   }

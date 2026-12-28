@@ -26,12 +26,13 @@
       base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
   }
   function snapshot({state,companions,config,keeper},privateCopy) {
-    const {experience,bedding,floatBedding,nestBackdrop,littleWorld,habitat,garden,roomMode,roomTemp,tool,hintGestureSeen}=config;
+    const {experience,bedding,floatBedding,nestBackdrop,nestFrost,nestOrnaments,littleWorld,habitat,otherHabitat,household,garden,roomMode,roomTemp,tool,hintGestureSeen}=config;
     const copy=JSON.parse(JSON.stringify({version:1,state,companions,keeper,config:{
-      experience,bedding,floatBedding,nestBackdrop,littleWorld,habitat,garden,roomMode,roomTemp,tool,hintGestureSeen
+      experience,bedding,floatBedding,nestBackdrop,nestFrost,nestOrnaments,littleWorld,habitat,otherHabitat,household,garden,roomMode,roomTemp,tool,hintGestureSeen
     }}));
     for (const pet of [copy.state,...Object.values(copy.companions).map(x=>x.petState)]) {
       delete pet.behavior;
+      delete pet.arrival;
       delete pet.journal;
       if (!privateCopy) for (const field of ['memory','chatHistory','preferences','recentEvents','corrections','ownerDay','appointment','promises','behavior','intent','pendingOffer','answeredOffer'])
         delete pet[field];

@@ -149,6 +149,47 @@
 #gardenBook .gb-action .gb-picture{width:29px}
 #gardenBook .gb-clock{font-size:13px;font-variant-numeric:tabular-nums}
 #gardenBook .gb-name{max-width:58%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gardenBook .gb-chips {
+  display:flex;gap:5px;align-items:stretch;justify-content:center;margin:0 0 11px;flex-wrap:wrap;
+}
+#room #gardenBook .gb-chip{
+  flex:1 1 0;position:relative;padding:5px 4px;min-height:35px;
+  color:#975139;background:#f4e2c6;border-radius:17px;border:1px solid #e1bc93;
+  box-shadow:inset 0 1px #fffcf0,0 1px #e2be97;font-size:12px;
+}
+#room #gardenBook .gb-chip[aria-pressed=true]{
+  color:#793d20;background:#ffcf82;border-color:#ce8055;box-shadow:inset 0 -3px #efa95b;
+}
+#gardenBook .gb-chip.gb-picked::after{
+  content:"";width:6px;height:6px;position:absolute;top:2px;right:5px;border-radius:50%;
+  background:#c34e38;box-shadow:0 0 0 1px #fff2d8;
+}
+#gardenBook .gb-chip .gb-picture{width:27px}
+#gardenBook .gb-pots{margin:13px 0 0}
+#room #gardenBook .gb-pots .gb-chip{min-width:80px;max-width:164px}
+#gardenBook .gb-moisture{display:flex;align-items:center;padding:4px 7px 4px 3px;gap:1px;border-radius:15px;background:#dfede7;color:#276476;font-size:12px;font-weight:700}
+#gardenBook .gb-moisture .gb-picture{width:21px}
+#gardenBook .gb-moisture.gb-dry{background:#fae4cb;color:#963d21}
+#room #gardenBook .gb-dry small,#room #gardenBook .gb-incompatible{color:#933e33}
+#gardenBook .gb-pair{display:flex;gap:8px}
+#room #gardenBook .gb-pair .gb-action{flex:1;padding-inline:6px;margin-top:10px;min-height:43px;font-size:14px}
+#gardenBook .gb-serving{margin:0 auto 13px}
+#gardenBook .gb-serving .gb-desc{flex:1}
+#gardenBook .gb-level{display:flex;gap:3px}
+#gardenBook .gb-level i{height:11px;flex:1;border-radius:5px;background:#ead2b5;box-shadow:inset 0 1px #d2af88}
+#gardenBook .gb-level .gb-filled{background:linear-gradient(#ffc871,#e7823f);box-shadow:inset 0 0 0 1px #d67631}
+#gardenBook .gb-level.gb-blue .gb-filled{background:linear-gradient(#a2dbe9,#6baec8);box-shadow:inset 0 0 0 1px #639eb8}
+#gardenBook .gb-rations{font-size:15px;font-variant-numeric:tabular-nums}
+#gardenBook .gb-fillings{margin-bottom:8px}
+#gardenBook .gb-recipes+.gb-stock{margin-top:10px}
+#gardenBook .gb-pair .gb-name{max-width:38%}
+#room #gardenBook .gb-tab:not([hidden]):nth-child(4){background-color:#e8fad7}
+#room #gardenBook .gb-tab:nth-child(4)[aria-pressed=true]{background-color:var(--paper)}
+#gardenBook:has(.gb-tab:nth-child(4):not([hidden])) .gb-tab .gb-picture{width:21px}
+@media(max-width:460px){
+  #room #gardenBook:has(.gb-tab:nth-child(4):not([hidden])) .gb-tab{flex-direction:column;gap:0;font-size:12px}
+  #room #gardenBook .gb-pair .gb-action{font-size:13px}
+}
 @media(max-width:365px){
   #room #gardenBook .gb-tab{flex-direction:column;font-size:11px;gap:0;padding:3px 0;min-height:48px}
   #room #gardenBook .gb-tab[aria-pressed=true]{min-height:52px}

@@ -120,7 +120,7 @@ class Updates {
   }
 }
 
-function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked,version}){
+function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked,version,record,save,translate=s=>s}){
   // A portable ZIP is not an NSIS installation even when both run on Windows.
   const installed=app.isPackaged&&process.platform==='win32'&&
     fs.existsSync(path.join(path.dirname(process.execPath),'Uninstall QPet.exe'));
@@ -129,18 +129,47 @@ function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked,version}){
     progress:n=>panel()?.webContents.send('qpet:update-progress',n)});
   const links={home:release.origin,contributors:release.origin+'/graphs/contributors',
     releases:release.origin+'/releases/latest',license:release.origin+'/blob/main/LICENSE'};
+  const discovery=new Updates({version,platform:process.platform,arch:process.arch,installed});
+  const {ReleaseNotice}=require('../shared/releaseNotice');
+  const watcher=new ReleaseNotice({
+    version,identity:[version,channel.suffix].join('/'),record,save,
+    probe:async automatic=>{
+      const result=await discovery.start('check');
+      if(!result?.error&&!channel.operation&&!channel.path){
+        channel.info=discovery.info;
+      }
+      return result;
+    },
+    notify:data=>{const page=panel();if(page&&!page.isDestroyed())page.webContents.send('qpet:update-notice',data);}
+  });
   let choosing=false;
+  channel.tick=()=>{if(!locked()&&!choosing&&!channel.operation)return watcher.tick();};
   ipcMain.handle('qpet:update',async(e,op)=>{
     const valid=()=>e.sender===panel()?.webContents&&!e.sender.isDestroyed()&&
       e.senderFrame===e.sender.mainFrame&&panel()?.isVisible()&&!locked();
+    if(e.sender!==panel()?.webContents||e.senderFrame!==e.sender.mainFrame||locked())return null;
+    if(op==='status')return watcher.status();
     if(!valid()||typeof op!=='string')return null;
+    if(op==='autoOn'||op==='autoOff')return watcher.setAuto(op==='autoOn');
     if(op==='cancel'){channel.cancel();return;}
     if(Object.hasOwn(links,op)){
       try{await shell.openExternal(links[op]);return {};}
       catch{return {error:'请使用浏览器访问 '+release.origin};}
     }
     if(choosing||channel.operation)return {error:'上一次操作还没结束。'};
-    if(op==='check'||op==='download')return channel.start(op);
+    if(op==='check')return watcher.check();
+    if(op==='download'){
+      const offer=watcher.available;
+      if(!offer)return null;
+      if(channel.info?.version!==offer.version||!channel.info.file){
+        const fresh=await discovery.start('check');
+        if(!valid()||fresh?.error)return null;
+        watcher.record(fresh);
+        if(offer.version!==fresh.version||offer.file!==fresh.file||channel.operation)return {error:'版本有变化，请重新检查。'};
+        channel.info=discovery.info;channel.path=null;
+      }
+      return channel.start(op);
+    }
     if(op!=='open'||!channel.path)return null;
     const isSetup=channel.suffix==='win-x64-setup.exe';
     const isDisk=channel.suffix.endsWith('.dmg');
@@ -149,8 +178,8 @@ function installUpdater({app,shell,ipcMain,dialog,panel,backup,locked,version}){
       const message=isSetup?'保存进度并打开 Windows 安装程序？':isDisk?'保存进度并打开磁盘映像？':'保存进度并显示已验证的更新包？';
       const detail=isSetup?'确认后将退出 QPet，安装过程由你确认。':isDisk?
         '打开后退出 QPet，将新版拖到应用程序文件夹。':'请先退出当前版本，再用下载的新包替换。';
-      const decision=await dialog.showMessageBox(panel(),{type:'question',buttons:['继续','取消'],
-        defaultId:1,cancelId:1,message,detail:channel.info.file.name+'\n'+detail});
+      const decision=await dialog.showMessageBox(panel(),{type:'question',buttons:[translate('继续'),translate('取消')],
+        defaultId:1,cancelId:1,message:translate(message),detail:channel.info.file.name+'\n'+translate(detail)});
       if(decision.response!==0||!valid())return {cancelled:true};
       const verified=await channel.start('verify');
       if(verified.error||!valid())return verified;

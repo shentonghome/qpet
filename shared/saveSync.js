@@ -58,6 +58,7 @@
          doc.config?.garden?.version!==1||pets(doc).some(p=>p?.version!==2))reject('INCOMPATIBLE');
       const raw=archive.snapshot(doc,false), valid=decode(raw);
       if(!equal(valid.config.habitat,raw.config.habitat)||!equal(valid.config.garden,raw.config.garden)||
+         !equal(valid.config.otherHabitat||null,raw.config.otherHabitat||null)||
          !equal(valid.keeper.slots,raw.keeper.slots))reject('CORRUPT');
       const validated=byBreed(valid);
       for(const s of pets(raw)){
@@ -68,7 +69,7 @@
           reject('CORRUPT');
       }
       const k=valid.keeper;
-      return {version:1,config:pick(valid.config,['habitat','garden']),
+      return {version:1,config:pick(valid.config,['habitat','otherHabitat','household','garden']),
         keeper:{...pick(k,['version','slots','xp10','days']),today:pick(k.today,['day','earned','counts','last','gift'])},
         state:portablePet(valid.state),companions:Object.fromEntries(Object.entries(valid.companions)
           .map(([id,v])=>[id,{pausedAt:v.pausedAt,petState:portablePet(v.petState)}]))};
@@ -91,7 +92,7 @@
     }
     // Crafted wearables and furniture are permanent. Food and raw material
     // counts legitimately decrease when used.
-    for(const key of ['wreath','hammock'])
+    for(const key of ['wreath','hammock','blossom'])
       if(next.config.garden.stock[key]<previous.config.garden.stock[key])reject('ROLLBACK');
   }
 

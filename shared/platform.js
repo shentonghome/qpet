@@ -42,6 +42,9 @@
     ['斑鸠','dove','spotted dove','カノコバト','점박이비둘기','tórtola','tourterelle'],
     ['鱼缸','fish tank','aquarium','水槽','어항','pecera'],
     ['我的彩蛋','my surprise','easter egg','サプライズ','깜짝 이벤트','sorpresa','surprise'],
+    ['明天考试','i have an exam tomorrow','my exam is tomorrow','明日試験がある','明日は試験','내일 시험이야','mañana tengo un examen','tengo un examen mañana',"j’ai un examen demain","j'ai un examen demain",'mon examen est demain'],
+    ['考试改到后天','my exam was moved to the day after tomorrow','試験は明後日に変更','시험이 모레로 미뤄졌어','el examen pasó a pasado mañana','mon examen est reporté à après-demain'],
+    ['考试取消了','my exam was cancelled','my exam was canceled','試験は中止になった','시험이 취소됐어','se canceló el examen','mon examen est annulé'],
     ['玩毛线球','yarn','毛糸玉','털실','ovillo','pelote']
   ])for(const alias of phrases)commands.set(alias,meaning);
   function commandText(text){
@@ -51,7 +54,7 @@
   const defaults = Object.freeze({
     language:'zh-CN',
     voice:true, quietStart:'22:00',quietEnd:'08:00', standMinutes:30,waterMinutes:60,
-    sound: true, purr: true, purrVolume:46, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
+    sound: true, purr: true, purrVolume:46, voiceVolume:100, effectVolume:100, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: true,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
     quality:'auto',worldQuality:'auto',floatingQuality:'auto', scenery: true, visitors: true, snap: true, voiceCaptions:false,
@@ -84,7 +87,7 @@
           if(Number.isFinite(value))next[k]=Math.max(5,Math.min(240,Math.round(value)));
         }else if(k==='quietStart'||k==='quietEnd'){
           if(typeof value==='string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value))next[k]=value;
-        }else if (['volume','musicVolume','purrVolume','ambianceVolume'].includes(k)) {
+        }else if (['volume','musicVolume','purrVolume','voiceVolume','effectVolume','ambianceVolume'].includes(k)) {
           if (Number.isFinite(value)) next[k] = Math.min(100, Math.max(0, Math.round(value)));
         } else if(k!=='score' && k!=='remindCare' && typeof value === 'boolean') next[k] = value;
       }

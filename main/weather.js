@@ -64,7 +64,7 @@ async function fetchWeather(cfg, force) {
     let source = mode;
     if (mode === 'manual') {
       const m = cfg.manual || {};
-      data = normalizeData({ condition: m.condition, tempC: m.tempC });
+      data = normalizeData({...m,manual:true});
       source = '手动';
     } else if (mode === 'open-meteo') {
       const co = await resolveCoords(cfg, force, ticket);
@@ -74,7 +74,7 @@ async function fetchWeather(cfg, force) {
         encodeURIComponent(co.lat) +
         '&longitude=' +
         encodeURIComponent(co.lon) +
-        '&current=temperature_2m,relative_humidity_2m,weather_code,is_day&timezone=auto&past_days=1&forecast_days=1&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max&hourly=precipitation_probability';
+        '&current=temperature_2m,relative_humidity_2m,weather_code,is_day,cloud_cover,rain,showers,snowfall,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=auto&past_days=1&forecast_days=1&daily=weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,wind_speed_10m_max&hourly=precipitation_probability,snow_depth';
       const r = await fetchJson(url, {}, 9000);
       data = forecast(r);
       source = 'Open-Meteo';

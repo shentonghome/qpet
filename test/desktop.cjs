@@ -316,11 +316,18 @@ async function check(win, phase) {
     const b = win.getBounds(),
       area = screen.getDisplayMatching(b).workArea;
     const expected = petBounds(size, area);
-    const dim = await run(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      const canvas = document.querySelector('#stage');
-      resolve([innerWidth,innerHeight,canvas.width,canvas.height,devicePixelRatio]);
-    })))`);
-    const ratio = Math.min(dim[4] * 1.45, 2);
+    // setBounds is synchronous in the main process. Windows can deliver the
+    // renderer resize after the two compositor frames already in flight.
+    const dim = await run(`new Promise(resolve=>{
+      const until=performance.now()+4000, canvas=document.querySelector('#stage');
+      function measure(){
+        const ready=Math.abs(innerWidth-${expected.width})<=1&&Math.abs(innerHeight-${expected.height})<=1;
+        if(!ready&&performance.now()<until)return requestAnimationFrame(measure);
+        requestAnimationFrame(()=>resolve([innerWidth,innerHeight,canvas.width,canvas.height,devicePixelRatio]));
+      }
+      requestAnimationFrame(measure);
+    })`);
+    const ratio = Math.min(dim[4] * 2, 3, Math.sqrt(3800000 / (dim[0] * dim[1])));
     for (const [i, key] of ['width', 'height'].entries()) {
       assert.ok(Math.abs(b[key] - expected[key]) <= 1, size + ' bounds: ' + JSON.stringify(b));
       assert.ok(Math.abs(dim[i] - expected[key]) <= 1, size + ' viewport: ' + dim);

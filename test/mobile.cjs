@@ -7,10 +7,10 @@ const assert = require('node:assert/strict');
 const {once} = require('node:events');
 const wait = require('node:timers/promises').setTimeout;
 const {spawnSync} = require('node:child_process');
-const {stage,web} = require('../scripts/stage-android.cjs');
+const {stage,fixture:{web}} = require('../scripts/stage-android.cjs');
 const dir = path.resolve(__dirname,'../dist/mobile-check');
 if (!process.versions.electron) {
-  stage();
+  stage(true);
   const p=spawnSync(require('electron'),[__filename],{stdio:'inherit',timeout:300000,windowsHide:true});
   if (p.error) throw p.error;
   process.exit(p.status ?? 1);
@@ -53,6 +53,10 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     }
   }
   if(method==='modelConfig')reply=JSON.stringify(link);
+  if(method==='authorizeRouter'&&operation!=='cancel'){
+    const sender=e.sender;
+    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+',null)'),90);
+  }
   if(method==='saveModel'){
     const patch=JSON.parse(value);
     if(patch.modelKey)link.hasKey=true;
@@ -77,7 +81,7 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
   if(method==='update'){
     const sender=e.sender;
     const newer=version.replace(/^\d+/,major=>String(Number(major)+1));
-    const payload=operation==='check'?{version:newer,latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
+    const payload=['check','probe'].includes(operation)?{version:newer,latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
       operation==='download'?{file:'qpet.apk',downloaded:true}:
       operation==='open'&&requestPermission?{permission:true}:{opened:true};
     if(operation==='open')requestPermission=false;
@@ -163,6 +167,14 @@ app.whenReady().then(async()=>{
   await until("document.querySelectorAll('#choices button').length===15");
   await until("document.querySelector('#preview').dataset.breed==='siamese'");
   assert.equal(await js("!!document.body.dataset.parcel"),false);
+  assert.ok(await js('qpetI18n.lang===QPetLocale.deviceLanguage(navigator.languages)'));
+  await js(`(()=>{
+    const picker=document.querySelector('select[data-language]');
+    picker.value='fr-FR';picker.dispatchEvent(new Event('change'));
+  })()`);
+  assert.equal(await js("document.querySelector('select[data-language]').title"),'Langue');
+  assert.equal(await js("document.querySelector('#name').value"),await js("qpetI18n.t('图图')"));
+  await js("qpetI18n.apply('zh-CN',true)");
   await snap('welcome');
   const mounts={};
   for(const id of ['siamese','british','orange','ragdoll','devon','samoyed','yorkie']){
@@ -201,8 +213,20 @@ app.whenReady().then(async()=>{
     await click('#skipParcel');
   }
   assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('柚子')"));
+  assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length) && !!document.querySelector('#nestBackdrop').getClientRects().length"),'Keep the shy introduction clear of the toolbar');
   await snap('guide');
-  for(let step=0;step<3;step++)await click('#firstSteps [data-next]');
+  for(let step=0;step<3;step++){
+    if(step===2) {
+      assert.ok(await js("!document.querySelector('.float-sample').hidden"));
+      await snap('overlay-intro');
+      // The device stub records the request without granting the permission.
+      await click('#firstSteps [data-connect]');
+      assert.equal(floatingRequested,1);
+      assert.ok(await js("!document.querySelector('#firstSteps').hidden && document.querySelector('#firstSteps p').textContent.includes('心有灵犀')"),'A permission round-trip keeps the model introduction');
+      continue;
+    }
+    await click('#firstSteps [data-next]');
+  }
   await click('#firstSteps [data-connect]');
   await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#brain:not([hidden])') && document.querySelector('#settingsSheet').contentDocument.querySelector('#btnClose').onclick");
   await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#btnClose').click()");
@@ -283,6 +307,12 @@ app.whenReady().then(async()=>{
   await until("document.body.classList.contains('in-world')");
   await wait(1200);
   await snap('ball-in-room');
+  await click('#roomMenu');
+  await click('[data-func=nook]');
+  await choose('friends');
+  await until("document.querySelector('#visitCards:not([hidden]) .visit-list [data-id]')");
+  assert.ok(await js("!document.body.dataset.guest && !document.querySelector('#nook .guest-list') && document.body.classList.contains('in-world')"),'The room must keep its own guests and scene');
+  await click('#visitCards [data-op=close]');
   const wool=(await api('homeLayout()')).items.find(f=>f.type==='wool');
   let previousInvite=0;
   async function inviteBall(){
@@ -430,15 +460,26 @@ app.whenReady().then(async()=>{
   })()`);
   await wait(360);
   assert.equal(await js('window.sceneClears'),0,'the opaque book must not repaint the hidden WebGL stage');
+  await until(frame+".querySelector('#btnAbout.has-release')");
+  assert.ok(await inside("$('#btnAbout').getAttribute('aria-label').includes('新版本')"));
   await inside("$('#btnAbout').click()");
   const checkVersion=async()=>assert.deepEqual(await inside("[$('#version').textContent,$('#aboutVersion').textContent]"),['v'+version,'v'+version]);
   await checkVersion();
   await snap('about-version');
-  await inside("$('#releaseAction').click()");
+  assert.equal(await inside("$('#releaseAction').dataset.op"),'download');
+  await inside("$('#autoUpdates').click()");
+  await until(frame+".querySelector('#autoUpdates:not(:disabled):not(:checked)')");
+  assert.equal(JSON.parse(save).config.releaseNotice.auto,false);
+  await inside("$('#autoUpdates').click()");
+  await inside("$('#checkAgain').click()");
   const nextUpdate=expr=>until(frame+".querySelector('#releaseAction').dataset.op==='"+expr+"'");
   await nextUpdate('download');
   await checkVersion();
   assert.ok(await inside("$('#about').scrollWidth<=$('#about').clientWidth+1 && !$('#releaseNotes b') && $('#releaseNotes div').textContent==='<b>Hello</b>'"));
+  // Cancel once during verification and again after transfer starts. A stale
+  // native callback may not restart the transfer or block the next retry.
+  await inside("($('#releaseAction').click(),$('#releaseAction').click())");
+  assert.ok(await inside("$('#updateText').textContent.includes('取消')"));
   await inside("$('#releaseAction').click()");
   await until(frame+".querySelector('#downloadProgress').value===63");
   await inside("$('#releaseAction').click()");
@@ -458,8 +499,23 @@ app.whenReady().then(async()=>{
   const adopted=(await api('getState()')).life;
   const petDate=adopted.birthYear+'-'+adopted.birthday;
   assert.equal(await inside("$('#petBirthday').value"),petDate);
-  assert.ok((await inside("$('#diaryAge').textContent")).includes(petDate));
+  const anniversary=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'short',day:'numeric'}).format(new Date(petDate+'T12:00:00'));
+  assert.ok((await inside("$('#diaryAge').textContent")).includes(anniversary),'Birthdays show the same day in local calendar format');
   await snap('family');
+  await inside("($('[data-tab=diary]').click(),$('#memoryBook').open=true)");
+  await until(frame+".querySelector('#memoryBook[open]:not([aria-busy])')&&"+frame+".querySelector('#bodyKind').textContent");
+  await wait(240);
+  await inside("($('#newMemory').value='wet paws <img> $&', $('#pinForm button').click())");
+  await until(frame+".querySelector('#memoryEntries p')?.textContent==='wet paws <img> $&'");
+  assert.equal(await inside("$('#memoryEntries img')"),null);
+  await inside("$('#memoryEntries .paperEdit').click()");
+  await inside("($('#memoryEntries textarea').value='snow', $('#memoryEntries article div button:last-of-type').click())");
+  await until(frame+".querySelector('#memoryEntries p')?.textContent==='snow'");
+  await inside("$('#memoryEntries').scrollIntoView({block:'center'})");
+  await snap('memories');
+  await inside("($('#memoryEntries .paperEdit').click(), $('#memoryEntries article>.paperEdit').click())");
+  await until("!"+frame+".querySelector('#memoryBook[aria-busy]')&&"+frame+".querySelector('#memoryEntries p')?.textContent!=='snow'");
+  assert.equal((await api('notebook()')).rows.filter(r=>r.id.startsWith('pin/')).length,0);
   await inside("$('[data-tab=brain]').click()");
   await until(frame+".querySelector('#usage svg')");
   assert.deepEqual(await inside("[$('#resonance :checked').value,$('#inEffort').value,$('#advancedModel').open]"),['natural','auto',false]);
@@ -467,6 +523,14 @@ app.whenReady().then(async()=>{
   assert.ok(await inside("$('#resonanceHint').textContent.includes('回应') && $('#brain').scrollWidth<=$('#brain').clientWidth+1"));
   await snap('resonance');
   await inside("($('#editModel').click(), $('#advancedModel').open=true)");
+  await inside("($('#startRouter').scrollIntoView({block:'center'}), $('#startRouter').click())");
+  await until(frame+".querySelector('#routerResult').textContent.includes('保持不变')");
+  await snap('router');
+  assert.deepEqual(await inside("[$('#inBaseUrl').value,$('#inModel').value]"),['https://test.invalid','mock']);
+  await inside("($('#inApiKey').value='never-forward', $('#inProvider').value='claude',$('#inProvider').dispatchEvent(new Event('change')))");
+  assert.deepEqual(await inside("[$('#inProtocol').value,$('#inApiKey').value,$('#effortGroup').hidden]"),['anthropic','',true]);
+  await inside("($('#inBaseUrl').value='https://test.invalid',$('#inModel').value='mock',$('#inProtocol').value='openai',$('#inProtocol').dispatchEvent(new Event('change')))");
+  assert.ok(await inside("!$('#effortGroup').hidden && $('#inProvider').value==='custom'"));
   await inside("($('#inEffort').value='low', $('#inEffort').dispatchEvent(new Event('change')), $('#inEffort').scrollIntoView({block:'center'}))");
   assert.ok(await inside("$('#effortHint').textContent.includes('服务默认') && $('#brain').scrollWidth<=$('#brain').clientWidth+1"));
   await snap('resonance-advanced');
@@ -668,7 +732,7 @@ app.whenReady().then(async()=>{
   await inside("$('[data-pref=remindWater]').click()");
   await inside("$('#startFloating').click()");
   await until("!document.querySelector('#settingsSheet')");
-  assert.equal(floatingRequested,1);
+  assert.equal(floatingRequested,2);
   const prefs=JSON.parse(save).config.experience;
   assert.equal(prefs.volume,18);
   assert.equal(prefs.remindWater,false);
@@ -874,14 +938,41 @@ app.whenReady().then(async()=>{
   await click('#roomPreferences');
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   await inside("($('.new-slot').click(),$('#candidates [data-id=british]').click(),$('#pickAdopt').click(),$('#adoptConfirm').click())");
-  await until(frame+".querySelector('#breedGrid .active').dataset.id==='british'");
+  await until("!document.querySelector('#settingsSheet') && (!!document.body.dataset.parcel || !document.getElementById('firstSteps').hidden)");
+  if(await js("!!document.body.dataset.parcel")){
+    await wait(650);
+    const parcelFrame=wc.capturePage();
+    const opened=await js(`(()=>{
+      const stage=document.querySelector('#stage');
+      if(!document.body.dataset.parcel)throw Error('Box already finished before pointer probe');
+      let through=false;
+      const probe=()=>{through=true};
+      stage.addEventListener('pointerdown',probe);
+      const consumed=!stage.dispatchEvent(new PointerEvent('pointerdown',{pointerId:47,
+        pointerType:'touch',clientX:innerWidth/2,clientY:innerHeight/2,isPrimary:true,
+        buttons:1,bubbles:true,cancelable:true}));
+      stage.removeEventListener('pointerdown',probe);
+      return {consumed,through};
+    })()`);
+    assert.deepEqual(opened,{consumed:true,through:false},'Unwrapping must consume the gesture before petting starts');
+    fs.writeFileSync(path.join(dir,'new-slot-parcel.png'),(await parcelFrame).toPNG());
+  }
+  await until("document.querySelector('#firstSteps b').textContent.includes('端端')");
+  assert.ok(await js("document.querySelector('#firstSteps p').textContent.includes('下巴')"));
+  await snap('new-slot-hello');
+  await click('#firstSteps [data-next]');
+  await click('#firstSteps [data-next]');
+  assert.equal(JSON.parse(save).state.arrival,undefined);
   assert.deepEqual(JSON.parse(save).keeper.slots,['orange','british',null]);
   assert.equal(JSON.parse(save).state.pet.name,'端端');
   assert.match(await nestImage(),/places\/british\.webp/);
   await snap('second');
+  await click('#roomPreferences');
+  await until(frame+".querySelector('#breedGrid .active')?.dataset.id==='british'");
   await inside("($('#breedGrid [data-id=orange]').click(),$('#btnSaveSettings').click())");
   await until("!document.querySelector('#settingsSheet')");
   assert.equal(JSON.parse(save).state.pet.name,'柚子');
+  assert.equal(await js("!!document.body.dataset.parcel"),false);
   assert.match(await nestImage(),/places\/orange\.webp/);
   await w.loadURL('about:blank');
   const home=JSON.parse(save);
@@ -1010,7 +1101,7 @@ app.whenReady().then(async()=>{
   assert.equal(JSON.parse(save).config.garden.stock.pumpkin,3);
   await click('#gardenBook [data-op=plant][data-id=carrot]');
   await click('#gardenBook [data-op=water]');
-  assert.equal(JSON.parse(save).config.garden.plots[0].watered,true);
+  assert.equal(JSON.parse(save).config.garden.homes.cat.plots[0].watered,true);
   await click('#gardenBook nav [data-garden-tab=kitchen]');
   await click('#gardenBook [data-recipe=pumpkinMeal]');
   await click('#gardenBook [data-op=craft]');

@@ -96,7 +96,21 @@
     </div>
     <div id="diaryBody">
       <div class="bond"><b id="trust"></b><span id="bondScore"></span><progress id="progress" aria-label="本级默契" max="10"></progress></div>
+      <div id="physique" hidden>
+        <span><small>体态</small><b id="bodyKind"></b><i aria-hidden="true"></i></span>
+        <span><small id="coatLabel"></small><b id="coatKind"></b><i aria-hidden="true"></i></span>
+      </div>
       <div id="details"></div>
+      <details id="memoryBook" hidden>
+        <summary>我们记住的事</summary>
+        <p class="hint">给当前伙伴留一句话，或修正称呼、日程与回忆。启用模型后，相关内容可能随对话发送。</p>
+        <form id="pinForm">
+          <input id="newMemory" maxlength="120" placeholder="想让它一直记住的小事" autocomplete="off">
+          <button class="mini-btn" type="submit">记下来</button>
+        </form>
+        <p id="memoryStatus" class="hint" role="status"></p>
+        <div id="memoryEntries"></div>
+      </details>
       <details id="lessons">
         <summary>它记住的相处偏好</summary>
         <p class="hint" id="inferred"></p>
@@ -185,6 +199,12 @@
       <div class="sound-row"><label for="ambianceVolume">环境声</label>
         <input type="range" id="ambianceVolume" data-pref="ambianceVolume" min="0" max="100">
         <output data-show="ambianceVolume" for="ambianceVolume"></output></div>
+      <div class="sound-row"><label for="effectVolume">互动音量</label>
+        <input type="range" id="effectVolume" data-pref="effectVolume" min="0" max="100">
+        <output data-show="effectVolume" for="effectVolume"></output></div>
+      <div class="sound-row"><label for="voiceVolume">叫声音量</label>
+        <input type="range" id="voiceVolume" data-pref="voiceVolume" min="0" max="100">
+        <output data-show="voiceVolume" for="voiceVolume"></output></div>
       <div class="sound-row"><label for="purrVolume">呼噜音量</label>
         <input type="range" id="purrVolume" data-pref="purrVolume" min="0" max="100">
         <output data-show="purrVolume" for="purrVolume"></output></div>
@@ -275,9 +295,36 @@
       <div class="mind-summary"><i id="modelLamp" aria-hidden="true"></i><div><b id="modelState" role="status">本地陪伴</b>
         <div id="modelName"></div></div><button class="mini-btn" id="editModel" aria-expanded="false" aria-controls="modelForm">配置模型</button></div>
       <details id="modelForm">
-        <summary hidden>OpenAI 兼容接口</summary>
+        <summary hidden>配置模型</summary>
+  <div id="quickRouter" hidden>
+    <strong>第一次连接？</strong>
+    <button type="button" class="mini-btn" id="startRouter">用 OpenRouter 免费连接</button>
+    <p class="hint">在浏览器登录授权，无需复制密钥。只请求免费模型，限流时改用本地陪伴。</p>
+    <p class="hint">授权后，近期对话和伙伴记忆、状态及环境会发给 OpenRouter 和它选择的服务商。</p>
+    <label class="check" id="replaceRouterRow" hidden><input id="replaceRouter" type="checkbox">同意在授权成功后替换已保存的连接</label>
+    <div id="routerResult" role="status" class="hint"></div>
+  </div>
+  <div class="row2" id="providers">
+    <label>服务预设
+      <select id="inProvider">
+        <option value="custom">自定义</option>
+        <option value="openrouter">OpenRouter · Free</option>
+        <option value="glm">GLM-4.7-Flash</option>
+        <option value="deepseek">DeepSeek Flash</option>
+        <option value="claude">Claude Haiku</option>
+        <option value="local">Ollama</option>
+      </select>
+    </label>
+    <label>接口协议
+      <select id="inProtocol">
+        <option value="openai">OpenAI Chat</option>
+        <option value="anthropic">Claude Messages</option>
+      </select>
+    </label>
+  </div>
+  <p class="hint" id="presetHint"></p>
   <label class="check"><input type="checkbox" id="inLlmEnabled"> 启用大模型自主行为与对话</label>
-  <label for="inBaseUrl">服务地址（兼容 OpenAI 接口）</label>
+  <label for="inBaseUrl">服务地址</label>
   <input id="inBaseUrl" type="text" placeholder="https://api.openai.com/v1">
   <label for="inModel">模型名</label>
   <input id="inModel" type="text" placeholder="模型提供方给出的名称">
@@ -287,6 +334,7 @@
   <div class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</div>
   <details class="advanced" id="advancedModel">
     <summary>高级配置</summary>
+    <div id="effortGroup">
     <label for="inEffort">推理强度</label>
     <select id="inEffort" aria-describedby="effortHint">
       <option value="auto">自动（推荐）</option>
@@ -297,6 +345,7 @@
       <option value="high">高</option>
     </select>
     <div class="hint" id="effortHint" aria-live="polite"></div>
+    </div>
     <div class="row2">
       <label>清醒基准间隔（秒）<input id="inAutoSec" type="number" min="15" max="600" step="1" value="45"></label>
       <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
@@ -415,6 +464,10 @@
       <option value="plain">简洁底色</option>
     </select>
   </label>
+  <div id="nestOptions" hidden>
+    <label>远景毛玻璃<select id="inNestFrost"><option value="off">关闭</option><option value="soft">轻柔</option><option value="deep">明显</option></select></label>
+    <label class="check"><input type="checkbox" id="inNestOrnaments"> 小窝立体摆件</label>
+  </div>
 <label><span id="beddingLabel">专属窝垫</span><select id="inBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off">关闭</option></select></label>
 <label id="floatBeddingRow" hidden>悬浮窗窝垫<select id="inFloatBedding"><option value="auto">智能 · 长坐、趴卧和睡觉时</option><option value="always">始终显示</option><option value="off" selected>关闭</option></select></label>
 <label>室内环境<select id="inRoomMode"><option value="auto">自动 · 模拟舒适室温</option><option value="cool">有点冷</option><option value="normal">舒适</option><option value="warm">有点热</option><option value="custom">自定义</option></select></label>
@@ -494,7 +547,7 @@
 
   </section>
   </main>
-  <footer><button type="button" id="btnAbout" aria-haspopup="dialog">关于 QPet</button><span id="selection"></span><button class="primary stitched" id="btnSaveSettings">保存并关闭</button></footer>
+  <footer><button type="button" id="btnAbout" aria-haspopup="dialog">关于 QPet</button><span id="selection"></span><button class="primary stitched" id="btnSaveSettings" disabled>保存并关闭</button></footer>
 </div>
 <dialog id="signalConsent" class="home-sheet" aria-labelledby="signalTitle">
   <form method="dialog">
@@ -519,9 +572,11 @@
     <progress max="100" hidden id="downloadProgress" aria-label="下载进度"></progress>
     <div class="releaseActions">
       <button type="button" class="primary" id="releaseAction">检查更新</button>
+      <button type="button" id="checkAgain" hidden>重新检查</button>
       <button type="button" data-link="releases">查看发布页 ↗</button>
     </div>
-    <details hidden id="releaseNotes"><summary>更新内容</summary><div></div></details>
+    <details hidden id="releaseNotes"><summary>更新内容</summary><div translate="no"></div></details>
+    <label class="releaseAuto"><input type="checkbox" id="autoUpdates" checked>自动检查新版本</label>
   </div>
   <p class="aboutCredit">© 2026 shentonghome 和 QPet 贡献者</p>
   <div class="aboutLinks">
@@ -576,6 +631,7 @@
 <script src="../shared/commonLabels.js"></script>
 <script src="./locales/meeting.js"></script>
 <script src="./locales/preferences.js"></script>
+<script src="./locales/providers.js"></script>
 <script src="./i18n.js"></script>
 <script src="../shared/platform.js"></script>
 <script src="../shared/calendar.js"></script>

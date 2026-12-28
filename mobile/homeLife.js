@@ -23,7 +23,8 @@ export class HomeLife {
     const e=this.home.effect;
     if(!e?.script)return;
     return {id:e.script.id,subject:e.item.id,elapsed:this.home.age-e.start,duration:e.duration,
-      beat:e.beat,beatAge:this.home.age-e.start-e.beatStart,shooAt:e.shooAt};
+      beat:e.beat,beatAge:this.home.age-e.start-e.beatStart,shooAt:e.shooAt,sill:e.script.sill,
+      ground:e.script.ground,pursuit:e.pursuit};
   }
   hear(kind){
     if(!H.habits.sound(kind)||!this.home.inRoom)return;
@@ -62,7 +63,36 @@ export class HomeLife {
     // A favourite is still a choice. A repeated invitation cannot farm
     // rare encounters. The first trip keeps the breed's signature clear.
     if(Number.isFinite(recent)&&Math.random()<.22)return;
-    return H.habits.script(id);
+    const plan=H.habits.script(id);
+    if(id==='sill'){
+      const sill=H.habits.windowFor(item);
+      if(!sill||house.layout.items.some(f=>f.on===item.id))return;
+      return {...plan,sill};
+    }
+    return plan;
+  }
+  // Moving the table doesn't banish the dove. A free ledge is enough.
+  // With no nearby furniture Tutu watches from a clear stretch of floor.
+  visitWindow(state,weather,encouraged=false){
+    const h=this.home;
+    if(state.pet.breed!=='siamese'||!H.windows?.length||!h.walk.space.approach||
+       (!encouraged&&h.age<20)||weather?.isDay===false||H.habits.sky(weather)==='rain'||
+       h.age-(this.last.get('siamese/sill')??-Infinity)<coolDown('sill')||!encouraged&&Math.random()>.37)return false;
+    const from=h.walk.ground||h.walk.at;
+    const byDistance=(a,b)=>H.gap(a,from)-H.gap(b,from);
+    if(!encouraged)for(const item of h.layout.items.filter(f=>H.habits.windowFor(f)&&!h.layout.items.some(o=>o.on===f.id)).sort(byDistance)){
+      if(h.move(item))return true;
+    }
+    for(const sill of [...H.windows].sort(byDistance)){
+      const point=d=>({x:sill.x+sill.nx*d,z:sill.z+sill.nz*d,face:sill});
+      const goal=point(1.27),near=point(.693);
+      if(!h.walk.space.free(goal)||!h.walk.space.clear(goal,near))continue;
+      if(h.move(null,goal,()=>{
+        const plan={...H.habits.script('sill'),sill,ground:true,near};
+        return this.start(goal,'watch',plan)||null;
+      }))return true;
+    }
+    return false;
   }
   start(item,use,plan){
     const h=this.home,{state:s,config}=h.ui.snapshot();
@@ -76,22 +106,26 @@ export class HomeLife {
     }
     const [first,seconds]=plan.beats[0];
     const pose=safe(s,first,Date.now())?first:'sit';
-    if(!h.api.visitPlace(item.id,pose,seconds))return false;
+    if(plan.ground)h.api.homeMotion(pose,seconds);
+    else if(!h.api.visitPlace(item.id,pose,seconds))return false;
     this.last.set(s.pet.breed+'/'+plan.id,h.age);
     h.readMemory();
     h.effect={item,use,script:plan,start:h.age,duration:plan.duration,beat:0,beatStart:0,breed:s.pet.breed,
       signals:0,action:pose};
+    h.emit?.('story',{story:plan.id,item:item.id,sill:plan.sill});
     return true;
   }
   stop(){
     const h=this.home,e=h.effect;
     if(e?.use==='ball'&&e.item)h.world.position(e.item);
     h.effect=null;
+    if(e?.script)h.emit?.('storyEnd',{story:e.script.id,item:e.item.id,shoo:e.shooAt!=null});
     this.follow=null;
   }
   shoo(x,y){
     const h=this.home,e=h.effect;
     if(e?.script?.id!=='sill'||e.shooAt!=null||!h.world.traces?.shoo(x,y))return false;
+    if(e.pursuit&&h.walk.moving)h.walk.interrupt();
     e.shooAt=h.age-e.start;
     e.duration=e.shooAt+2.65;
     e.beat=e.script.beats.length-1;e.beatStart=e.shooAt;
@@ -115,6 +149,13 @@ export class HomeLife {
     if(id==='sill'&&e.shooAt==null){
       const cues=[[.35,'dove-wings'],[1.75,'dove-coo'],[5.5,'dove-coo'],[8.4,'dove-wings']];
       if(e.signals<cues.length&&age>=cues[e.signals][0])h.ui.foley?.(cues[e.signals++][1]);
+      // Only a clear floor allows a real pounce. From furniture just lift
+      // one paw. If the owner has shooed the bird, neither is repeated.
+      if(e.script.ground&&age>=7.76&&age<8.21&&!e.pursuit&&!h.walk.perch&&
+        h.walk.space.clear(h.walk.at,e.script.near)){
+        e.pursuit=h.walk.follow(e.script.near,null,null,'cat',null,
+          {skip:true,yaw:h.walk.heading,route:[e.script.near]});
+      }
     }
     if(contactToys.has(id))this.roll(e,age);
     actor.habitatGesture={use:'home',...this.story,weight:Math.min(1,age*3,(e.duration-age)*3)};
@@ -150,7 +191,7 @@ export class HomeLife {
       const object=(den&&h.layout.items.find(f=>f.id===den.id&&['nest','tent','bench'].includes(f.type)))||
         h.layout.items.find(f=>f.type===next[id]);
       if(id!=='fetch'&&!object)return;
-      if(id!=='fetch'&&H.gap(h.walk.at,object)>(den?11:6.8))return;
+      if(id!=='fetch'&&H.gap(h.walk.at,object)>(den?15:8.8))return;
       if(Math.random()<(id==='patrol'?.52:.19))return;
       this.follow={breed:e.breed,from:id,object,after:h.age+.43,expires:h.age+4};
     }

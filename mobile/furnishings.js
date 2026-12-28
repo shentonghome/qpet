@@ -64,11 +64,27 @@ function nightLight(p){
   }
   p.surface=old;
 }
+// Revolve a ceramic profile with a real hollow. Fill levels (food, water
+// and seedlings) belong to the persistent garden, never to a static mesh.
+function vessel(p,x,profile,col){
+  const g=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),28);
+  p.cast(g,x,0,0,1,1,1,col);
+  g.dispose();
+}
+function bud(p,x,y,z,tint){
+  const prev=p.surface;
+  p.surface='leaf';
+  for(let i=0;i<10;i++){
+    const a=i*2.399,r=.022+.009*i;
+    p.e(x+r*Math.sin(a),y+.109-i*.01,z+r*Math.cos(a),.132,.127,.082,i>4?tint:'#ffd6bb',-.49,a);
+  }
+  p.surface=prev;
+}
 export function makeFurniture(mats,item){
   const finish={
     sofa:'cloth',bed:'wood',nest:'cloth',cushion:'cloth',tent:'cloth',
     wool:'cloth',mat:'cloth',round:'cloth',rug:'cloth',litter:'glaze',ball:'glaze',
-    fridge:'glaze',dish:'glaze',water:'glaze',lamp:'glaze',pantry:'glaze',
+    fridge:'glaze',dish:'glaze',water:'glaze',waterBowl:'glaze',flowerpot:'glaze',lamp:'glaze',pantry:'glaze',
     plant:'leaf',flower:'leaf',aquarium:'water',bath:'water'
   }[item.type]||'wood';
   const p=new Craft(mats,finish);
@@ -90,7 +106,7 @@ export function makeFurniture(mats,item){
     }
     p.surface=old;
   }
-  if(info.category!==5)p.shadow(0,0,w*1.55,d*1.66,.35);
+  if(info.category!==5&&!H.hanging(item))p.shadow(0,0,w*1.55,d*1.66,.35,item.on?.003:.023);
   switch(item.type){
     case 'sofa':case 'bench': {
       legs(w,d,.22,.064,deep);
@@ -99,6 +115,20 @@ export function makeFurniture(mats,item){
         for(let i=-2;i<=2;i++)p.b(0,h-.07,i*.163,w,.14,.155,main,.028);
         for(const x of sides)p.b(x*(w*.5-.12),.51,-d*.44,.07,.59,.085,deep,.02);
         for(let i=0;i<2;i++)p.b(0,.639+i*.17,-d*.46,w,.155,.088,main,.025);
+        p.surface='powder';
+        p.e(0,.884,-d*.46,w+.018,.027,.135,'#f1faff',0,0,0,true);
+        // A continuous, slightly irregular blanket of snow turns down
+        // over the slats. Its depth and the resting dent come from weather.
+        const snow=new T.PlaneGeometry(2,2,25,16),pos=snow.attributes.position;
+        for(let j=0;j<pos.count;j++){
+          const u=pos.getX(j),v=-pos.getY(j);
+          const edge=(Math.abs(u)**9+Math.abs(v)**9)**(1/9);
+          const lip=Math.min(1,Math.max(0,(edge-.76)/.24));
+          const roll=.006*Math.cos(7*u+3*v)+.004*Math.cos(3*u-9*v);
+          pos.setXYZ(j,u*(w*.5-.034*Math.abs(v)**9+.011*Math.cos(v*7)),roll-.076*lip**1.86,
+            v*(.367-.021*Math.abs(u)**9+.018*Math.sin(u*10))+.019);
+        }
+        snow.computeVertexNormals();p.cast(snow,0,h+.003,0,1,1,1,'#f4fbff');snow.dispose();
         break;
       }
       p.b(0,.65,-.34,w-.12,.815,.235,main,.11,-.1);
@@ -307,23 +337,161 @@ export function makeFurniture(mats,item){
       p.b(.561,.666,.469,.217,.368,.058,'#eee6ce',.026);
       for(const y of [.531,.551,.779])p.b(.561,y,.499,.214,.009,.006,'#69959a',.003);
       pot(p,.679,1.001,0,.422);break;
-    case 'dish':
-      p.b(0,.045,0,w,.092,d,main,.037);
-      for(let i of sides){
-        p.surface='glaze';
-        p.c(.202*i,.098,0,.28,.096,.28,cream,1.23);
-        p.surface=i>0?'water':'matte';
-        p.c(.202*i,.148,0,.292,.012,.292,i>0?'#8cc5cb':deep);
-        if(i<0)for(let j=0;j<7;j++)p.e(-.19+.079*Math.sin(1.15*j),.152,.068*Math.cos(1.15*j),.064,.051,.063,wood);
+    case 'dish':case 'waterBowl':
+      p.b(0,.033,0,w,.066,d,main,.032);
+      for(const i of item.type==='dish'?sides:[0]){
+        const x=.202*i;
+        vessel(p,x,[[0,.058],[.117,.058],[.134,.065],[.159,.126],[.16,.146],[.152,.155],[.142,.15],
+          [.135,.137],[.133,.091],[.128,.083],[0,.083]],pale);
+        p.ring(x,.151,0,.305,.305,.005,light);
       }
+      for(const s of sides)p.e(w*.5*s-.038*s,.069,-.122,.055,.081,.071,light);
       break;
     case 'water':
-      p.c(0,.096,0,w,.182,d,light,.944,24);
-      p.surface='water';
-      p.c(0,.189,0,w*.841,.025,w*.841,'#7bc2da',1,24);
-      p.surface='glaze';
+      vessel(p,0,[[0,.005],[.231,.005],[.252,.02],[.267,.076],[.267,.174],[.26,.191],
+        [.239,.195],[.225,.184],[.224,.137],[.214,.132],[0,.132]],light);
+      p.ring(0,.19,0,.49,.49,.009,pale);
       p.c(0,.23,0,.16,.126,.16,pale,.81);
       daisy(p,0,.309,0,.135,pale,honey);break;
+    case 'flowerpot':
+      vessel(p,0,[[0,.006],[.13,.006],[.146,.02],[.18,.281],[.199,.286],[.201,.325],
+        [.195,.34],[.172,.34],[.166,.323],[.151,.282],[0,.282]],main);
+      p.ring(0,.303,0,.401,.401,.009,pale);
+      p.ring(0,.031,0,.296,.296,.007,deep);
+      for(let i=0;i<9;i++)p.e(.163*Math.sin(.698*i),.184,.163*Math.cos(.698*i),.027,.048,.027,light);
+      p.surface='matte';
+      p.c(0,.303,0,.32,.048,.32,'#66412d',1,28);
+      for(let i=0;i<18;i++)p.e(.028*Math.sqrt(i)*Math.sin(i*2.4),.327,.028*Math.sqrt(i)*Math.cos(i*2.4),
+        .021,.013,.016,i%2?'#976136':'#bf8353');
+      break;
+    case 'blossom':
+      p.c(0,.035,0,.294,.067,.294,deep,.87);
+      p.surface='metal';
+      p.c(0,.153,0,.061,.23,.061,brass,.77);
+      p.ring(0,.066,0,.229,.229,.01,brass);
+      p.surface='bulb';
+      p.e(0,.331,0,.184,.173,.184,'#ffcb70',0,0,0,true);
+      for(let i=0;i<9;i++){
+        const a=i*2*Math.PI/9;
+        p.surface='glaze';
+        p.e(.102*Math.sin(a),.291,.102*Math.cos(a),.118,.246,.067,i%2?light:pale,.54,a);
+        p.surface='metal';
+        p.e(.075*Math.sin(a),.397,.075*Math.cos(a),.021,.026,.021,brass);
+      }
+      break;
+    case 'basket':
+    case 'rattan': {
+      const basket=item.type==='basket',height=basket?.373:.217;
+      legs(w,d,.088,.032,deep);
+      p.c(0,.113,0,w*.85,.105,d*.86,deep,1.05,32);
+      for(let i=0;i<(basket?11:6);i++){
+        const f=i/(basket?10:5);
+        p.ring(0,.106+f*(height-.1),0,w*(.9+.07*f),d*(.9+.07*f),.018,
+          i%2?'#e5a358':'#f0c185');
+      }
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16,x=w*.5*Math.sin(a),z=d*.5*Math.cos(a);
+        p.stick([.91*x,.093,.91*z],[.973*x,height,.973*z],.016,i%2?'#c98448':'#df9f5b');
+      }
+      if(basket){
+        p.surface='cloth';
+        p.e(-.147,.319,.018,.324,.311,.326,light);
+        p.e(.119,.293,-.089,.296,.286,.289,'#73a7bd');
+        for(const s of sides)for(const t of sides)p.e(s*.195,.461+s*.043,.092+.054*t,.109,.107,.114,pale);
+        p.stick([-.196,.418,.094],[.196,.504,.094],.059,pale);
+        p.b(0,.279,.299,.304,.139,.037,main,.016);
+        daisy(p,0,.278,.32,.069,pale,brass,true);
+      }else{
+        p.pillow(0,.224,0,1.65,.173,.946,light,main,0,0,0);
+        for(const s of sides)p.pillow(.719*s,.321,-.063,.25,.222,.621,main,pale,0,.07*s,-.25*s,true);
+      }
+      break;
+    }
+    case 'kennel':
+      p.b(0,.044,0,1.49,.074,1.34,deep,.031);
+      p.b(0,.487,-.636,1.413,.962,.051,deep);
+      for(const s of sides){
+        for(let i=0;i<6;i++)p.b(s*.677,.46,-.526+i*.211,.092,.887,.199,i%2?light:main,.017);
+        p.b(.593*s,.476,.633,.206,.933,.072,cream,.026);
+        p.b(.36*s,1.092,0,.878,.107,d,main,.029,0,0,-s*.458);
+        p.b(.362*s,1.077,.703,.88,.085,.065,pale,.022,0,0,-s*.458);
+        for(let i=1;i<7;i++)p.b(.358*s,1.145,.735-i*.224,.853,.015,.016,light,0,0,0,-s*.458);
+      }
+      p.c(0,1.305,0,.096,d,.096,deep,1,10,1.57);
+      p.b(0,1.017,.635,.946,.189,.057,light,.036);
+      p.b(0,1.059,.687,.238,.079,.036,pale,.023);
+      for(const s of sides)for(const t of sides)p.e(.123*s,1.059+.041*t,.691,.082,.083,.049,pale);
+      break;
+    case 'windowseat':
+      legs(w,d,.126,.049,wood);
+      p.b(0,.31,0,w-.048,.405,d-.035,main,.039);
+      for(const s of sides){
+        p.b(.448*s,.316,.413,.84,.318,.044,light,.025);
+        p.surface='metal';p.e(.448*s,.327,.459,.082,.073,.061,brass);p.surface='wood';
+        for(const u of [-1,1])p.b(.448*s+u*.315,.32,.437,.025,.237,.021,main);
+      }
+      p.b(0,.565,0,w,.151,d,pale,.043);
+      p.surface='cloth';
+      p.b(0,.638,0,.914,.019,d-.019,light,.009);
+      break;
+    case 'shelf':
+      for(const s of sides){
+        p.b(s*.486,.798,-.338,.104,.437,.151,deep,.026);
+        p.stick([s*.486,.656,-.326],[s*.486,.99,.189],.049,main);
+      }
+      p.b(0,h-.058,0,w,.113,d,main,.042);
+      p.surface='pile';p.b(0,h-.002,0,w-.076,.007,d-.064,pale);
+      break;
+    case 'print':
+      p.b(0,.364,0,w,h,.071,deep,.027);
+      p.surface='matte';
+      p.b(0,.36,.037,.739,.642,.006,pale);
+      p.b(0,.362,.044,.64,.554,.004,light);
+      p.e(.15,.518,.048,.14,.14,.006,'#ffecb8');
+      for(const s of sides)p.e(.138*s,.243,.05+.003*s,.336,.228,.006,s>0?main:deep);
+      p.b(0,.133,.057,.641,.099,.005,'#76a693');
+      for(let i=0;i<6;i++)p.e(-.203+i*.078,.168-i%2*.047,.068,.059,.007,.006,pale);
+      break;
+    case 'clock':
+      p.b(0,.415,0,w-.132,.577,d,main,.036);
+      for(const s of sides){
+        p.b(.119*s,.741,0,.298,.055,d,deep,.017,0,0,-.619*s);
+        p.stick([.112*s,.241,.029],[.112*s,.063,.029],.006,brass);
+        p.e(.112*s,.053,.029,.035,.093,.046,honey);
+      }
+      p.c(0,.421,.1,.327,.026,.327,pale,1,32,Math.PI/2);
+      p.ring(0,.421,.111,.316,.316,.012,deep,true);
+      for(let i=0;i<12;i++)p.e(.121*Math.sin(i*.524),.421+.121*Math.cos(i*.524),.127,.015,.015,.009,deep);
+      p.stick([0,.421,.133],[.039,.519,.133],.011,deep);
+      p.stick([0,.421,.133],[-.061,.446,.133],.013,deep);
+      p.e(0,.619,.088,.096,.105,.075,honey);
+      break;
+    case 'teapot':
+      p.surface='glaze';
+      p.c(0,.027,0,.31,.052,.271,deep,1.13);
+      p.e(-.025,.16,0,.243,.203,.237,main,0,0,0,true);
+      p.c(-.025,.25,0,.142,.052,.142,light,.811);
+      p.e(-.025,.286,0,.054,.038,.054,brass);
+      p.cord([[.039,.118,0],[.102,.144,0],[.152,.197,0],[.172,.247,0]],.029,main);
+      p.ring(-.13,.175,0,.125,.142,.019,light,true);
+      daisy(p,-.019,.16,.12,.048,cream,honey,true);
+      break;
+    case 'trellis':
+      for(let i=0;i<=5;i++){
+        p.b(-.775+i*.31,.822,0,.071,1.596,.091,i%5?light:main,.022);
+        if(i%5===0)p.c(-.775+i*.31,1.644,0,.139,.149,.139,deep,.17,4,0,.784);
+      }
+      for(let i=0;i<4;i++)p.b(0,.32+i*.389,.035,w,.067,.058,main,.011);
+      p.b(0,.162,.046,1.63,.237,.503,main,.034);
+      p.surface='leaf';
+      for(let i=0;i<8;i++){
+        const x=-.63+i*.175,y=1.079+.445*Math.sin(i*1.161);
+        p.cord([[x,.253,.132],[x-.11,y*.621,.109],[x+.067,y*.763,.151],[x,y,.111]],.017,'#708351');
+        for(let j=0;j<8;j++)p.e(x+.12*Math.cos(i+j),.34+(y-.4)*(j/8),.121+.093*Math.cos(j*2.471),
+          .104,.064,.211,j%2?'#73904c':'#9ca75b',.397,1.431*Math.sin(i+j),.439);
+        bud(p,x,y,.154,i%2?'#e78a77':'#efb18e');
+      }
+      break;
     case 'tree':
       p.b(0,.046,0,w,.091,d,light,.04);
       // A staircase around the *outside* of the posts. Keep a clear
@@ -549,7 +717,7 @@ export function makeFurniture(mats,item){
   }
   const root=p.group();
   if(ornaments.length)root.add(...ornaments);
-  root.position.set(item.x,0,item.z);
+  root.position.set(item.x,item.y||0,item.z);
   root.rotation.y=item.q*Math.PI/2;
   root.userData.item=item.id;
   return root;

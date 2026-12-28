@@ -7,7 +7,10 @@ import {softToy,surface,groundAt} from './traceMarks.js';
 
 const H=globalThis.QPetHabitat,{sin,cos}=Math;
 const turn=x=>Math.atan2(sin(x),cos(x));
-const leftWindow=V(-5.85,1.092,1.456);
+const sillYaw=p=>Math.atan2(-p.nz,p.nx);
+// A window's anchor is the middle post. Aim halfway into the adjacent
+// opening for both the wing clearance and the camera's shared target.
+const ledge=p=>V(p.x+p.nz*p.w*.112,p.y,p.z-p.nx*p.w*.112);
 const forward=(at,heading,x,y,z)=>V(at.x+cos(heading)*x+sin(heading)*z,at.y+y,at.z+cos(heading)*z-sin(heading)*x);
 const lit=(group,mats,surface)=>{
   group.traverse(o=>{
@@ -24,13 +27,13 @@ function sill(root,mats){
   const bird=createDove(),corn=createCorn();
   lit(bird.group,mats,'matte');lit(corn.group,mats,'glaze');
   root.add(bird.group,corn.group);
-  const size=.382,meal=.52*size;
+  const size=.35,meal=.52*size;
   const shade=new Craft(mats);
   shade.shadow(0,0,.175,.322,.42,.002);
-  const shadow=shade.group();shadow.position.copy(leftWindow);
+  const shadow=shade.group();
   root.add(shadow);
   corn.group.scale.setScalar(size);
-  corn.group.position.copy(leftWindow);corn.group.position.z+=meal;
+  corn.group.position.z=meal;
   let takeoff=8.4,time=0;
   return {
     shoo(hit){
@@ -39,6 +42,8 @@ function sill(root,mats){
       return true;
     },
     update(story){
+      const location=story.sill||H.windows[0];
+      root.position.copy(ledge(location));root.rotation.y=sillYaw(location);
       if(Number.isFinite(story.shooAt))takeoff=story.shooAt;
       const t=time=story.elapsed,dt=t-takeoff;
       const fly=1-smooth(.12,2.14,t),leave=smooth(.13,1.61,dt);
@@ -58,7 +63,7 @@ function sill(root,mats){
       const face=1-smooth(1.22,2.19,t);
       const yaw=PI*.5*(1+face-smooth(-.12,.376,dt));
       bird.group.rotation.set(0,yaw,-.19*fly-.23*leave,'YXZ');
-      bird.group.position.copy(leftWindow);
+      bird.group.position.set(0,0,0);
       bird.group.position.x-=1.84*fly+.021*sin(PI*fly)+1.81*leave;
       bird.group.position.y+=.235*lift+.59*fly*fly+1.14*leave*leave+hop+.094*rise;
       bird.group.position.z-=.036*face+.032*smooth(0,.28,dt);
@@ -240,11 +245,13 @@ export function storyShot(story,actor,walk,view,target,distance,azimuth,elevatio
     const orbit=smooth(1.6,6.4,t)*smooth(flight+1.8,flight-.39,t);
     const near=smooth(flight+.51,flight+(story.shooAt==null?2.27:1.57),t);
     const portrait=clamp((1-aspect)*2);
-    yaw=.19+.67*orbit+.21*portrait-.37*near;
+    const sill=story.sill||H.windows[0];
+    const angle=.19+.67*orbit+.21*portrait-.37*near;
+    yaw=sillYaw(sill)+angle;
     pitch=.159+.16*orbit+.036*near;
-    const gap=H.gap(walk.at,leftWindow);
-    range=fit(lerp(gap*cos(yaw)+.994,1.14,near),1.237+orbit*.052);
-    target.lerp(leftWindow,(.504-.28*near)*w);target.y+=.052*w;
+    const gap=H.gap(walk.at,sill);
+    range=fit(lerp(gap*cos(angle)+.994,1.14,near),Math.max(1.237+orbit*.052,sill.y-walk.at.y+.54));
+    target.lerp(ledge(sill),(.504-.28*near)*w);target.y+=.052*w;
     world.aperture=.32;
   }else if(id==='firefly'){
     yaw=walk.heading+.245*sin(t*.77);pitch=.121+.089*cos(t*.833);

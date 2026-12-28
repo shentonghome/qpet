@@ -35,6 +35,7 @@ export function makeBack(torso, coat, material, S) {
     const long = p.stand - p.lie;
     const sit = 1 - p.stand;
     const plush = S.breed === 'orange' ? 1 : 0;
+    const body = p.condition || 0;
     const stretch = p.run * Math.sin(beat);
     const arch = 0.122 * stretch - 0.137 * p.tuck - 0.143 * p.arch - 0.094 * p.land;
     const twist = 0.089 * walkRoll + 0.067 * p.run * Math.sin(beat + 0.816) + 0.18 * p.sway;
@@ -46,6 +47,7 @@ export function makeBack(torso, coat, material, S) {
         1 +
           plush * (0.044 * waist + 0.034 * pelvis * sit + 0.041 * p.lie * round) +
           long * width +
+          body * (.09 * waist + .033 * pelvis + .043 * ribs + .021 * round) +
           sit * (0.049 * pelvis - 0.048 * waist) +
           p.lie * (0.133 * pelvis + 0.133 * ribs + 0.031) +
           0.247 * tucked +
@@ -53,6 +55,8 @@ export function makeBack(torso, coat, material, S) {
         1 +
           plush * 0.055 * round * (1 - p.lie) +
           long * depth +
+          body * (.046 * waist + .024 * round) *
+            (1 - .71 * Math.max(p.lie,p.sideRest,p.bellyUp)) +
           sit * (0.063 * ribs - 0.031 * waist) +
           p.lie * (0.084 * pelvis + 0.052 * ribs) +
           0.394 * tucked +

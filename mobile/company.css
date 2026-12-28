@@ -1,0 +1,91 @@
+/* A small, linen-bound guestbook. Keep the native window strip reachable. */
+.touch.index #room #visitCards {
+  position:fixed; inset:0; z-index:54; pointer-events:auto; display:grid; align-items:end; justify-items:center;
+  padding:var(--brow,13px) var(--edge,13px) var(--bottom,13px);
+  background:rgba(67,43,38,.35); box-sizing:border-box; font:650 14px/1.34 system-ui,"Microsoft Yahei",sans-serif;
+  color:#69422d; cursor:default;
+}
+.touch.index.pc-world #room #visitCards {top:40px;padding:9px}
+#room #visitCards>section {
+  width:min(100%,470px); min-width:0; min-height:0; max-height:100%; align-self:end;
+  display:flex; flex-direction:column; background:var(--paper,#fff7eb);
+  border-radius:24px 24px 32px 24px; border:3px solid #fff5e1; overflow:hidden;
+  box-shadow:0 4px 0 #bd8150,0 11px 27px #3e1b2533; box-sizing:border-box;
+  animation:petBookOpen .23s cubic-bezier(.22,.61,.36,1);
+}
+@keyframes petBookOpen{from{transform:translateY(24px) scale(.98);opacity:.45}}
+#visitCards header,#visitCards footer,#visitCards article,#visitCards .visit-actions,#room #gardenGuest{
+  display:flex;align-items:center;gap:9px;
+}
+#visitCards header{
+  color:#fff8eb;background:repeating-linear-gradient(0deg,#fff0cb09 0 2px,transparent 2px 4px),#ac5146;
+  position:relative;min-height:54px;padding:0 14px 0 17px;flex:none;
+}
+#visitCards header::after{content:'';position:absolute;left:0;right:0;bottom:3px;border-bottom:1px dashed #ffd7a49a}
+#visitCards header b{font-size:17px;letter-spacing:.035em;text-shadow:0px 1px #692b2e}
+#visitCards .visit-stamp{display:flex;width:54px}
+#visitCards .visit-stamp img{width:32px;height:32px;transform:rotate(-12deg);box-shadow:0 2px 2px #64252655}
+#visitCards .visit-stamp img+img{margin-left:-13px;transform:translateY(3px) rotate(12deg)}
+#room #visitCards button,#room #gardenGuest button{
+  margin:0; min-height:39px; padding:6px 12px; border:1px solid #ddae7e; border-radius:18px;
+  background:linear-gradient(#fffdf3,#fff0d7);box-shadow:0 2px 0 #daa56e; min-width:0; color:#713f27;
+  line-height:1.15; font-size:13px; font-weight:700; overflow-wrap:anywhere; white-space:normal;
+}
+#room #visitCards header button{
+  width:36px;min-width:36px;min-height:36px;border:0;padding:0;margin-left:auto;color:#fff7e5;
+  font-size:23px;background:#75332c55;box-shadow:inset 0 1px 2px #632d302b;
+}
+#room #visitCards .visit-note{font-size:12px;font-weight:550;line-height:1.4;margin:10px 16px 6px;color:#885a3e}
+#visitCards .visit-list{
+  min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#cfa783 transparent;padding:0 13px;flex:1 1 auto;
+}
+#visitCards article{border-bottom:1px dashed #cc91616e;padding:9px 2px;gap:8px}
+#visitCards article:last-child{border:0}
+#room .visit-portrait{display:block;flex:none;width:43px;height:43px;border-radius:50%;background:#f7e1bd;box-shadow:inset 0 1px 3px #a967493d,0 1px 0 #fffafa;object-fit:cover}
+#room .visit-label {display:flex;flex-direction:column;min-width:0;flex:1;gap:2px;overflow-wrap:anywhere}
+#room .visit-label small{font-size:11.5px;color:#97694b;font-weight:550}
+#room #visitCards .visit-actions{margin-left:auto;gap:6px;max-width:57%;flex-shrink:0}
+#room #visitCards button[data-op=invite]:enabled,#room #visitCards footer button[data-op=all],#room #gardenGuest button[data-op=yes]{
+  background:linear-gradient(#dc7761,#bf544c);color:#fff8ed;border-color:#b9483e;box-shadow:0 2px 0 #a84035;
+}
+#room #visitCards button.visit-pin[aria-pressed=true]{background:linear-gradient(#ffdf98,#ffc784);border-color:#d39259}
+#room #visitCards footer{
+  display:flex;justify-content:center;flex-wrap:wrap;padding:10px 10px 13px;flex:none;border-top:1px solid #f7ddbe;
+  background:linear-gradient(#fffcf309,#ffebcf);gap:8px;
+}
+#room #visitCards footer button[data-op=bell]{
+  border:0;background:none;box-shadow:none;display:flex;align-items:center;gap:7px;justify-content:center;font-size:12px;
+  min-height:34px;flex:1 1 auto;
+}
+#room #visitCards footer button[data-op=bell]::before{
+  content:'';width:28px;height:17px;flex:none;display:block;border-radius:12px;
+  background:radial-gradient(circle at 8px center,#fffcf0 6px,transparent 7px),#c7ae94;
+}
+#room #visitCards footer button[data-op=bell][aria-pressed=true]::before{
+  background:radial-gradient(circle at 20px center,#fffcf0 6px,transparent 7px),#b85642;
+}
+#room #visitCards output{padding:1px 12px 9px;text-align:center;color:#a84237;font-size:12px}
+#room #visitCards output:empty{display:none}
+#room #gardenGuest{
+  pointer-events:auto;position:fixed;bottom:calc(var(--bottom) + 103px);left:50%;transform:translateX(-50%);
+  z-index:8;box-sizing:border-box;width:min(calc(100vw - 24px),400px);padding:9px 12px;border-radius:24px;
+  background:var(--paper,#fff7eb);border:2px solid #fffcf0;box-shadow:0 3px 0 #b87a4a,0 7px 15px #40202735;
+}
+#room #gardenGuest span{flex:1;overflow-wrap:anywhere}
+#room #gardenGuest button{flex-shrink:0;max-width:24%;padding:5px 8px}
+@media(max-height:530px){
+  #room #visitCards>section{max-height:100%;width:min(100%,550px)}
+  #visitCards header{min-height:44px}
+  #room #visitCards .visit-note{display:none}
+  #room #visitCards footer{padding:6px 9px 8px;gap:5px}
+  #room #visitCards button{min-height:34px}
+  #visitCards article{padding:6px 2px}
+  #room #gardenGuest{bottom:14px}
+}
+@media(max-width:370px){
+  #visitCards .visit-list{padding:0 8px}
+  #room .visit-portrait{width:35px;height:35px}
+  #room #visitCards button{padding:4px 7px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){#room #visitCards>section{animation:none}}

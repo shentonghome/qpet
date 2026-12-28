@@ -28,9 +28,11 @@ class UsageLedger{
     this.rows=this.rows.filter(x=>x.at>now-7*day);
     this.next=now+day;
     try{
+      fs.mkdirSync(path.dirname(this.file),{recursive:true});
       const tmp=this.file+'.new';
       fs.writeFileSync(tmp,this.rows.map(r=>JSON.stringify(r)+'\n').join(''),{mode:0o600});
       fs.renameSync(tmp,this.file);
+      this.unsaved=false;
     }catch{this.unsaved=true;}
   }
   start(request){
@@ -42,7 +44,9 @@ class UsageLedger{
     if(!this.pending.delete(row))return;
     Object.assign(row,reading(raw));
     this.rows.push(row);
-    if(row.at>=this.next)return this.compact(row.at);
+    // Retry after a transient write/rename failure. Replacing the complete
+    // in-memory history also prevents appending a pending request twice.
+    if(this.unsaved||row.at>=this.next)return this.compact(row.at);
     try{
       fs.mkdirSync(path.dirname(this.file),{recursive:true});
       fs.appendFileSync(this.file,JSON.stringify(row)+'\n',{mode:0o600});

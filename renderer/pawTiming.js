@@ -74,13 +74,13 @@ export function footContacts(actor,prev,camera){
   const dig=actor.action==='dig'||actor.habitatGesture?.use==='dig';
   if(!nav&&p&&jump<.065&&(dig||actor.action==='dance'))return forepaws(actor,dig,camera);
   raised.delete(actor);
-  const walk=nav?.walk??p?.walk??0,run=nav?0:(p?.run||0);
+  const walk=nav?.walk??p?.walk??0,run=nav?(nav.run||0):(p?.run||0);
   const speed=Math.min(1,Math.max(walk,run));
   if(speed<.16||jump>.065||!nav&&(p?.air>.06||p?.leap>.08))return silent;
   const motion=actor.moves.gait;
   const hits=run>walk?contacts(prev,actor.phase,runHindPhase,motion.lead):
     contacts(prev,actor.phase,motion.hindPhase);
   return hits.length?hits.map(paw=>({kind:'step',paw,speed,run:run>walk,
-    turn:Math.abs(nav?.turn||0)>.37,stealth:actor.action==='stalk'&&!nav,
+    turn:Math.abs(nav?.turn||0)>.37,stealth:!!nav?.stalk||actor.action==='stalk'&&!nav,
     ...pawLocation(actor,paw,camera)})):silent;
 }

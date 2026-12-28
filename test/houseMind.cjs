@@ -117,7 +117,9 @@ for(const breed of core.BREEDS){
   assert.deepEqual(run(s,JSON.stringify({destination:0,steps:moves}),staying).steps.map(step=>step.action),['head_tilt']);
   assert.deepEqual(run(s,JSON.stringify({destination:0,steps:['run','hop']}),staying).steps,[]);
   assert.equal(run(s,proposal('sofa',[]),staying).destination,undefined);
-  assert.ok(run(s,proposal('rug',['hop']),staying).steps.some(step=>step.action==='hop'));
+  const grounded=run(s,proposal('rug',['hop']),staying);
+  assert.equal(grounded.destination,target('rug'));
+  assert.deepEqual(grounded.steps,[],'the room owns ground travel and jumps, including after dismount');
   for(const phase of ['focused','away']){
     const still=run(s,proposal('aquarium',['pounce']),home,phase);
     assert.deepEqual(still.steps,[]);

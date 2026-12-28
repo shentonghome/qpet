@@ -65,10 +65,38 @@ export function pawBuffer(ctx,kind,surface,dog,take){
     }
     add('light',slot,t+.012,weight*(hard?(dog?.076:.18):surface==='fabric'?.17:.21));
     if(hard)add('fabric',slot+3,t+.002,weight*(dog?.11:.19));
-    else add(surface,slot+4,t,weight*(surface==='fabric'?.64:.83));
+    else if(surface==='snow'){
+      // Preserve each recorded pad impact. Compressed snow takes away
+      // the claws' bright edge, then breaks into tiny irregular grains.
+      add('fabric',slot+2,t,.52*weight);add('sand',slot+4,t+.014,.47*weight);
+      add('grass',slot+1,t+.029,.195*weight);
+    }else if(surface==='damp'){
+      add('grass',slot+1,t,.62*weight);add('tile',slot+3,t+.014,.179*weight);
+    }else add(surface,slot+4,t,weight*(surface==='fabric'?.64:.83));
   }
   step(take,0,1,true);
   if(land)step(take+2,.055+.007*(take%4),.59,false);
+  if(surface==='snow'||surface==='damp'){
+    let seed=127+take*17+(land?508:0);
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const snow=surface==='snow';
+    let lp=0;
+    for(let i=0;i<dst.length;i++){lp+=.329*(dst[i]-lp);dst[i]=lp;}
+    for(let k=0;k<(snow?32:7);k++){
+      const start=Math.floor(rate*(.004+.097*random()**1.32));
+      const n=Math.floor(rate*(.002+random()*.017));
+      const amp=(.011+.024*random())*(snow?1:1.65);
+      const f=1270+2206*random();
+      let body=0;
+      for(let i=0;i<n;i++){
+        const u=i/n;
+        body+=.686*(random()*2-1-body);
+        const grain=snow?body:Math.sin(f*6.283185*(i/rate)*(1+.61*u));
+        dst[start+i]+=grain*amp*Math.min(1,u/.11)*(1-u)**1.53;
+      }
+    }
+    dst[dst.length-1]=0;
+  }
   let energy=0,peak=0;
   for(const v of dst){peak=Math.max(peak,Math.abs(v));energy+=v*v;}
   const trim=Math.min(.87/peak,.095/Math.sqrt(energy/dst.length));

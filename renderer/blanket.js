@@ -302,7 +302,7 @@ export class Blanket {
     const center = torso.position.clone().applyMatrix4(kit.matrix);
     const shoulders = chest.position.clone().applyMatrix4(kit.matrix);
     const cheek = head.position.clone().applyMatrix4(kit.matrix);
-    const left = 1.445*S.build[0]+0.056;
+    const left = 1.445*S.build[0]*(1+.049*(a.condition||0))+0.056;
     const right = Math.max(left, 1.81+0.158*p.nest+0.17*(S.build[4]-1));
     const back = center.z-torso.scale.y-0.525;
     const position = mesh.geometry.attributes.position;

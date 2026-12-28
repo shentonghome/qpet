@@ -1,4 +1,5 @@
 import {connection,autoSave,fillResonance} from './connection.js';
+import {setupNotebook} from './notebook.js';
 let modelDraft;
 import {icon} from './icons.js';
 import {setupAbout} from './about.js';
@@ -42,34 +43,45 @@ let companions = {};
 let keeper;
 const drafts=new Map();
 const family=setupHome({select:choosePet,adopt:newCompanion});
+function diaryDate(date,options){
+  return new Intl.DateTimeFormat(window.qpetI18n.lang,options).format(date);
+}
+function diaryBirthday(info){
+  // Birthdays are calendar dates. Parsing a YYYY-MM-DD string as UTC
+  // would move the birthday to yesterday for some players.
+  const [month,day]=String(info.birthday).split('-').map(Number);
+  const date=new Date(2000,month-1,day,12);
+  if(info.birthYear)date.setFullYear(info.birthYear);
+  return Number.isFinite(date.getTime())?diaryDate(date,{year:info.birthYear?'numeric':undefined,
+    month:'short',day:'numeric'}):petDay(info);
+}
 function showCareTimes(times = {}) {
+  const {t}=window.qpetI18n;
   const list = $('#careTimes');
   list.replaceChildren();
   const labels={feed:'吃饭',water:'喝水',bathe:'洗澡',heal:'看病',play:'玩耍'};
-  const two = (n) => String(n).padStart(2, '0');
   const now = new Date();
   const dateKey = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
   for (const [key, label] of Object.entries(labels)) {
     const title = document.createElement('dt'),
       value = document.createElement('dd');
-    title.textContent = label;
     const stamp = times[key];
-    if (stamp) {
+    title.textContent=stamp&&key==='feed'&&times.ownFeed>=stamp?'自主吃饭':
+      stamp&&key==='water'&&times.ownWater>=stamp?'自主喝水':label;
+    if (stamp&&Number.isFinite(new Date(stamp).getTime())) {
       const d = new Date(stamp),
         time = document.createElement('time');
       const delta = dateKey(now) - dateKey(d);
       const date =
         delta === 0
-          ? '今天'
+          ? t('今天')
           : delta === 1
-            ? '昨天'
-            : (now.getFullYear() === d.getFullYear() ? '' : d.getFullYear() + '/') +
-              two(d.getMonth() + 1) +
-              '/' +
-              two(d.getDate());
+            ? t('昨天')
+            : diaryDate(d,{year:now.getFullYear()===d.getFullYear()?undefined:'numeric',month:'short',day:'numeric'});
       time.dateTime = d.toISOString();
-      time.title = d.toLocaleString('zh-CN', { hour12: false });
-      time.textContent = date + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+      time.translate=false;
+      time.title = d.toLocaleString(window.qpetI18n.lang);
+      time.textContent = date + ' ' + diaryDate(d,{hour:'2-digit',minute:'2-digit'});
       value.append(time);
     } else value.textContent = '暂无记录';
     list.append(title, value);
@@ -88,12 +100,14 @@ function ownerDay() {
 function showNestSwatch() {
   const mode=$('#inNestBackdrop').value;
   const place=mode==='auto'?selectedBreed:mode;
+  $('#nestOptions').hidden=mode==='plain';
   const preview=$('#nestSwatch');
   if(preview.dataset.place===place)return;
   preview.dataset.place=place;
   preview.style.backgroundImage=placeImage(place);
 }
 function updatePage() {
+  const {t,format,lang}=window.qpetI18n;
   if(config.capabilities.touch)showNestSwatch();
   const b = breeds.find((item) => item.id === selectedBreed);
   const info = companions[b.id];
@@ -105,38 +119,65 @@ function updatePage() {
   selection.replaceChildren(b.name, ' · ',nickname);
   const card=$('#breedGrid .breed-btn[data-id="'+selectedBreed+'"] b');
   if(card)card.textContent=name;
-  $('#voiceLabel').textContent=name+'的声音';
+  $('#voiceLabel').translate=false;
+  $('#voiceLabel').textContent=format('{0}的声音',name);
   $('#diaryTitle').textContent = name;
   $('#diaryPicture').src = './portraits/' + b.id + '.webp';
   $('#diary .cover').classList.toggle('anniversary',!!info.festive);
-  $('#diaryAge').textContent = info.days
-    ? `${info.stage} · 相识 ${info.days} 天 · 见过 ${info.visits} 天${info.birthday?' · 生日 '+petDay(info):''}`
-    : '保存选择后，就从今天开始记吧。';
+  $('#diaryAge').translate=false;
+  $('#diaryAge').textContent=info.days?[t(info.stage),t('相识 '+info.days+' 天'),t('见过 '+info.visits+' 天'),
+    info.birthday&&format('生日 {0}',diaryBirthday(info))].filter(Boolean).join(' · '):
+    t('保存选择后，就从今天开始记吧。');
+  $('#memoryBook').hidden=!qpet.notebook||selectedBreed!==state.pet.breed;
   $('#diaryBody').hidden = !info.days;
   if (!info.days) return;
+  const form=info.physique;
+  $('#physique').hidden=!form;
+  if(form){
+    const siamese=b.id==='siamese';
+    $('#bodyKind').textContent=({lean:'轻盈',fit:'匀称',round:'圆润'})[form.condition];
+    $('#coatLabel').textContent=siamese?'重点色':'毛量';
+    $('#coatKind').textContent=({soft:'柔浅',classic:'柔棕',deep:'深棕',light:'轻薄',normal:'柔软',plush:'蓬松'})[siamese?form.coat:form.season];
+    for(const [id,value] of [['bodyKind',form.conditionPct],['coatKind',form.coatPct]]){
+      $('#'+id).nextElementSibling.style.setProperty('--marker',Math.round(value)+'%');
+    }
+  }
   $('#trust').textContent = info.trust;
   $('#bondScore').textContent = '默契 Lv.' + info.level + '  ·  ' + info.bond + ' 点';
   $('#progress').value = info.bond % 10;
   $('#progress').title = '距离下一级还差 ' + (10 - (info.bond % 10)) + ' 点';
   showCareTimes(info.lastCare);
-  $('#details').textContent = info.part
-    ? '最常被摸的地方：' + info.part + '。试着问我「喜欢摸哪里」或「还记得我们吗」。'
-    : '轻轻摸摸我的脑袋，看看我有什么反应。';
-  const habits = Object.values(info.habits || {}).map((h) => h.name);
-  if (habits.length) $('#details').textContent += ' 已养成：' + habits.join('、') + '。';
-  if (info.ritual) $('#details').textContent += ' 你们的小默契是' + info.ritual + '。';
+  const details=$('#details');
+  details.translate=false;
+  const phrases=[info.part?format('最喜欢摸{0}。',t(info.part)):t('轻轻摸摸我的脑袋，看看我有什么反应。')];
+  if(info.part)phrases.push(t('试着问我「喜欢摸哪里」或「还记得我们吗」。'));
+  const habits=Object.values(info.habits||{}).map(h=>t(h.name));
+  if(habits.length){
+    const list=typeof Intl.ListFormat==='function'?new Intl.ListFormat(lang,{style:'short'}).format(habits):habits.join(', ');
+    phrases.push(format('已养成：{0}。',list));
+  }
+  if(info.ritual)phrases.push(format('你们的小默契是{0}。',t(info.ritual)));
+  details.textContent=phrases.join(' ');
   const list = $('#journal');
   list.replaceChildren();
   for (const event of info.journal.slice().reverse()) {
     const item = document.createElement('li');
     const time = document.createElement('time');
     const d = new Date(event.at);
-    time.textContent = `${d.getMonth() + 1} 月 ${d.getDate()} 日`;
+    if(!Number.isFinite(d.getTime()))continue;
+    time.translate=false;
+    time.dateTime=d.toISOString();
+    time.textContent=diaryDate(d,{month:'short',day:'numeric'});
     item.append(time, document.createTextNode(event.text));
     list.append(item);
   }
   if (!info.journal.length) list.textContent = '第一次一起吃饭、玩耍、聊天，都值得记下来。';
 }
+// Reformat existing entries in place. This must never reset an unsaved
+// name, birthday, outfit or a selection in the language picker.
+window.addEventListener('qpet-language',()=>{
+  if(companions[selectedBreed])updatePage();
+});
 const coachingDrafts=new Map();
 function currentLesson(){
   return {meet:$('#meeting').value,less:$('#less').value,reset:$('#forgetHabits').checked};
@@ -188,9 +229,10 @@ function fillLook() {
   $('#wearColor').value=outfit.color;
   reflectDye();
   $('#petBirthday').value=draft?.birthday??petDay(info);
-  $('#dayNote').textContent=(info.estimated?'已按旧档相识时间推算，可以校正。':'')+
-     '输入年月日（如 2000-02-14）或只填月日（02-14），也可以连续输入数字。按设备当地日期庆祝。' +
-     (info.birthZone?' 初遇时区 '+info.birthZone:'');
+  $('#dayNote').replaceChildren(
+    ...(info.estimated?['已按旧档相识时间推算，可以校正。',' ']:[]),
+    '输入年月日（如 2000-02-14）或只填月日（02-14），也可以连续输入数字。按设备当地日期庆祝。',
+    ...(info.birthZone?[' ','初遇时区 '+info.birthZone]:[]));
   previewLook();
 }
 let fittingParked=false;
@@ -279,7 +321,10 @@ async function newCompanion(info) {
     keeper=data.keeper;
     choosePet(info.breed);
     buildBreedGrid();
-    toast('欢迎「'+arrived.pet.name+'」回家');
+    // The adoption is already committed. Start the greeting only after
+    // the settings window has stopped covering the live scene.
+    await window.flushPreferences?.();
+    setTimeout(()=>qpet.closeSettings(),0);
   } catch {
     toast('领养已保存，请重新打开设置查看');
     qpet.closeSettings();
@@ -324,16 +369,16 @@ function updateSoundControls() {
   for(const slider of document.querySelectorAll('#comfort input[type=range]'))
     slider.style.setProperty('--level',slider.value+'%');
   $('#levelText').textContent = prefs.volume + '%';
-  $('#hearVoice').disabled = !prefs.sound || !prefs.voice || !prefs.volume;
+  $('#hearVoice').disabled = !prefs.sound || !prefs.voice || !prefs.volume || !prefs.voiceVolume;
   $('#quietHours').hidden=$('#quietHint').hidden=!prefs.quietNight;
   for(const [toggle,input] of [['remindStand','standMinutes'],['remindWater','waterMinutes']])
     document.querySelector('[data-pref='+input+']').disabled=!prefs[toggle];
   audition.configure(prefs);
-  for(const key of ['purrVolume','ambianceVolume']){
+  for(const key of ['purrVolume','ambianceVolume','effectVolume','voiceVolume']){
     const input=document.querySelector('[data-pref='+key+']');
     const output=document.querySelector('[data-show='+key+']');
     output.textContent=prefs[key]+'%';
-    input.disabled=!prefs.sound||(key==='purrVolume'?!prefs.voice:!prefs.ambiance);
+    input.disabled=!prefs.sound||(['purrVolume','voiceVolume'].includes(key)?!prefs.voice:key==='ambianceVolume'&&!prefs.ambiance);
   }
   $('#scoreLevelText').textContent = prefs.musicVolume + '%';
   $('#hearMusic').disabled = !prefs.music || !prefs.musicVolume;
@@ -367,7 +412,11 @@ function fill() {
   }
   updateSoundControls();
   selectedBreed = state.pet.breed;
-  if(touch)$('#inNestBackdrop').value=config.nestBackdrop||'auto';
+  if(touch){
+    $('#inNestBackdrop').value=config.nestBackdrop||'auto';
+    $('#inNestFrost').value=config.nestFrost||'soft';
+    $('#inNestOrnaments').checked=config.nestOrnaments!==false;
+  }
   $('#ownerBirthday').value=ownerDay();
   fillLook();
   $('#inName').value = state.pet.name || '';
@@ -516,7 +565,8 @@ async function save({ floatAfterSave = false } = {}) {
     roomTemp: Number($('#inRoomTemp').value) || 23,
     petSize: $('#inPetSize input:checked').value,
     bedding: $('#inBedding').value,
-    ...(config.capabilities.touch?{nestBackdrop:$('#inNestBackdrop').value}:{}),
+    ...(config.capabilities.touch?{nestBackdrop:$('#inNestBackdrop').value,nestFrost:$('#inNestFrost').value,
+      nestOrnaments:$('#inNestOrnaments').checked}:{}),
     ...($('#floatBeddingRow').hidden?{}:{floatBedding:$('#inFloatBedding').value}),
     autonomySeconds: Number($('#inAutoSec').value) || 45,
     sleepAutonomyMinutes: Number($('#inSleepAuto').value),
@@ -733,6 +783,10 @@ function setupLab(){
 
 async function boot() {
   const b = await qpet.bootstrap();
+  // Load touch handlers before rendering interactive slots. In a cold
+  // WebView a fast switch followed by Save must not hit an unbound button.
+  const gestures=b.config.capabilities.touch
+    ? await Promise.all([import('./swipe.js'),import('./bookTurn.js')]) : null;
   state = b.state;
   secureStorage = !!b.safeStorage;
   config = b.config;
@@ -742,7 +796,12 @@ async function boot() {
   if(config.capabilities.touch){
     const backdrop=$('#inNestBackdrop');
     for(const [breed,{title}] of Object.entries(places))backdrop.add(new Option(title,breed));
-    backdrop.onchange=showNestSwatch;
+    const saveView=()=>{
+      showNestSwatch();
+      qpet.saveConfig({nestBackdrop:backdrop.value,nestFrost:$('#inNestFrost').value,
+        nestOrnaments:$('#inNestOrnaments').checked}).catch(()=>toast('保存失败'));
+    };
+    backdrop.onchange=$('#inNestFrost').onchange=$('#inNestOrnaments').onchange=saveView;
     $('#nestBackdropRow').hidden=false;
   }
   fill();
@@ -865,6 +924,7 @@ async function boot() {
     updatePage();
   }
   qpet.onState(s=>{if(selectedBreed===s.pet.breed)refreshDiary();});
+  const scrollPositions=new Map();
   const tabs={family:'friends',diary:'diary',comfort:'settings',brain:'hud',desktop:'nook'};
   for(const el of document.querySelectorAll('nav [data-tab]'))
     el.insertAdjacentHTML('afterbegin',icon(tabs[el.dataset.tab]));
@@ -878,9 +938,11 @@ async function boot() {
         if(el===button)el.setAttribute('aria-current','page');
         else el.removeAttribute('aria-current');
       }
-      for (const page of document.querySelectorAll('main section'))
+      const panel=$('main'),prior=panel.querySelector('section:not([hidden])');
+      if(prior&&config.capabilities.touch)scrollPositions.set(prior.id,panel.scrollTop);
+      for (const page of panel.querySelectorAll('section'))
         page.hidden = page.id !== button.dataset.tab;
-      $('main').scrollTop = 0;
+      panel.scrollTop = scrollPositions.get(button.dataset.tab)||0;
       if(button.dataset.tab==='family')previewLook();
       button.scrollIntoView({block:'nearest',inline:'nearest'});
     };
@@ -902,16 +964,14 @@ async function boot() {
       const target=event.target.nodeType===1?event.target:event.target.parentElement;
       if(!target?.closest('input,textarea,[contenteditable="true"],#releaseNotes div'))event.preventDefault();
     },true);
-    const {swipePages}=await import('./swipe.js');
-    swipePages($('main'),dir=>{
-      if(!$('#debug').hidden)return;
-      const visible=[...document.querySelectorAll('nav [data-tab]')].filter(b=>!b.hidden);
-      const i=visible.findIndex(b=>b.classList.contains('active'));
-      if(i>=0)visible[i+dir]?.click();
-    });
+    const [{swipePages},{bookTurn}]=gestures;
+    const turn=bookTurn($('main'),scrollPositions);
+    swipePages($('main'),turn.change,undefined,turn);
   }
   modelDraft=connection(qpet,b,watchPanel);
+  setupNotebook(qpet,()=>selectedBreed);
   $('#btnSaveSettings').onclick = () => save();
+  $('#btnSaveSettings').disabled=false;
   $('#showGuide').onclick = () => qpet.showGuide();
   const close=async()=>{await window.flushPreferences();qpet.closeSettings();};
   $('#btnClose').onclick=close;

@@ -40,7 +40,22 @@ function weight(layout,pet,f,now,sky){
   if(recent>=0)w*=[.25,.51,.71,.91][recent];
   return w;
 }
-const byWindow=f=>f.type==='table'&&f.x< -4.74&&f.x>= -5.24&&Math.abs(f.z-1.73)<.49;
+// The builder supplies the ledges that are really present in this house.
+// Do not cache an item id: a cabinet can be moved, stored, or rotated.
+let windows=[];
+function useWindows(list){windows=Array.isArray(list)?list:[];}
+function windowFor(f,list=windows){
+  if(!f||!['table','bench','desk','windowseat','shelf','rattan'].includes(f.type))return;
+  let best,score=Infinity;
+  for(const p of list){
+    const x=f.x-p.x,z=f.z-p.z,inward=x*p.nx+z*p.nz,side=x*p.nz-z*p.nx;
+    if(inward<.29||inward>1.66||Math.abs(side)>Math.min(1.14,(p.w||1.21)*.74))continue;
+    const d=Math.hypot(inward,side);
+    if(d<score){score=d;best=p;}
+  }
+  return best;
+}
+const byWindow=f=>!!windowFor(f);
 const period=now=>Math.floor(new Date(now).getHours()/6);
 function sky(weather){
   const condition=typeof weather==='string'?weather:weather?.condition;
@@ -51,7 +66,53 @@ function sky(weather){
     if(/晴|sun|clear/i.test(condition))return 'clear';
   }
 }
+// A position never contains an executable plan or a raw route. Restore
+// supports and derive a new route from the current house's collision map.
+const point=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&Math.max(Math.abs(p.x),Math.abs(p.z))<=32?
+  {x:p.x,z:p.z}:undefined;
+const reasons=new Set(['pause','save','depart','arrive','edit','cancel','resume','call','land']);
+function cleanPosition(record,layout,breed){
+  const xy=point(record),kind=layout?.kind||'cat';
+  if(!xy||record.v!==1||!Object.hasOwn(profiles,breed)||record.breed!==breed||record.kind!==kind||
+    !Number.isSafeInteger(record.savedAt)||record.savedAt<0||record.savedAt>8640000000000000||
+    !Number.isFinite(record.heading)||!Number.isFinite(record.y)||record.y<0||record.y>4)return;
+  const r={v:1,breed,kind,savedAt:record.savedAt,...xy,y:record.y,heading:Math.max(-Math.PI,Math.min(Math.PI,record.heading))};
+  if(reasons.has(record.reason))r.reason=record.reason;
+  if(record.resting===true)r.resting=true;
+  const locate=p=>p&&Number.isSafeInteger(p.id)&&layout.items.find(f=>f.id===p.id&&p.type===f.type);
+  const seat=locate(record.perch),ground=point(record.ground);
+  // A litter tray is only a temporary stop, never a place to resume a nap.
+  if(seat&&seat.type!=='litter'&&ground&&seat.x===record.perch.x&&seat.z===record.perch.z&&seat.q===record.perch.q){
+    const {id,type,x,z,q}=seat;
+    const level=record.perch.level;
+    r.perch={id,type,x,z,q,level:Number.isInteger(level)&&level>=0&&level<3?level:0};
+    r.ground=ground;
+  }else if(r.y>.001||record.perch){
+    if(ground)Object.assign(r,ground);
+    r.y=0;
+  }
+  const goal=record.goal;
+  if(goal){
+    const target=point(goal),f=locate(goal);
+    if(f&&f.type!=='litter')r.goal={id:f.id,type:f.type};
+    else if(target&&!goal.id)r.goal=target;
+    if(r.goal){
+      if(goal.near===true)r.goal.near=true;
+      if(goal.manual===true)r.goal.manual=true;
+      if(goal.swift===true)r.goal.swift=true;
+      const face=point(goal.face);
+      if(face)r.goal.face=face;
+    }
+  }
+  return r;
+}
 function clean(data,layout){
+  if(data?.positions&&typeof data.positions==='object'){
+    for(const {id} of catalog.breeds)if(Object.hasOwn(data.positions,id)){
+      const record=cleanPosition(data.positions[id],layout,id);
+      if(record)(layout.positions||={})[id]=record;
+    }
+  }
   const items=new Map(layout.items.map(i=>[i.id,i.type]));
   const memories={};
   for(const {id} of catalog.breeds){
@@ -174,6 +235,7 @@ const routines={
 };
 function scene(breed,item){
   if(!item||!Object.hasOwn(routines,breed))return;
+  if(breed==='siamese'&&byWindow(item))return 'sill';
   const row=routines[breed];
   const id=Object.hasOwn(row,item.type)?row[item.type]:item.type==='mirror'?'reflection':undefined;
   if(id==='sill'&&!byWindow(item))return;
@@ -207,5 +269,5 @@ const label=(table,id)=>typeof id==='string'&&Object.hasOwn(table,id)?table[id]:
 const sound=id=>label(sounds,id),sceneName=id=>label(scenes,id);
 const domestic=new Set(Object.values(stories).flat().map(([action])=>action));
 function storyAction(id){return domestic.has(id);}
-return {sound,sceneName,weight,visit,clean,notice,news,character,interest,scene,availableScene,script,storyAction,sky,likes,trayReady};
+return {sound,sceneName,weight,visit,clean,cleanPosition,useWindows,windowFor,notice,news,character,interest,scene,availableScene,script,storyAction,sky,likes,trayReady};
 });

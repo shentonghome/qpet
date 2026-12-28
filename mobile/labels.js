@@ -1,4 +1,6 @@
 window.QPetLocale.register(`
+路被挡住了，挪开家具后我再过来|My path is blocked. I'll come as soon as it's clear.|道がふさがっているよ。家具を動かしたら行くね。|길이 막혔어요. 가구를 옮기면 갈게요.|El paso está bloqueado. Iré en cuanto quede libre.|Le passage est bloqué. Je viens dès qu’il est libre.
+取消召唤|Cancel call|呼びかけを取り消す|부르기 취소|Cancelar llamada|Annuler l’appel
 拖动球，或点击传球|Drag the ball or click to pass|ボールをドラッグ、またはクリックでパス|공을 끌거나 클릭해서 패스|Arrastra la pelota o haz clic para pasarla|Fais glisser la balle ou clique pour la lancer
 手指拨球，或轻点传球|Flick or tap to pass|指ではじくかタップでパス|손으로 굴리거나 톡 눌러 패스|Desliza o toca para pasar|Fais rouler la balle ou touche pour la lancer
 轻轻倾斜，或轻点传球|Tilt gently or tap to pass|そっと傾けるかタップでパス|살짝 기울이거나 톡 눌러 패스|Inclina un poco o toca para pasar|Incline doucement ou touche pour lancer
@@ -46,6 +48,8 @@ window.QPetLocale.register(`
 去看看|Look around|見に行く|둘러보기|Ver lugar|Aller voir
 在这里唤它，来不来由它决定|Invite your pet over. They decide whether to come.|ここに呼んでみよう。来るかはこの子次第|여기로 불러 봐요. 올지는 친구 마음이에요|Invita a tu amigo. Tú llamas, él decide.|Appelle ton compagnon. À lui de choisir !
 听见啦…|I hear you…|聞こえたよ…|들었어요…|Te oigo…|Je t’entends…
+来啦|On my way!|今行くよ|지금 가요|¡Ya voy!|J’arrive !
+在这里呀|Right here!|ここだよ|여기 있어요|¡Aquí estoy!|Je suis là !
 等我一下下…|Just a moment…|ちょっと待ってね…|잠깐만요…|Un momentito…|Un instant…
 等一会儿再叫我吧|Call me in a bit|あとでまた呼んでね|조금 있다가 불러 줘|Llámame luego|Rappelle-moi plus tard
 我想先去那边看看|Let me explore first|先にあっちを見たいな|저쪽부터 가 볼래|Primero quiero explorar|Je veux d’abord explorer

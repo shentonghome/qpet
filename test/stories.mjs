@@ -45,6 +45,15 @@ try {
   const saved=new UsageLedger(file,now);
   assert.deepEqual(saved.report('a',now),stats);
   assert.equal(saved.report('a',now+8*day).windows[2].requests,0);
+  const locked=path.join(folder,'blocked');
+  fs.writeFileSync(locked,'busy');
+  const retry=new UsageLedger(path.join(locked,'usage.jsonl'),now-day);
+  retry.finish(retry.start({at:now,model:'test',kind:'awake'}),{total_tokens:17});
+  assert.equal(retry.report('test',now).unsaved,true);
+  fs.unlinkSync(locked);
+  retry.finish(retry.start({at:now,model:'test',kind:'chat'}),{total_tokens:23});
+  assert.equal(retry.report('test',now).unsaved,false);
+  assert.equal(new UsageLedger(retry.file,now).report('test',now).windows[0].total,40);
 } finally {
   fs.rmSync(folder,{force:true,recursive:true});
 }

@@ -67,17 +67,18 @@ for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{
 },{passive:true});
 lightProps(scene);
 const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
+let drawnDpr=0;
 function resize() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight;
   if (!w || !h) return;
   // The small portrait stage has room to supersample fur and whiskers.
-  // Keep the existing 880k-pixel ceiling for large phone and tablet views.
+  // The welcome canvas is shorter than the full-screen in-home portrait.
+  drawnDpr=window.devicePixelRatio||1;
   const ratio=touch
-    ? Math.min(stagePixelRatio(w,h,Math.max(1.75,window.devicePixelRatio||1),true,'fine'),Math.sqrt(880000/(w*h)))
-    : stagePixelRatio(w,h,window.devicePixelRatio,false);
-  if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-  renderer.setSize(w, h, false);
+    ? Math.min(stagePixelRatio(w,h,Math.max(1.75,drawnDpr),true,'fine'),Math.sqrt(1620000/(w*h)))
+    : stagePixelRatio(w,h,drawnDpr,false);
+  renderer.setDrawingBufferSize(w,h,ratio);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
@@ -396,6 +397,7 @@ function tick(timestamp = 0) {
   requestAnimationFrame(tick);
   if (document.hidden || (touch && timestamp && timestamp - lastDraw < 30)) return;
   lastDraw = timestamp;
+  if(drawnDpr!==(window.devicePixelRatio||1))resize();
   const dt = Math.min(0.08, clock.getDelta());
   if (listen&&!locked) soundtrack.music.update(demo,actor,{welcome:true,previewTrack:places[demo.pet.breed].music});
   if(!actor||arrival)return;

@@ -37,6 +37,7 @@ function titleBar(room){
   bar.onclick=e=>{
     e.stopPropagation();
     const command=e.target.closest('button')?.dataset.command;
+    if(command==='close')room.house?.remember?.('pause',true);
     if(command)room.send(command);
   };
   bar.onpointerdown=e=>e.stopPropagation();
@@ -55,14 +56,14 @@ function titleBar(room){
   grip.onlostpointercapture=grip.onpointercancel=grip.onpointerup=()=>{drag=null;};
   // showModal() makes siblings inert, including controls with a high z-index.
   // Put this same bar in the top layer while the garden notebook is open.
-  const sheet=room.house.book.sheet;
-  const mount=()=>{if(room.active)(sheet.open?sheet:room.house.root).append(bar);};
+  const sheets=[room.house.book.sheet,room.house.scrapbook?.sheet].filter(Boolean);
+  const mount=()=>{if(room.active)(sheets.find(s=>s.open)||room.house.root).append(bar);};
   const observer=new MutationObserver(mount);
   return {
     refresh,
     show(){
       refresh();mount();
-      observer.observe(sheet,{attributes:true,attributeFilter:['open']});
+      for(const sheet of sheets)observer.observe(sheet,{attributes:true,attributeFilter:['open']});
       window.addEventListener('qpet-language',refresh);
     },
     hide(){
@@ -93,6 +94,7 @@ export class DesktopRoom {
     });
     api.onWorld(e=>{
       if(!this.active||e.serial!==this.serial)return;
+      if(e.type==='rain'){this.data.garden=e.garden;return;}
       if(e.type!=='visit')return;
       const {token,id}=e;
       const serial=this.serial;
@@ -138,16 +140,22 @@ export class DesktopRoom {
     const {x,z}=walk.at,perch=walk.perch?.id||null,now=performance.now();
     const old=this.last,story=this.house.life.story?.id;
     const cue=this.house.life.cue;
-    if(old&&old.occupied===busy&&old.perch===perch&&old.story===story&&old.cue===cue&&
+    // Poll settled guests at 2 Hz; the render loop must not serialize arrays every frame.
+    if(!old||now-(this.lastSceneAt||0)>=500){
+      this.lastSceneAt=now;
+      this.scene=this.house.liveScene?.();
+      this.sceneKey=JSON.stringify(this.scene);
+    }
+    if(old&&old.sceneKey===this.sceneKey&&old.occupied===busy&&old.perch===perch&&old.story===story&&old.cue===cue&&
       (now-old.at<500||Math.hypot(old.x-x,old.z-z)<.04))return;
-    const sample={x,z,perch,occupied:busy,story,sound:old?.cue!==cue?this.house.life.sound:undefined};
-    this.last={...sample,at:now,cue};
+    const sample={x,z,perch,occupied:busy,story,scene:this.scene,sound:old?.cue!==cue?this.house.life.sound:undefined};
+    this.last={...sample,at:now,cue,sceneKey:this.sceneKey};
     this.send('report',sample);
   }
   build(){
     const {api,ui}=this;
     const adapter={
-      desktop:true,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
+      desktop:true,exportPhoto:api.exportPhoto,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
       onState:api.onState,onConfig:api.onConfig,onAction:api.onAction,onUi:api.onUi,
       onReset:cb=>this.resets.push(cb),onTilt:()=>{},connectHome:()=>{},
       homeMode:()=>this.active,homeMind:()=>{
@@ -155,7 +163,18 @@ export class DesktopRoom {
         return !!(llm?.ready&&!llm.lastError);
       },
       homeLayout:()=>structuredClone(this.data.habitat),
+      household:()=>this.data.household?.[this.data.habitat.kind],
+      company:()=>this.send('company'),
+      social:value=>this.send('social',{value}),
+      homeChange:async value=>{
+        const result=await this.send('household',{value});
+        if(result?.life)this.data.household[value.kind]=result.life;
+        return result?.life||null;
+      },
+      retrieveDone:id=>this.send('retrieve',{id}),
       homeIntent:()=>this.send('intent'),
+      homeWake:()=>this.send('wake'),
+      saveHomePosition:record=>this.send('position',{record}),
       homeMotion:(action,seconds)=>this.send('motion',{action,seconds}),
       visitPlace:(id,action,seconds)=>{
         const stamp=this.serial;
@@ -189,7 +208,7 @@ export class DesktopRoom {
     const frame=house.frame.bind(house);
     house.frame=camera=>{frame(camera);this.report();};
     this.title=titleBar(this);
-    house.root.querySelector('#worldMode').onclick=()=>api.world('close');
+    house.root.querySelector('#worldMode').onclick=()=>{house.remember?.('pause',true);return api.world('close');};
   }
   async enter(){
     const gen=++this.generation;
@@ -216,7 +235,7 @@ export class DesktopRoom {
       this.title.hide();
       h.finish(true);
       h.tools.closeTray();h.tools.discard();
-      h.book.close();
+      h.book.close();h.scrapbook?.close();
       h.setMode(false);
       if(h.lens){h.lens.clearViewOffset();h.lens=null;}
       h.root.hidden=true;

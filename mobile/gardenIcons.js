@@ -98,6 +98,73 @@ const art={
   close:'<path d="m16 16 32 32m0-32L16 48" fill="none" stroke="currentColor" stroke-width="6"/>',
   heart:'<path d="M32 55C-18 26 14-10 32 16 51-9 81 25 32 55Z" fill="#e46467" stroke="#a63e47" stroke-width="3"/><path d="M14 24q0-7 7-8" fill="none" stroke="#ffd5d0" stroke-width="5"/>'
 };
+// Flat enamel counterparts of the 3D fruit, flowers and recipes. All
+// geometry and colours are local constants, independent of saved strings.
+const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const petals=(color,heart,count,len,breadth,second='')=>
+  `<path d="M32 55Q39 39 31 25" fill="none" stroke="#588947" stroke-width="4"/>`+
+  leaf(32,55,-124,.9)+leaf(32,56,10,1.18)+
+  `<g transform="translate(31 25)">`+
+    repeat(count,i=>`<ellipse cy="-10" rx="${breadth}" ry="${len}" fill="${i%2&&second||color}" stroke-width="1.5" transform="rotate(${i*360/count})"/>`)+
+  `<circle r="9" fill="${heart}"/><path d="M-5 0q1-5 7-5" stroke="#fff6b3" stroke-width="2.4"/></g>`;
+const berries=(fill,crown)=>`<path d="M12 23Q31 9 52 23C64 36 38 58 32 58S1 38 12 23Z" fill="${fill}"/>
+  ${repeat(7,i=>`<ellipse cx="${18+i%4*9+(i>3?5:0)}" cy="${30+(i>3?10:0)}" rx="1.7" ry="2.8" fill="#ffe1a2" stroke="none"/>`)}
+  <path d="M32 22Q17 8 14 20Q20 29 32 22Q29 31 21 31Q29 35 34 26Q45 35 49 28L39 20Q50 20 55 15Q39 8 35 16L31 6Q27 8 32 22Z" fill="${crown}" stroke="#578341"/>`;
+art.berry=berries('#ec5c51','#9cbd59');
+art.corn=`<g transform="rotate(27,32,32)">
+  <rect x="17" y="4" width="30" height="53" rx="15" fill="#ffa93f"/>
+  ${repeat(12,i=>`<rect x="${18+(i%3)*9.3}" y="${9+Math.floor(i/3)*9.4}" width="9" height="9" rx="3" fill="#ffe16e" stroke="#df882f" stroke-width="1.4"/>`)}
+  <path d="M32 58Q3 54 8 18Q18 42 36 45" fill="#9bbd56" stroke="#5d8c46"/>
+  <path d="M26 57Q25 37 56 23Q50 54 26 57" fill="#b6d86f" stroke="#5d8c46"/></g>`;
+art.potato=`<path d="M10 29Q25 16 45 12Q64 16 44 42Q29 56 6 52Q4 45 10 29Z" fill="#a55768"/>
+  <path d="M14 33Q19 25 31 23" stroke="#df9a96" stroke-width="4"/>
+  <ellipse cx="40" cy="42" rx="19" ry="15" fill="#ab5b72"/><ellipse cx="40" cy="42" rx="15" ry="11" fill="#e6adcd" stroke="none"/>
+  ${leaf(24,20,-67,.85)}`;
+art.turnip=`<path d="M31 18C3 14 3 48 26 50L32 58L36 50C62 45 62 16 31 18Z" fill="#fff5da"/>
+  <path d="M10 35C9 12 51 12 53 35Q33 45 10 35Z" fill="#e85d74"/>
+  ${leaf(31,20,-115,1.04)}${leaf(32,20,-4,1.08)}
+  <path d="M17 29Q19 25 24 25" stroke="#ffbfbe" stroke-width="4"/>`;
+art.pea=`<path d="M6 49Q26 41 44 12Q58 3 58 17C56 39 29 60 6 49Z" fill="#699442" stroke="#527438"/>
+  ${repeat(3,i=>`<circle cx="${21+i*12}" cy="${44-i*10}" r="8" fill="#b5d968" stroke="#54823d"/>`)}
+  <path d="M4 49Q36 56 58 12Q55 54 4 49Z" fill="#9cc55a" stroke="#587b39"/>`;
+art.rice=`<path d="M14 57L43 10" stroke="#be7026" stroke-width="5"/>`+
+  repeat(8,i=>`<ellipse cx="${18+i*3.1+(i%2?9:-3)}" cy="${41-i*4.1}" rx="5" ry="10" fill="${i%2?'#ffed99':'#ffd069'}" transform="rotate(${i%2?76:2},${18+i*3.1},${41-i*4.1})" stroke="#b57127"/>`);
+art.sunflower=petals('#ffcf47','#8b492e',13,12,5,'#ffae32');
+art.rose=petals('#e96774','#f57583',6,9,10,'#fdb5b2')+'<path d="M23 22Q39 14 38 30Q33 35 26 28Q25 21 32 25" stroke="#a84359"/>';
+art.viola=petals('#aa76ca','#ffd366',5,12,11,'#d1a6ed');
+art.cosmos=petals('#fb8fb0','#f2ad4c',8,13,7,'#ffcdcd');
+art.snapdragon=`<path d="M29 56Q34 42 30 13" stroke="#639241" stroke-width="5"/>`+
+  leaf(32,53,-132,1)+leaf(32,54,12,1.15)+
+  repeat(6,i=>`<ellipse cx="${i%2?24:39}" cy="${40-i*6}" rx="11" ry="7" fill="${i%3?'#f86a4e':'#ffd16a'}" transform="rotate(${i%2?24:-24},31,${40-i*6})"/>`);
+art.zinnia=petals('#f18337','#ffa43e',10,10,6,'#fc5554')+
+  repeat(6,i=>`<ellipse cx="31" cy="17" rx="4" ry="7" fill="#ffbf65" transform="rotate(${60*i},31,25)" stroke-width="1.25"/>`);
+art.bluebell=`<path d="M17 54Q22 4 37 11Q55 14 47 31" stroke="#658442" stroke-width="4"/>`+
+  leaf(17,55,-107,.9)+leaf(17,56,8,1.2)+
+  '<path d="M25 38C31 0 49 9 58 31Q56 44 25 38Z" fill="#789ddf"/>'+
+  '<ellipse cx="42" cy="34" rx="17" ry="6" fill="#b4c7f5"/><circle cx="44" cy="37" r="5" fill="#ffc24e"/>';
+art.flax=petals('#81bddd','#fcda6f',5,10,9);
+art.blossom='<path d="M26 10Q32 -1 38 10M32 50V60" stroke-width="4"/><path d="M23 9H41Q66 31 40 51H24Q-1 31 23 9Z" fill="#f9ac4a"/><path d="M18 19Q32 13 46 19M18 42Q32 48 46 42"/>'+bloom(32,30,.68);
+art.pot=leaf(29,28,-115,1.2)+leaf(29,29,12,1.24)+'<path d="M12 24H51L46 54Q30 60 18 54Z" fill="#b36341"/><rect x="9" y="21" width="46" height="10" rx="4" fill="#ef9761"/>'+bloom(32,42,.48);
+art.drop='<path d="M31 5Q24 17 14 29C-5 66 65 71 51 30L31 5Z" fill="#68b9d3" stroke="#356d8f"/><path d="M21 31Q17 37 19 43" stroke="#effbff" stroke-width="5"/>';
+art.spring=bowl('<ellipse cx="32" cy="29" rx="24" ry="7" fill="#8ad6ea" stroke="#5497be"/><path d="M17 28Q20 24 37 25" stroke="#e2f7ff" stroke-width="3"/>');
+art.care=art.kibble=bowl(repeat(8,i=>`<circle cx="${16+10*(i%4)}" cy="${20+9*Math.floor(i/4)}" r="6.4" fill="${i%2?'#c77845':'#eca565'}"/>`));
+const soup=(fill,accent)=>bowl(`<ellipse cx="32" cy="29" rx="24" ry="8" fill="${fill}"/>
+  <circle cx="20" cy="29" r="4.6" fill="${accent}"/><path d="M25 23Q29 13 25 6M39 22Q34 14 39 6" stroke="#c8a289" stroke-width="3.4"/>`+leaf(31,31,12,.71));
+art.brothMeal=soup('#ffd282','#fff3c2');
+art.goldenMeal=soup('#ffb33d','#f06c32');
+art.stewMeal=soup('#cc7350','#c6d46e');
+art.riceMeal=bowl('<path d="M12 31Q12 1 32 7Q47 8 53 31Q35 38 12 31Z" fill="#fff7df"/><rect x="24" y="18" width="16" height="16" rx="3" fill="#59755c"/>'+leaf(36,15,12,.63));
+art.beefMeal=bowl('<path d="M12 31C11 16 20 11 32 15Q53 0 53 30Q35 39 12 31Z" fill="#ffca79"/><path d="M17 29Q20 4 39 16C56 19 42 35 17 29Z" fill="#b15b39"/><path d="M24 26L28 17M33 27L37 17" stroke="#f3ad71" stroke-width="3"/>');
+art.cornMeal=bowl(repeat(9,i=>`<rect x="${15+(i%3)*11}" y="${9+Math.floor(i/3)*8}" width="12" height="10" rx="4" fill="${i%3?'#ffdb65':'#f5a750'}"/>`)+leaf(32,23,8,.82));
+art.picnicMeal='<path d="M17 21Q30 -4 48 21" stroke-width="6"/><path d="M8 21H56L50 53H13Z" fill="#ec9d56"/><rect x="6" y="19" width="52" height="12" rx="4" fill="#e15f50"/>'+bloom(32,37,.65);
+art.tunaMeal='<path d="M7 47L37 12L54 25L25 58Z" fill="#efa1a4"/><path d="M37 12L42 6L60 19L54 25ZM7 47L25 58L18 61L4 53Z" fill="#fff3c7"/><circle cx="31" cy="34" r="9" fill="#fff0bf"/><path d="M25 32Q29 26 37 32Q31 41 25 32" fill="#df7457"/>';
+art.chickenMeal=repeat(6,i=>`<rect x="${8+15*(i%3)}" y="${15+16*Math.floor(i/3)}" width="17" height="17" rx="4" fill="${i%2?'#edb46f':'#f5ca88'}" transform="rotate(${i%2?12:-9},32,32)"/>`);
+art.chewMeal='<path d="M6 42Q4 34 17 35L37 15C32 -1 55 4 51 15C68 14 59 33 49 28L26 49C30 64 10 64 13 52Q1 50 6 42Z" fill="#f2bc80"/><path d="M22 40L41 21" stroke="#fff1bd" stroke-width="4"/>';
+art.jerkyMeal=repeat(3,i=>`<rect x="${13+13*i}" y="8" width="12" height="47" rx="6" fill="${i%2?'#e58244':'#ac5738'}" transform="rotate(${i*12+8},32,32)"/>`);
+art.starMeal='<path d="M32 5L41 21 59 25 45 39 49 57 32 48 14 57 18 39 5 25 23 21Z" fill="#ffd061"/><circle cx="26" cy="30" r="3" fill="#ee8f3e"/><circle cx="35" cy="39" r="2" fill="#ee8f3e"/>';
+art.pawsMeal='<path d="M9 45Q32 11 54 43C60 59 45 58 35 54Q8 62 9 45Z" fill="#ee9aab"/>'+repeat(4,i=>`<ellipse cx="${10+14*i}" cy="${i===0||i===3?26:15}" rx="7" ry="9" fill="#ffb3c1"/>`);
+art.moonMeal='<path d="M33 5C20 34 41 43 58 27C57 62 16 67 7 38Q4 12 33 5Z" fill="#ffe19b"/><path d="M15 28Q15 21 22 18" stroke="#fff3ce" stroke-width="4"/>';
+art.iceMeal=bowl('<path d="M12 31Q12 11 25 15Q30 1 44 11Q54 17 52 31" fill="#fff5e5"/><g transform="translate(23 1) scale(.5)">'+art.berry+'</g>');
 art.plots=art.soil+'<path d="M31 44q7-16-3-26" stroke="#6f8e45" stroke-width="4" fill="none"/>'+leaf(31,29,-116,1.08)+leaf(33,31,-12,1.34);
 export function gardenIcon(id) {
   return `<svg class="garden-art" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#90502b" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">${art[id]||art.plots}</svg>`;

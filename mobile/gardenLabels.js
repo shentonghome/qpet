@@ -47,4 +47,103 @@ window.QPetLocale.register(`
 用「喂饭」就有基础粮，不限量，不花材料。|Feed always gives free meals without using supplies.|「ごはん」はいつでも無料。材料は使わないよ。|‘밥 주기’의 기본 사료는 무제한이고 재료가 들지 않아요.|La comida básica es ilimitada y no gasta materiales.|Les repas de base sont illimités et sans ingrédients.
 暂时没能完成，请再试一次。|That didn’t work. Please try again.|もう一度試してね。|잠시 후 다시 시도해 주세요.|No se pudo completar. Vuelve a intentarlo.|Impossible pour le moment. Réessaie.
 完成啦|Done|できたよ|완료|Listo|Terminé
+奶油玉米|Sweet corn|スイートコーン|스위트콘|Maíz dulce|Maïs doux
+紫心薯|Purple yam|紫いも|자색 고구마|Boniato morado|Igname violette
+翡翠豌豆|Green peas|えんどう豆|완두콩|Guisantes|Petits pois
+月光稻|Moon rice|月あかり米|달빛쌀|Arroz lunar|Riz de lune
+草莓|Strawberry|いちご|딸기|Fresa|Fraise
+樱桃萝卜|Radish|ラディッシュ|래디시|Rábano|Radis
+向日葵|Sunflower|ひまわり|해바라기|Girasol|Tournesol
+蔷薇|Wild rose|野ばら|들장미|Rosa silvestre|Églantine
+三色堇|Pansy|パンジー|팬지|Pensamiento|Pensée
+波斯菊|Cosmos|コスモス|코스모스|Cosmos|Cosmos
+金鱼草|Snapdragon|キンギョソウ|금어초|Boca de dragón|Muflier
+百日菊|Zinnia|ヒャクニチソウ|백일홍|Zinnia|Zinnia
+星铃花|Star bell|星のすず|별방울꽃|Campanilla|Clochette
+亚麻|Flax|亜麻|아마|Lino|Lin
+鳕鱼饭团|Cod rice ball|たらおにぎり|대구 주먹밥|Onigiri de bacalao|Onigiri de cabillaud
+牛肉薯泥|Beef mash|牛肉入りマッシュ|소고기 으깬 감자|Puré con carne|Purée au bœuf
+玉米鸡肉盅|Corn & chicken|コーンとチキン|옥수수 닭고기|Maíz con pollo|Poulet au maïs
+野餐小便当|Picnic box|お弁当|소풍 도시락|Pícnic|Panier garni
+鱼汤小舟|Fish broth|お魚スープ|생선 맑은탕|Caldo de pescado|Bouillon de poisson
+金汤鸡丝|Golden chicken soup|金色チキンスープ|황금 닭고기 수프|Sopa de pollo|Soupe de poulet
+暖炉浓汤|Hearth stew|暖炉のシチュー|난롯가 스튜|Guiso de hogar|Ragoût d’hiver
+金枪鱼猫条|Tuna tube|まぐろペースト|참치 스틱|Crema de atún|Crème de thon
+鸡肉冻干|Chicken bites|チキンダイス|닭고기 동결건조|Bocados de pollo|Dés de poulet
+牛肉磨牙棒|Beef chew|ビーフガム|소고기 껌|Mordedor de carne|Os au bœuf
+香烤肉干|Jerky|ジャーキー|육포|Carne seca|Viande séchée
+星星鱼酥|Fish stars|お魚の星|별 생선과자|Estrellas de pescado|Étoiles de poisson
+云朵爪爪冻|Paw jelly|肉球ゼリー|발바닥 젤리|Gelatina de huella|Gelée patte
+月牙小饼|Moon biscuit|三日月クッキー|초승달 과자|Lunita|Lune sablée
+雪山莓莓冰|Berry snow|いちごかき氷|딸기 빙수|Nieve de fresas|Glace aux fraises
+花灯|Flower lantern|花あかり|꽃등|Farol floral|Lanterne fleurie
+这里刚刚变了，请再看一眼|Something changed. Take another look.|様子が変わったよ。もう一度確認してね。|조금 달라졌어요. 다시 확인해 주세요.|Algo ha cambiado. Vuelve a mirar.|Quelque chose a changé. Regarde à nouveau.
+育苗盘暂时放不下了|The nursery tray is full.|苗トレイがいっぱいだよ。|모종판이 가득 찼어요.|La bandeja está llena.|Le bac à semis est plein.
+这个碗装不了它|Use another bowl.|別のお皿を使ってね。|다른 그릇을 써 보세요.|Usa otro cuenco.|Choisis une autre gamelle.
+这份留给别的伙伴吧|Save this for another pet.|ほかの子にとっておこう。|다른 친구에게 남겨 둬요.|Guárdalo para otra mascota.|Garde ça pour un autre compagnon.
+一次不能装这么多|That won’t fit in the bowl.|お皿に入りきらないよ。|그릇에 다 담을 수 없어요.|No cabe en el cuenco.|Tout ne rentre pas.
+背包里没有这么多|Not enough in the bag.|バッグの中身が足りないよ。|가방에 그만큼 없어요.|No hay suficiente en la mochila.|Il n’y en a pas assez dans le sac.
+碗收拾干净了|All clean!|お皿がきれいになったよ！|그릇이 깨끗해졌어요!|¡Cuenco limpio!|La gamelle est propre !
+添好了，等它来尝尝吧|Ready for a little visit!|用意できたよ。食べに来るかな？|준비됐어요. 언제 오나 볼까요?|¡Ya puede venir a probarlo!|Tout est prêt pour la visite !
+换好新家了|Settled in new soil.|植え替えたよ。|새 보금자리에 심었어요.|Trasplante listo.|Bien installée !
+移到育苗盘了，长势会保留|Moved to the tray, roots and all.|苗トレイに移したよ。このまま育つよ。|모종판에 옮겼어요. 그대로 자라요.|En la bandeja, con sus raíces.|Dans le bac, avec ses racines.
+剪下一朵，等下一次花开|Picked one. More blooms to come!|一輪摘んだよ。また咲くのが楽しみ！|한 송이 땄어요. 또 필 거예요.|Una flor para ti. ¡Pronto habrá más!|Une fleur cueillie. D’autres vont éclore !
+已经吃饱喝足啦|All full for now.|もうお腹いっぱいだよ。|지금은 배불러요.|Ya está a gusto.|Bien rassasié !
+清水|Fresh water|お水|깨끗한 물|Agua fresca|Eau fraîche
+基础粮|Kibble|いつものごはん|기본 사료|Pienso|Croquettes
+照料|Care|お世話|돌봄|Cuidado|Soins
+菜地|Veggies|菜園|텃밭|Huerto|Potager
+花圃|Flowers|花壇|화단|Flores|Fleurs
+手作园|Fibres|素材畑|재료밭|Fibras|Fibres
+主食|Meals|ごはん|식사|Comidas|Repas
+汤羹|Soups|スープ|수프|Sopas|Soupes
+零食|Treats|おやつ|간식|Premios|Friandises
+手作|Gifts|手作り|공예|Regalos|Cadeaux
+缺水|Dry|乾燥|물 부족|Seco|Sec
+花谢了|Faded|花がら|시듦|Marchita|Fanée
+种子|Seed|種|씨앗|Semilla|Graine
+出芽|Sprout|発芽|발아|Brote|Germe
+展叶|Leafing|若葉|새잎|Hojas|Feuilles
+花苞|Bud|つぼみ|꽃봉오리|Capullo|Bouton
+盛开|Bloom|満開|만개|En flor|En fleur
+幼苗|Seedling|苗|묘목|Plántula|Pousse
+长大|Growing|生育中|성장 중|Creciendo|En pousse
+花盆|Pot|植木鉢|화분|Maceta|Pot
+移栽育苗盘里的花|Move a flower from the tray|苗トレイから植え替える|모종판에서 옮겨 심기|Trasplantar de la bandeja|Repiquer depuis le bac
+土壤水分|Soil moisture|土の水分|토양 수분|Humedad de la tierra|Humidité du sol
+修剪再开花|Prune to rebloom|切り戻す|가지치기|Podar y reflorecer|Tailler pour refleurir
+采收整株|Pick all|すべて摘む|모두 수확|Recoger todo|Tout cueillir
+移到育苗盘|Lift into tray|苗トレイへ|모종판으로|A la bandeja|Mettre en bac
+叶子有点蔫了，浇点水就能恢复。|The leaves are drooping. Water will perk them up.|葉がしおれてきたよ。お水をあげてね。|잎이 시들었어요. 물을 주면 살아나요.|Las hojas se marchitan. Dales agua.|Les feuilles tombent un peu. Arrose-les.
+修剪收一朵，保留根系。采收整株可腾出空位。|Prune for one flower and new blooms, or pick all to free the space.|一輪摘むとまた咲くよ。すべて摘むと場所が空くよ。|한 송이 따면 다시 피고, 모두 수확하면 자리가 비어요.|Poda para que vuelva a florecer o recoge todo para dejar sitio.|Cueille une fleur pour la voir refleurir, ou toutes pour libérer la place.
+首次浇水可缩短 30% 剩余时间。|First watering saves 30% of the time left.|初めての水やりで残り時間を30%短縮。|첫 물 주기로 남은 시간이 30% 줄어요.|El primer riego ahorra el 30 % del tiempo restante.|Premier arrosage, 30 % de temps en moins.
+来这里|Come here|こっちへ|이리 와|Ven aquí|Viens ici
+饭碗|Food bowl|ごはん皿|밥그릇|Comedero|Gamelle
+喷泉|Fountain|給水器|급수기|Fuente|Fontaine
+水碗|Water bowl|水皿|물그릇|Bebedero|Bol d’eau
+空碗|Empty|からっぽ|비었어요|Vacío|Vide
+换一份|Replace|一食分入替|한 끼 교체|Cambiar|Remplacer
+添一份|Add one|一食分足す|한 끼 추가|Añadir una|Ajouter une part
+换粮并添满|Replace & fill|入れ替えて満杯に|교체 후 채우기|Cambiar y llenar|Changer et remplir
+添满|Fill up|満杯にする|가득 채우기|Llenar|Remplir
+倒空|Empty bowl|空にする|비우기|Vaciar|Vider
+取回余粮|Take back leftovers|残りをしまう|남은 것 회수|Recuperar sobras|Récupérer le reste
+直接喂饭|Feed by hand|直接あげる|직접 먹이기|Dar comida|Donner à manger
+直接喂水|Give water|お水をあげる|물 주기|Dar agua|Donner à boire
+叫它来喝水|Call for water|お水に呼ぶ|물 마시러 부르기|Llamar a beber|Appeler pour boire
+叫它来吃饭|Call for food|ごはんに呼ぶ|밥 먹으러 부르기|Llamar a comer|Appeler pour manger
+换粮时剩下的手作食物会放回背包。|Changing food returns leftovers to your bag.|入れ替えると手作りの残りはバッグに戻るよ。|교체하면 남은 수제 음식이 가방으로 돌아가요.|Al cambiar la comida, las sobras vuelven a la mochila.|En changeant de repas, le reste retourne dans le sac.
+碗里的食物吃到才算，手喂不消耗碗中余量。|Hand feeding leaves the bowl untouched.|手からあげてもお皿の中身は減らないよ。|직접 먹여도 그릇에 든 양은 그대로예요.|Dar a mano no gasta lo que hay en el cuenco.|Donner à la main ne vide pas la gamelle.
+猫咪专享|Cats only|猫専用|고양이 전용|Para gatos|Pour chats
+狗狗专享|Dogs only|犬専用|강아지 전용|Para perros|Pour chiens
+猫狗都爱|Cats & dogs|犬猫兼用|공용|Perros y gatos|Chats et chiens
+补充水分|Hydrating|水分補給|수분 보충|Hidratante|Hydratant
+小小奖励|Little reward|ごほうび|작은 보상|Premio|Petit plaisir
+饱腹一餐|Filling meal|満足ごはん|든든한 한 끼|Plato completo|Repas complet
+放进饭碗|Add to bowl|お皿へ|그릇에 담기|Al cuenco|Dans la gamelle
+去布置|Decorate|模様替え|꾸미기|Decorar|Décorer
+已放置或收纳，请到布置里查看|Already placed or stored. Check Decorate.|配置済みか収納済みだよ。模様替えで確認してね。|배치되었거나 보관 중이에요. 꾸미기에서 확인하세요.|Ya está colocado o guardado. Revisa Decorar.|Déjà installé ou rangé. Regarde dans Décorer.
+在布置里选个合适的位置吧。|Pick a spot in Decorate.|模様替えで場所を選んでね。|꾸미기에서 위치를 정해요.|Elige un sitio en Decorar.|Choisis sa place dans Décorer.
+水碗空了，添一点清水吧|The water bowl needs a refill.|水皿が空だよ。お水を入れてね。|물그릇이 비었어요. 물을 채워 주세요.|Falta agua en el bebedero.|Le bol d’eau est vide.
+饭碗空了，添一点粮吧|The food bowl needs a refill.|お皿が空だよ。ごはんを入れてね。|밥그릇이 비었어요. 사료를 채워 주세요.|El comedero está vacío.|La gamelle est vide.
 `);

@@ -21,6 +21,6 @@ public final class UpdateResult extends BroadcastReceiver {
                 }catch(RuntimeException ignored){ /* let the user retry */ }
             }
         }
-        Toast.makeText(app,"没有安装更新，已保留原版本。",Toast.LENGTH_SHORT).show();
+        Toast.makeText(app,R.string.update_not_installed,Toast.LENGTH_SHORT).show();
     }
 }

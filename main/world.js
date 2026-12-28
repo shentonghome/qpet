@@ -4,6 +4,9 @@
 // one renderer and one state writer; an old window may never publish a save.
 const Habitat=require('../shared/habitat');
 const Garden=require('../shared/garden');
+const Homes=require('../shared/homes');
+const Scene=require('../shared/sceneMind');
+const Seasons=require('../shared/seasons');
 const {LocalSession}=require('../shared/localSession');
 const model=require('../shared/modelLink');
 const core=require('../shared/petCore');
@@ -13,17 +16,7 @@ const floorMotion=new Set(['stand','look','sharpen_claws','sniff','listen']);
 const places=new Set(['sit','lie','stand','knead','loaf','loaf_paws','look_back','listen','sniff','play_bow','look','flex_paw','chin_rest']);
 const approach=(f,pet)=>f&&Habitat.affordance(f,pet);
 
-function loadHouse(value){
-  const garden=Garden.clean(value?.garden);
-  const habitat=Habitat.clean(value?.habitat);
-  let cot=false;
-  habitat.items=habitat.items.filter(f=>{
-    if(f.type!=='hammock')return true;
-    if(cot||!garden.stock.hammock)return false;
-    return cot=true;
-  });
-  return {habitat,garden};
-}
+const loadHouse=Homes.load;
 
 class DesktopWorld{
   constructor(host){
@@ -31,17 +24,18 @@ class DesktopWorld{
     this.active=false;this.serial=0;this.sequence=0;this.data=loadHouse();
     this.reset();
   }
-  load(value){
-    this.data=loadHouse(value);
+  load(value,breed){
+    this.data=loadHouse(value,breed);
     this.reset();
   }
   reset(){
-    this.arrival=null;this.serial++;this.story=null;this.heard=null;
+    this.arrival=null;this.serial++;this.story=null;this.heard=null;this.scene=null;
     this.location={x:0,z:.4};
     this.perch=null;this.occupied=false;this.activity=null;this.toy=null;
   }
   set(active){
     if(active===this.active)return;
+    if(active)Homes.select(this.data,this.host.current().state?.pet?.breed);
     this.reset();this.active=active;
   }
   snapshot(){
@@ -61,8 +55,11 @@ class DesktopWorld{
     if(!state)return;
     const {x,z}=this.location;
     const ownerActivity=this.activity?.until>Date.now()?this.activity.id:'';
-    return Habitat.sense(this.data.habitat,state.pet,{x,z},{perch:this.perch||undefined,ownerActivity,
-      weather:this.host.weather?.(),story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
+    const weather=this.host.weather?.();
+    const home=Habitat.sense(this.data.habitat,state.pet,{x,z},{perch:this.perch||undefined,ownerActivity,
+      weather,story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
+    const sky=Seasons.scene(this.host.current().config,this.data.household[this.data.habitat.kind]);
+    return Scene.observe(this.data,state,home,this.scene,weather&&{...weather,ground:sky.ground});
   }
   requestVisit(id,windowEnd,callback){
     const {state}=this.host.current();
@@ -104,10 +101,12 @@ class DesktopWorld{
     Habitat.noteVisit(this.data.habitat,state.pet.breed,item,action);
     this.host.changed();
   }
-  report({x,z,perch,occupied,story,sound}){
+  report({x,z,perch,occupied,story,sound,scene}){
+    this.scene=Scene.live(scene,this.data.habitat);
     if(Habitat.habits.sound(sound))this.heard={id:sound,until:Date.now()+30000};
     this.story=typeof story==='string'&&Habitat.habits.script(story)?story:null;
-    if(Number.isFinite(x)&&Number.isFinite(z)&&x>=-6&&x<=6&&z>=-4.4&&z<=8.4)this.location={x,z};
+    const b=Habitat.bounds;
+    if(Number.isFinite(x)&&Number.isFinite(z)&&x>=b.l&&x<=b.r&&z>=b.b&&z<=b.f)this.location={x,z};
     this.perch=this.data.habitat.items.find(f=>f.id===perch)?.id||null;
     this.occupied=occupied===true;
   }
@@ -117,6 +116,28 @@ class DesktopWorld{
     if(!state)return false;
     if(op==='report'){this.report(args);return true;}
     if(op==='arrive')return this.finishVisit(args);
+    if(op==='company')return require('../shared/visits').company(state,companions);
+    if(op==='social'){
+      if(!require('../shared/visits').socialize(state,companions,args.value))return false;
+      this.host.changed();this.host.social?.(require('../shared/visits').playerSocial(args.value));
+      return true;
+    }
+    if(op==='household'){
+      const life=Homes.change(this.data,args.value,keeper);
+      if(!life)return false;
+      this.host.changed();
+      return {ok:true,life};
+    }
+    if(op==='position'){
+      if(!Homes.remember(this.data,args.record,state.pet.breed,keeper))return false;
+      this.host.changed();
+      return true;
+    }
+    if(op==='wake'){
+      if(!Homes.wake(state))return false;
+      this.host.awake?.();
+      return true;
+    }
     if(op==='intent'){
       this.cancel();this.host.intent();
       return true;
@@ -135,6 +156,11 @@ class DesktopWorld{
       if(f)this.note(f,state,action);
       return f&&args.withMemory===true?this.memory():true;
     }
+    if(op==='retrieve'){
+      if(!Homes.retrieve(state,args.id))return false;
+      this.host.retrieved?.();
+      return true;
+    }
     if(op==='toy'){
       if(args.mode!=='yarn')return false;
       if(args.start===true){
@@ -152,7 +178,7 @@ class DesktopWorld{
       return true;
     }
     if(!['garden','layout'].includes(op))return false;
-    if(op==='layout'&&(!Array.isArray(args.value?.items)||args.value.items.length>64))return false;
+    if(op==='layout'&&(!Array.isArray(args.value?.items)||args.value.items.length>Habitat.capacity))return false;
     // A short-lived transaction uses the mobile validation and household
     // rules with a detached snapshot. It never starts a timer or a model.
     let accepted,events=[];
@@ -171,8 +197,7 @@ class DesktopWorld{
       result={ok};
     }else result=session.gardenAct(args.value);
     if(accepted){
-      const {habitat,garden}=accepted.config;
-      this.data={habitat,garden};
+      this.data=Homes.fields(accepted.config);
       const operation=args.value?.op;
       const id=op==='layout'?'decorate':operation==='craft'?
         (Garden.recipe(args.value.id)?.kind==='meal'?'cook':'craft'):

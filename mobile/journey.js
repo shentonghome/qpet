@@ -4,6 +4,25 @@ const H=globalThis.QPetHabitat;
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>clamp(x)**2*(3-2*clamp(x));
 const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const range=(a,b,u)=>a+(b-a)*u;
+const pulse=(t,start,end)=>Math.sin(Math.PI*clamp((t-start)/(end-start)));
+const yawTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+const plane=p=>({x:p.x,z:p.z,y:0});
+const sameSeat=(a,b)=>a&&b&&a.id===b.id&&a.type===b.type&&a.x===b.x&&a.z===b.z&&a.q===b.q;
+const makeSeat=(item,ground,levels,index)=>({
+  id:item.id,type:item.type,x:item.x,z:item.z,q:item.q,level:index,tray:item.type==='litter',
+  back:[plane(ground),...levels.slice(0,index)].reverse()
+});
+
+// A clear target behind a wall is not a request to stop on this side of
+// the wall. Only project a tap if the point itself was under an obstacle.
+export function reachable(space,from,point,slack=1.35){
+  if(!Number.isFinite(point?.x)||!Number.isFinite(point?.z))return;
+  const {l,r,b,f}=H.bounds;
+  const target={x:Math.max(l,Math.min(r,point.x)),z:Math.max(b,Math.min(f,point.z))};
+  const path=space.route(from,target,space.free(target)?.22:slack);
+  if(path)return {...(path.at(-1)||from),face:point.face};
+}
+
 export function landing(f,use,species){
   const spec=H.catalog[f.type];
   const high=['high','perch','climb'].includes(use);
@@ -28,6 +47,7 @@ export class Journey {
   get moving(){return !!this.sequence.length;}
   get inTray(){return !!this.perch?.tray;}
   get enteringTray(){return !!this.sequence[0]?.support?.tray;}
+  get airborne(){const step=this.sequence[0];return step?.mode==='leap'&&step.launched;}
   get canRetarget(){
     return this.moving&&!this.perch&&this.at.y<.001&&['turn','walk'].includes(this.sequence[0].mode);
   }
@@ -39,7 +59,11 @@ export class Journey {
     this.speed=0;
   }
   setFloor(layout,radius){
+    const seat=this.perch,was=seat&&layout.items.find(f=>sameSeat(seat,f));
     this.space=new H.Floor(layout,radius);
+    if(was&&!seat.tray&&!layout.items.some(o=>o.on===was.id)&&this.ground&&this.space.free(this.ground)){
+      this.sequence=[];this.speed=0;return;
+    }
     this.cancel();
   }
   cancel(){
@@ -50,6 +74,38 @@ export class Journey {
     this.speed=0;
     const at=this.space.anchor(floor||this.at);
     this.at={...at,y:0};this.ground=null;
+  }
+  // Save the last safe contact, never a mid-air point. Live mode switches
+  // retain the actual airborne phase in memory. A cold start resumes at the
+  // closest confirmed contact and rebuilds the remaining route.
+  contact(){
+    const step=this.sequence[0];
+    const arrived=step?.mode==='leap'&&step.landed;
+    const seat=arrived?step.support:this.perch;
+    const ground=seat?.back.at(-1);
+    const at=arrived?step.to:step?.mode==='leap'&&step.from||this.at;
+    if(seat?.tray)return {...plane(ground),heading:this.heading};
+    const r={...at,heading:this.heading};
+    if(seat){
+      const {id,type,x,z,q,level}=seat;
+      r.perch={id,type,x,z,q,level};r.ground=plane(ground);
+    }
+    return r;
+  }
+  restore(record,species){
+    this.sequence=[];this.speed=0;this.ground=this.perch=null;
+    this.heading=wrap(record.heading);
+    const {layout}=this.space;
+    const f=record.perch&&layout.items.find(f=>sameSeat(record.perch,f));
+    if(f&&f.type!=='litter'&&record.ground&&this.space.free(record.ground)){
+      const levels=landing(f,H.affordance(f,{species},layout),species),i=record.perch.level;
+      if(levels[i]&&H.gap(record,levels[i])<.06&&Math.abs(record.y-levels[i].y)<.08){
+        this.at={...levels[i]};this.ground=plane(record.ground);
+        this.perch=makeSeat(f,this.ground,levels,i);
+        return;
+      }
+    }
+    this.at=plane(this.space.anchor(record.ground||record)||this.at);
   }
   leaveTray(){
     if(!this.inTray||this.moving)return;
@@ -69,34 +125,48 @@ export class Journey {
   follow(target,item,use,species,onDone,approach={}){
     if(this.moving&&!this.canRetarget)return false;
     const from=this.ground||this.at;
-    const route=item?this.space.approach(from,item):this.space.route(from,target,.73);
+    const route=approach.route||(item?this.space.approach(from,item):this.space.route(from,target,.73));
     if(!route)return false;
     const next=[];
-    const leap=(start,to,support)=>{
-      const yaw=Math.atan2(to.x-start.x,to.z-start.z);
+    const dog=species==='dog',speed=approach.slow?.69:1;
+    const leap=(start,to,support,skip=false)=>{
+      const yaw=yawTo(start,to);
       if(H.gap(start,to)>.13)next.push({mode:'turn',yaw});
-      next.push({to,mode:'leap',support});
+      next.push({to,mode:'leap',support,dog,skip,slow:!!approach.slow});
     };
-    if(this.perch){
-      const {id,back}=this.perch;
-      back.forEach((p,i)=>leap(back[i-1]||this.at,p,
-        i===back.length-1?null:{id,back:back.slice(i+1)}));
-    }
-    for(const p of route)next.push({to:{...p,y:0},mode:'walk',swift:!!approach.swift});
-    const ground={...(route.at(-1)||from),y:0};
     const levels=item?landing(item,use,species):[];
-    if(item&&H.solid(item)){
-      next.push({mode:'turn',yaw:Math.atan2(item.x-ground.x,item.z-ground.z)});
-      if(use==='climb')next.push({mode:'scratch',time:2.8});
-      else if(levels.length&&levels.at(-1).y>.63)next.push({mode:'look',time:.43});
+    const onSeat=item&&this.perch?.id===item.id&&levels.length;
+    if(this.perch&&!onSeat){
+      const {back}=this.perch;
+      back.forEach((p,i)=>leap(back[i-1]||this.at,p,
+        i===back.length-1?null:{...this.perch,back:back.slice(i+1),level:back.length-2-i}));
     }
-    levels.forEach((to,i)=>leap(levels[i-1]||ground,to,
-      {id:item.id,tray:use==='dig',back:[ground,...levels.slice(0,i)].reverse()}));
+    if(!onSeat){
+      const last=route.at(-1);
+      for(const point of route){
+        const previous=next.at(-1)?.to||from,to=plane(point),distance=H.gap(previous,to);
+        if(distance<.01)continue;
+        if(last===point&&approach.skip&&distance<=1.5&&distance>.26&&this.space.clear(previous,to)){
+          leap(previous,to,null,true);continue;
+        }
+        next.push({to,mode:'walk',swift:!!approach.swift,speed,stalk:!!approach.stalk});
+      }
+    }
+    const ground=plane(onSeat?from:(route.at(-1)||from));
+    if(!onSeat&&item&&H.solid(item)){
+      next.push({mode:'turn',yaw:yawTo(ground,route.at(-1)?.face||item)});
+      if(use==='climb')next.push({mode:'scratch',time:2.8});
+      else if(levels.length&&levels.at(-1).y>.24)
+        next.push({mode:'look',time:levels.at(-1).y>.63?.5:dog?.36:.25});
+    }
+    levels.forEach((to,i)=>{
+      if(!onSeat||i>this.perch.level)leap(levels[i-1]||ground,to,makeSeat(item,ground,levels,i));
+    });
     const yaw=Number.isFinite(approach.yaw)?approach.yaw:
       item&&levels.length?item.q*Math.PI/2:item&&H.solid(item)?null:
       item&&use==='ball'?Math.atan2(item.x-ground.x,item.z-ground.z):
       target?.face?Math.atan2(target.face.x-ground.x,target.face.z-ground.z):0;
-    if(yaw!=null)next.push({mode:'turn',yaw});
+    if(yaw!=null)next.push({mode:'turn',yaw:wrap(yaw)});
     next.push({mode:'arrive',run:()=>onDone?.(false)});
     this.sequence=next;
     return true;
@@ -110,11 +180,11 @@ export class Journey {
     this.sequence.splice(-1,0,{mode:'drop',time:.68});
     return true;
   }
-  advance(actor,dt,callback){
+  advance(actor,dt,callback=()=>{}){
     const step=this.sequence[0];
     if(!step)return;
     dt=Math.min(.09,dt);
-    const {walkHz,stride}=actor.moves.gait;
+    const {walkHz,stride,runHz,sprint}=actor.moves.gait;
     const dims=actor.avatar.dimensions();
     this.time+=dt;
     const at=this.at;
@@ -130,7 +200,7 @@ export class Journey {
     }
     step.age+=dt;
     let turn=0,gait=0,aim=0,tempo=1.96;
-    const nav={x:0,z:0,walk:0,yaw:this.heading,turn:0,look:0,gaze:0,cadence:0,watch:0,ready:1};
+    const nav={x:0,z:0,walk:0,run:0,yaw:this.heading,turn:0,look:0,gaze:0,cadence:0,watch:0,ready:1};
     if(step.toy)nav.carry=1;
     if(step.mode==='pick'||step.mode==='drop'){
       const pick=step.mode==='pick',u=clamp(step.age/step.time);
@@ -139,25 +209,33 @@ export class Journey {
       if(u>=1)done();
     }else if(step.mode==='walk'||step.mode==='turn'){
       const moving=step.mode==='walk',dist=moving?H.gap(at,step.to):0;
-      const desired=moving?Math.atan2(step.to.x-at.x,step.to.z-at.z):step.yaw;
+      const desired=moving?yawTo(at,step.to):step.yaw;
       const error=wrap(desired-this.heading);
       turn=Math.sign(error)*Math.min(Math.abs(error),dt*(moving?4.76:4.42));
       this.heading=wrap(this.heading+turn);aim=error;
       if(moving){
-        const cruising=clamp(1-Math.abs(error)*.86)*clamp(step.age*4+.22);
+        const brake=this.sequence[1]?.mode==='walk'?1:.18+.82*ease(dist/.34);
+        const cruising=clamp(1-Math.abs(error)*.86)*clamp(step.age*4+.22)*brake;
         this.speed=range(this.speed,cruising,1-Math.exp(-dt*10));
-        const foot=dims.step*stride;
         // A sharp corner can keep old momentum for a few frames. Turn
         // the shoulders first, then advance with the same stride as the paws.
-        const forward=clamp(Math.cos(error-turn));
+        const forward=clamp(1-Math.abs(error-turn)/.84);
         this.speed=Math.min(this.speed,forward);
-        tempo=step.swift?2.62:1.96+.24*clamp((dist-2.3)*1.5);
-        const travel=Math.min(dist,dt*foot*walkHz*tempo*this.speed);
+        // Walk and run use different stance lengths. The paws' effective
+        // span times their cadence is precisely the distance of this step.
+        const run=step.swift&&runHz&&sprint?ease((this.speed-.44)/.46)*ease((dist-.22)/.67):0;
+        tempo=(step.swift?2.38:1.96+.24*clamp((dist-2.3)*1.5))*step.speed;
+        const foot=dims.step*range(stride,sprint||stride,run);
+        const hz=range(walkHz*tempo,(runHz||walkHz)*1.53,run);
+        const travel=Math.min(dist,dt*foot*hz*this.speed);
         if(dist>.00001){
           at.x+=(step.to.x-at.x)*travel/dist;at.z+=(step.to.z-at.z)*travel/dist;
           this.traveled+=travel;this.steps=Math.floor(2*this.traveled/foot);
         }
-        gait=Math.sqrt(this.speed);
+        const impulse=Math.sqrt(clamp(travel/(Math.max(dt,.00001)*foot*hz)));
+        gait=impulse*(1-run);nav.run=impulse*run;
+        nav.cadence=impulse*hz;
+        if(step.stalk)nav.stalk=.82*impulse;
         if(dist-travel<.005){Object.assign(at,step.to);done();}
       }else{
         this.speed*=.43;gait=.31*clamp(Math.abs(error));
@@ -165,24 +243,42 @@ export class Journey {
       }
     }else if(step.mode==='leap'){
       const start=step.from,end=step.to,dy=end.y-start.y;
-      const duration=.58+Math.sqrt(Math.abs(dy))*.37+H.gap(start,end)*.085;
-      const t=clamp(step.age/duration),u=clamp((t-.2)/.65);
+      const distance=H.gap(start,end),height=Math.abs(dy),up=dy>=0;
+      const small=!step.skip&&height<.2;
+      const gather=small?.17:step.skip?.32:step.dog?.37:.29;
+      const duration=(small?.38:.412)+Math.sqrt(height)*.205+distance*.118;
+      const cushion=small?.14:step.dog?.294:.246;
+      step.span=(gather+duration+cushion)/(step.slow?.84:1);
+      const elapsed=step.age*(step.slow?.84:1);
+      const u=clamp((elapsed-gather)/duration),settle=clamp((elapsed-gather-duration)/cushion);
       step.launched=u>0;
-      const up=dy>0,arc=.16+.12*H.gap(start,end);
-      // A high shelf needs extra vertical clearance *before* the near edge.
-      const cross=up?ease((u-.17)/.83):ease(u/.81);
+      this.speed=0;
+      const arc=small?.071+distance*.031:(step.skip?.138:.152)+.084*distance;
+      // Rise before crossing an edge. On the way down the front feet clear
+      // the lip first and the rump follows before all four touch the floor.
+      const lead=small?.05:Math.min(.29,.122+.105*height);
+      const cross=step.skip?ease(u):up?ease((u-lead)/(1-lead)):ease(u/(1-lead));
       at.x=range(start.x,end.x,cross);
       at.z=range(start.z,end.z,cross);
-      at.y=range(start.y,end.y,up?1-(1-u)**3:u**3)+4*arc*u*(1-u);
-      nav.air=Math.sin(Math.PI*u);
-      nav.spring=Math.sin(Math.PI*clamp(t/.24))+.83*Math.sin(Math.PI*clamp((t-.78)/.22));
-      nav.pitch=(up?-.24:.26)*nav.air;
-      nav.reach=nav.air*(.3+u*.63);
+      const power=3+height*.87;
+      at.y=range(start.y,end.y,up?1-(1-u)**power:u**power)+4*arc*u*(1-u);
+      const tension=pulse(elapsed/gather,0,1),impact=pulse(settle,0,1);
+      const strength=small?.52:1;
+      nav.air=pulse(u,0,.93)*strength;
+      nav.hind=clamp(pulse(u,.14,1.18)+.39*(1-ease(settle/.71))*ease((u-.89)/.11))*strength;
+      if(settle>0)nav.hind*=1-ease(settle/.69);
+      nav.spring=(tension+.59*impact)*strength;
+      nav.press=(.119*tension+.17*impact)*strength;
+      nav.pitch=(up?-.302:.25)*nav.air+.13*strength*pulse(u,.62,1)+.04*impact;
+      nav.reach=.443*strength*pulse(u,.19,1);
+      nav.watch=(up?.84:-.42)*(1-ease(u/.7))*(small?.28:1);
+      nav.prepare=tension;
+      nav.impact=impact;
       if(u===1&&!step.landed){
         step.landed=true;
         callback('land',step.support?.id,Math.min(1,.32+.4*Math.abs(dy)));
       }
-      if(t>=1){
+      if(settle>=1){
         Object.assign(at,end);
         this.perch=step.support;
         this.ground=step.support?.back.at(-1)||null;
@@ -193,12 +289,13 @@ export class Journey {
       actor.homeYaw=this.heading;
       return;
     }else if(step.mode==='look'){
-      nav.watch=1;
+      nav.watch=ease(step.age/step.time)*.84;
       if(step.age>step.time)done();
     }
     const pivot=Math.min(1,Math.abs(turn)/(4.76*Math.max(dt,.001)));
-    nav.walk=Math.max(gait,.45*pivot);
-    nav.cadence=walkHz*nav.walk*tempo;
+    const pivotGait=.42*pivot;
+    nav.walk=Math.max(gait,pivotGait*(1-nav.run));
+    if(nav.cadence<.01)nav.cadence=walkHz*nav.walk*tempo;
     nav.yaw=this.heading;nav.turn=Math.sign(turn)*pivot;
     nav.look=Math.max(-.67,Math.min(.67,aim*.48));
     nav.gaze=nav.look*.63;

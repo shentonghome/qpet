@@ -2,7 +2,7 @@ import {pawBuffer,takes} from './pawSounds.js';
 
 // Props and building use small procedural cues. All paw contacts are recorded.
 const rate=24000;
-const levels={wood:.96,tile:1,stone:.95,grass:.72,sand:.8,fabric:.61};
+const levels={wood:.96,tile:1,stone:.95,grass:.72,sand:.8,fabric:.61,snow:.88,damp:.779};
 const sizes={husky:.91,golden:.89,samoyed:.9,collie:.95,shiba:1.04,bichon:1.16,yorkie:1.21,
   british:.93,ragdoll:.95,devon:1.1};
 // Buffer duration in seconds and nominal gain before the user's effects bus.
@@ -10,7 +10,8 @@ const clips={
   step:[.236,.039],land:[.32,.075],place:[.24,.14],build:[.39,.165],
   paint:[.22,.105],turn:[.21,.105],store:[.23,.11],finish:[.21,.12],bounce:[.36,.134],
   plant:[.26,.115],water:[.59,.135],harvest:[.32,.13],weave:[.4,.135],
-  cook:[.53,.13],serve:[.28,.13],wear:[.2,.09]
+  cook:[.53,.13],serve:[.28,.13],wear:[.2,.09],
+  throw:[.223,.084],disc:[.417,.097],chirpToy:[.243,.091],fetchDrop:[.261,.106]
 };
 
 function makeClip(ctx,kind,surface){
@@ -75,6 +76,22 @@ function makeClip(ctx,kind,surface){
         brush(at,.053,210,2280,.65*weight);
       }
       break;
+    case 'throw':
+    case 'disc':{
+      const disc=kind==='disc',n=disc?.382:.197;
+      brush(.008,n,168,991,.72,.337);
+      brush(.023,n*.82,551,3670,.372,.29);
+      if(disc)for(let i=0;i<6;i++)brush(.042*i,.124,390,2191,.306-i*.035,.47);
+      break;
+    }
+    case 'chirpToy':
+      brush(.004,.117,294,1682,.531,.193);
+      ring(.041,.111,1045,1520,.222,.024);ring(.116,.119,1273,791,.107,.008);
+      break;
+    case 'fetchDrop':
+      brush(.002,.174,141,1866,.795,.197);
+      brush(.122,.106,421,2242,.352,.207);knock(.065,312,.157);
+      break;
     case 'turn': brush(0,.13,180,1540,1,.33);knock(.083,492,.39);break;
     case 'store': brush(0,.172,180,2330,1,.58);ring(.11,.11,372,610,.29);break;
     case 'paint': brush(0,.164,550,3380,.92,.28);brush(.084,.126,360,1960,.75,.48);break;
@@ -129,7 +146,11 @@ export class WorldSound{
     const now=this.ctx.currentTime;
     const step=kind==='step',foot=step||kind==='land';
     if(now<(this.next.get(kind)||0))return false;
-    const surface=typeof opts.surface==='string'&&Object.hasOwn(levels,opts.surface)?opts.surface:'wood';
+    let surface=typeof opts.surface==='string'&&Object.hasOwn(levels,opts.surface)?opts.surface:'wood';
+    if(foot&&(surface==='stone'||surface==='grass')){
+      if(opts.snow>.084)surface='snow';
+      else if(opts.wet>.41)surface='damp';
+    }
     const dog=foot&&opts.dog===true,paw=Number.isInteger(opts.paw)?opts.paw&3:0;
     // Two different paws can land inside one display frame. Only suppress
     // repeats of the same paw. Preserve a tiny separation on a slow display.
@@ -171,10 +192,10 @@ export class WorldSound{
     const pressure=(.47+.59*speed)*shape*(1-.68*(size-1))*force;
     const touch=opts.stealth?.26:opts.turn?.68:opts.run?1.13:1;
     const weight=foot?(dog?1.82:1)*levels[surface]*pressure*depth*(step?touch:1):
-      kind==='place'&&surface==='fabric'?.69:1;
+      kind==='place'&&surface==='fabric'?.69:depth;
     gain.gain.value=clips[kind][1]*weight;
     source.connect(gain);
-    if(foot&&Number.isFinite(opts.pan)&&this.ctx.createStereoPanner){
+    if(Number.isFinite(opts.pan)&&this.ctx.createStereoPanner){
       cue.pan=this.ctx.createStereoPanner();
       cue.pan.pan.value=Math.max(-.84,Math.min(.84,opts.pan*.77));
       gain.connect(cue.pan).connect(this.master);

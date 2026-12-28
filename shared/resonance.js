@@ -54,6 +54,12 @@ function interval(config,{latencyMs=0,quiet=false,engaged=false,unchanged=false,
   const proposed=Number(requested)>0?Number(requested):base;
   // A suggested brief pause may shorten a plan but never generate a polling loop.
   const time=Math.max(quiet?base:base*.5,proposed);
+  // Free routing is shared and may be rate limited. Keep ordinary idle
+  // behaviour local between observations. Direct chats bypass this clock.
+  if(config?.llm?.freeOnly){
+    const rest=quiet||unchanged&&!engaged?600:engaged?90:300;
+    return Math.round(Math.max(rest,Math.min(900,time)));
+  }
   return Math.round(Math.max(pace,Math.min(300,time*(unchanged&&!engaged&&!requested?1.6:1))));
 }
 function staleAfter(kind){

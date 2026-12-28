@@ -1,4 +1,5 @@
 import {clamp,lerp,smooth} from './math.js';
+import {dine} from './rhythm.js';
 
 const {sin,cos,abs}=Math;
 const pulse=(time,peak,radius)=>smooth(radius,0,abs(time-peak));
@@ -6,6 +7,39 @@ const pulse=(time,peak,radius)=>smooth(radius,0,abs(time-peak));
 // The pose owns support, limb limits and balance. These small accents link
 // a glance or a moving ear to the actual object, in the pet's local frame.
 export function homeGesture(p,g,actor,anim){
+  if(g.id==='retrieve'){
+    // A loose toy shares the placed-meal reach solver, with a single
+    // grip rather than a chewing loop. Both paws remain weight-bearing.
+    const k=g.dip||0,w=g.ready??1,dog=actor.rig.S.dog;
+    p.stand=lerp(p.stand,1,w);p.lie*=1-w;p.loaf*=1-w;
+    p.yaw*=1-w;p.tilt*=1-w;
+    p.bow+=w*((dog?.41:.28)*(g.eager||0)+.72*k);
+    p.look=lerp(p.look,(g.look||0)*(1-k),w);
+    p.gazeX=lerp(p.gazeX,.7*p.look,w);
+    p.gazeY=lerp(p.gazeY,.24*(g.watch||0)-.21*k,w);
+    p.nod=lerp(p.nod,.052-.28*(g.watch||0)+.618*k,w);
+    p.pupil+=w*(dog?.086:.264);p.earL+=w*.18;
+    p.hipShift+=dog?0:.048*(g.eager||0)*sin(g.elapsed*14);
+    p.wag+=w*(dog?.39:.12)*sin(g.elapsed*10.8);
+    p.snuffle+=dog?.24*(g.eager||0):0;
+    if(k>0){
+      p.dine=k;p.bite=k;p.sip=0;p.bowlReach=g.reach;p.bowlSurface=g.surface;
+    }
+    p.jaw=Math.max(p.jaw,.31*k,g.carry?.26:0);
+    p.smile+=.46*w;
+    return;
+  }
+  if(g.id==='supper'){
+    // A placed bowl has a real location and height. Use the same uneven
+    // chewing rhythm as a hand-fed meal, without a second floating dish.
+    const u=clamp(g.elapsed/g.duration);
+    p.stand=1;p.bow=.63;
+    dine(p,g.drink?'water':'feed',actor.breed,u);
+    p.bowlReach=g.reach;p.bowlSurface=g.surface;
+    p.yaw*=1-p.dine;p.tilt*=1-p.dine;
+    p.smile+=.27*smooth(.76,.96,u);
+    return;
+  }
   if(g.use==='heard'){
     const a=g.age,k=g.weight;
     p.earL+=k*.24*pulse(a,.22,.21);
@@ -47,13 +81,14 @@ export function homeGesture(p,g,actor,anim){
       for(const when of [3.26,4.12,5.814,6.625,7.59])dip+=pulse(t,when+.102,.37);
       const up=smooth(1.99,.09,t)+smooth(.09,1.28,time);
       const peek=smooth(.81,.24,time);
-      watch(.1-.04*dip,.11+.79*up-.16*dip,peek);
+      watch(.1-.04*dip,(g.ground?.69:.11)+.79*up-.16*dip,peek);
       const alert=pulse(time,.18,.43);
       ears(pulse(t,.53,.24)+alert,pulse(t,.72,.32)+pulse(t,5.62,.33));
       p.pupil+=k*(.23*peek+.26*alert);
       p.tailFan+=.13*k*peek*(1+.61*sin(t*7));
       // The tabletop is narrow. A single hovering paw, never a jump.
-      p.swatR+=k*.41*pulse(t,7.75,.52)*peek;
+      if(!g.ground)p.swatR+=k*.41*pulse(t,7.75,.52)*peek;
+      else p.bow+=k*.31*pulse(t,7.44,.65)*peek;
       if(g.shooAt!=null){
         const pout=smooth(.32,1.1,time)*k;
         p.earBack+=.21*pout;p.eyes*=1-.21*pout;

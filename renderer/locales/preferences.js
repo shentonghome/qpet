@@ -2,6 +2,12 @@ QPetLocale.register(`
 QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de QPet
 桌宠画质|Desktop pet|デスクトップペット|데스크톱 펫|Mascota de escritorio|Compagnon de bureau
 小窝画质|Cozy nook|おうち|보금자리|Nido|Mon nid
+互动音量|Interaction sounds|触れ合いの音|상호작용 음량|Sonidos de juego|Sons de jeu
+叫声音量|Pet calls|鳴き声の音量|울음소리 음량|Voz de la mascota|Voix du compagnon
+远景毛玻璃|Background blur|背景のぼかし|배경 흐림|Desenfoque del fondo|Flou d’arrière-plan
+轻柔|Subtle|ほんのり|은은하게|Suave|Léger
+明显|Strong|しっかり|진하게|Intenso|Prononcé
+小窝立体摆件|3D keepsakes|おうちの立体小物|보금자리 입체 장식|Adornos 3D|Décorations en 3D
 小窝背景|Nook scenery|おうちの背景|보금자리 배경|Fondo del nido|Décor du nid
 跟随伙伴|Match my pet|仲間に合わせる|친구에 맞게|Según mi mascota|Selon mon compagnon
 简洁底色|Plain backdrop|シンプルな背景|단색 배경|Fondo sencillo|Fond sobre
@@ -295,7 +301,11 @@ QPetLocale.register(`
 下载更新|Download update|更新をダウンロード|업데이트 다운로드|Descargar actualización|Télécharger la mise à jour
 打开更新包|Open update|更新ファイルを開く|업데이트 파일 열기|Abrir actualización|Ouvrir la mise à jour
 请稍候…|Please wait…|お待ちください…|잠시만 기다려 주세요…|Un momento…|Un instant…
-按需连接 GitHub 检查新版本。下载后会验证文件和发行签名。|QPet checks GitHub on request and verifies the file and release signature after download.|操作時のみ GitHub で更新を確認し、ダウンロード後にファイルとリリース署名を検証します。|요청할 때만 GitHub에서 새 버전을 확인하고 다운로드 후 파일과 릴리스 서명을 검증해요.|QPet busca actualizaciones en GitHub cuando lo pides y verifica el archivo y la firma tras la descarga.|À ta demande, QPet recherche une mise à jour sur GitHub et vérifie le fichier et la signature après le téléchargement.
+从 GitHub 获取正式版本信息，下载后验证文件和发行签名。|QPet checks GitHub for stable releases and verifies the file and signature after download.|GitHubで正式版を確認し、ダウンロード後にファイルと署名を検証します。|GitHub에서 정식 버전을 확인하고 다운로드 후 파일과 서명을 검증해요.|QPet consulta las versiones estables en GitHub y verifica el archivo y la firma tras la descarga.|QPet cherche les versions stables sur GitHub et vérifie le fichier et sa signature après téléchargement.
+自动检查新版本|Check for updates automatically|新しいバージョンを自動で確認|새 버전 자동 확인|Buscar actualizaciones automáticamente|Vérifier automatiquement les mises à jour
+重新检查|Check again|もう一度確認|다시 확인|Volver a buscar|Revérifier
+关于 QPet，有新版本|About QPet, update available|QPetについて、更新があります|QPet 정보, 새 버전 있음|Acerca de QPet, actualización disponible|À propos de QPet, mise à jour disponible
+版本有变化，请重新检查。|The release changed. Check again.|公開中の版が変わりました。再確認してください。|버전이 바뀌었어요. 다시 확인해 주세요.|La versión ha cambiado. Vuelve a comprobarla.|La version a changé. Vérifiez à nouveau.
 无法打开链接，请检查系统浏览器。|Couldn’t open the link. Check your default browser.|リンクを開けません。既定のブラウザを確認してください。|링크를 열 수 없어요. 기본 브라우저를 확인해 주세요.|No se pudo abrir el enlace. Revisa el navegador predeterminado.|Impossible d’ouvrir le lien. Vérifie ton navigateur par défaut.
 已取消，当前版本未变。|Cancelled. Your version is unchanged.|キャンセルしました。現在のバージョンのままです。|취소했어요. 현재 버전은 그대로예요.|Se canceló la operación. Sigues con la versión actual.|Opération annulée. Ta version reste inchangée.
 正在核对文件…|Verifying file…|ファイルを検証中…|파일 확인 중…|Verificando el archivo…|Vérification du fichier…

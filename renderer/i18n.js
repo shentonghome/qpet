@@ -5,14 +5,17 @@
   const storageKey='qpet.language';
   const valid=lang=>Object.hasOwn(names,lang);
   const originals=new WeakMap();
-  const attrs=['aria-label','title','placeholder'];
-  const exclude='textarea,script,style,[contenteditable],[translate=no],#chatHistory,#voiceCaption,#diaryTitle,#modelName[data-user],select[data-language]';
-  let lang='zh-CN';
+  const attrs=['aria-label','aria-description','aria-valuetext','title','placeholder','alt'];
+  const exclude='textarea,script,style,[contenteditable],[translate=no],[data-verbatim],#chatHistory,#voiceCaption,#diaryTitle,#modelName[data-user],select[data-language]';
+  let lang=document.querySelector('select[data-language][data-device-default]')
+    ?window.QPetLocale.deviceLanguage(navigator.languages?.length?navigator.languages:navigator.language)
+    :'zh-CN';
   try {
     const saved=localStorage.getItem(storageKey);
     if(valid(saved))lang=saved;
   } catch {}
   const t=s=>translate(s,lang);
+  const format=(key,...args)=>window.QPetLocale.format(key,lang,...args);
   function change(node,key,current,assign) {
     if(!current)return;
     const memo=originals.get(node);
@@ -54,7 +57,11 @@
     lang=next;
     if(save)try{localStorage.setItem(storageKey,lang);}catch{}
     document.documentElement.lang=lang;
-    for(const el of pickers)el.value=lang;
+    for(const el of pickers){
+      el.value=lang;
+      if(el.getAttribute('aria-label'))el.setAttribute('aria-label',t('语言'));
+      if(el.title)el.title=t('语言');
+    }
     observer.disconnect();
     if(lang!=='zh-CN'||changed)scan(document.documentElement);
     if(lang!=='zh-CN')observer.observe(document.documentElement,{
@@ -76,6 +83,6 @@
     try{current=localStorage.getItem(storageKey);}catch{}
     apply(current||'zh-CN');
   });
-  window.qpetI18n=Object.freeze({t,get lang(){return lang;},apply});
+  window.qpetI18n=Object.freeze({t,format,get lang(){return lang;},apply});
   apply(lang);
 })();

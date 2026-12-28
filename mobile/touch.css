@@ -1,3 +1,4 @@
+@import url('./scrapbook.css');
 /* Only staged into a touch application. The floating surface itself remains transparent. */
 .touch.index:not(.floating):not(.docked) #tinyFootsteps[hidden] {
   position:fixed;inset:0;display:flex!important;align-items:center;justify-content:center;
@@ -31,10 +32,17 @@ html,body.touch {
 }
 .touch.index #toolFx { display: none !important; }
 #nestBackdrop { display:none; }
-.touch.index:not(.floating):not(.docked):not(.in-world):not(.pc-world) #nestBackdrop:not([hidden]) {
+.touch.index:not(.floating):not(.docked):is([data-arriving],:not(.in-world):not(.pc-world)) #nestBackdrop:not([hidden]) {
   display:block;position:absolute;inset:0;z-index:0;pointer-events:none;
   background-position:50% 54%;background-size:cover;background-repeat:no-repeat;
 }
+/* Extend the image past the viewport, so blur has no transparent fringe.
+   It is behind the WebGL canvas, never a filter on whiskers or text. */
+#nestBackdrop{overflow:clip;contain:strict}
+#nestBackdrop:is([data-frost="soft"],[data-frost="deep"])::before{
+  content:"";position:absolute;inset:-3%;background:inherit;filter:blur(3.2px)
+}
+#nestBackdrop[data-frost="deep"]::before{inset:-8%;filter:blur(9px)}
 #nestBackdrop::after{
   content:'';position:absolute;inset:0;
   background:linear-gradient(#ffedc30a,#fff2d62e 42%,#fff1da1c);
@@ -103,7 +111,7 @@ html,body.touch {
 }
 #yarnPad, #yarnScore, #yarnHint,
 .playing-yarn .room-top, .playing-yarn .room-actions,
-.touch.index[data-parcel] :is(.room-top,.room-actions),
+.touch.index[data-arriving]:not(.floating) #room :is(.room-top,.room-actions,.room-rail,.room-games),
 .touch.index.playing-yarn :is(.poop-btn, #emote, #bubble) { display:none; }
 .playing-yarn #yarnPad {
   display:block; position:absolute; inset:0; z-index:12; touch-action:none; outline:none;
@@ -218,6 +226,13 @@ body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-
 .touch.settings #btnSaveSettings { flex-shrink:0; }
 .touch.welcome { overflow-y:auto; height:100%; min-height:100vh; }
 .touch.welcome :is(#stageBox,#preview),.touch.settings main {touch-action:pan-y}
+.touch.settings main {position:relative;overflow-x:hidden;overflow-anchor:none}
+.touch.settings main>section.beside[hidden] {
+  display:block!important;position:absolute;inset:var(--sheet-y) var(--sheet-edge) auto;
+  pointer-events:none;user-select:none;will-change:transform;
+}
+.touch.settings nav button.approaching {box-shadow:inset 0 -3px rgba(171,67,45,var(--sheet-progress,0))}
+@media(prefers-reduced-motion:reduce){.touch.settings main>section.beside[hidden]{display:none!important}}
 .touch.settings #fitting,.touch.settings input[type=range] {touch-action:none}
 .touch.welcome main { width:100%; max-width:975px; max-height:715px; margin:auto; }
 .touch.welcome #profile { padding-bottom:16px; }

@@ -1,4 +1,19 @@
 QPetLocale.register(`
+曼谷的金塔、重檐与盛开的鸡蛋花|Golden spires, tiered roofs and plumerias in bloom in Bangkok|バンコクの金の塔、重なる屋根と満開のプルメリア|방콕의 황금빛 탑과 겹지붕, 활짝 핀 플루메리아|Agujas doradas, tejados escalonados y frangipanes en flor en Bangkok|Flèches dorées, toits étagés et frangipaniers en fleurs à Bangkok
+英式宫殿前的金门和玫瑰拱廊|Gilded gates and arches of roses at an English palace|英国の宮殿を飾る金の門とバラのアーチ|영국 궁전 앞 황금 문과 장미 아치|Puertas doradas y arcos de rosas ante un palacio inglés|Grilles dorées et arches de roses devant un palais anglais
+中国乡村的油菜花田、白墙黛瓦与小石桥|Yellow fields of rapeseed, white houses with dark roofs and a stone bridge in rural China|中国の田舎の菜の花畑、白壁と黒瓦の家、小さな石橋|중국 시골의 유채꽃밭과 하얀 벽에 검은 기와를 얹은 집, 작은 돌다리|Colza en flor, casas blancas de tejas oscuras y un puente de piedra en la China rural|Champs de colza, maisons blanches aux tuiles sombres et petit pont de pierre en Chine rurale
+美国农场的红谷仓、风车、向日葵和牧草|A red barn, windmill, sunflowers and pasture on an American farm|アメリカの農場の赤い納屋、風車、ひまわりと牧草地|미국 농장의 빨간 헛간, 풍차, 해바라기와 목초지|Granero rojo, molino, girasoles y pastos en una granja estadounidense|Grange rouge, moulin, tournesols et pâturages dans une ferme américaine
+雪谷里点灯的小木屋和天空中的极光|A glowing cabin under the northern lights in a snowy valley|雪の谷に明かりのともる小屋と空のオーロラ|오로라 아래 눈 덮인 골짜기와 불 켜진 통나무집|Una cabaña iluminada bajo la aurora boreal en un valle nevado|Chalet éclairé sous les aurores boréales dans une vallée enneigée
+苏格兰高地的湖水、城堡和石墙边的石楠花|A Scottish Highland loch and castle, with heather beside a stone wall|スコットランド高地の湖と城、石垣に咲くヒース|스코틀랜드 고원의 호수와 성, 돌담 옆 히스 꽃|Lago y castillo de las Highlands escocesas, con brezos junto al muro de piedra|Lac et château des Highlands écossais, bruyère au pied du muret
+山茶花下的玻璃风铃，远处是一座红白灯塔|Glass wind chimes beneath camellias and a distant red and white lighthouse|ツバキの下で揺れるガラスの風鈴と、遠くの赤白の灯台|동백꽃 아래 유리 풍경과 멀리 보이는 빨간 줄무늬 등대|Campanillas de cristal bajo las camelias y un faro rojiblanco a lo lejos|Carillon de verre sous les camélias et phare rouge et blanc au loin
+弯月下的深蓝色书店，小小的望远镜指向天空|A midnight-blue bookshop beneath a crescent moon, a small telescope aimed skyward|三日月の下の紺色の本屋と、空を向く小さな望遠鏡|초승달 아래 짙푸른 서점과 하늘을 향한 작은 망원경|Librería azul oscuro bajo la luna creciente y un telescopio dirigido al cielo|Librairie bleu nuit sous un croissant de lune, petite lunette pointée vers le ciel
+清晨的玻璃花房，云雾和紫色绣球|A glasshouse in the morning mist, with purple hydrangeas|朝もやの中のガラスの温室と紫のアジサイ|아침 안개 속 유리 온실과 보랏빛 수국|Un invernadero de cristal entre bruma matinal y hortensias moradas|Serre de verre dans la brume du matin, hortensias violets
+德文郡海岸旁的茅草小屋和纸风车|A thatched cottage and a paper pinwheel on the Devon coast|デヴォンの海辺の茅ぶき屋根の家と紙の風車|데번 해안의 초가지붕 오두막과 종이 바람개비|Una cabaña con tejado de paja y un molinillo de papel en la costa de Devon|Chaumière et moulinet en papier sur la côte du Devon
+粉白色遮阳篷下的马卡龙和可颂|Macarons and croissants beneath a pink and white awning|ピンクと白の日よけの下に並ぶマカロンとクロワッサン|분홍색과 흰색 차양 아래 마카롱과 크루아상|Macarons y cruasanes bajo un toldo rosa y blanco|Macarons et croissants sous un auvent rose et blanc
+石屋、木栅栏和苏格兰山坡上一望无际的草场|Stone cottages, wooden fences and rolling Scottish pastures|石造りの家、木の柵とスコットランドの丘に広がる牧草地|돌집과 나무 울타리, 스코틀랜드 언덕에 펼쳐진 목초지|Casas de piedra, vallas de madera y pastos en las colinas escocesas|Maisons de pierre, clôtures en bois et verts pâturages dans les collines écossaises
+雪松间的小帐篷和冰湖，木雪橇里一张红毯|A tent by a frozen lake among cedars and a red blanket in a wooden sled|杉林の中のテントと凍った湖、木のそりに赤い毛布|삼나무 사이 텐트와 얼어붙은 호수, 나무 썰매에 놓인 빨간 담요|Una tienda entre cedros, un lago helado y una manta roja sobre un trineo de madera|Tente parmi les cèdres, lac gelé et couverture rouge sur un traîneau en bois
+茶屋、石灯笼与小桥，枫树梢掠过秋风|Autumn wind in the maples above a teahouse, stone lanterns and a small bridge|茶屋と石灯籠、小さな橋の上でモミジを揺らす秋風|찻집과 석등, 작은 다리 위 단풍나무 사이로 부는 가을바람|Viento otoñal entre los arces junto a una casa de té, faroles de piedra y un puente|Vent d’automne dans les érables, maison de thé, lanternes de pierre et petit pont
+约克郡的玫瑰小街，大蝴蝶结装点的丝带店|A rose-lined Yorkshire lane and a ribbon shop with a big bow|ヨークシャーのバラの小道と、大きな蝶結びを飾ったリボン店|요크셔의 장미 골목과 커다란 리본으로 꾸민 가게|Una calle de Yorkshire llena de rosas y una tienda de cintas con un gran lazo|Ruelle du Yorkshire bordée de roses et boutique de rubans ornée d’un grand nœud
 图图|Tutu|トゥトゥ|투투|Tutu|Tutu
 端端|Duanduan|ドゥアンドゥアン|돤돤|Duanduan|Duanduan
 橘饼|Marmalade|みかん|귤떡|Mandarina|Clémentine
@@ -92,8 +107,17 @@ QPetLocale.register(`
 QPetLocale.register(`
 汪！我是{0}|Woof! I’m {0}|わん！{0}だよ|멍! 난 {0}|¡Guau! Soy {0}|Wouf ! Moi, c’est {0}
 喵～我是{0}|Meow! I’m {0}|にゃん、{0}だよ|야옹! 난 {0}|¡Miau! Soy {0}|Miaou ! Moi, c’est {0}
+今天起，我们是一家人啦|We’re family now|今日から家族だね|오늘부터 한 가족이야|Ya somos familia|On fait partie de la même famille
+听到你叫我，我就会过来。现在让我挨着你坐一会儿吧。|Call me and I’ll come. Can I sit next to you for a little while?|呼んだらそばに行くよ。今はちょっと隣に座ってもいい？|부르면 달려올게. 지금은 네 옆에 좀 앉아도 될까?|Si me llamas, vendré. ¿Puedo sentarme contigo un ratito?|Appelle-moi et je viendrai. Je peux rester un peu près de toi ?
+想带我去桌面吗？|Can I come along?|ホーム画面にも連れていく？|홈 화면에도 데려갈래?|¿Me llevas contigo?|Je peux t’accompagner ?
+开启悬浮小窗后，我可以陪你看别的应用。要先允许我显示在其他应用上层哦。|I can join you in a tiny window. Allow QPet to appear over other apps first.|ほかのアプリの上に表示する許可があれば、小窓で一緒にいられるよ。|다른 앱 위에 표시할 수 있게 허용하면 작은 창으로 함께할게.|Estaré en una ventanita. Primero permite que QPet se muestre sobre otras apps.|Je peux rester dans une petite fenêtre. Autorise d’abord QPet à s’afficher par-dessus les autres applis.
+开启小窗|Enable|小窓を使う|작은 창 켜기|Activar|Activer
+暂时不用|Not now|今はしない|나중에|Ahora no|Plus tard
+跳过开箱|Skip unboxing|開封をスキップ|개봉 건너뛰기|Saltar apertura|Passer l’ouverture
+自主吃饭|Ate on my own|自分でごはん|혼자 밥 먹기|Comí por mi cuenta|Repas en autonomie
+自主喝水|Drank on my own|自分で水飲み|혼자 물 마시기|Bebí por mi cuenta|Eau en autonomie
 新手指引|Getting started|はじめに|처음 안내|Primeros pasos|Premiers pas
-第 {0} 步，共 {1} 步|Step {0} of {1}|{1} / {0} ステップ|{1}단계 중 {0}단계|Paso {0} de {1}|Étape {0} sur {1}
+第 {0} 步，共 {1} 步|Step {0} of {1}|{0} / {1} ステップ|{1}단계 중 {0}단계|Paso {0} de {1}|Étape {0} sur {1}
 跳过|Skip|スキップ|건너뛰기|Omitir|Passer
 下一步|Next|次へ|다음|Siguiente|Suite
 知道啦|Got it|わかった|알겠어|Entendido|Compris

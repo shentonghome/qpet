@@ -3,6 +3,7 @@ import { group, bead, glow, star, stem } from './miniatures.js';
 import { TAU, smooth } from './math.js';
 
 import {places} from './places.js';
+import {inlay,souvenir} from './souvenirs.js';
 export {places};
 
 let art;
@@ -156,35 +157,38 @@ function garland(layer,side) {
   return strand;
 }
 
-export function scenery(layer, breed, {welcome=false,stage=false}={}) {
+export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simple=false}={}) {
   const {rim,petals}=places[breed];
-  if (!welcome) backdrop(layer,breed,stage);
+  if (!welcome&&!nest) backdrop(layer,breed,stage);
+  const keepsake=(welcome||nest)&&!simple?souvenir(layer,breed,places[breed]):null;
   const accents=[], drifts=[], chains=[], glints=[];
   const frosty=breed==='husky'||breed==='samoyed';
   for (const side of [-1,1]) {
     const y=side>0 ? -0.544 : -0.638;
-    accents.push(token(layer,breed,0.735*side,y,side>0 ? 0.112 : 0.137,side));
-    if (breed==='siamese') chains.push(garland(layer,side));
+    accents.push(inlay(token(layer,breed,0.735*side,y,side>0 ? 0.112 : 0.137,side)));
+    if (breed==='siamese'&&(!keepsake||side<0)) chains.push(inlay(garland(layer,side)));
     if (frosty) glow(layer,side>0 ? 0x4cffe2:0xbf94ff,side*0.33,0.526,-0.476,1.33,0.46,0.24)
       .rotation.z=0.475*side;
-    for(let i=0;i<3;i++) {
+    for(let i=0;i<(simple?0:nest?1:3);i++) {
       const x=side*(0.49+0.121*i), y=0.678-0.128*i-0.166*(side<0);
       const jewel=star(layer,x,y,i===1?0.045:0.023,rim);
       const light=glow(layer,rim,x,y,-0.069,0.22,0.22,0.53);
       glints.push({jewel,light,y});
     }
   }
-  for (let i=0;i<(frosty?21:11);i++) {
+  for (let i=0;i<(simple?0:nest?6:frosty?21:11);i++) {
     const r=0.016+0.01*cos(i*5.823);
     const obj=bead(layer,petals,0,0,0.03+i*0.01,r,frosty?r:1.72*r,0.46*r);
     obj.material.userData.level=0.88;
     drifts.push({obj,r});
   }
-  return t=>{
+  return (t,extension=0)=>{
+    keepsake?.(t,extension);
     accents.forEach((o,i)=>{
+      o.position.y=(i?-.544:-.638)-extension*.84;
       o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),breed==='devon'?t*1.721:frosty?t*0.19:0.319*sin(i+1.182*t));
     });
-    chains.forEach((o,i)=>{o.rotation.z=0.134*sin(t*1.581+i);});
+    chains.forEach((o,i)=>{o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i);});
     glints.forEach(({jewel,light,y},i)=>{
       const s=t*2.27+2.05*i;
       jewel.position.y=light.position.y=y+0.04*sin(s*0.44);

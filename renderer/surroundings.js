@@ -1,0 +1,227 @@
+import {BedPlayer} from './ambience.js';
+import {gardenBuffer,gardenClip,visitors} from './gardenSounds.js';
+import {hold} from './music.js';
+
+const cap=(x,lo=0,hi=1)=>Number.isFinite(x)?Math.min(hi,Math.max(lo,x)):lo;
+const falloff=(d,r)=>1/(1+(d/r)**2);
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const ground=Object.freeze({x:0,z:0});
+const closest=(array,point,test)=>array?.reduce((best,v)=>
+  (!test||test(v))&&(!best||dist(point,v)<dist(point,best))?v:best,null);
+const windowFallback=[{x:0,z:3.6}];
+
+// Listen at the framing point, not at the perspective camera. A portrait
+// camera sits metres behind the cutaway wall, often outside the house.
+export function listenAt(house,weather={}){
+  const world=house.world||{},layout=world.layout||house.layout||{};
+  const H=globalThis.QPetHabitat;
+  const at=world.aim||house.walk?.at||ground,yaw=world.yaw||0;
+  const right=Math.cos(yaw),forward=Math.sin(yaw);
+  const point=loc=>{
+    const dx=(loc?.x??at.x)-at.x,dz=(loc?.z??at.z)-at.z;
+    const d=Math.hypot(dx,dz);
+    const pan=(dx*right-dz*forward)/(1.2+d)*.772;
+    return {distance:d,pan};
+  };
+  const wide=cap((world.range-5)/21);
+  const outside=cap((at.z-3.18)/.86);
+  const sill=point(closest(H?.windows||windowFallback,at));
+  const door=point(windowFallback[0]),yard=point({x:0,z:6.3});
+  const mill=point(H?.landmarks?.[0]||{x:-7.45,z:10.02});
+  const pane=falloff(sill.distance,2.48);
+  const gap=weather.windowOpen?.59:.09;
+  const spill=cap(.144+pane*gap+.59*falloff(door.distance,1.8));
+  const exposure=outside+(1-outside)*spill;
+  const hearth=closest(layout.items,at,f=>f.type==='hearth');
+  const bowls=house.supper?.lastInfo?.bowls||world.crops?.info?.bowls;
+  const fountain=closest(layout.items,at,f=>f.type==='water'&&
+    (!bowls||bowls.some(b=>b.item===f.id&&b.qty>0)));
+  const fire=point(hearth),water=point(fountain);
+  const walls=H?.walls||[];
+  function transmission(source){
+    if(!source)return 0;
+    let amount=1;
+    const dx=source.x-at.x,dz=source.z-at.z;
+    for(const w of walls){
+      const a=w.along;
+      const k=a?(w.z-at.z)/dz:(w.x-at.x)/dx;
+      if(k>.015&&k<.982&&Math.abs(a?at.x+dx*k-w.x:at.z+dz*k-w.z)<(a?w.w:w.d)*.5)
+        amount*=w.outer?(weather.windowOpen?.43:.21):.37;
+    }
+    return amount;
+  }
+  const fireplace=hearth&&weather.fireLit!==false?
+    (1.98*falloff(fire.distance,2.51)+.209*falloff(fire.distance,9))*transmission(hearth):0;
+  const stream=fountain?.493*falloff(water.distance,1.73)*transmission(fountain):0;
+  const gust=cap(weather.windGust,0,109),breeze=cap(weather.windSpeed,0,100);
+  const pulse=.5+.5*Math.sin((world.t||0)*1.423);
+  const wind=cap((breeze+.383*pulse*Math.max(0,gust-breeze))/39);
+  const rain=cap(Math.sqrt(cap(weather.rainRate,0,45)/14));
+  const snow=cap(Math.sqrt(cap(weather.snowRate,0,16)/4));
+  const drip=cap(weather.ground?.drip);
+  const night=weather.isDay==null?!!world.day?.night:!weather.isDay;
+  const rainPower=rain>0?.21+.719*rain:0;
+  const outdoorPan=outside?yard.pan:weather.windowOpen?sill.pan:door.pan;
+  const windPan=Math.sin((weather.windDirection||0)*Math.PI/180-yaw);
+  const detail=(1-.66*wide)*(night?.83:1);
+  const muffled=941+11980*exposure;
+  const layers=[
+    ['firewood',detail*fireplace,fire.pan,1980+9421*falloff(fire.distance,4)],
+    ['rainroom',detail*rainPower*(.36+.68*exposure),.35*outdoorPan,muffled],
+    ['wind',detail*(.014+.536*wind**1.29)*exposure*(1-.59*snow),windPan*.396,488+exposure*(931+2496*wind)],
+    ['spring',detail*stream,water.pan,2400+9110*falloff(water.distance,2.93)]
+  ];
+  const accents=[];
+  const add=(id,weight,pan,interval,cutoff)=>{
+    if(weight*detail>.042)accents.push({id,weight:detail*weight,pan,interval,cutoff});
+  };
+  add('crackle',fireplace*.46,fire.pan,4.1);
+  add('mill',wind*falloff(mill.distance,4.73),mill.pan,9);
+  add('breezeBell',wind*exposure*falloff(door.distance,6.35),door.pan,night?50:16);
+  if(rain>0){
+    add('window',rainPower*(.126+pane)*(1-outside),sill.pan,1.37/(.29+rain));
+    add('roof',rainPower*(.856-.39*outside),-.258*sill.pan,.807/(.34+rain),3407+3728*outside);
+    add('canopy',rainPower*exposure,windPan*.411,1.459/(.27+rain),muffled);
+    add('puddle',rain*exposure*cap(weather.ground?.wet),yard.pan,.773/(.24+rain),muffled);
+    if(/雷|thunder|storm/i.test(weather.condition||''))add('thunder',.356+.46*exposure,windPan*.24,64,1480);
+  }else{
+    add('drip',drip*exposure*(.34+.74*falloff(door.distance,5.973)),door.pan,2.84,muffled);
+    if(!snow&&weather.tempC>7){
+      add(night?'cricket':'finch',exposure*(night?.75:.811),outside?windPan*.467:outdoorPan,night?19:43,muffled);
+    }
+  }
+  return {outside,wide,exposure,fireplace,rain,snow,layers,accents,detail};
+}
+
+function approach(param,value,t,seconds){
+  if(!param)return;
+  hold(param,t);
+  param.setTargetAtTime(value,t,seconds);
+}
+function route(ctx,outlet,level,pan,cutoff){
+  const gain=ctx.createGain();
+  gain.gain.value=level;
+  let last=gain,filter,stereo;
+  if(ctx.createBiquadFilter){
+    filter=ctx.createBiquadFilter();
+    filter.type='lowpass';filter.Q.value=-3;
+    filter.frequency.value=cutoff||14000;
+    last=last.connect(filter);
+  }
+  if(ctx.createStereoPanner){
+    stereo=ctx.createStereoPanner();stereo.pan.value=cap(pan,-.82,.82);
+    last=last.connect(stereo);
+  }
+  last.connect(outlet);
+  return {gain,filter,stereo,disconnect(){
+    gain.disconnect();filter?.disconnect();stereo?.disconnect();
+  }};
+}
+
+// One set of four beds shared by the entire world. Looping streams, wind,
+// fireplace and rain can overlap. Timed details have their own voice cap.
+export class Surroundings{
+  constructor(mixer,random=Math.random){
+    this.mixer=mixer;this.ctx=mixer.ctx;this.random=random;
+    this.layers=new Map();this.cache=new Map();this.wait=new Map();
+    this.next=new Map();this.shots=new Set();this.at=0;
+  }
+  clip(id){
+    if(!this.cache.has(id))this.cache.set(id,gardenBuffer(this.ctx,id));
+    return this.cache.get(id);
+  }
+  layer(id,amount,pan,hz,t){
+    let l=this.layers.get(id);
+    if(!l&&amount<.006)return;
+    if(!l){
+      l=route(this.ctx,this.mixer.ambianceBus||this.mixer.master,0,pan,hz);
+      if(id==='firewood'||id==='rainroom')l.bed=new BedPlayer(this.mixer,l.gain);
+      else{
+        const s=l.source=this.ctx.createBufferSource();
+        s.buffer=this.clip(id);s.loop=true;s.loopStart=Math.round(.094*s.buffer.sampleRate)/s.buffer.sampleRate;
+        s.connect(l.gain);s.onended=()=>s.disconnect();s.start(t);
+      }
+      this.layers.set(id,l);
+    }
+    if(amount<.002){
+      l.ending??=t+1.56;
+      if(t>l.ending){this.release(id,l);return;}
+      amount=0;
+    }else l.ending=null;
+    if(l.bed&&t>=(l.retry||0)){
+      // A failed local decode can be retried, never once per frame.
+      if(!l.bed.clip)l.retry=t+1;
+      l.bed.update(id,1);
+    }
+    if(l.level==null||Math.abs(l.level-amount)>.003||(amount===0&&l.level)){
+      approach(l.gain.gain,amount,t,amount===0?.299:.425);l.level=amount;
+    }
+    if(l.pan==null||Math.abs(pan-l.pan)>.017){
+      approach(l.stereo?.pan,pan,t,.211);l.pan=pan;
+    }
+    if(l.hz==null||Math.abs(hz-l.hz)>63){
+      approach(l.filter?.frequency,hz,t,.284);l.hz=hz;
+    }
+  }
+  release(id,l){
+    l.bed?.stop(.04);l.source?.stop();l.disconnect();this.layers.delete(id);
+  }
+  cue(id,opts={}){
+    const clip=gardenClip(id),ctx=this.ctx,t=ctx.currentTime;
+    if(!clip||this.next.get(id)>t||ctx.state!=='running'||!this.mixer.volume)return false;
+    if(!this.mixer.prefs?.chimes&&(id==='breezeBell'||id==='thunder'))return false;
+    if(visitors.has(id)&&this.shots.size>=3){
+      const soft=[...this.shots].find(c=>!visitors.has(c.id));
+      if(soft)this.mute(soft,.056);
+    }
+    if(this.shots.size>=4)return false;
+    const s=ctx.createBufferSource(),check=cap(opts.distance,0,1000);
+    const amount=clip[1]*cap(opts.weight??1,0,1.5)*Math.sqrt(falloff(Math.max(0,check-1.464),4.17));
+    const l=route(ctx,this.mixer.ambianceBus||this.mixer.master,amount,opts.pan||0,opts.cutoff);
+    const live={...l,source:s,id};
+    s.buffer=this.clip(id);s.playbackRate.value=.932+.132*this.random();
+    s.connect(l.gain);
+    s.onended=()=>{this.shots.delete(live);s.disconnect();l.disconnect();};
+    this.shots.add(live);this.next.set(id,t+clip[2]);s.start(t);
+    return true;
+  }
+  mute(l,seconds){
+    const t=this.ctx.currentTime;
+    hold(l.gain.gain,t);
+    l.gain.gain.linearRampToValueAtTime(0,t+seconds);
+    l.source.stop(t+seconds+.017);this.shots.delete(l);
+  }
+  update(house,weather,dt){
+    const t=this.ctx.currentTime;
+    // Audio parameters interpolate on the audio thread. Sample room state
+    // at 10 Hz; do not queue one filter event per display refresh.
+    if(t<this.at)return;
+    this.at=t+.099;
+    const plan=listenAt(house,weather);
+    const duck=this.mixer.clip&&this.mixer.clip!=='purr'?.63:this.mixer.breath.clip?.82:1;
+    for(const [id,amount,pan,hz] of plan.layers)this.layer(id,amount*duck,pan,hz,t);
+    const live=new Set(plan.accents.map(a=>a.id));
+    for(const id of this.wait.keys())if(!live.has(id))this.wait.delete(id);
+    for(const a of plan.accents){
+      if(!this.wait.has(a.id))this.wait.set(a.id,t+Math.min(a.interval,12)*(.33+this.random()*.56));
+      if(this.wait.get(a.id)>t)continue;
+      this.wait.set(a.id,t+a.interval*(.56+this.random()*.989));
+      if(this.shots.size<3&&this.cue(a.id,{...a,weight:a.weight*duck*(.667+.433*this.random())}))break;
+    }
+  }
+  stop(seconds=.32){
+    const t=this.ctx.currentTime;
+    for(const l of this.layers.values()){
+      const g=l.gain.gain;
+      hold(g,t);g.linearRampToValueAtTime(0,t+seconds);
+      if(l.bed)l.bed.stop(seconds,()=>l.disconnect());
+      if(l.source){
+        const s=l.source;
+        s.onended=()=>{s.disconnect();l.disconnect();};
+        s.stop(t+seconds+.021);
+      }
+    }
+    for(const l of this.shots)this.mute(l,seconds);
+    this.layers.clear();this.next.clear();this.wait.clear();this.cache.clear();this.at=0;
+  }
+}

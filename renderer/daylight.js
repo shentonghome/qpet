@@ -14,6 +14,7 @@ export const paintedRGB=`
   }
 `;
 export function outsideLight(config,kind,now=Date.now()){
+  if(kind&&typeof kind==='object')return kind;
   const w=config?.weatherStatus;
   if(!config?.weather?.enabled||!w?.hasData||w.error||!w.fetchedAt||
     now-w.fetchedAt>Math.max(10800000,120000*(config.weather.refreshMinutes||0)))return {condition:kind||''};
@@ -26,7 +27,8 @@ export function daylight(weather,hour){
   const snow=/雪|snow/i.test(condition),rain=/雨|rain|drizzle|storm/i.test(condition);
   const wet=snow||rain,dusk=!night&&!wet&&(hour>=16||hour<7.5);
   const key=night?-.76:Math.max(-.84,Math.min(.84,(hour-12)*.17-.21));
-  return {hour,night,dusk,rain,snow,wet,key,sun:night?.085:wet?.34:dusk?.73:1,
+  const shade=Number.isFinite(weather?.cloud)?weather.cloud*.0025:0;
+  return {hour,night,dusk,rain,snow,wet,key,sun:night?.085:wet?.34:dusk?.73:1-shade,
     sky:night?'#a8bbc4':wet?'#c6d1d8':dusk?'#ffce9b':'#fff8ef',
     backdrop:night?'night':wet?'wet':dusk?'dusk':'day'};
 }

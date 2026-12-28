@@ -13,6 +13,7 @@ final class CareSchedule {
     final String breed, name, family;
     final long feed,water,scoop,heal;
     final JSONObject prefs;
+    final CareWords words;
     final long seenAt;
 
     CareSchedule(String snapshot) throws Exception{
@@ -22,10 +23,11 @@ final class CareSchedule {
         if(s.optInt("version",1)>2)throw new IllegalArgumentException();
         JSONObject pet=s.getJSONObject("pet"), life=s.getJSONObject("life");
         breed=pet.getString("breed");
-        name=pet.optString("name","小伙伴");
         family=breed+"."+life.getLong("met")+".";
         JSONObject p=room.getJSONObject("config").optJSONObject("experience");
         prefs=p==null?new JSONObject():p;
+        words=new CareWords(prefs.optString("language","zh-CN"));
+        name=pet.optString("name",words.nickname());
         long tick=s.getLong("lastTick");
         boolean sleeping=s.optBoolean("sleeping");
         JSONObject reminders=s.optJSONObject("reminders");
@@ -53,13 +55,7 @@ final class CareSchedule {
     }
 
     String message(String id,boolean both){
-        if(both)return name+"守在小碗旁边，想吃点东西、喝点水了。";
-        switch(id){
-            case "water":return name+"看了看水碗，想喝点水了。";
-            case "feed":return name+"饿啦，想等你一起开饭。";
-            case "scoop":return name+"的小窝该打扫一下啦。";
-            default:return name+"有点不舒服，回小窝看看吧。";
-        }
+        return words.message(name,id,both);
     }
 
     long afterQuiet(long time,ZoneId zone){

@@ -2,6 +2,8 @@ import { BedPlayer, restful, eventCue, doveBuffer } from './ambience.js';
 import { MusicDirector, hold } from './music.js';
 import { MotionCues, motionClips } from './motionAudio.js';
 import { WorldSound } from './worldSound.js';
+import { Surroundings } from './surroundings.js';
+import { visitors } from './gardenSounds.js';
 import { loadPaws } from './pawSounds.js';
 
 import { voices, vocalCue, CallHistory } from './voices.js';
@@ -10,6 +12,8 @@ export {voices};
 
 // The bird can keep flapping while the cat turns to look at the player.
 const windowDove=Object.freeze({kind:'dove',visitor:true});
+const voiceDetails=new Set(['huff','dreamcat','dreamdog']);
+const amount=(prefs,key)=>Math.min(100,Math.max(0,prefs?.[key]??100))*.01;
 
 // A single local mixer per surface. Touch devices unlock it on interaction.
 const foley = {
@@ -83,7 +87,9 @@ export class PetSound {
     this.volume = prefs.sound && !this.quiet ? Math.pow(prefs.volume / 100, 1.28) : 0;
     if (!this.volume) this.stop();
     else if(!floating&&typeof document!=='undefined')loadPaws();
-    if(!prefs.ambiance||this.quiet)this.room.stop();
+    this.levels();
+    if(!prefs.ambiance||!prefs.ambianceVolume||this.quiet)this.room.stop();
+    if(floating||this.quiet||!prefs.ambiance||!prefs.ambianceVolume)this.leaveGarden(.22);
     const purr=purrGain(prefs);
     if(this.purrBus&&oldPurr!==purr)this.purrBus.gain.setTargetAtTime(purr,this.ctx.currentTime,.23);
     if(!prefs.voice||!purr||!this.volume)this.breath.stop();
@@ -104,6 +110,50 @@ export class PetSound {
       this.idleTimer=null;
       if(!floating&&!this.quiet&&(this.volume||prefs.music&&prefs.musicVolume))this.wake();
     }
+  }
+  levels(){
+    if(!this.ctx)return;
+    for(const key of ['effect','voice','ambiance']){
+      const bus=this[key+'Bus'];
+      if(!bus)continue;
+      const muted=key==='voice'&&this.prefs.voice===false||key==='ambiance'&&!this.prefs.ambiance;
+      const value=muted?0:amount(this.prefs,key+'Volume');
+      if(bus.level===value)continue;
+      if(bus.level==null)bus.gain.value=value;
+      else{
+        hold(bus.gain,this.ctx.currentTime);
+        bus.gain.setTargetAtTime(value,this.ctx.currentTime,.092);
+      }
+      bus.level=value;
+    }
+  }
+  leaveGarden(fade=.55){
+    if(!this.garden)return;
+    this.garden.stop(fade);this.garden=null;
+  }
+  surroundings(house,weather,dt){
+    this.inWorld=!!house;
+    const action=house?.actor?.layer?.base||house?.actor?.action;
+    const cozy=!!(house?.world&&this.prefs?.autoVoice&&restful.has(action)&&
+      !house.walk?.moving&&!house.tools?.open&&!house.actor.carried&&!this.floating&&!this.quiet&&
+      (house.world.warmth>.29||house.walk?.perch||house.actor.mods?.sleeping));
+    if(!cozy)this.settled=0;
+    else this.settled=(this.settled||0)+Math.min(.25,Math.max(0,dt||0));
+    // A small warm spell after settling, with a long quiet space before
+    // the next one. The owner's continuous purr timer stays independent.
+    const resting=this.settled%149;
+    const distance=house?.world?.range||4;
+    this.housePurr=cozy&&resting>3.64&&resting<31.2?
+      .63/(1+.047*Math.max(0,distance-4)**2):0;
+    if(this.housePurr<.035)this.housePurr=0;
+    if(house)this.room.stop(.52);
+    if(!house||this.sceneMuted||!this.volume||this.floating||this.quiet||!this.master||
+        !this.prefs.ambiance||!this.prefs.ambianceVolume||this.ctx?.state!=='running'){
+      this.leaveGarden();
+      return;
+    }
+    this.garden??=new Surroundings(this);
+    this.garden.update(house,weather||{},dt);
   }
   // Only resume a suspension requested by this mixer. OS focus loss or an
   // initial autoplay block must still wait for a real user interaction.
@@ -143,6 +193,10 @@ export class PetSound {
         // Share headroom between calls, purring, room tone and the score.
         const mix=outputBus(this.ctx);
         this.purrBus=purrBus(this.ctx,this.master,this.prefs);
+        for(const key of ['voiceBus','effectBus','ambianceBus']){
+          this[key]=this.ctx.createGain();this[key].connect(this.master);
+        }
+        this.levels();
         this.master.connect(mix);
         this.music.attach(this.ctx,mix);
       }
@@ -180,6 +234,7 @@ export class PetSound {
       (0.84 - 0.16 * Math.cos(time * 2.14));
   }
   stop() {
+    this.leaveGarden(.182);
     this.worldSounds?.stop();
     this.breath.stop();
     this.room.stop();
@@ -208,6 +263,7 @@ export class PetSound {
     cue.source.stop(t+length+.02);
   }
   async effect(cue, motion, owner=null) {
+    if(!this.detailLevel(cue.clip))return;
     if (this.volume&&(this.napping||this.waking))await this.wake();
     if (!this.volume || !this.ctx || this.ctx.state !== 'running') return;
     const data = await this.buffer(cue.clip);
@@ -218,13 +274,24 @@ export class PetSound {
   // interrupt a chirp or duck the music on every single paw.
   foley(kind,opts) {
     if(this.floating||!this.volume||this.quiet||this.ctx?.state!=='running'||!this.master)return false;
+    if(visitors.has(kind)){
+      if(this.sceneMuted||!this.prefs.ambiance||!this.prefs.ambianceVolume)return false;
+      this.garden??=new Surroundings(this);
+      return this.garden.cue(kind,opts);
+    }
+    if(!amount(this.prefs,'effectVolume'))return false;
+    if(kind==='bite'||kind==='lap'){
+      this.effect({clip:kind==='bite'?'crunch':'lap',level:kind==='bite'?.28:.31,
+        rate:(opts?.dog?.96:1.05)+.032*(opts?.beat%3||0)},this.motion);
+      return true;
+    }
     if(kind==='dove-coo'||kind==='dove-wings'){
       if(kind==='dove-coo'&&(!this.prefs.voice||!this.prefs.autoVoice))return false;
       this.doveCue(kind==='dove-coo'?'coo':'wings',windowDove);
       return true;
     }
     try {
-      this.worldSounds??=new WorldSound(this.ctx,this.master);
+      this.worldSounds??=new WorldSound(this.ctx,this.effectBus||this.master);
       return this.worldSounds.play(kind,opts);
     } catch { return false; }
   }
@@ -243,7 +310,11 @@ export class PetSound {
     this.startEffect({clip, level:kind === 'coo' ? .037 : .155, rate:.986 + Math.random() * .028},
       this.cache.get(clip), owner);
   }
+  detailLevel(clip){
+    return amount(this.prefs,voiceDetails.has(clip)?'voiceVolume':'effectVolume');
+  }
   startEffect(cue, data, owner) {
+    if(!this.detailLevel(cue.clip))return;
     const bell = ['chime','jingle','tinkle'].includes(cue.clip);
     if (bell && !this.prefs.chimes) return;
     if (this.cues.size >= 3) this.fadeCue(this.cues.values().next().value);
@@ -253,7 +324,7 @@ export class PetSound {
     gain.gain.value = cue.level*detailGain(cue.clip);
     source.buffer = data;
     source.playbackRate.value = cue.rate;
-    source.connect(gain).connect(this.master);
+    source.connect(gain).connect((voiceDetails.has(cue.clip)?this.voiceBus:this.effectBus)||this.master);
     source.onended = () => {
       this.cues.delete(playing);
       source.disconnect();
@@ -308,17 +379,19 @@ export class PetSound {
       return;
     }
     const silent=this.quiet||!this.volume||opts.night||state.preferences?.quiet||this.ctx?.state!=='running';
-    if(silent)this.worldSounds?.stop();
+    this.sceneMuted=silent;
+    if(silent){this.worldSounds?.stop();this.leaveGarden(.182);}
     const dream=actor.dream;
     const dog=!voices[state.pet.breed]?.purr;
     const v=this.prefs;
-    const purring=!!(opts.purr&&!dog&&!silent&&purrGain(v)&&v.voice&&!state.sick&&restful.has(actor.layer?.base||actor.action));
+    const purring=!!((opts.purr||this.housePurr)&&!dog&&!silent&&purrGain(v)&&v.voice&&!state.sick&&restful.has(actor.layer?.base||actor.action));
     if(purring && this.clip==='purr')this.stopVoice();
-    this.breath.update(purring?'purr':null, .79,voices[state.pet.breed]?.purr);
+    const intensity=this.housePurr&&!opts.purr?Math.round(this.housePurr*20)/20:.79;
+    this.breath.update(purring?'purr':null, intensity,voices[state.pet.breed]?.purr);
     const duck=!!(this.clip||this.cues.size);
-    const room=(!silent&&v.ambiance&&opts.weather&&(opts.immersive||opts.weatherBrief))?
+    const room=(!silent&&!this.inWorld&&v.ambiance&&v.ambianceVolume&&opts.weather&&(opts.immersive||opts.weatherBrief))?
         (opts.weather==='rain'?'rainroom':'firewood'):null;
-    this.room.update(room, v.ambianceVolume/100*(room==='firewood'?1.53:.67)*(duck||opts.busy ? .43 : 1));
+    this.room.update(room, (this.ambianceBus?1:v.ambianceVolume/100)*(room==='firewood'?1.53:.67)*(duck||opts.busy ? .43 : 1));
     this.music.update(state,actor,{...opts,birthday:this.partyUntil>Date.now(), duck:duck||purring});
     const feature=!silent && (direct||(!opts.busy&&v.autoVoice)) ?
       (opts.feature?.visitor ? opts.feature : dream&&v.voice ? actor.sleepStart+'-'+dream.slot : null) : null;
@@ -407,6 +480,7 @@ export class PetSound {
       return false;
     const cue = opts.cue || chooseSound(event, state, Math.random, this.history);
     if (this.prefs.voice===false || !cue || (cue.clip === 'purr' && !purrGain(this.prefs))) return false;
+    if(cue.clip!=='purr'&&!amount(this.prefs,'voiceVolume'))return false;
     if(dormant){
       const before=this.epoch;
       await this.wake();
@@ -445,7 +519,7 @@ export class PetSound {
       gain.gain.setValueAtTime(level, t + dur - 0.064);
       gain.gain.linearRampToValueAtTime(0, t + dur);
     }
-    source.connect(gain).connect(cue.clip==='purr' ? this.purrBus : this.master);
+    source.connect(gain).connect(cue.clip==='purr' ? this.purrBus : this.voiceBus||this.master);
     source.onended = () => {
       source.disconnect();
       gain.disconnect();

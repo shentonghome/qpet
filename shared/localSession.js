@@ -3,26 +3,32 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports)
     module.exports = factory(require('./petCore'),require('./interaction'),require('./dialogue'),
-      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'),require('./agency'),require('./availability'),require('./habitat'),require('./modelLink'),require('./garden'));
+      require('./memory'),require('./platform'),require('./reminders'),require('./climate'),require('./keeper'),require('./agency'),require('./availability'),require('./habitat'),require('./modelLink'),require('./garden'),require('./homes'),require('./seasons'),require('./sceneMind'));
   else root.QPetLocal = factory(root.QPetCore,root.QPetInteraction,root.QPetDialogue,
-    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper,root.QPetAgency,root.QPetAvailability,root.QPetHabitat,root.QPetModel,root.QPetGarden);
-})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper,agency,availability,habitat,modelLink,garden) {
+    root.QPetMemory,root.QPetPlatform,root.QPetReminders,root.QPetClimate,root.QPetKeeper,root.QPetAgency,root.QPetAvailability,root.QPetHabitat,root.QPetModel,root.QPetGarden,root.QPetHomes,root.QPetSeasons,root.QPetSceneMind);
+})(typeof self !== 'undefined' ? self : this, function(core,actions,dialogue,memory,platform,reminders,climate,keeper,agency,availability,habitat,modelLink,garden,homes,seasons,sceneMind) {
   'use strict';
   const known = id => core.BREEDS.some(b => b.id === id);
   const copy = data => JSON.parse(JSON.stringify(data));
+  // A floating pet still publishes each action and change in its stats. Only
+  // passive checkpoints share a deadline, never a copy of an old household.
+  const floatingCheckpointMs=60000,saveRetryMs=8000;
   const cleanName = (name, fallback) => String(name || '').trim().slice(0,16) || fallback;
-  function configFor(input = {}, defaults = {}, now=Date.now()) {
+  function configFor(input = {}, defaults = {}, now=Date.now(),breed) {
     const cfg = {...defaults, ...input};
     return {
       experience: defaults.experience ? platform.preferences(defaults.experience, input?.experience)
         : platform.preferences(input?.experience),
       weather: climate.preferences(cfg.weather),
-      habitat:habitat.clean(cfg.habitat),
-      garden:garden.clean(cfg.garden,now),
-      briefDay:typeof cfg.briefDay==='string'?cfg.briefDay.slice(0,10):'',
+      yard:seasons.clean(cfg.yard),
+      releaseNotice:cfg.releaseNotice,
+      ...homes.load(cfg,breed,now),
+      briefDay:Number.isSafeInteger(cfg.briefDay)?cfg.briefDay:'',
       bedding: ['always','off'].includes(cfg.bedding) ? cfg.bedding : 'auto',
       floatBedding:['auto','always'].includes(cfg.floatBedding)?cfg.floatBedding:'off',
       nestBackdrop:cfg.nestBackdrop==='plain'||known(cfg.nestBackdrop)?cfg.nestBackdrop:'auto',
+      nestFrost:['off','deep'].includes(cfg.nestFrost)?cfg.nestFrost:'soft',
+      nestOrnaments:cfg.nestOrnaments!==false,
       littleWorld:cfg.littleWorld===true,
       roomMode: ['cool','normal','warm','custom'].includes(cfg.roomMode) ? cfg.roomMode : 'auto',
       roomTemp: Math.max(10,Math.min(36, Number(cfg.roomTemp)||23)),
@@ -38,7 +44,7 @@
       this.write=write;
       this.publish=publish;
       this.otherPets={};
-      this.config=configFor(data?.config,{},this.now());
+      this.config=configFor(data?.config,{},this.now(),data?.state?.pet?.breed);
       this.breaks=new reminders.BreakClock();
       this.gifts=new availability.Timing();
       this.docked=false;
@@ -54,6 +60,7 @@
       }
     }
     activate(s) {
+      homes.select(this.config,s.pet.breed);
       this.state=s;
       this.revision=(this.revision||0)+1;
       this.moment=null;
@@ -76,6 +83,7 @@
     adopt(info) {
       if (this.state || !known(info?.breed)) return false;
       this.activate(core.createState(info.breed,cleanName(info.name,core.NAMES[info.breed])));
+      if(info.confirmed)this.state.arrival='first';
       core.pushEvent(this.state,this.state.pet.name+'和你见面啦',this.now());
       this.keeper=keeper.open(undefined,this.state);
       if(!this.persist(true)){
@@ -95,6 +103,7 @@
       if(!next)return false;
       const id=info.breed,now=this.now();
       const petState=core.createState(id,cleanName(info.name,core.NAMES[id]));
+      petState.arrival='friend';
       core.pushEvent(petState,petState.pet.name+'和你见面啦',now);
       const candidates={...this.otherPets,[id]:{pausedAt:now,petState}};
       // A new permanent binding must hit the same durable snapshot as its pet.
@@ -140,23 +149,31 @@
       return core.mind.room(cfg.roomMode,cfg.roomTemp,cfg.weather.enabled && recent ? this.weather?.tempC : undefined);
     }
     updateWeather(data) {
-      this.weather=data;
-      this.fetchedAt=this.now();
+      const now=this.now();
+      if(data){
+        this.weather=data;
+        this.fetchedAt=now;
+        this.config.yard=seasons.observe(this.config.yard,this.config.weather,data,now);
+        garden.rain(this.config.garden,data,now,this.config);
+      }
       if(!this.state)return;
       this.state.roomC=this.room();
       this.broadcast();
     }
     brief(now) {
       const s=this.state,cfg=this.config,day=core.mind.day(now),hour=new Date(now).getHours();
-      if (!cfg.weather.enabled || !cfg.weather.briefing || !this.weather || cfg.briefDay===day ||
-          !this.fetchedAt || now-this.fetchedAt>Math.max(60,cfg.weather.refreshMinutes*2)*60000 ||
-          now-this.lastNudge<60000 || hour<6 || hour>=23 || platform.night(cfg.experience,now) ||
+      if(s.appointment?.day<day)s.appointment=null;
+      if (now-this.lastNudge<60000 || hour<6 || hour>=23 || platform.night(cfg.experience,now) ||
           s.preferences?.quiet || s.waking || s.doze || s.sleeping || s.sick || core.mind.senses(s,now).quiet)
         return false;
-      const rem=climate.brief(this.weather,s.pet.breed,now);
-      if(!rem || !this.start({...rem,seconds:4.8},'weather',now,true))return false;
+      const note=core.mind.appointmentStep(s,now);
+      if(!note&&(!cfg.weather.enabled||!cfg.weather.briefing||!this.weather||cfg.briefDay===day||
+        !this.fetchedAt||now-this.fetchedAt>Math.max(60,cfg.weather.refreshMinutes*2)*60000))return false;
+      const rem=note||climate.brief(this.weather,s.pet.breed,now);
+      if(!rem||!this.start({...rem,seconds:4.8},note?'promise':'weather',now,true))return false;
       this.lastNudge=now;
-      cfg.briefDay=day;
+      if(note)s.appointment[note.mark]=true;
+      else cfg.briefDay=day;
       this.broadcast();
       return true;
     }
@@ -167,12 +184,24 @@
       // Visits may have landed after the editor opened. Preserve the live
       // memories, while accepting a deliberate cleanup of visual traces.
       const old=this.config.habitat;
-      const layout=habitat.clean({...draft,likes:old.likes,memories:old.memories,changes:old.changes});
-      if(layout.items.length!==draft.items.length||!new habitat.Floor(layout,.36).connected())return false;
-      if(layout.items.filter(f=>f.type==='hammock').length>this.config.garden.stock.hammock)return false;
+      if(draft.kind!=null&&draft.kind!==old.kind)return false;
+      const stored=draft.stored===undefined?old.stored||[]:draft.stored;
+      if(!Array.isArray(stored)||stored.length>habitat.capacity||draft.items.length>habitat.capacity)return false;
+      const layout=habitat.clean({...draft,stored,kind:old.kind,positions:old.positions,likes:old.likes,memories:old.memories,changes:old.changes},old.kind);
+      // Import tolerates damaged entries. A live edit must never silently
+      // discard part of a shelf or refund its contents on a failed save.
+      if(layout.items.length!==draft.items.length||layout.stored.length!==stored.length||
+         !new habitat.Floor(layout,.36).connected())return false;
+      const gardenBefore=this.config.garden,other=this.config.otherHabitat;
+      const placed=[...layout.items,...(layout.stored||[]),...(other?.items||[]),...(other?.stored||[])];
+      for(const type of ['hammock','blossom']){
+        if(placed.filter(f=>f.type===type).length>gardenBefore.stock[type])return false;
+      }
+      const nextGarden=copy(gardenBefore);
+      if(!garden.reconcile(nextGarden,layout))return false;
       habitat.habits.notice(layout,old,this.now());
-      this.config.habitat=layout;
-      if(!this.persist(true)){this.config.habitat=old;return false;}
+      this.config.habitat=layout;this.config.garden=nextGarden;
+      if(!this.persist(true)){this.config.habitat=old;this.config.garden=gardenBefore;return false;}
       this.invalidateMind();
       return true;
     }
@@ -192,10 +221,16 @@
     surroundings(){
       const home=this.home;
       if(!home||home.enabled===false||home.inRoom===false)return;
-      if(home.available())return home.sense();
+      const available=home.available();
+      if(!available&&!home.inRoom)return;
+      const now=this.now(),cfg=this.config;
+      const actual=cfg.weather.enabled&&this.fetchedAt&&now-this.fetchedAt<Math.max(60,cfg.weather.refreshMinutes*2)*60000?this.weather:null;
+      const sky=actual?{...actual,ground:seasons.scene(cfg,cfg.household[cfg.habitat.kind],undefined,now).ground}:null;
+      const view=sceneMind.observe(cfg,this.state,home.sense(),home.liveScene?.(),sky,now);
+      if(available)return view;
       // Temporarily unable to start a journey (e.g. sick, walking or
       // showing an editor) does not mean the pet left its ledge.
-      if(home.inRoom)return {...home.sense(),items:[]};
+      if(home.inRoom)return {...view,items:[]};
     }
     onPerch(){
       // The same session and saved perch outlive the room when a phone
@@ -222,7 +257,8 @@
     saveConfig(patch) {
       if(patch?.weather) this.weather=null;
       // Settings opened earlier must not roll back a newer harvest or layout.
-      this.config=configFor({...patch,habitat:this.config.habitat,garden:this.config.garden},this.config,this.now());
+      this.config=configFor({...patch,...homes.fields(this.config),yard:this.config.yard},this.config,this.now(),this.state.pet.breed);
+      if(seasons.zone(this.config.weather)!==this.config.yard.zone)this.config.yard=seasons.clean();
       const s=this.state;
       if (!core.toolAllowedForBreed(this.config.tool,s.pet.breed)) this.config.tool='hand';
       s.roomC=this.room();
@@ -231,10 +267,22 @@
     }
     persist(commit=false,profile=this.keeper,companions=this.otherPets) {
       if (!this.state) return false;
-      return this.write({version:1,config:this.config,state:this.state,companions,keeper:profile},commit)!==false;
+      const ok=this.write({version:1,config:this.config,state:this.state,companions,keeper:profile},commit)!==false;
+      if(ok)this.pendingSave=null;
+      else if(!commit){
+        // The renderer keeps the current live state after a failed store.
+        // A rejected transaction is rolled back by its caller, never replayed.
+        const since=this.now();
+        this.pendingSave={since,due:since+saveRetryMs,retry:true};
+      }
+      return ok;
     }
-    broadcast() {
-      this.persist();
+    broadcast(passive=false) {
+      if(!passive)this.persist();
+      else if(!this.pendingSave){
+        const since=this.now();
+        this.pendingSave={since,due:since+floatingCheckpointMs};
+      }
       this.publish('state',copy(this.state));
     }
     memAdd(kind,text,importance,extra) {
@@ -303,9 +351,9 @@
         state:copy(this.state),keeper:copy(this.keeper),queue:[],model:null,
         publish:(...args)=>messages.push(args),broadcast:()=>{}
       });
-      const result=draft.interact('feed',null,meal);
+      const result=draft.interact(meal.group==='soup'?'water':'feed',null,meal);
       if(!result.ok||!draft.persist(true))return false;
-      for(const key of ['keeper','state','queue','active','revision','nextAction'])this[key]=draft[key];
+      for(const key of ['keeper','state','queue','active','revision','nextAction','pendingSave'])this[key]=draft[key];
       this.config.garden=draft.config.garden;
       for(const args of messages)this.publish(...args);
       this.notice('刚吃了主人亲手做的'+meal.name,this.now());
@@ -316,14 +364,18 @@
       // Commit pet, memories and household XP together, once per gesture.
       let changed=false;
       const now=this.now(),host=this.host(()=>{ changed=true; });
+      const before=meal&&{...this.state.stats};
       const res=actions.interact(this.state,id,part,host,now);
       if(res.refused&&res.changed===false)return res;
       if(res.ok){
         this.revision++;
         agency.interacted(this.state,id,part,res,now);
-        if(id==='feed'&&meal&&this.config.garden.stock[meal.id]>0){
+        if((id==='feed'||id==='water')&&meal&&this.config.garden.stock[meal.id]>0){
           const s=this.state,liked=garden.favorite(s.pet.breed,meal.id);
           this.config.garden.stock[meal.id]--;
+          const n=garden.nutrition(meal.id);
+          s.stats.fullness=Math.min(100,before.fullness+n.fullness*(meal.group==='meal'?2:1));
+          s.stats.hydration=Math.min(100,before.hydration+n.hydration*(meal.group==='soup'?2:1));
           s.stats.mood=Math.min(100,s.stats.mood+(liked?5:3));
           this.memAdd('event','主人用自己种的食材做了'+meal.name+(liked?'，是我喜欢的味道。':'。'),3);
           this.queue.push({action:liked?(core.getBreed(s.pet.breed).species==='dog'?'welcome_wag':'knead'):'slow_blink',
@@ -415,7 +467,7 @@
           }
           const reply=plan.reply;
           if(reply)this.memAdd('chat_pet',reply,3);
-          if(!!home!==!!this.surroundings()){
+          if(sceneMind.changed(home,this.surroundings(),plan.destination)){
             this.broadcast();
             return {reply,action:null,notice:!!reply,state:s};
           }
@@ -493,7 +545,9 @@
     decay(now) {
       const s=this.state;
       core.visit(s,now);
-      core.applyDecay(s,now);
+      const recent=this.config.weather.enabled&&this.fetchedAt>0&&
+        now-this.fetchedAt<Math.max(60,this.config.weather.refreshMinutes*2)*60000;
+      core.applyDecay(s,now,homes.climate(this.config,s.pet.breed,this.home?.inRoom,recent?this.weather?.tempC:undefined));
       core.maybePoop(s,now);
       this.lastDecay=now;
       if (s.sleeping && s.stats.energy>=97 && now-s.sleepSince>60000 && !s.waitToWake) {
@@ -541,7 +595,7 @@
       link.think(kind,s,'',sleep?'':this.takeMoment(now),context).then(plan=>{
         if(!plan||link!==this.model||link.generation!==generation||this.revision!==version||
            this.pausedMind||this.docked||s.sleeping!==sleep||(!sleep&&this.active?.directed)||
-           (!sleep&&!!context.home!==!!this.surroundings())||
+           (!sleep&&sceneMind.changed(context.home,this.surroundings(),plan.destination))||
            platform.night(this.config.experience,this.now())||s.preferences?.quiet)return;
         const received=this.now();
         if(pending&&plan.occasionTiming&&core.mind.day(now)===core.mind.day(received)&&
@@ -574,10 +628,17 @@
       });
     }
     tick(input={}) {
-      const now=this.now();
+      const now=this.now(),pending=this.pendingSave;
+      this.advance(input,now);
+      // Use the existing clock. A transaction or a direct action in this
+      // tick already saved the latest state, including all pending changes.
+      if(pending&&pending===this.pendingSave&&(now>=pending.due||now<pending.since||
+          (!pending.retry&&(!input.floating||input.locked||input.visible===false))))this.persist();
+    }
+    advance(input,now) {
       const s=this.state;
       if (!s) return;
-      const {docked=false,busy=false}=input;
+      const {docked=false,busy=false,floating=false}=input;
       const visible=input.visible!==false&&!input.locked;
       const presence=this.updatePresence(input);
       const ownerActive=input.ownerActive!==false&&visible&&(docked||!presence.away);
@@ -596,9 +657,10 @@
         return;
       }
       if (now-this.lastDecay>=10000 || now<this.lastDecay) {
+        const sleeping=s.sleeping,sick=s.sick,mess=s.poop?.has;
         s.roomC=this.room();
         this.decay(now);
-        this.broadcast();
+        this.broadcast(floating&&sleeping===s.sleeping&&sick===s.sick&&mess===s.poop?.has);
       }
       this.checkBreak(now,ownerActive);
       if (busy || docked) return;
@@ -696,7 +758,7 @@
       if(!this.active&&this.onPerch())
         this.start({action:'sit',mode:'hold',seconds:8,autoQuiet:true},'auto',now,true);
       if (!this.active) this.nextAction=now+1600;
-      this.broadcast();
+      this.broadcast(floating&&!['sleep','wake','feed','water','heal','scoop','bathe','blanket'].includes(this.active?.action));
     }
   }
   // Validate the entire document, including inactive pets, before allowing
@@ -732,7 +794,7 @@
       companions[id]={pausedAt:slot.pausedAt,petState:pet(slot.petState,id)};
     }
     // Imported data may never turn on network access or select a location.
-    const result={version:1,config:configFor({...data.config,weather:{enabled:false}}),state,companions,
+    const result={version:1,config:configFor({...data.config,weather:{enabled:false},yard:null,releaseNotice:undefined},{},Date.now(),state.pet.breed),state,companions,
       keeper:keeper.open(data.keeper,state,companions)};
     // Exercise activation and decay without a writer before offering import.
     new LocalSession({data:copy(result)}).companions();

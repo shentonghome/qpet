@@ -187,9 +187,10 @@ export class Bed {
     // than the pelvis, so stretching it symmetrically misses the near cheek.
     const side=clamp(pose.sideRest||0);
     const supine=side*(pose.sun||0);
-    const swell=size*(.55+.45*k);
+    const swell=size*(.55+.45*k)*(1+.023*(a.condition||0));
     g.scale.set(swell*(1+.357*stretched+.178*supine), k*size, swell*(1+.115*stretched+.078*supine));
     g.position.set(-size*(.267*side+.311*supine),-h*.76*k*size,size*(-.045+.297*side-.153*supine));
+    if(a.nookAt){g.position.x+=a.nookAt.x;g.position.z+=a.nookAt.z;}
     g.updateMatrix();
     a.bedBounds=this.seat;
     const { uniforms } = mat;

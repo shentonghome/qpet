@@ -47,6 +47,11 @@ function normalizeData(raw) {
     condition: condition || '未知',
     tempC: Number.isFinite(temp) ? Math.round(temp * 10) / 10 : null
   };
+  if(raw.manual)out.manual=true;
+  for(const [name,max] of Object.entries({windSpeed:250,windGust:350,windDirection:360,cloud:100,
+    rainRate:500,snowRate:130,snowDepth:1200,observedAt:9e15,period:3600})){
+    if(Number.isFinite(raw[name]))out[name]=Math.max(0,Math.min(max,raw[name]));
+  }
   if (raw.isDay !== undefined) out.isDay = !!raw.isDay;
   if (raw.day !== undefined) out.isDay = !!raw.day;
   const hum = raw.humidity == null || raw.humidity === '' ? NaN : Number(raw.humidity);
@@ -84,13 +89,27 @@ function conditionSentence(d) {
 function forecast(r) {
   const cur = r?.current;
   if (!cur) throw new Error('天气接口返回为空');
+  // Open-Meteo current precipitation is the sum for the preceding interval,
+  // not an hourly rate. Depth is an instantaneous hourly value in metres.
+  const period=Number.isFinite(cur.interval)&&cur.interval>0?Math.min(3600,cur.interval):900;
+  const rate=3600/period;
+  const rainy=[cur.rain,cur.showers].filter(Number.isFinite);
+  const t=typeof cur.time==='string'?cur.time:'';
+  const observedAt=Number.isFinite(r.utc_offset_seconds)&&t?Date.parse(t+'Z')-1000*r.utc_offset_seconds:NaN;
+  const j=r.hourly?.time?.findIndex(stamp=>typeof stamp==='string'&&stamp.slice(0,13)===t.slice(0,13));
+  const depth=r.hourly?.snow_depth?.[j];
   const data = normalizeData({
+    observedAt,period,cloud:cur.cloud_cover,windDirection:cur.wind_direction_10m,
+    windSpeed:cur.wind_speed_10m,windGust:cur.wind_gusts_10m,
+    rainRate:rainy.length?rainy.reduce((a,b)=>a+b,0)*rate:undefined,
+    snowRate:Number.isFinite(cur.snowfall)?cur.snowfall*rate:undefined,
+    snowDepth:Number.isFinite(depth)?depth*100:undefined,
     condition: WMO[cur.weather_code] || '未知',
     tempC: cur.temperature_2m,
     isDay: cur.is_day == null ? undefined : cur.is_day === 1,
     humidity: cur.relative_humidity_2m
   });
-  const date = cur.time?.slice(0, 10);
+  const date = t.slice(0, 10);
   const d = r.daily,
     i = d?.time?.indexOf(date) ?? -1;
   if (i >= 0) {

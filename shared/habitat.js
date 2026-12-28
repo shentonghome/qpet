@@ -7,37 +7,58 @@
 'use strict';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const step=v=>Math.round(v*20)/20;
-const bounds={l:-6,r:6,b:-4.4,f:8.4};
+// Rotating a table with a flowerpot in 1° increments must not walk
+// the pot along the rim. Snap only the parent to the room grid.
+const childPoint=v=>Math.round(v*1e7)/1e7;
+// Extensions are outside the old perimeter. Keep the original doors and
+// partitions in place so furniture and planted beds in 0.11 homes do not move.
+const bounds={l:-8.4,r:8.4,b:-7.6,f:10.8};
+const capacity=128,landmarks=[{type:'mill',x:-7.45,z:10.02,w:1.28,d:1.22}];
 const rooms=[
-  {id:'living',name:'暖炉客厅',x:0,z:-.35,w:4.6,d:7.9,focus:[0,.4]},
-  {id:'bedroom',name:'云朵卧室',x:-4.15,z:-2.4,w:3.7,d:4,focus:[-3.5,-1.7]},
-  {id:'kitchen',name:'奶油厨房',x:4.15,z:-2.4,w:3.7,d:4,focus:[4.2,-1.65]},
-  {id:'studio',name:'午后书房',x:4.15,z:1.6,w:3.7,d:4,focus:[3.55,1.6]},
-  {id:'porch',name:'花草茶室',x:-4.15,z:1.6,w:3.7,d:4,focus:[-3.55,1.8]},
-  {id:'garden',name:'风铃花园',x:0,z:6,w:12,d:4.8,focus:[0,5.95]}
+  {id:'living',name:'暖炉客厅',x:0,z:-2,w:4.6,d:11.2,focus:[0,.4]},
+  {id:'bedroom',name:'云朵卧室',x:-5.35,z:-4,w:6.1,d:7.2,focus:[-4.45,-2.9]},
+  {id:'kitchen',name:'奶油厨房',x:5.35,z:-4,w:6.1,d:7.2,focus:[4.6,-3.2]},
+  {id:'studio',name:'午后书房',x:5.35,z:1.6,w:6.1,d:4,focus:[3.55,1.6]},
+  {id:'porch',name:'花草茶室',x:-5.35,z:1.6,w:6.1,d:4,focus:[-4.45,1.8]},
+  {id:'garden',name:'风铃花园',x:0,z:7.2,w:16.8,d:7.2,focus:[0,5.95]}
 ];
 function roomAt(x,z){
   return rooms[z>=3.6?5:x< -2.3?(z<-.4?1:4):x>2.3?(z<-.4?2:3):0];
 }
-// Four raised beds share a strip of land with the garden. Paths stop
-// outside their rims, even if the crop is currently just a seed.
-const plots=Array.from({length:4},(_,i)=>({x:3.42+(i%2)*1.43,z:5.89+Math.floor(i/2)*1.08,w:1.27,d:.94}));
+// The six new beds fit outside the previous building area. Room between
+// groups lets the largest dog go around and sniff even the back row.
+const plots=Array.from({length:10},(_,i)=>({
+  x:i<8?3.42+(i%2)*1.43:7.13,
+  z:(i>=4&&i<8?8.97:5.89)+(i<8?Math.floor((i%4)/2):i%2)*1.08,w:1.27,d:.94
+}));
 // The footprint used for each stone also controls contact sounds.
-const stones=Array.from({length:8},(_,i)=>{
+const stones=Array.from({length:13},(_,i)=>{
   const angle=.26*Math.cos(i);
   return {x:Math.sin(.83*i)*.57,z:3.963+i*.55,angle,cos:Math.cos(angle),sin:Math.sin(angle)};
 });
+// The sill surface and inward normal are shared by the visible joinery,
+// visiting birds, pet observation points, and spatial audio.
+const windows=[];
+function windowAt(x,z,nx,nz,w){
+  windows.push({x,y:1.092,z,nx,nz,w,room:roomAt(x,z).id});
+}
+for(const sign of [-1,1]){
+  for(const z of [1.456,-1.91,-5.18])windowAt(sign*8.25,z,-sign,0,2.12);
+  for(const x of [3.79,6.69])windowAt(sign*x,-7.45,0,1,2.06);
+  for(const x of [3.26,6.53])windowAt(sign*x,3.45,0,-1,2.18);
+}
+habits.useWindows?.(windows);
 const walls=[],doors=[];
 function wall(x,z,w,d,outer=false){
   walls.push({x,z,w,d,outer,along:w>d});
 }
-wall(0,-4.4,12,.13,true);
+wall(0,-7.6,16.8,.13,true);
 for(const sign of [-1,1]){
-  wall(6*sign,-.4,.13,8,true);
-  wall(4.15*sign,-.4,3.7,.12);
-  for(const [a,b] of [[-4.4,-2.62],[-1.1,.83],[2.36,3.6]])wall(sign*2.3,(a+b)/2,.12,b-a);
-  for(const z of [-1.86,1.595])doors.push({x:2.3*sign,z,w:1.24,d:1.16});
-  wall(3.55*sign,3.6,4.9,.13,true);
+  wall(8.4*sign,-2,.13,11.2,true);
+  wall(5.35*sign,-.4,6.1,.12);
+  for(const [a,b] of [[-7.6,-6.06],[-4.54,-2.62],[-1.1,.83],[2.36,3.6]])wall(sign*2.3,(a+b)/2,.12,b-a);
+  for(const z of [-5.3,-1.86,1.595])doors.push({x:2.3*sign,z,w:1.24,d:1.16});
+  wall(4.75*sign,3.6,7.3,.13,true);
 }
 doors.push({x:0,z:3.6,w:1.86,d:1.24});
 const rows=[
@@ -71,50 +92,284 @@ const rows=[
  ['round','圆毯',2.05,2.05,.018,'soft',5],
  ['mat','绣花地垫',1.16,.72,.018,'soft',5],
  ['hammock','花藤吊床',1.92,1.15,.255,'rest',4],
- ['mirror','落地镜',.8,.38,1.28,'gaze',1]
+ ['mirror','落地镜',.8,.38,1.28,'gaze',1],
+ ['waterBowl','水滴碗',.44,.42,.15,'drink',2],
+ ['flowerpot','小陶盆',.42,.42,.34,'sniff',4],
+ ['blossom','花瓣夜灯',.39,.39,.44,'listen',1],
+ ['basket','寻宝玩具篮',.87,.63,.58,'sniff',3],
+ ['kennel','小木屋',1.58,1.41,.08,'tent',3],
+ ['windowseat','看鸟矮柜',1.88,.85,.64,'rest',0],
+ ['rattan','藤编日光榻',1.74,.99,.31,'rest',0],
+ ['print','花园挂画',.82,.08,.73,'sniff',1],
+ ['shelf','浮云猫道',1.44,.66,1.07,'perch',3],
+ ['teapot','下午茶',.42,.39,.33,'sniff',1],
+ ['clock','布谷鸟钟',.54,.18,.86,'listen',1],
+ ['trellis','蔷薇花架',1.68,.62,1.76,'sniff',4]
 ];
 const catalog=Object.fromEntries(rows.map(([type,name,w,d,h,use,category])=>[type,{type,name,w,d,h,use,category}]));
 const themes=['蜂蜜','玫瑰','湖蓝','青杏','薰衣草','栗棕'];
-const initial=[
- ['hearth',-.15,-4],['plant',-1.53,-3.9],['sofa',-1.63,-.15,1,0],['tree',1.55,-3.5,0,2],
+const catHome=[
+ ['hearth',0,-7.1],['plant',-1.58,-7],['sofa',-1.63,-.15,1,0],['tree',1.49,-3.5,0,2],
  ['rug',0,.16,0,1],['wool',.89,.97,0,1],['lamp',1.83,-.43,0,1],
- ['bed',-4.29,-3.23,0,4],['nest',-5.22,-1.14,0,1],['mat',-3.68,-1.63,0,4],['lamp',-2.95,-3.9,0,0],
- ['fridge',5.23,-3.68,0,2],['pantry',3.53,-3.87,0,0],['dish',5.42,-1.04,3,0],['water',4.49,-.91,0,2],['mat',3.69,-2.47],
- ['desk',4.14,.23,0,5],['books',5.61,1.62,3,2],['box',4.55,2.74,0,0],['round',4,1.57,0,2],
- ['aquarium',-4.16,.095,0,3],['table',-4.97,1.6,0,0],['litter',-3.42,2.93],['plant',-5.4,5.9,1,3],
- ['bench',4.85,4.15,0,0],['flower',2.14,4.13,0,1],['tent',-3.95,4.73,0,1],['cushion',-2.26,4.63,0,1],
+ ['bed',-5.49,-6.23,0,4],['nest',-5.77,-1.14,0,1],['mat',-5.45,-4.63,0,4],['lamp',-4.15,-6.95,0,0],
+ ['fridge',7.53,-6.77,0,2],['pantry',4.73,-6.87,0,0],['dish',6.42,-1.34,3,0],['water',5.49,-.91,0,2],['mat',4.75,-5.47],
+ ['desk',4.14,.23,0,5],['books',7.91,1.62,3,2],['box',5.55,2.74,0,0],['round',4,1.57,0,2],
+ ['aquarium',-4.16,.095,0,3],['table',-7.37,1.6,0,0],['litter',-3.42,2.93],['plant',-5.4,5.9,1,3],
+ ['bench',4.85,4.36,0,0],['flower',6.79,4.32,0,1],['tent',-3.95,5.10,0,1],['cushion',-2.26,5.42,0,1],
  ['bath',-4.25,7.15],['ball',1.39,6.44,0,2],['flower',-1.82,7.85,2,1],['flower',-.25,7.95,2,2],
  ['mirror',1.9,2.8,3,5]
 ];
-function fresh(){
-  return {version:1,walls:0,floor:0,items:initial.map(([type,x,z,q=0,color=0],n)=>({id:n+1,type,x:step(x),z:step(z),q,color})),likes:{}};
+const dogHome=[
+ ['hearth',0,-7.1],['plant',1.67,-7],['sofa',0,-4.37,0,2],['basket',-1.76,-.36,1,5],
+ ['rug',0,-3.31,0,2],['ball',.61,-2.92,0,1],['lamp',1.83,-.43,0,0],
+ ['bed',-6.77,-5.32,1,2],['nest',-5.42,-6.7,0,0],['round',-4.69,-4.74,0,0],['lamp',-7.84,-3.9,0,5],
+ ['fridge',7.42,-5.87,3,0],['pantry',5.13,-6.95,0,5],['dish',5.82,-1.03,2,2],['waterBowl',4.99,-1.01,2,0],['mat',5.38,-1.87,0,2],
+ ['desk',7.68,1.68,3,0],['books',4.12,.086,0,3],['cushion',4.33,2.55,0,0],['round',5.67,1.69,0,0],
+ ['rattan',-5.16,.39,0,2],['windowseat',-7.72,1.65,1,1],['water',-3.69,2.87,0,2],['plant',-5.4,5.9,1,3],
+ ['bench',6.8,4.43,0,5],['flower',2.11,6.61,1,1],['kennel',-6.84,4.85,0,2],['mat',-.07,4.06,0,0],
+ ['bath',-5.76,7.15],['ball',1.39,6.44,0,2],['trellis',-2.42,9.85,2,1],['flower',-1.92,6.62,3,2],
+ ['mirror',1.9,2.8,3,5]
+];
+function fresh(kind='cat'){
+  const dog=kind==='dog',initial=dog?dogHome:catHome;
+  return {version:1,kind:dog?'dog':'cat',walls:dog?2:0,floor:dog?1:0,items:initial.map(([type,x,z,q=0,color=0],n)=>
+    ({id:n+1,type,x:step(x),z:step(z),q,color})),stored:[],nextId:initial.length+1,likes:{}};
 }
+// q remains a quarter-turn count for old saves. Fractions store any angle
+// to 1/10 degree without losing exact right angles on repeated edits.
+const degrees=q=>Number.isFinite(q)?((Math.round(q*900)%3600+3600)%3600)/10:0;
+const quarter=q=>degrees(q)/90;
+const trig=q=>Number.isInteger(q)?[[1,0],[0,1],[-1,0],[0,-1]][q&3]:[Math.cos(q*Math.PI/2),Math.sin(q*Math.PI/2)];
 function box(item){
-  const d=catalog[item.type],turn=item.q%2;
-  return {x:item.x,z:item.z,w:turn?d.d:d.w,d:turn?d.w:d.d};
+  const d=catalog[item.type],q=item.q||0,[c,s]=trig(q);
+  const w=d.w*Math.abs(c)+d.d*Math.abs(s),h=d.d*Math.abs(c)+d.w*Math.abs(s);
+  const a={x:item.x,z:item.z,w,d:h};
+  if(!Number.isInteger(q))Object.assign(a,{c,s,a:d.w*.5,b:d.d*.5});
+  return a;
+}
+function edge(f,p){
+  const [c,s]=trig(f.q||0),dx=p.x-f.x,dz=p.z-f.z,d=catalog[f.type];
+  return f.type==='round'?d.w*.5-Math.hypot(dx,dz):
+    Math.min(d.w*.5-Math.abs(dx*c-dz*s),d.d*.5-Math.abs(dx*s+dz*c));
+}
+function gapToBox(o,x,z){
+  const dx=x-o.x,dz=z-o.z;
+  const u=Math.max(0,o.a?Math.abs(dx*o.c-dz*o.s)-o.a:Math.abs(dx)-o.w*.5);
+  const v=Math.max(0,o.b?Math.abs(dz*o.c+dx*o.s)-o.b:Math.abs(dz)-o.d*.5);
+  return u*u+v*v;
+}
+function overlapsAxis(a,b,pad){
+  if(!a.a)return true;
+  const x=b.x-a.x,z=b.z-a.z;
+  const c=b.a?Math.abs(a.c*b.c+a.s*b.s):Math.abs(a.c);
+  const s=b.a?Math.abs(a.c*b.s-a.s*b.c):Math.abs(a.s);
+  const w=b.a||b.w*.5,d=b.b||b.d*.5;
+  return Math.abs(x*a.c-z*a.s)<a.a+c*w+s*d+pad&&Math.abs(z*a.c+x*a.s)<a.b+s*w+c*d+pad;
 }
 function crosses(a,b,pad=.005){
-  return Math.abs(a.x-b.x)<(a.w+b.w)*.5+pad && Math.abs(a.z-b.z)<(a.d+b.d)*.5+pad;
+  return Math.abs(a.x-b.x)<(a.w+b.w)*.5+pad&&Math.abs(a.z-b.z)<(a.d+b.d)*.5+pad&&
+    overlapsAxis(a,b,pad)&&overlapsAxis(b,a,pad);
 }
 function within(a){
   return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03;
 }
-function valid(layout,item,ignore=item.id){
-  if(!Object.hasOwn(catalog,item.type)||!Number.isFinite(item.x)||!Number.isFinite(item.z))return false;
-  const b=box(item),flat=catalog[item.type].category===5;
-  if(!within(b)||plots.some(p=>crosses(p,b))||walls.some(w=>crosses(w,b))||(!flat&&doors.some(d=>crosses(d,b,-.02))))return false;
-  return !layout.items.some(o=>o.id!==ignore && flat===(catalog[o.type].category===5)&&crosses(box(o),b));
+const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf';
+const small=f=>f.type==='blossom'||f.type==='flowerpot'||f.type==='teapot';
+const supports=f=>f.type==='desk'||f.type==='table'||f.type==='windowseat';
+function mount(f,wall,side){
+  const a=wall.along?'x':'z',b=wall.along?'z':'x',spec=catalog[f.type];
+  const span=((wall.along?wall.w:wall.d)-spec.w)*.5-.045;
+  if(span<0)return;
+  const q=wall.along?(side>0?0:2):(side>0?1:3);
+  if(wall.outer&&side!==(wall[b]>0?-1:1))return;
+  const pos={...f,q,[a]:step(clamp(f[a],wall[a]-span,wall[a]+span)),[b]:step(wall[b]+side*(spec.d*.5+.131))};
+  // Leave the glazing, gathered curtains and door jambs clear.
+  if(wall.outer&&windows.some(w=>Math.abs(w[b]-wall[b])<.23&&Math.abs(w[a]-pos[a])<(w.w+spec.w)*.5+.31))return;
+  if(f.type!=='shelf')pos.y=f.type==='clock'?1.45:1.33;
+  return pos;
 }
-const number=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0;
-function clean(data){
-  if(data?.version!==1||!Array.isArray(data.items))return fresh();
-  const layout={version:1,walls:number(data.walls,5),floor:number(data.floor,5),items:[],likes:{}};
-  for(const f of data.items.slice(0,64)){
-    if(!f||!number(f.id,1e7)||!Object.hasOwn(catalog,f.type)||typeof f.type!=='string'||
-      !Number.isFinite(f.x)||!Number.isFinite(f.z)||layout.items.some(i=>i.id===f.id))continue;
-    const next={id:f.id,type:f.type,x:step(f.x),z:step(f.z),q:number(f.q,3),color:number(f.color,5)};
-    if(valid(layout,next))layout.items.push(next);
+function wallSpot(f){
+  let out,dist=Infinity;
+  for(const wall of walls)for(const side of [-1,1]){
+    const p=mount(f,wall,side);
+    if(p&&gap(f,p)<dist){out=p;dist=gap(f,p);}
   }
+  return out;
+}
+function wallSpots(f,room){
+  const options=[];
+  for(const wall of walls)for(const side of [-1,1]){
+    const count=Math.ceil((wall.along?wall.w:wall.d)*4);
+    for(let i=1;i<count;i++){
+      const along=wall.along?'x':'z',t=i/count-.5;
+      const p=mount({...f,[along]:wall[along]+(wall.along?wall.w:wall.d)*t},wall,side);
+      if(p&&roomAt(p.x,p.z)===room)options.push(p);
+    }
+  }
+  return options.sort((a,b)=>gap(a,f)-gap(b,f));
+}
+// Keep a mug or potted plant clear of the centre where a cat can sit.
+// Project a small thing near the end of a cabinet onto its actual top.
+function onTopOf(f,o){
+  if(!o||!supports(o))return false;
+  const x=f.x-o.x,z=f.z-o.z,[c,s]=trig(o.q),cx=x*c-z*s,cz=x*s+z*c;
+  const width=catalog[f.type].w*.5;
+  if(o.type==='table')return Math.hypot(x,z)<.656-width&&Math.hypot(x,z)>.36;
+  const d=catalog[o.type];
+  return Math.abs(cx)<d.w*.5-width-.032&&Math.abs(cx)>.47&&
+    Math.abs(cz-(o.type==='desk'?.091:0))<d.d*.5-width-(o.type==='desk'?.147:.024);
+}
+function project(layout,f){
+  const item={...f,q:quarter(f.q),x:step(f.x),z:step(f.z)};
+  delete item.on;delete item.y;
+  if(hanging(item))return wallSpot(item)||item;
+  if(small(item)){
+    const parent=layout.items.find(o=>onTopOf(item,o));
+    if(parent){item.on=parent.id;item.y=catalog[parent.type].h;}
+  }
+  return item;
+}
+function moveParts(layout,move){
+  const old=layout.items.find(o=>o.id===move.id);
+  const parts=[move];
+  if(!old||!supports(old))return parts;
+  for(const f of layout.items)if(f.on===old.id){
+    const [c,s]=trig(move.q-old.q),dx=f.x-old.x,dz=f.z-old.z;
+    parts.push({...f,x:childPoint(move.x+c*dx+s*dz),z:childPoint(move.z+c*dz-s*dx),q:quarter(f.q+move.q-old.q)});
+  }
+  return parts;
+}
+function reason(layout,item,ignore=item.id){
+  if(!Object.hasOwn(catalog,item.type)||!Number.isFinite(item.x)||!Number.isFinite(item.z)||
+    !Number.isFinite(item.q??0))return 'invalid';
+  const b=box(item),flat=catalog[item.type].category===5;
+  if(!within(b))return 'boundary';
+  if(item.on){
+    const parent=layout.items.find(o=>o.id===item.on);
+    if(!small(item)||!onTopOf(item,parent)||item.y!==catalog[parent.type].h)return 'support';
+  }else if(hanging(item)){
+    const p=wallSpot(item);
+    if(!p||gap(item,p)>.001||item.q!==p.q||item.y!==p.y)return 'mount';
+  }else if(item.y)return 'support';
+  if(plots.some(p=>crosses(p,b))||landmarks.some(p=>crosses(p,b)))return 'garden';
+  if(walls.some(w=>crosses(w,b)))return 'wall';
+  if(!flat&&doors.some(d=>crosses(d,b,-.02)))return 'door';
+  for(const o of layout.items){
+    if(o.id===ignore||o.id===item.on||o.on===item.id||flat!==(catalog[o.type].category===5))continue;
+    if(!crosses(box(o),b))continue;
+    if((item.y||0)>=((o.y||0)+catalog[o.type].h+.08)||(o.y||0)>=((item.y||0)+catalog[item.type].h+.08))continue;
+    return 'occupied';
+  }
+  return '';
+}
+function valid(layout,item,ignore=item.id){return !reason(layout,item,ignore);}
+const number=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max?n:0;
+function nextId(layout){
+  const entries=[...layout.items,...(layout.stored||[])];
+  const next=Math.max(1,number(layout.nextId,1e7),...entries.map(o=>o.id+1));
+  if(next<=1e7)return next;
+  let id=1;
+  while(entries.some(o=>o.id===id))id++;
+  return id;
+}
+// Frozen 0.11.1 starter after its 5 cm save-grid rounding. Match every ID,
+// finish, turn and position. A single move or recolour belongs to the player.
+const starter111=[
+  ['hearth',-.15,-4],['plant',-1.55,-3.9],['sofa',-1.65,-.15,1],['tree',1.55,-3.5,0,2],
+  ['rug',0,.15,0,1],['wool',.9,.95,0,1],['lamp',1.85,-.45,0,1],
+  ['bed',-4.3,-3.25,0,4],['nest',-5.2,-1.15,0,1],['mat',-3.7,-1.65,0,4],['lamp',-2.95,-3.9],
+  ['fridge',5.25,-3.7,0,2],['pantry',3.55,-3.85],['dish',5.4,-1.05,3],['water',4.5,-.9,0,2],['mat',3.7,-2.45],
+  ['desk',4.15,.25,0,5],['books',5.6,1.6,3,2],['box',4.55,2.75],['round',4,1.55,0,2],
+  ['aquarium',-4.15,.1,0,3],['table',-4.95,1.6],['litter',-3.4,2.95],['plant',-5.4,5.9,1,3],
+  ['bench',4.85,4.15],['flower',2.15,4.15,0,1],['tent',-3.95,4.75,0,1],['cushion',-2.25,4.65,0,1],
+  ['bath',-4.25,7.15],['ball',1.4,6.45,0,2],['flower',-1.8,7.85,2,1],['flower',-.25,7.95,2,2],
+  ['mirror',1.9,2.8,3,5]
+];
+function extendFirstHome(data,layout){
+  // kind persists on the very first save, including after a player removes
+  // an extra. Never re-stock an emptied house or a modern storage layout.
+  if(data.kind!==undefined||data.stored!==undefined||data.nextId!==undefined||
+    !layout.items.length||data.items.length>64||layout.items.length!==data.items.length)return;
+  const original=layout.items;
+  const untouched=!layout.walls&&!layout.floor&&!data.changes?.ids?.length&&original.length===starter111.length&&
+    original.every(f=>{
+      const [type,x,z,q=0,color=0]=starter111[f.id-1]||[];
+      return f.type===type&&f.x===x&&f.z===z&&f.q===q&&f.color===color;
+    });
+  if(untouched){
+    const next=fresh(layout.kind);
+    // Keep the identity of every matching piece, including the fountain
+    // which changes slots in the dog house. Retired pieces go into storage.
+    // A memory about a tree must never start pointing at a basket.
+    const spare=original.filter(f=>next.items[f.id-1]?.type!==f.type);
+    for(const f of next.items){
+      if(starter111[f.id-1]?.[0]===f.type)continue;
+      const i=spare.findIndex(v=>v.type===f.type);
+      f.id=i<0?layout.nextId++:spare.splice(i,1)[0].id;
+    }
+    layout.items=next.items;layout.stored=spare;
+    layout.walls=next.walls;layout.floor=next.floor;
+    return;
+  }
+  // Preserve the entire old footprint, even if the owner had repainted
+  // just one wall. The old windows are now several metres from their seats.
+  // Put missing essentials and a watch spot only in the new side wings.
+  const has=type=>original.some(f=>f.type===type);
+  const add=(type,x,z,q,color)=>{
+    const id=nextId({...layout,nextId:Math.max(layout.nextId,starter111.length+1)});
+    const f={type,x,z,q,color,id};
+    if(has(type)||!valid(layout,f))return;
+    const trial=new Floor({...layout,items:[...original,f]},.36);
+    if(!trial.connected()||!trial.approach(world(trial.nearest({x:0,z:0})),f))return;
+    original.push(f);
+    layout.nextId=nextId(layout);
+  };
+  add('dish',7.25,-3.3,3,0);
+  if(!has('water'))add('waterBowl',7.25,-2.45,3,2);
+  if(!original.some(f=>habits.windowFor(f))){
+    add('windowseat',-6.75,-6.9,0,1);
+    add('windowseat',-7.7,1.65,1,1);
+  }
+  if(layout.kind==='dog'){
+    add('basket',6.95,4.45,0,5);
+    add('kennel',-6.85,4.85,0,2);
+  }
+}
+function clean(data,kind='cat'){
+  if(data?.version!==1||!Array.isArray(data.items))return fresh(kind);
+  const layout={version:1,kind:['dog','cat'].includes(data.kind)?data.kind:kind==='dog'?'dog':'cat',
+    walls:number(data.walls,5),floor:number(data.floor,5),items:[],stored:[],likes:{},nextId:data.nextId};
+  const placed=data.items.slice(0,capacity),saved=Array.isArray(data.stored)?data.stored.slice(0,capacity):[];
+  const ids=new Set();
+  // A table may come later than its flowerpot in a player's item list.
+  const unpack=(f,stored)=>{
+    if(!f||!number(f.id,1e7)||!Object.hasOwn(catalog,f.type)||typeof f.type!=='string'||
+      !Number.isFinite(f.x)||!Number.isFinite(f.z)||ids.has(f.id))return;
+    const point=f.on&&small(f)?childPoint:step;
+    const next={id:f.id,type:f.type,x:point(clamp(f.x,-100,100)),z:point(clamp(f.z,-100,100)),q:quarter(f.q),color:number(f.color,5)};
+    if(stored){
+      if(f.on&&small(f))next.on=f.on;
+      layout.stored.push(next);
+    }else{
+      if(f.on&&small(next)){
+        const host=layout.items.find(o=>o.id===f.on);
+        if(!host)return;
+        next.on=host.id;next.y=catalog[host.type].h;
+      }
+      if(hanging(next)&&next.type!=='shelf')next.y=next.type==='clock'?1.45:1.33;
+      if(!valid(layout,next))return;
+      layout.items.push(next);
+    }
+    ids.add(f.id);
+  };
+  for(const f of placed)if(!f?.on)unpack(f,false);
+  for(const f of placed)if(f?.on)unpack(f,false);
+  const index=new Map(placed.map((f,i)=>[f?.id,i]));
+  layout.items.sort((a,b)=>index.get(a.id)-index.get(b.id));
+  for(const f of saved)unpack(f,true);
+  for(const f of layout.stored)if(f.on&&!layout.stored.some(o=>o.id===f.on&&supports(o)))delete f.on;
+  layout.nextId=nextId(layout);
+  extendFirstHome(data,layout);
   if(data.likes&&typeof data.likes==='object'){
     for(const [breed,values] of Object.entries(data.likes).slice(0,30)){
       if(!Object.hasOwn(breeds.byId,breed)||!values||typeof values!=='object'||!Object.hasOwn(data.likes,breed))continue;
@@ -138,29 +393,30 @@ function noteVisit(layout,breed,item,action,now=Date.now()){
   return true;
 }
 function local(p,dx,dz){
-  const s=[0,1,0,-1][p.q],c=[1,0,-1,0][p.q];
+  const [c,s]=trig(p.q||0);
   return {x:p.x+dx*c+dz*s,z:p.z+dz*c-dx*s};
 }
 function gap(p,r){return Math.hypot(p.x-r.x,p.z-r.z);}
-function solid(f){return !['soft','ball'].includes(catalog[f.type].use);}
-const W=61,H=65,cell=.2;
-const world=i=>({x:i%W*cell-6,z:Math.floor(i/W)*cell-4.4});
-const cellAt=p=>clamp(Math.round((p.x+6)/cell),0,W-1)+W*clamp(Math.round((p.z+4.4)/cell),0,H-1);
+function solid(f){return !f.y&&!['soft','ball'].includes(catalog[f.type].use);}
+const cell=.2,W=Math.round((bounds.r-bounds.l)/cell)+1,H=Math.round((bounds.f-bounds.b)/cell)+1;
+const world=i=>({x:i%W*cell+bounds.l,z:Math.floor(i/W)*cell+bounds.b});
+const cellAt=p=>clamp(Math.round((p.x-bounds.l)/cell),0,W-1)+W*clamp(Math.round((p.z-bounds.b)/cell),0,H-1);
 
 // Paw routes and rolling furniture share swept contact tests. A small toy
 // needs its own radius and can hit other toys, but never needs a path grid.
 class Clearance {
   constructor(radius,objects){
     this.radius=radius;
-    this.solids=[...walls,...plots,...objects.map(box)];
+    this.solids=[...walls,...plots,...landmarks,...objects.map(box)];
   }
   free({x,z}){
     const r=this.radius;
     if(!Number.isFinite(x)||!Number.isFinite(z)||x<bounds.l+r||x>bounds.r-r||z<bounds.b+r||z>bounds.f-r)return false;
-    return !this.solids.some(o=>{
-      const dx=Math.max(0,Math.abs(x-o.x)-o.w*.5),dz=Math.max(0,Math.abs(z-o.z)-o.d*.5);
-      return dx*dx+dz*dz<r*r;
-    });
+    for(const o of this.solids){
+      if(Math.abs(x-o.x)>o.w*.5+r||Math.abs(z-o.z)>o.d*.5+r)continue;
+      if(gapToBox(o,x,z)<r*r-1e-10)return false;
+    }
+    return true;
   }
   clear(a,b){
     if(!this.free(a)||!this.free(b))return false;
@@ -172,16 +428,18 @@ class Clearance {
     const x0=Math.min(a.x,b.x)-r,x1=Math.max(a.x,b.x)+r;
     const z0=Math.min(a.z,b.z)-r,z1=Math.max(a.z,b.z)+r;
     for(const o of this.solids){
-      const left=o.x-o.w*.5,right=o.x+o.w*.5,back=o.z-o.d*.5,front=o.z+o.d*.5;
-      if(right<x0||left>x1||front<z0||back>z1)continue;
-      const line=(o.x-a.x)*dz-(o.z-a.z)*dx;
-      if(Math.abs(line)<Math.abs(dz)*o.w*.5+Math.abs(dx)*o.d*.5&&
-         Math.max(a.x,b.x)>=left&&Math.min(a.x,b.x)<=right&&
-         Math.max(a.z,b.z)>=back&&Math.min(a.z,b.z)<=front)return false;
-      for(const x of [left,right])for(const z of [back,front]){
-        const t=clamp(((x-a.x)*dx+(z-a.z)*dz)/l2,0,1);
-        const ex=x-a.x-dx*t,ez=z-a.z-dz*t;
-        if(ex*ex+ez*ez<r*r)return false;
+      if(o.x+o.w*.5<x0||o.x-o.w*.5>x1||o.z+o.d*.5<z0||o.z-o.d*.5>z1)continue;
+      // Transform the route into the local frame of a rotated object;
+      // empty corners of the broad-phase box must remain walkable.
+      const c=o.c??1,s=o.s||0,u=(a.x-o.x)*c-(a.z-o.z)*s,v=(a.z-o.z)*c+(a.x-o.x)*s;
+      const w=o.a||o.w*.5,d=o.b||o.d*.5,du=dx*c-dz*s,dv=dx*s+dz*c;
+      if(Math.abs(u*dv-v*du)<Math.abs(dv)*w+Math.abs(du)*d&&
+         Math.max(u,u+du)>=-w&&Math.min(u,u+du)<=w&&
+         Math.max(v,v+dv)>=-d&&Math.min(v,v+dv)<=d)return false;
+      for(const x of [-w,w])for(const z of [-d,d]){
+        const t=clamp(((x-u)*du+(z-v)*dv)/l2,0,1);
+        const ex=x-u-du*t,ez=z-v-dv*t;
+        if(ex*ex+ez*ez<r*r-1e-10)return false;
       }
     }
     return true;
@@ -189,17 +447,28 @@ class Clearance {
 }
 
 function toyTrack(layout,item){
-  return new Clearance(catalog[item.type].w*.5,layout.items.filter(f=>f.id!==item.id&&catalog[f.type].category!==5));
+  return new Clearance(catalog[item.type].w*.5,layout.items.filter(f=>f.id!==item.id&&!f.y&&catalog[f.type].category!==5));
 }
 
 // Build once after moving furniture. Clearance is the pet radius, independent
 // of rig topology. A flood fill prevents routing through blocked diagonals.
 class Floor extends Clearance {
-  constructor(layout,radius=.29){
+  constructor(layout,radius=.29,guests=[]){
     super(clamp(radius,.18,.36),layout.items.filter(solid));
+    for(const g of guests)if(Number.isFinite(g.x)&&Number.isFinite(g.z)&&g.w>0&&g.d>0)
+      this.solids.push({x:g.x,z:g.z,w:g.w,d:g.d});
     this.layout=layout;
     this.cells=new Uint8Array(W*H);
-    for(let i=0;i<this.cells.length;i++)this.cells[i]=+this.free(world(i));
+    // Stamp only each obstacle's local rectangle. Building a full-size
+    // 128-piece floor during an edit must be cheap on a mobile device.
+    const r=this.radius;
+    for(let j=Math.ceil(r/cell);j<H-Math.ceil(r/cell);j++)this.cells.fill(1,j*W+Math.ceil(r/cell),(j+1)*W-Math.ceil(r/cell));
+    for(const o of this.solids){
+      const low=cellAt({x:o.x-o.w*.5-r,z:o.z-o.d*.5-r}),high=cellAt({x:o.x+o.w*.5+r,z:o.z+o.d*.5+r});
+      for(let z=Math.floor(low/W);z<=Math.floor(high/W);z++)for(let x=low%W;x<=high%W;x++){
+        if(gapToBox(o,bounds.l+x*cell,bounds.b+z*cell)<r*r-1e-10)this.cells[z*W+x]=0;
+      }
+    }
   }
   nearest(p,mask=this.cells){
     const start=cellAt(p);
@@ -216,6 +485,7 @@ class Floor extends Clearance {
     return i<0?null:world(i);
   }
   fill(start){
+    if(this.lastFill?.start===start)return this.lastFill.parent;
     const q=new Int32Array(W*H),parent=new Int32Array(W*H);
     let n=1;
     q[0]=start;parent[start]=-1;
@@ -230,6 +500,7 @@ class Floor extends Clearance {
         q[n++]=next;
       }
     }
+    this.lastFill={start,parent};
     return parent;
   }
   connected(){
@@ -239,17 +510,21 @@ class Floor extends Clearance {
     return rooms.every(r=>{
       const i=this.nearest({x:r.focus[0],z:r.focus[1]},map);
       return i>=0&&Math.abs(world(i).x-r.x)<r.w*.5-.35&&Math.abs(world(i).z-r.z)<r.d*.5-.35;
-    })&&doors.every(d=>!!map[this.nearest(d)]);
+    })&&doors.every(d=>this.free(d)&&!!map[this.nearest(d)]);
   }
   route(from,to,slack=.57){
+    if(!this.free(from)||!Number.isFinite(to?.x)||!Number.isFinite(to?.z))return null;
+    if(this.clear(from,to))return gap(from,to)>.006?[{x:to.x,z:to.z}]:[];
     const start=this.nearest(from);
-    if(start<0||!Number.isFinite(to?.x)||!Number.isFinite(to?.z))return null;
+    if(start<0)return null;
     const parent=this.fill(start),end=this.nearest(to,parent);
-    if(end<0||gap(world(end),to)>slack)return null;
+    if(end<0)return null;
+    const exact=this.clear(world(end),to);
+    if(!exact&&gap(world(end),to)>slack)return null;
     const trail=[];
     for(let cur=end;cur!==start;cur=parent[cur])trail.push(world(cur));
     trail.reverse();
-    if(this.free(to))trail.push({x:to.x,z:to.z});
+    if(exact)trail.push({x:to.x,z:to.z});
     const path=[];
     let p=from;
     if(!this.clear(p,world(start)))return null;
@@ -265,6 +540,28 @@ class Floor extends Clearance {
   approach(from,f){
     const spec=catalog[f.type],margin=f.type==='flower'?.215:.09;
     const w=spec.w/2+this.radius+margin,d=spec.d/2+this.radius+margin;
+    if(f.on){
+      const support=this.layout.items.find(o=>o.id===f.on);
+      if(support)return this.approach(from,support);
+    }
+    if(['dish','waterBowl','water'].includes(f.type)){
+      const double=f.type==='dish',reach=Math.max(spec.d/2+this.radius+.012,f.type==='water'?.56:.49);
+      const sites=[];
+      for(const side of [-1,1]){
+        for(const x of double?[-.202,.202]:[0])sites.push({point:local(f,x,side*reach),face:local(f,x,0)});
+        const dx=double?.202*side:0;
+        sites.push({point:local(f,dx+side*(double?Math.max(.51,.216+this.radius):reach),0),face:local(f,dx,0)});
+      }
+      for(const {point,face} of sites.sort((a,b)=>gap(a.point,from)-gap(b.point,from))){
+        if(!this.free(point))continue;
+        const path=this.route(from,point,.12);
+        if(!path)continue;
+        if(!path.length)path.push(point);
+        path.at(-1).face=face;
+        return path;
+      }
+      return null;
+    }
     // Reach a ball from the near side, never walk through its centre. The
     // mirror is one-sided: reflections and noses belong on the glass side.
     if(spec.use==='ball'||spec.use==='gaze'){
@@ -281,17 +578,30 @@ class Floor extends Clearance {
       return null;
     }
     const options=solid(f)?[[0,d],[-w,0],[w,0],[0,-d],[.45*w,d],[-.45*w,d]]:[[0,0]];
+    let fallback=null;
     for(const [a,b] of options){
       const aim=local(f,a,b),path=this.route(from,aim,.28);
-      if(path)return path;
+      if(!path)continue;
+      // A flower bed is also a favourite rolling spot. Try the other
+      // edges first if a wall or a neighbouring pot would block the roll.
+      if(f.type==='flower'){
+        const p=path.at(-1)||from;
+        if([[.11,0],[-.11,0],[0,.11],[0,-.11]].some(([x,z])=>!this.clear(p,{x:p.x+x,z:p.z+z}))){
+          fallback??=path;
+          continue;
+        }
+      }
+      return path;
     }
-    return null;
+    return fallback;
   }
 }
 // The planner receives only this bounded vocabulary. No application data,
 // coordinates, free-form names or device signals are sent to a provider.
 function affordance(item,pet,layout,now){
   const {use}=catalog[item.type],dog=(pet.species||breeds.byId[pet.breed]?.species)==='dog';
+  if(item.y&&!item.on)return null;
+  if(layout&&supports(item)&&layout.items.some(f=>f.on===item.id))return 'sniff';
   if(use==='dig'&&(dog||layout&&!habits.trayReady(layout,pet,now)))return null;
   if(dog&&['perch','climb','high'].includes(use))return 'sniff';
   return use;
@@ -426,5 +736,6 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
   for(const [f,w] of pool)if((draw-=w)<0)return f;
   return null;
 }
-return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,stones,pause,investigate,affordance,gap};
+return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,stones,pause,investigate,affordance,gap,
+  capacity,landmarks,windows,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots};
 });

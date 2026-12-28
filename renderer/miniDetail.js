@@ -74,11 +74,11 @@ function lattice(geo){
 
 export function miniDetail(pet,floating,quality,width,conserve=false){
   if(!pet?.group)return;
-  const lanes=!floating?16:conserve||quality==='battery'?3:
+  const lanes=!floating?(quality==='battery'?7:quality==='auto'?13:quality==='fine'?15:16):conserve||quality==='battery'?3:
     quality==='ultra'?13:quality==='fine'?9:width>190?7:width>120?6:4;
   const coarse=floating&&(conserve||quality!=='ultra');
   const key=lanes+'-'+Number(coarse);
-  if(pet.miniKey===key||(!floating&&!pet.miniKey))return;
+  if(pet.miniKey===key)return;
   pet.miniKey=key;
   pet.group.traverse(node=>{
     const geo=node.geometry;

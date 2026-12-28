@@ -79,5 +79,20 @@
     if(adopted)record(guest,host,game,now);
     return ok;
   }
-  return {invite,plan,suggestion,finish,messages,willing};
+  function company(host,others){
+    return Object.entries(others||{}).flatMap(([id,slot])=>{
+      const s=slot?.petState;
+      if(!s||s.pet?.breed!==id||!Object.hasOwn(core.catalog.byId,id)||host.pet.breed===id)return [];
+      return [{...publicPet(s,host),sleeping:!!s.sleeping,sick:!!s.sick}];
+    });
+  }
+  function socialize(host,others,{id,game}={},now=Date.now()){
+    if(!host||typeof id!=='string'||id===host.pet.breed||!Object.hasOwn(core.catalog.byId,id))return false;
+    const guest=others?.[id]?.petState;
+    return finish({host,guest:guest||core.createState(id),adopted:!!guest},game,now);
+  }
+  // Spontaneous play builds the pets' friendship. Keeper XP is for a
+  // completed invitation or a rally explicitly started by the player.
+  const playerSocial=value=>value?.game==='ball'||value?.game==='greet'&&value.invited===true;
+  return {invite,plan,suggestion,finish,messages,willing,company,socialize,playerSocial};
 });

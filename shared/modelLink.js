@@ -2,9 +2,9 @@
 // current animal's movement, safety, body-state and rate limits on this device.
 (function(root,factory){
   if(typeof module==='object'&&module.exports)module.exports=factory(
-    require('./petCore'),require('./agency'),require('./memory'),require('./platform'),require('./resonance'),require('./availability'),require('./habitat'));
-  else root.QPetModel=factory(root.QPetCore,root.QPetAgency,root.QPetMemory,root.QPetPlatform,root.QPetResonance,root.QPetAvailability,root.QPetHabitat);
-})(typeof self!=='undefined'?self:this,function(core,agency,memory,platform,resonance,availability,habitat){
+    require('./petCore'),require('./agency'),require('./memory'),require('./platform'),require('./resonance'),require('./availability'),require('./habitat'),require('./sceneMind'));
+  else root.QPetModel=factory(root.QPetCore,root.QPetAgency,root.QPetMemory,root.QPetPlatform,root.QPetResonance,root.QPetAvailability,root.QPetHabitat,root.QPetSceneMind);
+})(typeof self!=='undefined'?self:this,function(core,agency,memory,platform,resonance,availability,habitat,sceneMind){
   'use strict';
   const compact=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
   // Only a visible room controller supplies a live view. Do not impose
@@ -71,7 +71,8 @@
     return home.items.slice(0,32).flatMap(item=>{
       if(!Number.isInteger(item?.id)||item.id<=0||item.id>1e7||item.id===home.perch||typeof item.type!=='string'||
           !Object.hasOwn(habitat.catalog,item.type))return [];
-      const use=habitat.affordance(item,s.pet);
+      // A shelf holding another object can be inspected but not climbed on.
+      const use=item.use==='sniff'?'sniff':habitat.affordance(item,s.pet);
       if(!use||tired&&['perch','climb','high','ball','hide','dig'].includes(use))return [];
       const room=habitat.rooms.find(r=>r.id===item.room)?.name;
       const visits=Number.isInteger(item.visits)?Math.min(30,Math.max(0,item.visits)):0;
@@ -105,7 +106,7 @@
       const label=habitat.habits.sceneName(c?.idea);
       return label&&name(c?.id)?[[c.id,label]]:[];
     }):[];
-    return {在家习惯:habitat.habits.character(breed),
+    return {在家习惯:habitat.habits.character(breed),此刻:sceneMind.describe(home.scene),
       天气:typeof memo.sky==='string'&&Object.hasOwn(sky,memo.sky)?sky[memo.sky]:undefined,
       刚听见:habitat.habits.sound(home.sound),正在做:habitat.habits.sceneName(home.story),
       可能感兴趣的玩法:ideas.length?ideas:undefined,
@@ -120,7 +121,7 @@
     'company','sunbathe','gaze','look','look_up','look_back','head_tilt','listen','slow_blink','wink','groom','yawn','ear_scout',
     'secret_look','herd_watch','sunny_smile','pretty_pose','cheek_fluff','meow','bark','tailplay',
     'paw_mystery','howl','pillow_chin','knead','soft_knead']);
-  const travelMoves=new Set(['come','wander','run']);
+  const travelMoves=new Set(['come','wander','run','pounce','stalk','hop','pom','bat_ball']);
   const canPerch=action=>balanced.has(action);
   // Care belongs to the owner, never to a model. A meal, treatment or
   // gentle stroke can happen where the animal is resting. A toy needs room.
@@ -166,6 +167,7 @@
       你的名字:s.pet.name,你的品种:b.name,外貌与性格:[b.desc,b.character||'',s.pet.personality],偏爱:core.rhythmOf(s).favorites.filter(visible),
       心情与体力:visibleStats(s.stats),生病:s.sick,在睡觉:s.sleeping,当下:visible(s.activity)?s.activity:undefined,
       最近动作:s.recentActions.slice(-7).filter(visible),
+      长期变化:notes.physique?[notes.physique.condition,b.id==='siamese'?notes.physique.coat:notes.physique.season]:undefined,
       陪伴天数:notes.days,信任:notes.trust,室温:s.roomC,状态:senses.phase,安静陪伴:senses.quiet||s.preferences?.quiet||undefined,
       心愿:senses.intent?.type,时段:new Date(now).getHours(),最近感受:s.ownerFeeling?.until>now?s.ownerFeeling.kind:undefined,
       小窝:roomView(attention.home,places,brief),
@@ -173,6 +175,9 @@
       主人近一分钟的活动:world&&(kind==='chat'||!unavailable(attention.phase))?ownerActivity(attention.home):undefined,
       正在家具上保持平衡:asleep?undefined:currentPerch(attention.home),
       主人在场:!asleep&&Object.hasOwn(availability.cues,attention.phase)?availability.cues[attention.phase]:undefined,
+      主人称呼:compact(s.preferences?.owner,12)||undefined,
+      当前日程:core.mind.calendarNote(s,now)||'无，以此为准',
+      主人确认的回忆:!asleep&&memory.pins(s.memory,brief?80:330)||undefined,
       偏好:notes.coaching?.notes?.slice(-profile.recall),喜欢被摸:notes.part||undefined,
       有关旧事:related.length?related.map(i=>compact(i.text,110)):undefined,
       回忆:!asleep&&s.memory?compact(memory.history(s.memory),Math.min(380,profile.recent*20)):undefined,
@@ -226,6 +231,9 @@
       if(fits())return pack();
       delete body[k];
     }
+    if(!fits())delete body.长期变化;
+    if(!fits())delete body.主人确认的回忆;
+    if(!fits())delete body.当前日程;
     if(!fits()&&body.居家感知){
       const {在家习惯,刚听见,常去角落}=body.居家感知;
       body.居家感知={在家习惯,刚听见,常去角落};
@@ -248,67 +256,11 @@
       options,limit,modern:resonance.modern(llm)};
   }
 
-  // This is an invitation, not a new conversation or movement plan. No history,
-  // custom labels, item ids or coordinates leave the device for this decision.
-  const callDeadline=3350;
-  const callChoices=['come','wait','stay'];
-  const callGuide='你是有自己喜好的小宠物。主人邀请你，按性格、心情、体力、现在正做的事和邀请次数自己选。直觉只是参考。仅输出一个英文词：come 现在愿意，wait 稍等再去，stay 更想继续自己的事。';
-  function callTarget(layout,p,breed,now){
-    const room=habitat?.rooms.find(r=>r.id===p?.room);
-    if(!room||!['place','spot'].includes(p.kind))return null;
-    if(p.kind==='spot')return p.id==null?{房间:room.name,邀请:'到这里'}:null;
-    if(!Number.isInteger(p.id)||p.id<=0||p.id>1e7||!Array.isArray(layout?.items))return null;
-    const item=layout.items.find(f=>f?.id===p.id);
-    if(typeof item?.type!=='string'||!Object.hasOwn(habitat.catalog,item.type)||
-      !Number.isFinite(item.x)||!Number.isFinite(item.z)||habitat.roomAt(item.x,item.z)!==room)return null;
-    const use=habitat.affordance(item,{breed:breed.id,species:breed.species},layout,now);
-    const visits=layout.likes?.[breed.id]?.[item.type];
-    return use?{房间:room.name,邀请:habitat.catalog[item.type].name,玩法:use,
-      去过几次:Number.isInteger(visits)?Math.max(0,Math.min(30,visits)):0}:null;
-  }
-  function callable(s,now){
-    return !!s?.pet&&!s.sick&&!s.sleeping&&!s.doze&&!(s.waking?.end>now)&&!s.preferences?.quiet&&
-      Number.isFinite(s.stats?.energy)&&s.stats.energy>=16&&s.stats.energy<=100&&!core.mind.meeting(s,now);
-  }
-  function callRequest(s,layout,p,llm,now){
-    if(!llm?.enabled||!callable(s,now)||!Number.isInteger(p?.recent)||p.recent<0||p.recent>4||
-      !['moving','resting','curious','free'].includes(p.activity)||!callChoices.includes(p.leaning))return null;
-    const breed=core.BREEDS.find(b=>b.id===s.pet.breed);
-    const target=breed&&callTarget(layout,p,breed,now);
-    if(!target)return null;
-    const values=visibleStats(s.stats);
-    const details={伙伴:breed.name,性格:core.PERSONALITIES[breed.temper].name,习惯:habitat.habits.character(breed.id),
-      当前:p.activity,...target,最近呼唤:p.recent,直觉:{come:'想靠近',wait:'犹豫',stay:'留恋这里'}[p.leaning]};
-    for(const key of ['energy','mood','boredom','fullness','hydration','attachment']){
-      if(Object.hasOwn(values,key))details[key]=Math.round(values[key]);
-    }
-    const modern=resonance.modern(llm);
-    return {kind:'awake',modern,limit:modern?96:32,
-      options:resonance.options({...llm,resonance:'light',effort:'auto'},'awake'),
-      messages:[{role:modern?'developer':'system',content:callGuide},{role:'user',content:JSON.stringify(details)}]};
-  }
+  // Explicit calls are local and reliable even when the companion is busy.
+  // Keep this tiny adapter for callers built against the original room API.
+  const callDeadline=0;
   class CallDecider{
-    constructor(now=Date.now){this.now=now;this.next=0;}
-    async decide(s,layout,proposal,llm,request,current){
-      let timer;
-      try{
-        const start=this.now();
-        if(start<this.next||!current())return null;
-        const payload=callRequest(s,layout,proposal,llm,start);
-        if(!payload)return null;
-        const breed=s.pet.breed;
-        this.next=start+({light:60000,natural:36000,deep:24000}[resonance.profile(llm).id]);
-        const result=await Promise.race([request(payload),new Promise(resolve=>{
-          timer=setTimeout(()=>resolve(null),callDeadline);
-        })]);
-        const now=this.now();
-        if(now<start||now-start>=callDeadline||!current()||!callable(s,now)||s.pet.breed!==breed||
-          typeof result!=='string'||result.length>16)return null;
-        const word=result.trim();
-        return callChoices.includes(word)?word:null;
-      }catch{return null;}
-      finally{clearTimeout(timer);}
-    }
+    async decide(){return 'come';}
   }
 
   function performance(content,s,kind,now,windowSec,llm={},home,phase){
@@ -374,7 +326,6 @@
       this.request=request;
       this.send=send;
       this.now=now;
-      this.calls=new CallDecider(now);
       this.update(config);
     }
     update(config,changed=false){
@@ -401,36 +352,14 @@
       const gap=resonance.interval(this.config,{latencyMs:this.latencyMs,engaged:true});
       this.next=Math.max(now+2200,Math.min(this.next,this.lastStart+gap*1000));
     }
-    async considerCall(s,layout,proposal,current=()=>true){
-      const {status,config}=this;
-      const now=this.now();
-      if(!status.ready||status.busy||this.failures||this.lastStart&&now-this.lastStart<1800)return null;
-      return this.calls.decide(s,layout,proposal,config.llm,async payload=>{
-        this.lastStart=now;
-        this.next=Math.max(this.next,now+6000);
-        Object.assign(status,{busy:true,phase:'awake'});
-        this.send('llm',{...status});
-        // The Android host owns the socket. A timed-out invitation immediately
-        // falls back locally, while the native request retains its busy slot.
-        try{
-          const answer=await this.request(payload);
-          if(answer?.ok!==true||this.status!==status)return null;
-          const at=this.now();
-          Object.assign(status,{lastAt:at,lastError:'',connectedUntil:Math.max(status.connectedUntil,at+90000)});
-          return answer.content;
-        }finally{
-          Object.assign(status,{busy:false,phase:''});
-          if(this.status===status)this.send('llm',{...status});
-        }
-      },()=>this.status===status&&status.ready&&current());
-    }
+    async considerCall(){return 'come';}
     async think(kind,s,text='',event='',attention={}){
       if(!this.available(kind))return null;
       const {status,config}=this;
       const now=this.now();
       const scene=kind==='test'?'':[s.pet.breed,s.lastOwnerAt,s.sick,s.sleeping,s.ownerFeeling?.kind,
         ...['mood','energy','fullness','hydration'].map(k=>Math.floor(s.stats[k]/15)),ownerActivity(attention.home),
-        attention.home?.room,attention.home?.perch,habitat?.habits.sound(attention.home?.sound)].join('/');
+        attention.home?.room,attention.home?.perch,habitat?.habits.sound(attention.home?.sound),sceneMind.signature(attention.home)].join('/');
       const engaged=kind==='chat'||!!event||!!s?.pendingOffer||now-s?.lastOwnerAt<20000;
       const pace={engaged,quiet:!engaged&&kind==='awake'&&core.mind.senses(s,now).quiet,
         unchanged:!engaged&&scene===this.lastScene,latencyMs:this.latencyMs};

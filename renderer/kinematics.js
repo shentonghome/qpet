@@ -211,6 +211,10 @@ export function poseRig(rig, p, t, phase, motion) {
     throat
   } = rig;
   const [width, length, legLength] = S.build;
+  const condition=p.condition||0;
+  // The skeleton, paw heights and spine length stay breed-specific. Soft
+  // contours and the fitted collar can change at the same growth stage.
+  head.scale.x=S.head[0]*(1+.032*condition);
   const { ears, earTilt } = face;
   const st = p.stand,
     fold = p.lie,
@@ -220,7 +224,7 @@ export function poseRig(rig, p, t, phase, motion) {
     liftOff = p.jump;
   const beat = TAU * phase,
     walkRoll = sin(beat + 0.14) * walking;
-  const roll = 0.069 * walkRoll + 0.027 * fast * sin(beat) + p.sway;
+  const roll = (0.069 * walkRoll + 0.027 * fast * sin(beat))*(1+.085*condition) + p.sway;
   const leap = 0.078 * fast * (1 - cos((beat - 0.546) * 2));
   const lift = leap + liftOff + p.bounce;
   const liftFront =
@@ -304,7 +308,7 @@ export function poseRig(rig, p, t, phase, motion) {
   rig.back.pose(p, beat, walkRoll);
   chest.position.copy(front).add(V(0, 0.054 + 0.045 * st - 0.056 * p.loaf, -0.152 + 0.225 * st));
   chest.scale.set(
-    width * (1 - 0.042 * st + 0.151 * p.loaf),
+    width * (1 - 0.042 * st + 0.151 * p.loaf) * (1+.028*condition),
     0.927 + 0.117 * st - 0.14 * fold + 0.172 * p.loaf,
     1
   );
@@ -352,14 +356,17 @@ export function poseRig(rig, p, t, phase, motion) {
   head.position.x+=weightShift*.807;
   head.position.z+=.047*leanIn-.028*riseOnHinds;
   if(!p.deferFace) face.express(p);
-  const bowlZ = S.dog ? 2.249 : 2.12;
-  const facing = 1 - smooth(0.005, 0.137, 1 - cos(p.yaw));
+  const placed = Number.isFinite(p.bowlReach) && Number.isFinite(p.bowlSurface);
+  const bowlZ = placed ? p.bowlReach : S.dog ? 2.249 : 2.12;
+  const facing = placed ? 1 : 1 - smooth(0.005, 0.137, 1 - cos(p.yaw));
   if (p.dine > 0) {
     const sip = clamp(p.sip / p.dine),
       bite = clamp(p.bite / p.dine);
     const lip = face.lip.clone().multiply(head.scale).applyQuaternion(head.quaternion);
     const tip = face.oral.tip.clone().multiply(head.scale).applyQuaternion(head.quaternion);
-    const target = lerp(0.605 - 0.116 * bite, max(0.62 - 0.041 * bite, 0.381 + lip.y - tip.y), sip);
+    const target = placed
+      ? p.bowlSurface + lerp(.122-.11*bite,max(.122-.054*bite,lip.y-tip.y),sip)
+      : lerp(0.605 - 0.116 * bite, max(0.62 - 0.041 * bite, 0.381 + lip.y - tip.y), sip);
     // Clear the near rim on the way over it, especially on rising from
     // a low resting pose. At full extension the lips still reach the meal.
     const dip = p.dine * facing;
@@ -379,6 +386,7 @@ export function poseRig(rig, p, t, phase, motion) {
     .copy(front)
     .add(V(0, 0.212 - 0.091 * st - 0.074 * fold + 0.151 * p.loaf, -0.321 + 0.555 * st - 0.169 * fold));
   ribbon.scale.setScalar((1.015 - 0.092 * st - 0.082 * fold) * (1 + 0.56 * (width - 1)));
+  ribbon.scale.x*=1+.028*condition;
   ribbon.position.x+=follow*.536;
   ribbon.position.z+=.16-.063*st-.093*fold;
   // As the chin meets the forepaws the ring folds in against the bib.
@@ -493,16 +501,19 @@ export function poseRig(rig, p, t, phase, motion) {
     const [rz, ry, rr, rk] = gait(phase + runOffset, 0.236, motion.sprint, motion.kick);
     const kick = wk * walking + rk * fast;
     const dx = walking * wz + fast * (rz + (isFront ? 0.126 : -0.136));
-    const tuck = air * (isFront ? 0.284 : 0.228);
+    // A short delay in the hind pair lets the front paws accept the
+    // landing before the pelvis settles. Other leaps retain their curve.
+    const lifted=isFront?air:(p.homeHindTuck??air);
+    const tuck = lifted * (isFront ? 0.284 : 0.228);
     const foot = V(
       s * (isFront ? 0.337 + 0.065 * st : 0.813 - 0.399 * st) * width + s * 0.043 * kick,
       0.173 + walking * wy + fast * ry + liftOff + tuck,
       (isFront ? 0.863 + 0.058 * st : 0.304 - (1.102 + 1.2 * (length - 1)) * st) +
         dx +
-        (isFront ? -0.278 : 0.236) * air
+        (isFront ? -0.278 : 0.236) * lifted
     );
     const orient = angles(
-      walking * wr + fast * rr + (isFront ? 0.922 : -0.351) * air,
+      walking * wr + fast * rr + (isFront ? 0.922 : -0.351) * lifted,
       s * (isFront ? 0.076 : 0.347 - 0.252 * st),
       0.047 * s * kick
     );
@@ -630,8 +641,9 @@ export function poseRig(rig, p, t, phase, motion) {
       // the paw outside its rim. This also covers a turn away from typing.
       const x = -p.x / root.scale.x,
         z = bowlZ - p.z / root.scale.x;
-      const dx = foot.x - (cos(p.yaw) * x - sin(p.yaw) * z);
-      const dz = foot.z - (sin(p.yaw) * x + cos(p.yaw) * z);
+      // In a room the actor is already facing the meal in its own frame.
+      const dx = foot.x - (placed ? 0 : cos(p.yaw) * x - sin(p.yaw) * z);
+      const dz = foot.z - (placed ? bowlZ : sin(p.yaw) * x + cos(p.yaw) * z);
       const d = Math.hypot(dx, dz);
       if (d < 1.11 && d > 1e-5) {
         const push = (1.11 / d - 1) * smooth(0, 0.095, p.dine) * (1 - smooth(0.37, 0.81, foot.y));

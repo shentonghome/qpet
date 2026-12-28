@@ -1,3 +1,5 @@
+@import url("./company.css");
+
 /* A little wooden camera, an embroidered collar patch and enamel buttons. */
 .touch.index{
   --walnut:#684134;--caramel:#b4774c;--stitch:#d8b083;--jelly:#bc4f51;
@@ -142,12 +144,73 @@
   display:inline-block;width:69px;height:61px;flex:none;pointer-events:none;
   background-image:url('./tiles.webp');background-repeat:no-repeat;background-size:800% 400%;
 }
+#room .tile.craft-tile{background-image:url('./studioTiles.webp');background-size:400% 300%}
 #catalog .tile+span+svg{
   position:absolute;left:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd569;
 }
 .touch.index #room #visitList #goArea{background:#ab5840;color:#fff4d8;gap:9px}
 #studio{pointer-events:none}
 #studio>*{pointer-events:auto}
+#studio #studioRedo svg{transform:scaleX(-1)}
+#studio :is(#studioRedo,#studioUndo):disabled{opacity:.47}
+#room .place-page #viewRoof{
+  color:#763e26;font-size:12px;margin-left:auto;margin-right:12px;gap:4px;
+  background:#ffdf9f;max-width:45%;border-radius:18px;padding-inline:10px;
+}
+#room .place-page #viewRoof svg{width:21px;flex:none}
+.visit-mode{display:flex;padding:4px;background:#be916429;border-radius:18px;margin-block:14px 7px;gap:5px}
+.touch.index #room .visit-mode button{flex:1;min-height:34px;font-size:13px;line-height:1.16;border-radius:15px}
+.touch.index #room .visit-mode button[aria-pressed=true]{background:#fff9e9;color:#8b3e24;box-shadow:0 2px 3px #84382c44}
+#studio #spotHint{
+  position:absolute;top:calc(var(--brow) + 51px);left:50%;transform:translateX(-50%);z-index:3;
+  pointer-events:none;padding:7px 13px;border-radius:18px;background:#6e4436df;color:#fffbeb;
+  font-size:12px;line-height:1.3;max-width:80%;width:max-content;text-align:center;box-shadow:0 3px 9px #3f251933;
+}
+.touch.index #room #studio :is(#removeFurniture,#angleTools,#furnitureTools)[hidden]{display:none}
+#studio .drawer:has(#removeFurniture:not([hidden]))>*:not(#removeFurniture){display:none!important}
+#studio #removeFurniture{padding:14px;text-align:center;font-size:14px}
+#studio #removeFurniture p{line-height:1.4;font-size:13px;margin:8px auto 13px}
+.touch.index #room #removeFurniture button{display:inline-flex;padding:7px 15px;border-radius:17px;min-height:35px;background:#f1d8af;font-size:13px}
+.touch.index #room #removeFurniture #confirmRemove{color:#fff8ef;background:#a9483e}
+.touch.index #room #studio #studioDelete{color:#9f4030}
+#studio #catalog p{grid-column:1/-1;color:#905c40;font-size:13px;margin:auto;max-width:86%;padding:18px 0;line-height:1.5;text-align:center}
+#studio #catalog em{height:13px;width:13px;border:2px solid #fff4d2;position:absolute;left:6px;top:6px;border-radius:50%;background:var(--sample)}
+#studio [data-cat].filled::after{content:"";width:6px;height:6px;border-radius:50%;background:#e78b42;margin-left:3px}
+.touch.index #room #angleTools{display:flex;gap:6px;align-items:center;min-height:36px;max-width:368px;margin:4px auto 3px}
+.touch.index #room #angleTools button{
+  flex:none;height:33px;min-width:33px;border-radius:17px;padding:3px 7px;color:#81513c;
+  background:#f4d6a4;font-size:19px;touch-action:manipulation;
+}
+.touch.index #room #angleTools #snapTurn{font-size:12px;gap:4px;background:#f1dfc7}
+.touch.index #room #angleTools #snapTurn svg{width:18px;height:18px}
+.touch.index #room #angleTools #snapTurn[aria-pressed=true]{color:#fff9ec;background:#ae593c;box-shadow:inset 0 2px #7f3f315c}
+#angleTools output{min-width:38px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;color:#7a4229}
+#angleTools input{
+  appearance:none;display:block;min-width:36px;flex:1;height:30px;margin:0;padding:0;
+  cursor:ew-resize;background:transparent;touch-action:none;
+}
+#angleTools input::-webkit-slider-runnable-track{
+  height:8px;border-radius:4px;
+  background:repeating-linear-gradient(90deg,#c6976d 0 2px,transparent 2px 25%),#edd0a6;
+  box-shadow:inset 0 2px 3px #70442236,0 1px #fff9e4;
+}
+#angleTools input::-webkit-slider-thumb{
+  appearance:none;display:block;margin-top:-7px;width:22px;height:22px;border-radius:50%;
+  background:radial-gradient(circle at 40% 32%,#fffbe8,#f6c77d 54%,#be7041);
+  border:2px solid #ab6743;box-shadow:0 2px 2px #6a412c44;
+}
+@media(max-width:480px){
+  .touch.index #room #studio #furnitureName{display:none}
+  .touch.index #room #studio #furnitureTools{gap:clamp(3px,1vw,6px)}
+  .touch.index #room #studio #furnitureTools .paintStrip{gap:clamp(3px,1.25vw,7px)}
+  .touch.index #room #studio #furnitureTools .paintStrip button{width:clamp(19px,6.9vw,29px);height:clamp(19px,6.9vw,29px)}
+  .touch.index #room #studio #furnitureTools button:not(.paintStrip button){min-width:34px;height:34px}
+}
+@media(min-aspect-ratio:5/4){
+  #studio #spotHint{left:34%;max-width:59%}
+  .touch.index #room #studio #angleTools{gap:3px;flex-wrap:wrap;justify-content:center}
+  .touch.index #room #studio #angleTools input{min-width:55px}
+}
 #draftPad{position:absolute;inset:0;touch-action:none}
 .craftbar,.zone-select,#furnitureTools,.paintStrip{display:flex;align-items:center;gap:6px}
 .craftbar{position:absolute;top:var(--brow);left:var(--edge);right:var(--edge);margin:auto;max-width:600px;justify-content:space-between}
@@ -321,7 +384,12 @@
 }
 .touch.index #room.handheld #roomProfile[aria-expanded=true]::after{transform:rotate(180deg)}
 .touch.index:not(.pc-world):not(.floating) .poop-btn{bottom:calc(var(--bottom) + 103px)}
-.touch.index:not(.pc-world):not(.floating) #firstSteps{bottom:calc(var(--bottom) + 108px)}
+.touch.index:not(.pc-world):not(.floating) #firstSteps{
+  bottom:calc(var(--bottom) + 108px);
+  max-width:calc(100% - var(--edge) * 2);
+  max-height:calc(100% - var(--brow) - var(--bottom) - 165px);
+  overflow:auto;
+}
 .touch.index:not(.pc-world):not(.floating) .bubble{top:max(calc(var(--brow) + 61px),12%)}
 .touch.index.in-world:not(.pc-world):not(.floating) .bubble{top:max(calc(var(--brow) + 114px),16%)}
 
@@ -409,7 +477,8 @@
   }
   .touch.index:not(.pc-world) #hud .row .lb{width:5.95em}
   .touch.index:not(.pc-world):not(.floating) #firstSteps{
-    left:var(--edge);bottom:var(--bottom);width:min(55vw,325px);transform:none
+    left:var(--edge);bottom:var(--bottom);width:min(46vw,325px);transform:none;
+    max-height:calc(100% - var(--brow) - var(--bottom) - 54px);
   }
   .touch.index:not(.pc-world):not(.floating) #bubble{
     top:auto;bottom:var(--bottom);max-width:min(52vw,350px);left:47%
@@ -467,6 +536,14 @@
   visibility:hidden;
 }
 .touch.index:not(.pc-world):not(.floating):not(.docked):has(#hud:not(.hidden)) :is(.toast,#invitation,.poop-btn){visibility:hidden}
+.touch.index #room #roomCallStop{
+  pointer-events:auto;position:absolute;z-index:5;
+  bottom:calc(var(--bottom,0px) + 92px);left:50%;transform:translateX(-50%);
+  background:#fff2da;color:#854e34;border:1px solid #aa735b7a;border-radius:22px;
+  padding:9px 16px;box-shadow:0 3px 5px #52322824;white-space:nowrap;
+}
+.touch.index :is(#room:not(.little-world),#room.observing) #roomCallStop,
+.touch.index:is(.arranging,.docked,.floating,.playing-yarn) #room #roomCallStop{display:none}
 @media(orientation:portrait),(min-height:521px){
   .touch.index:not(.pc-world):not(.floating):not(.docked) #toast{
     bottom:calc(var(--bottom) + 103px);max-width:min(90vw,430px);

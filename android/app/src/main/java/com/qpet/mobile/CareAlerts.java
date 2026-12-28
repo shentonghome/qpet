@@ -101,10 +101,11 @@ final class CareAlerts {
     }
     String take(String snapshot){
         String token=opened;
+        if(token==null)return "";
         opened=null;
         try{
             CareSchedule s=new CareSchedule(snapshot);
-            for(String k:KINDS)if(enabled(k)&&token!=null&&token.startsWith(s.family+k+".")&&
+            for(String k:KINDS)if(enabled(k)&&token.startsWith(s.family+k+".")&&
                     s.when(k)<=System.currentTimeMillis())return k;
         }catch(Exception ignored){}
         return "";
@@ -168,7 +169,7 @@ final class CareAlerts {
         if(Build.VERSION.SDK_INT>=33&&app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
             !=PackageManager.PERMISSION_GRANTED)return false;
         String channel="scoop".equals(kind)?CHANNEL+".quiet":CHANNEL;
-        NotificationChannel c=new NotificationChannel(channel,"scoop".equals(kind)?"小窝清洁":"伙伴照顾",NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel c=new NotificationChannel(channel,s.words.channel("scoop".equals(kind)),NotificationManager.IMPORTANCE_LOW);
         c.enableVibration(false);
         c.setSound(null,null);
         notes.createNotificationChannel(c);
@@ -177,11 +178,11 @@ final class CareAlerts {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent intent=PendingIntent.getActivity(app,NOTE,home,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder notice=new Notification.Builder(app,channel).setSmallIcon(R.drawable.ic_paw)
-            .setContentTitle("QPet · 小窝来信").setContentText(s.message(kind,both)).setAutoCancel(true)
+            .setContentTitle(s.words.title()).setContentText(s.message(kind,both)).setAutoCancel(true)
             .setOnlyAlertOnce(true).setContentIntent(intent).setCategory(Notification.CATEGORY_REMINDER);
         if(prefs.getBoolean("private",true)){
             Notification hide=new Notification.Builder(app,channel).setContentTitle("QPet")
-                .setSmallIcon(R.drawable.ic_paw).setContentText("小窝里有件事需要你看看。").build();
+                .setSmallIcon(R.drawable.ic_paw).setContentText(s.words.hidden()).build();
             notice.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hide);
         }else notice.setVisibility(Notification.VISIBILITY_PUBLIC);
         notes.notify(NOTE,notice.build());

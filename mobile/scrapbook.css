@@ -1,0 +1,102 @@
+.touch.index #room .day-buttons{
+  position:absolute;z-index:9;bottom:calc(var(--bottom) + 85px);left:var(--edge);right:var(--edge);
+  display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none;
+}
+.touch.index.pc-world #room .day-buttons{bottom:var(--bottom);right:auto}
+.touch.index #room .day-buttons button,.touch.index #room #endSky{
+  pointer-events:auto;min-width:48px;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;border:1px solid #d4a57199;border-radius:43% 48% 38% 37%;padding:6px 9px 7px;max-width:min(106px,30vw);
+  background:var(--enamel);box-shadow:var(--sticker);font-size:11px;line-height:1.1;white-space:normal;
+}
+#room #openJournal svg{transform:rotate(-8deg)}
+#room #openJournal:hover svg{transform:rotate(8deg)}
+#room .day-buttons button svg{width:28px;height:28px;transition:transform .23s}
+.touch.index #room #endSky{
+  position:absolute;z-index:9;bottom:calc(var(--bottom) + 88px);right:var(--edge);
+  flex-direction:row;max-width:33vw;border-radius:20px;min-height:42px;
+}
+.touch.index #room #endSky svg{width:21px}
+.touch.index.pc-world #room #endSky{left:var(--edge);right:auto}
+.touch.index #room:has(#endSky:not([hidden])) #nestFloat{display:none}
+.touch.index:is(.docked,.floating,.arranging,.observing,.playing-yarn,.retrieving,[data-parcel],[data-arriving]) #room :is(.day-buttons,#endSky),
+.touch.index:has(#settingsSheet.lab,#firstSteps:not([hidden]),.chatbar:not(.hidden),.radial:not(.hidden),#hud:not(.hidden),#placeSheet:not([hidden]),dialog[open]) #room :is(.day-buttons,#endSky){display:none!important}
+.touch.index #room #windowJournal{
+  --berry:#994d3d;--cream:#fff6e4;
+  position:fixed;inset:0;box-sizing:border-box;padding:0;margin:0;width:100%;height:100%;
+  max-width:none;max-height:none;overflow:hidden;border:0;background:none;pointer-events:auto;
+  color:#704336;font:600 14px/1.4 system-ui,"Microsoft Yahei",sans-serif;text-shadow:none;
+}
+#windowJournal::backdrop{background:#3421223b}
+#windowJournal>section{
+  position:absolute;box-sizing:border-box;bottom:var(--bottom);left:50%;transform:translateX(-50%);
+  width:min(425px,calc(100vw - 22px));max-height:calc(100% - var(--brow) - var(--bottom));
+  background:linear-gradient(90deg,#fcf4dc 2%,transparent 7% 98%,#f7dbc3),var(--paper);
+  border:3px solid #9b6049;border-radius:20px 25px 28px 15px;box-shadow:inset 0 0 0 4px #fffcf2,0 5px 0 #ce8c61,0 10px 28px #3a160d55;
+  display:flex;flex-direction:column;padding:11px 14px 17px 23px;gap:10px;
+}
+#windowJournal>section:before{
+  content:"";position:absolute;left:-10px;top:25px;bottom:18px;width:22px;
+  background:radial-gradient(ellipse 5px 5px at 16px 6px,#915841 95%,transparent),
+    linear-gradient(#81503d,#f3d796 2px,#aa653d 5px,transparent 6px);
+  background-size:22px 31px,17px 31px;background-position:0 0,0 3px;background-repeat:repeat-y;
+  filter:drop-shadow(0 2px 1px #8a4d3029);pointer-events:none;
+}
+#windowJournal :is(header,nav,footer,.toys,.host,.toggles){display:flex;align-items:center;gap:7px}
+#windowJournal h2{font-size:19px;letter-spacing:.025em;line-height:1.2;margin:0 auto 0 2px}
+#windowJournal h3{font:700 13px/1.2 system-ui,sans-serif;margin:13px 0 8px;padding-left:5px;color:var(--berry)}
+#windowJournal small{font-size:11px;font-weight:550;color:#876352;display:block;margin:6px}
+.touch.index #room #windowJournal section button{
+  font-size:13px;line-height:1.25;white-space:normal;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;gap:5px;
+  min-width:0;min-height:42px;padding:6px 7px;border:1px solid #d6af8b77;background:#fffaf0;border-radius:13px;
+  box-shadow:0 2px 0 #bc80503d,inset 0 1px #fff;flex:1;cursor:pointer;
+}
+.touch.index #room #windowJournal header button{flex:0 0 40px;min-height:38px;border-radius:50%;color:var(--berry)}
+#windowJournal button svg{width:24px;height:24px}
+#windowJournal article{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:2px 3px 5px;margin:0 -2px}
+#windowJournal .host{align-items:stretch}
+.touch.index #room #windowJournal section .host button{background:linear-gradient(130deg,#ffdcba,#fff7df);border-color:#d7a776}
+#windowJournal .host svg{width:36px;height:36px}
+#windowJournal .host button+button{flex:.78}
+.touch.index #room #windowJournal .toys button{flex-direction:column;padding:9px 4px 6px}
+#windowJournal .toys{align-items:stretch}
+#windowJournal .toys svg{width:40px;height:40px;filter:drop-shadow(0 3px 1px #a4532b25)}
+#windowJournal .toggles{padding:13px 0;border-bottom:1px dashed #bc8b6c8c;align-items:stretch}
+.touch.index #room #windowJournal section .toggles button{flex-direction:column;background:transparent;border:none;box-shadow:none}
+#windowJournal .toggles button:before{
+  content:"";width:36px;height:20px;border-radius:16px;
+  background:radial-gradient(circle at 10px,#fff9e5 7px,transparent 8px),#c9ac93;
+  box-shadow:inset 0 1px 4px #864b352b;
+}
+#windowJournal .toggles button[aria-pressed=true]:before{background:radial-gradient(circle at 26px,#fff8e6 7px,transparent 8px),#528778}
+#windowJournal .skies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#windowJournal .skies :first-child:is(button){grid-column:1/-1}
+.touch.index #room #windowJournal :is(nav,.skies,footer) button[aria-pressed=true]{
+  background:#ffd2ad;box-shadow:inset 0 0 0 1px #cf845e;border-color:#e99a6b;color:#773324;
+}
+#windowJournal .snapshots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+#windowJournal .snapshots:empty{display:none}
+#windowJournal figure{margin:0;padding:6px;background:#fffaf2;box-shadow:0 2px 9px #91604033;border-radius:4px;min-width:0}
+#windowJournal figcaption{display:grid;font-size:12px;gap:3px;margin:6px 0}
+#windowJournal figcaption time{color:#ab6049;font-size:10px}
+#windowJournal .gallery label{display:flex;align-items:center;gap:6px;min-height:35px}
+#windowJournal .gallery input{accent-color:#a84e39;width:18px;height:18px}
+#windowJournal figure.enlarged{grid-column:1/-1}
+.touch.index #room #windowJournal figure .print{display:block;box-shadow:none;padding:0;width:100%;border:none}
+#windowJournal .print img{display:block;width:100%;height:126px;object-fit:cover}
+#windowJournal .enlarged img{height:auto;max-height:54vh;object-fit:contain}
+.touch.index #room #windowJournal section footer{gap:3px}
+.touch.index #room #windowJournal section footer button{padding:4px;min-width:30px;flex:0 0 auto;max-width:41%;font-size:12px}
+.touch.index #room #windowJournal section footer button:nth-child(2){flex:1 1 auto;max-width:none}
+@media(min-aspect-ratio:6/5){
+  #windowJournal>section{left:auto;right:var(--edge);transform:none;width:min(410px,54vw)}
+  .touch.index #room.handheld .day-buttons{left:var(--edge);right:auto;gap:8px;bottom:var(--bottom)}
+  .touch.index #room.handheld #endSky{right:calc(var(--edge) + 80px);bottom:var(--bottom)}
+}
+@media(max-width:355px){
+  .touch.index #room #windowJournal section button{font-size:11px;padding-inline:4px}
+  #windowJournal button svg{width:18px;height:18px}
+}
+@media(prefers-reduced-motion:no-preference){
+  #windowJournal[open]>section{animation:page-up .26s ease-out}
+  @keyframes page-up{from{opacity:.6;bottom:calc(var(--bottom) - 35px)}}
+}
