@@ -1,2 +1,7 @@
 source=047e2978f657a16af83c322de805af484996f041
 run=52412051190
+start success
+check success
+windows success
+mac success
+linux success
