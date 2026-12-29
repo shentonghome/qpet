@@ -51,6 +51,46 @@ for(const deck of [0,1])for(const yaw of [-Math.PI,-1.4,0,1.2])for(const ratio o
   box.material.dispose();box.geometry.dispose();world.mats.ink.dispose();
 }
 
+// Leaving a close-up for the other floor must reveal both the landing
+// and the seating area. A pan is an explicit choice of a point to retain.
+let frames=0;
+for(const style of ['cat','dog'])for(const deck of [0,1]){
+  const camera=new T.PerspectiveCamera(26,.46,.05,400);
+  const world=Object.assign(Object.create(HomeView.prototype),{
+    camera,layout:{plan:H.blueprint.preset(style)},free:false,view:{orbitYaw:1.3,orbitPitch:-.06},
+    aim:V(.1,deck*3+.28,.85),eye:V(),range:2.25,pitch:.26,yaw:1.17,deck,offset:V(),
+    mats:{china:{uniforms:{unfold:{value:0}}}}
+  });
+  assert(world.browseFloor(1-deck));
+  assert.equal(world.floorChoice,1-deck);
+  const floor=world.deck*3;
+  for(const ratio of [.424,.462,1,1.5,2.16,2.45]){
+    camera.aspect=ratio;camera.updateProjectionMatrix();world.frameFloor();
+    const f=world.fixed;
+    assert.equal(f.floorAspect,ratio);
+    assert(f.zoom>.62&&f.zoom<1.99);
+    const cp=Math.cos(f.pitch);
+    camera.position.copy(f.pivot).addScaledVector(V(cp*Math.sin(f.yaw),Math.sin(f.pitch),cp*Math.cos(f.yaw)),f.distance);
+    camera.lookAt(f.pivot);camera.updateMatrixWorld();
+    for(const pt of [world.layout.plan.stairs,{x:style==='cat'?.35:-1.05,z:-4.8}]){
+      const p=V(pt.x,floor+.45,pt.z).project(camera);
+      assert(Math.abs(p.x)<.91&&Math.abs(p.y)<.79&&p.z<1,'landing and seating stay in view');
+      frames++;
+    }
+  }
+  world.pan(39,-12);
+  const aim=world.fixed.pivot.clone().add(world.offset);
+  assert(world.browseFloor(deck));
+  assert.equal(world.fixed.floorAspect,null);
+  assert.equal(world.fixed.pivot.x,aim.x);assert.equal(world.fixed.pivot.z,aim.z);
+  assert.equal(world.fixed.pivot.y,deck*3+.45);assert(!world.offset.lengthSq());
+  world.pan(6000,0);assert(world.browseFloor(1-deck));
+  assert(H.blueprint.validPoint(world.fixed.pivot),'return from the garden');
+  world.layout.plan=H.blueprint.preset(style,true);
+  assert(!world.browseFloor(1));
+}
+console.log('Stair and sofa framing:',frames,'points, both homes, rotation, manual pan and return from garden passed.');
+
 const canvas={...hooks(),clientWidth:390,clientHeight:844,classList:{add(){},remove(){}},
   setPointerCapture(){},hasPointerCapture(){return false;}};
 const orbit=new Orbit({});

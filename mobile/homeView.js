@@ -333,6 +333,43 @@ export class HomeView {
     this.free=true;
     return true;
   }
+  // A tracking shot may be only a paw's length from the stair rail.
+  // Lift that camera into the room when changing floors. A player who
+  // already panned to a spot keeps the same plan coordinates instead.
+  browseFloor(deck){
+    const B=H.blueprint;
+    if(!this.layout.plan?.stairs||!this.camera||(deck!==0&&deck!==1))return false;
+    const free=this.free;
+    if(!this.pin())return false;
+    const f=this.fixed,at=f.pivot.add(this.offset);
+    this.offset.set(0,0,0);
+    this.floorChoice=this.deck=f.deck=deck;
+    f.subject=null;f.locked=true;
+    const automatic=!free||f.rooftop||!B.validPoint(at);
+    if(automatic){
+      const stairs=this.layout.plan.stairs;
+      at.set(clamp(stairs.x*.32,-2.6,2.6),B.height*deck+.45,clamp(stairs.z*.35-1.08,-4.45,-1.7));
+      f.yaw=stairs.x<0?-.19:.19;f.pitch=.827;
+      f.rooftop=false;
+      this.view.orbitPitch=this.view.orbitYaw=0;
+      this.frameFloor();
+    }else{
+      at.y=deck*B.height+.45;
+      this.view.zoom=Math.min(this.view.zoom,1.91);
+    }
+    return true;
+  }
+  frameFloor(){
+    const f=this.fixed,{aspect,fov}=this.camera;
+    const half=Math.tan(fov*Math.PI/360);
+    // Fit a landing, a seating area and a little of the floor below.
+    const width=clamp(9.1+6.6*(aspect-.46),9.1,19.5);
+    f.distance=Math.max(width/aspect,10.8)/(2*half);
+    f.near=Math.max(1.65,1.16/aspect);
+    f.wide=estateDistance(aspect,fov,f.yaw,f.pitch,0);
+    f.zoom=this.view.zoom=.62+1.37*clamp(Math.log(f.distance/f.near)/Math.log(f.wide/f.near));
+    f.floorAspect=aspect;
+  }
   // Two repeatable photographs, independent of the actor and of the
   // previous pan. The same lens can be reused next season, or nudged
   // afterwards. Never move the animal to the roof to create the shot.
@@ -355,7 +392,7 @@ export class HomeView {
     if(!this.pin())return false;
     const amount=this.range*2*Math.tan(this.camera.fov*Math.PI/360)/innerHeight;
     const c=Math.cos(this.yaw),s=Math.sin(this.yaw);
-    this.fixed.subject=null;
+    this.fixed.subject=null;this.fixed.floorAspect=null;
     const p=this.fixed.pivot;
     dy/=Math.max(.36,Math.sin(this.pitch));
     this.offset.x=clamp(this.offset.x-(dx*c+dy*s)*amount,H.bounds.l-p.x,H.bounds.r-p.x);
@@ -401,6 +438,7 @@ export class HomeView {
       }
     }
     if(!Number.isFinite(best)||best<1.25||best>f.wide*1.15)return false;
+    f.floorAspect=null;
     f.pivot.copy(origin).addScaledVector(dir,best);
     f.distance=best;f.zoom=zoom;f.pitch=pitch-(this.view.orbitPitch||0);f.locked=true;f.subject=anchored;
     this.offset.set(0,0,0);
@@ -640,6 +678,10 @@ export class HomeView {
       azimuth=0;elevation=1.203;
     }else if(this.free&&!playing&&!settings.fetch){
       const pin=this.fixed;
+      if(pin.floorAspect!=null){
+        if(view.zoom!==pin.zoom||view.orbitYaw||view.orbitPitch)pin.floorAspect=null;
+        else if(pin.floorAspect!==ratio)this.frameFloor();
+      }
       const zoom=clamp(view.zoom||1,.62,2.3);
       target.copy(pin.pivot).add(this.offset);
       azimuth=pin.yaw+(view.orbitYaw||0);

@@ -292,15 +292,8 @@ export class BlueprintStudio{
     }else{
       if(!h.layout.plan?.stairs||!h.inRoom||h.game.active||d.open||this.chooser.open)return;
       if(h.cinema)h.setCinema(false,true);
-      if(!w.pin())return;
-      const deck=1-w.deck;
-      h.focus=false;w.floorChoice=w.deck=deck;
-      const p=w.fixed;
-      p.deck=deck;p.locked=true;p.subject=null;
-      p.pivot.y=deck*B.height+.31;
-      if(p.pivot.z>B.front||p.pivot.z<B.back)p.pivot.set(0,deck*B.height+.31,-2);
-      w.offset.set(0,0,0);
-      w.view.zoom=Math.min(w.view.zoom,1.74);
+      if(!w.browseFloor(1-w.deck))return;
+      h.focus=false;
       d.focus();
     }
     this.update();
