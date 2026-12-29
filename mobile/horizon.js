@@ -1,6 +1,12 @@
 import * as T from '../renderer/three.js';
 import {smooth,TAU} from '../renderer/math.js';
 
+// Match the long plinth and river. Stretch only the *distribution* of
+// landmarks, not the stones, cottages or trees themselves.
+const bank=18.53,centre=8.4,stretch=bank/11.54;
+export const neighbourSite={x:-15,z:-16};
+const clearance=(x,z)=>Math.hypot(x-neighbourSite.x,z+centre-neighbourSite.z);
+
 // The edge of the toy is deliberately still visible. Beyond the wooden
 // rim there is a second, lower landscape. Nothing in this batch takes
 // part in navigation, picking, the house's depth atlas or the save.
@@ -16,7 +22,7 @@ void main(){
   point=p;surface=kind;
   vec3 c=color;
   float l=dot(normal,normalize(vec3(climate.xy,-1.08)));
-  float d=length(p.xz-vec2(0.,1.6));
+  float d=length(p.xz-vec2(0.,${centre}));
   float night=1.-smoothstep(.08,.29,sun);
   if(kind<1.5){
     float autumn=1.-smoothstep(.0,.81,abs(season-2.));
@@ -44,7 +50,7 @@ uniform float time,sun;
 uniform sampler2D grove;
 void main(){
   vec3 c=ink;
-  vec2 p=point.xz-vec2(0.,1.6);
+  vec2 p=point.xz-vec2(0.,${centre});
   if(surface<.5){
     vec2 cover=texture2D(grove,p/96.+.5).rg;
     c*=1.-cover.x*vec3(.66,.57,.42);
@@ -55,7 +61,7 @@ void main(){
     vec2 v=p+wind.xy*wind.z*time*.31;
     float phase=2.65*v.y+.54*sin(v.x*.82-v.y*.73)+time*.93;
     float wave=sin(phase)+.46*sin(phase*2.09+.77*v.x);
-    float distanceFromShore=length(p*vec2(1.,.916));
+    float distanceFromShore=length(p*vec2(1.,${.916/stretch}));
     float foam=1.-smoothstep(.0,.28,abs(distanceFromShore-16.62+.23*wave));
     float flash=smoothstep(1.19,1.39,wave);
     float shoals=texture2D(grove,p/96.+.5).r;
@@ -65,7 +71,7 @@ void main(){
     c*=1.-.45*shoals;
     c+=vec3(.61,.84,.87)*(.16+sun)*(.146*flash+.24*foam+.321*wake+.022*wave);
   }
-  vec2 edge=abs(p)-vec2(10.62,11.54)+2.32;
+  vec2 edge=abs(p)-vec2(10.62,${bank})+2.32;
   float border=length(max(edge,vec2(0.)))+min(0.,max(edge.x,edge.y))-2.32;
   c*=.65+.35*smoothstep(-.34,2.5,border);
   gl_FragColor=vec4(c,1.);
@@ -100,7 +106,7 @@ export function horizon(mats,kind){
   function point(x,y,z,tint,k,light=1){
     color.set(tint);
     C.push(color.r*light,color.g*light,color.b*light);
-    P.push(x,y,z+1.6);K.push(k);return K.length-1;
+    P.push(x,y,z+centre);K.push(k);return K.length-1;
   }
   // Radial bands avoid long triangles across a near silhouette. The outer
   // one reaches past the farthest corner of a portrait or landscape shot.
@@ -115,13 +121,14 @@ export function horizon(mats,kind){
     }else{
       y+=(.67*swell+.69*hill)*smooth(13,19,r)+smooth(22,41,r)*(1.12+swell+.75*hill);
     }
-    return y+smooth(38,66,r)*(6.+3.62*swell+2.76*hill);
+    const d=clearance(Math.sin(a)*r,Math.cos(a)*r*stretch);
+    return -1.53+(1.53+y)*smooth(5.8,9,d)+smooth(38,66,r)*(6.+3.62*swell+2.76*hill);
   };
   const radii=[.01,10,12,13,14,14.6,15.35,16.2,17,18,19.5,21,23,26,30,35,41,48,53,58,63,68,74,90,126];
   for(let j=0;j<radii.length;j++){
     const r=radii[j];
     for(let i=0;i<n;i++){
-      const a=TAU*i/n,x=Math.sin(a)*r,z=Math.cos(a)*r,y=height(r,a);
+      const a=TAU*i/n,x=Math.sin(a)*r,z=Math.cos(a)*r*stretch,y=height(r,a);
       const cliff=coast&&y<-2.;
       const tint=cliff?(y<-4.5?0xb39c84:0xe9cfaa):r<17?0x9bbb68:r<23?0x86a95f:r<45?0x6d986a:0x50817a;
       const ix=point(x,y,z,tint,cliff?2:0,.94+.11*random());
@@ -158,15 +165,15 @@ export function horizon(mats,kind){
   const trunk=[[1,0,.68],[.74,1]],cone=[[.01,0,.47],[.86,.06,.71],[1,.21,.88],[.66,.58],[.29,.87,1.17],[.016,1,1.24]];
   const ball=[[.01,0,.51],[.79,.17,.88],[1,.47],[.81,.8,1.06],[.01,1,1.16]];
   const stems=[];
-  const pathX=z=>.025*((z-11.51)/.63)**2+.19*Math.sin((z-11.51)*.35/.63);
+  const pathX=z=>.025*((z-bank)/.63)**2+.19*Math.sin((z-bank)*.35/.63);
   for(let i=0;i<(coast?92:368);i++){
     const a=i*2.39996+random()*.185,r=coast?13.7+random()*1.16:14.1+random()**1.3*34;
-    const x=r*Math.sin(a),z=r*Math.cos(a),d=Math.max(Math.abs(x)-10.57,Math.abs(z)-11.54);
-    if(d<1.29||Math.abs(x)<1.82&&z>0)continue;
+    const x=r*Math.sin(a),z=r*Math.cos(a)*stretch,d=Math.max(Math.abs(x)-10.57,Math.abs(z)-bank);
+    if(d<1.29||Math.abs(x)<1.82&&z>0||clearance(x,z)<7.4)continue;
     const y=height(r,a)-.21,near=d<4.2;
     const h=near?1.13+random()*.89:1.96+random()*3.82;
     const width=h*(.215+random()*.103);
-    if(!coast&&z>11.2&&z<27&&Math.abs(x-pathX(z))<1.24+width)continue;
+    if(!coast&&z>bank-.3&&z<bank+16&&Math.abs(x-pathX(z))<1.24+width)continue;
     if(stems.some(s=>(x-s.x)**2+(z-s.z)**2<(.86*(s.width+width))**2))continue;
     stems.push({x,z,width});
     shade(x,z,width*1.51+.41,width*1.51+.41,.96);
@@ -182,21 +189,22 @@ export function horizon(mats,kind){
   }
   for(let i=0;i<76;i++){
     const a=i*2.3987,r=coast?17.5+random()*13:14.27+random()*8.1;
-    const x=Math.sin(a)*r,z=Math.cos(a)*r;
+    const x=Math.sin(a)*r,z=Math.cos(a)*r*stretch;
+    if(clearance(x,z)<6.1)continue;
     if(coast&&x>0&&z<0&&i%3)continue;
     const y=coast?-5.67:height(r,a)-.18,w=.39+random()*.89;
     if(coast){
-      if(Math.hypot(x+3.6,z+21)<4.5||Math.hypot(x-13,z-21)<4.5)continue;
+      if(Math.hypot(x+3.6,z+33)<4.5||Math.hypot(x-13,z-33)<4.5)continue;
       shade(x,z,w*2.1+.27,w*1.49+.27,1);
     }else{
-      if(z>11.2&&Math.abs(x-pathX(z))<1.1+w)continue;
+      if(z>bank-.3&&Math.abs(x-pathX(z))<1.1+w)continue;
       shade(x,z,w*1.59,w*1.28,.86);
     }
     lathe(x,y,z,w,w*(coast?1.32:.68),i%2?0xbab99e:0xcac3aa,2,ball,6,w*.68);
   }
   // A pair of quiet landmarks on the distant coastline.
   if(coast){
-    for(const [x,z,scale] of [[-3.6,-21,1],[13,21,.81]]){
+    for(const [x,z,scale] of [[-3.6,-33,1],[13,33,.81]]){
       const at=-4.6;
       shade(x,z,5.83,4.2,1);
       lathe(x,-6,z,3.47,1.68,0xb7a37b,2,ball,12,2.28);
@@ -221,8 +229,8 @@ export function horizon(mats,kind){
   }else{
     // A forked path picks up the stepping stones outside the garden gate.
     for(let i=0;i<24;i++){
-      const z=11.51+i*.63,x=pathX(z);
-      const y=height(Math.hypot(x,z),Math.atan2(x,z));
+      const z=bank+i*.63,x=pathX(z);
+      const y=height(Math.hypot(x,z/stretch),Math.atan2(x,z/stretch));
       shade(x,z,1.23,.79,.66);
       lathe(x,y-.214,z,.793,.34,i%2?0xdabc8e:0xf2d59e,2,ball,8,.53);
     }

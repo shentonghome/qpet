@@ -8,6 +8,7 @@ Object.assign(globalThis,{window:globalThis,document:{hidden:false},QPetCore:C,Q
 const {House}=await import('../mobile/house.js');
 const {Company}=await import('../mobile/company.js');
 const {greetDistance}=await import('../mobile/companyPlay.js');
+const {invitePeers,homePlay,interests,socialScene,endMeeting}=await import('../mobile/companyLife.js');
 const {Journey}=await import('../mobile/journey.js');
 const {Calls}=await import('../mobile/invitation.js');
 const {PetAnimator}=await import('../renderer/animator.js');
@@ -78,10 +79,14 @@ function testHouse(id,view=0,size=.89){
     while(!test()&&home.age<end)frame();
     if(!test())assert.fail('timeout '+detail());
   }
-  function call(p){
+  function call(p,shared=false){
     calls++;
+    // A moving friend may already have reserved the requested landing.
+    // Only then is a nearby stop acceptable. The idle greeting test below
+    // still requires an exact arrival and a real step aside by the visitor.
+    const reserved=shared&&c.others.some(m=>m.walk.moving&&m.target&&H.gap(m.target,p)<.85);
     assert.ok(home.invite(null,p));until(()=>!w.moving&&!home.calls.pending,64);
-    if(H.gap(w.at,p)>.13)assert.fail('missed call '+detail());
+    if(H.gap(w.at,p)>(reserved?1.34:.13))assert.fail('missed call '+detail());
   }
   return {h:home,c,a,w,join,frame,until,call,detail,social};
 }
@@ -121,12 +126,12 @@ try{
     c.signal('ball',{x:.42,z:5.11});
     until(()=>guests.some(m=>H.gap(m.at,{x:.42,z:5.11})<1.66),22);
     c.signal('celebrate',w.at);
-    call({x:0,z:5.2});
-    call({x:0,z:-1.4});
+    call({x:0,z:5.2},true);
+    call({x:0,z:-1.4},true);
     for(const m of guests)c.goodbye(m);
     until(()=>!c.others.length,62);
-    // An occupied sofa only has one landing. The guest must be on the
-    // floor before the primary pet jumps onto the same cushion.
+    // An occupied sofa only has one landing. A call should bring the
+    // host alongside it without evicting a resting visitor.
     const visitor=join(breeds[(i+6)%15]);
     const seat=h.layout.items.find(f=>f.type==='sofa');
     visitor.wish=null;visitor.due=Infinity;
@@ -135,8 +140,98 @@ try{
     assert.equal(visitor.walk.perch?.id,seat.id,detail());
     assert.ok(h.invite(seat));
     until(()=>!w.moving&&!h.calls.pending);
+    assert(!w.perch&&H.gap(w.at,seat)<2,detail());
+    assert.equal(visitor.walk.perch?.id,seat.id,detail());
+    c.goodbye(visitor);
+    until(()=>!c.others.length,62);
+    assert.ok(h.invite(seat));
+    until(()=>!w.moving&&!h.calls.pending);
     assert.equal(w.perch?.id,seat.id,detail());
     assert.notEqual(visitor.walk.perch?.id,seat.id,detail());
+  }
+  // A visit is still a visit when the host is looking elsewhere. The two
+  // friends may start their own encounter without moving the host, using
+  // the player's toy cache or awarding any keeper XP.
+  for(const [left,right,kind] of [
+    ['american','devon','hide'],['husky','golden','ball'],
+    ['american','shiba','nose'],['british','yorkie','rest']
+  ])for(const owner of [false,true]){
+    if(owner&&kind==='rest')continue;
+    const {c,h,join,until,frame,detail,w,social}=testHouse(owner?left:'siamese',.2,1);
+    const a=owner?null:join(left),b=join(right);
+    const plan=H.blueprint.preset('cat',true);
+    H.blueprint.staircase(plan,{x:2,z:-2},{x:2,z:-2});
+    const deck=owner?0:1,height=H.blueprint.height*deck;
+    h.layout={...h.layout,items:[{id:2,type:'table',x:-2,z:-2,q:0,deck}],plan};
+    for(const j of [w,a?.walk,b.walk])if(j)j.setFloor(h.layout,.3);
+    for(const m of c.others){m.wish=null;m.due=Infinity;}
+    if(a)w.at={x:5,z:1,y:0};
+    (a?.walk||w).at={x:-5,z:-2,y:height,deck};
+    b.walk.at={x:-.2,z:-2,y:height,deck};
+    const start={...w.at};
+    if(owner){
+      const saved=Math.random;
+      Math.random=()=>.02;
+      try{assert(homePlay(c,b));}finally{Math.random=saved;}
+    }else{
+      if(kind==='rest')b.record.stats.energy=32;
+      assert.equal(socialScene(a,b,.41,null),kind);
+      assert(invitePeers(c,a,b,kind));
+    }
+    assert.equal(c.meeting.kind,kind);
+    const turns=new Set();
+    let ball=null;
+    while(c.meeting&&h.age<49){
+      frame();
+      if(c.meeting?.run)turns.add(c.meeting.run.index);
+      if(c.meeting?.ball?.visible){
+        ball=c.meeting.ball;
+        assert(ball.position.y>height&&ball.position.y<height+.13);
+        assert(H.gap(ball.position,b.at)>.24);
+        assert(H.gap(ball.position,(a?.walk||w).at)>.24);
+      }
+    }
+    assert(!c.meeting,detail());
+    assert.equal(c.friendships?.size,1,detail());
+    if(!owner)assert.deepEqual(w.at,start);
+    if(kind==='ball'){
+      assert.deepEqual([...turns],[1,0]);
+      assert(!ball.parent&&!b.actor.yarn&&!(a?.actor||h.actor).yarn);
+    }
+    if(kind==='hide'){
+      assert.equal((a?.walk||w).at.z,b.at.z);
+      assert((a?.walk||w).at.z> -1.45);
+    }
+    assert.equal(social.length,0);
+  }
+  {
+    const {c,h,join,w,until,detail}=testHouse('british',0,1),m=join('ragdoll');
+    m.wish=null;m.due=Infinity;
+    const plan=H.blueprint.preset('cat',true);
+    H.blueprint.staircase(plan,{x:0,z:-2},{x:0,z:-2});
+    h.layout={...h.layout,items:[],plan};
+    for(const j of [w,m.walk])j.setFloor(h.layout,.3);
+    w.at={x:0,z:.6,y:0};m.walk.at={x:0,z:-4.6,deck:1,y:3};
+    assert(!c.occupied(m,{x:0,z:.6,deck:1}));
+    assert(w.follow({x:1,z:-6,deck:1}));
+    assert(c.to(m,{x:1,z:1.5}));
+    until(()=>!w.moving,45);
+    assert.equal(w.at.deck,1,detail());
+    assert(c.to(m,{x:1,z:1.5}));
+    until(()=>!m.walk.moving,45);
+    assert(!m.at.deck&&m.at.y===0,detail());
+    assert(!c.occupied(m,{x:w.at.x,z:w.at.z}));
+    assert(!c.together);
+    const snapshot=h.ui.snapshot;
+    h.ui.snapshot=()=>({...snapshot(),weather:{tempC:-6,snowRate:.67,ground:{snow:.5}}});
+    h.layout.items.push({id:1,type:'bench',x:3,z:5,q:0},{id:2,type:'bed',x:-5,z:-2,q:0});
+    assert.deepEqual(interests(c,m).map(v=>v.item.id),[2]);
+    const b=join('american');
+    for(const j of [b,m]){j.wish=null;j.due=Infinity;}
+    b.walk.at={x:-3,z:-2,y:0};
+    assert(invitePeers(c,b,m,'nose'));
+    endMeeting(c);
+    assert(!b.inMeeting&&!m.inMeeting&&!c.meeting);
   }
 }finally{Math.random=old;}
 console.log('Company: '+visits+' guests, '+calls+' calls, '+frames+' frames, nearest roots '+min.toFixed(3)+' m.');

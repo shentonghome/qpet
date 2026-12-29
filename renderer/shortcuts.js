@@ -1,0 +1,161 @@
+import {icon} from './icons.js';
+import {PetGallery} from './gallery.js';
+import {disposePet} from './petModel.js';
+
+window.QPetLocale.register(`
+切换伙伴|Switch pet|パートナー切替|반려동물 전환|Cambiar compañero|Changer de compagnon
+猫咪的家|Cat cottage|猫のおうち|고양이 집|Casa de gatos|Maison des chats
+狗狗的家|Dog cottage|犬のおうち|강아지 집|Casa de perros|Maison des chiens
+正在陪你|With you|一緒にいるよ|함께 있어요|Contigo|Avec toi
+暂时无法切换伙伴|Can’t switch pets right now|今は切り替えられません|지금은 변경할 수 없어요|No se puede cambiar ahora|Changement impossible pour le moment
+`);
+
+// Use the existing roster and the same permanent-slot checks as Settings.
+// Picking a camera subject in the garden is deliberately a different action.
+export class Shortcuts{
+  constructor(api,{chat,toast,snapshot,allowed,refresh}){
+    this.api=api;this.snapshot=snapshot;this.toast=toast;this.allowed=allowed;this.refresh=refresh;
+    this.ticket=0;
+    const tray=this.tray=document.createElement('nav');
+    tray.id='petShortcuts';
+    tray.hidden=true;
+    const make=(id,key,title,fn)=>{
+      const b=document.createElement('button');
+      b.id=id;b.type='button';b.innerHTML=icon(key);b.title=title;
+      b.setAttribute('aria-label',title);
+      b.onclick=()=>{this.hide();fn();};
+      tray.append(b);
+    };
+    make('desktopHome','nook','小小世界',()=>api.world?.('open'));
+    make('desktopChat','chat','聊天',chat);
+    make('desktopSwitch','friends','切换伙伴',()=>this.choose());
+    tray.onpointerenter=()=>clearTimeout(this.fade);
+    tray.onpointerleave=()=>this.linger();
+    document.body.append(tray);
+    const sheet=this.sheet=document.createElement('section');
+    sheet.id='changeCompanion';
+    sheet.hidden=true;
+    sheet.innerHTML='<div role="dialog" aria-modal="true" aria-label="切换伙伴"><header><strong>切换伙伴</strong><button aria-label="关闭" type="button">'+icon('close')+'</button></header><div class="pet-options"></div></div>';
+    sheet.onclick=e=>{if(e.target===sheet)this.close();};
+    sheet.querySelector('button').onclick=()=>this.close();
+    document.body.append(sheet);
+    window.addEventListener('blur',()=>this.hide());
+    window.addEventListener('keydown',e=>{
+      if(e.key!=='Escape'||!this.open)return;
+      e.preventDefault();e.stopImmediatePropagation();this.close();
+    },true);
+    api.onConfig(c=>{
+      if(c.docked||c.worldActive||c.paused||c.settingsOpen||c.floating)this.hide();
+      if(c.docked||c.paused||c.settingsOpen||c.floating)this.close();
+    });
+    api.onReset(()=>{this.hide();this.close();});
+  }
+  get open(){return !this.sheet.hidden;}
+  hover(hit){
+    if(!hit||this.open||!this.allowed()){
+      clearTimeout(this.wait);this.wait=null;
+      if(!this.tray.hidden)this.linger();
+      return;
+    }
+    clearTimeout(this.fade);
+    if(this.wait||!this.tray.hidden)return;
+    this.wait=setTimeout(()=>{
+      this.wait=null;
+      if(!this.allowed()||this.open)return;
+      this.tray.querySelector('#desktopSwitch').hidden=!(this.snapshot().keeper?.used>1);
+      this.tray.hidden=false;this.refresh();
+    },260);
+  }
+  linger(){
+    clearTimeout(this.fade);
+    this.fade=setTimeout(()=>{if(!this.tray.matches(':hover'))this.hide();},780);
+  }
+  hide(){
+    clearTimeout(this.fade);clearTimeout(this.wait);this.wait=null;
+    if(!this.tray.hidden){this.tray.hidden=true;this.refresh();}
+  }
+  close(){
+    this.ticket++;
+    if(this.open){
+      this.sheet.hidden=true;document.body.classList.remove('switching-pet');
+      this.refresh();
+    }
+  }
+  prepare(breed,outfit,density){
+    this.discard();
+    const gallery=this.gallery=new PetGallery(density,1);
+    return new Promise(resolve=>{
+      const finish=()=>{
+        clearTimeout(timer);gallery.close();if(this.gallery===gallery)this.gallery=null;
+        resolve();
+      };
+      const timer=setTimeout(finish,2200);
+      gallery.select([{id:breed,outfit}],pet=>{
+        if(this.gallery===gallery){
+          gallery.cache.delete(breed);
+          this.pending=pet;
+          this.expire=setTimeout(()=>this.discard(),5700);
+        }
+        finish();
+      });
+    });
+  }
+  take(breed,outfit){
+    const pet=this.pending;
+    if(!pet)return null;
+    if(pet.breed!==breed||JSON.stringify(pet.rig.S.outfit)!==JSON.stringify(window.QPetCore.catalog.outfit(breed,outfit))){
+      this.discard();return null;
+    }
+    this.pending=null;clearTimeout(this.expire);return pet;
+  }
+  discard(){
+    clearTimeout(this.expire);
+    if(this.pending)disposePet(this.pending);
+    this.pending=null;
+  }
+  async choose(){
+    if(this.open||!this.allowed(true))return;
+    this.hide();
+    const n=++this.ticket;
+    const {home,state}=this.snapshot();
+    if(!state?.pet)return;
+    const options=this.sheet.querySelector('.pet-options');
+    options.replaceChildren();
+    this.sheet.hidden=false;document.body.classList.add('switching-pet');this.refresh();
+    try{
+      const {keeper,companions}=await this.api.bootstrap();
+      if(n!==this.ticket)return;
+      for(const breed of keeper.slots.filter(Boolean)){
+        const def=window.QPetCore.getBreed(breed);
+        if(!def)continue;
+        const b=document.createElement('button');b.type='button';
+        b.className='pet-option';b.dataset.breed=breed;
+        const current=state.pet.breed===breed;
+        b.disabled=current;b.setAttribute('aria-current',String(current));
+        b.innerHTML='<img alt=""><span translate="no"></span><small></small>';
+        b.querySelector('img').src='./portraits/'+breed+'.webp';
+        b.querySelector('span').textContent=companions?.[breed]?.name||def.name;
+        b.querySelector('small').textContent=current?'正在陪你':def.species==='dog'?'狗狗的家':'猫咪的家';
+        b.onclick=async()=>{
+          if(n!==this.ticket||current)return;
+          const change=++this.ticket;
+          options.inert=true;b.setAttribute('aria-busy','true');
+          try{
+            if(home?.inRoom){
+              home.calls.cancel();home.api.homeIntent();
+              await Promise.all([home.navigator?.prepareSwitch(breed),
+                this.prepare(breed,companions?.[breed]?.outfit,home.api.desktop?.342:.213)]);
+              if(change!==this.ticket||!home.inRoom){this.discard();return;}
+              home.remember('pause',true);
+            }
+            const ok=await this.api.updatePet({breed});
+            if(!ok)this.toast('暂时无法切换伙伴');
+          }catch{this.toast('暂时无法切换伙伴');}
+          finally{options.inert=false;b.removeAttribute('aria-busy');this.close();}
+        };
+        options.append(b);
+      }
+      (options.querySelector('button:not(:disabled)')||this.sheet.querySelector('button')).focus({preventScroll:true});
+    }catch{this.close();this.toast('暂时无法切换伙伴');}
+  }
+}

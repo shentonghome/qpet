@@ -99,20 +99,51 @@ const dayMs=24*hour;
 // A synthetic year has four equal weeks. Its date and hour are for the
 // scenery alone. Care, gardens, promises and birthdays use the device clock.
 const epoch=Date.UTC(2026,0,5);
+const fastDay=25*60000,seasonMs=7*dayMs;
+// Clock checkpoints belong to the whole household. Keep the phase of the
+// old sky when importing 0.13. The season is deliberately a separate cycle.
+// Never feed a synthetic timestamp into inventory, memory or pet care.
+function checkpoint(saved,now=Date.now(),legacy=false){
+  if(saved&&Number.isSafeInteger(saved.at)&&saved.at>=0&&
+     Number.isFinite(saved.phase)&&saved.phase>=0&&saved.phase<1e15&&
+     Number.isFinite(saved.season)&&saved.season>=0&&saved.season<1e15){
+    const elapsed=Math.max(0,now-saved.at);
+    return {at:now,phase:saved.phase+elapsed,season:saved.season+elapsed};
+  }
+  if(legacy){
+    const elapsed=now-epoch;
+    return {at:now,phase:mod(elapsed/dayMs*365/28,365)*fastDay,season:mod(elapsed,seasonMs*4)};
+  }
+  return {at:now,phase:fastDay*9/24,season:0};
+}
+function skipHours(value,clock){
+  if(clock.realTime)return 0;
+  if([2,4,8,12].includes(value))return value;
+  if(value!=='dawn'&&value!=='dusk')return 0;
+  const to=(value==='dawn'?[6,5,6.3,7]:[18.5,19.7,18,17.2])[clock.index];
+  const amount=mod(to-clock.hour,24);
+  return amount<1/60?amount+24:amount;
+}
+function changeTime(config,value,now=Date.now()){
+  const current=checkpoint(config.worldClock,now);
+  const delta=skipHours(value,calendar({...config,worldClock:current},now))*fastDay/24;
+  return {...current,phase:current.phase+delta,season:current.season+delta};
+}
 function calendar(config,now=Date.now()){
   const real=config?.experience?.realTime===true;
-  const days=(now-epoch)/dayMs;
-  const virtual=days*365/28;
-  const day=mod(virtual,365);
+  const time=checkpoint(config?.worldClock||{at:epoch,phase:fastDay*9/24,season:0},now);
+  const virtual=time.phase/fastDay;
+  const day=mod(time.season/(seasonMs*4),1)*365;
   const date=real?new Date(now):new Date(Date.UTC(2025,2,1)+day*dayMs);
   const month=(real?date.getMonth():date.getUTCMonth())+1;
   const dateDay=real?date.getDate():date.getUTCDate();
   const h=real?date.getHours()+date.getMinutes()/60+date.getSeconds()/3600:mod(virtual,1)*24;
   const south=real&&config?.weather?.enabled&&config.weather.openMeteo?.lat<0;
-  const index=real?Math.floor(mod(month-3+(south?6:0),12)/3):Math.floor(mod(days,28)/7);
-  const year=real?date.getFullYear():Math.floor(virtual/365)+1;
+  const index=real?Math.floor(mod(month-3+(south?6:0),12)/3):Math.floor(mod(time.season,seasonMs*4)/seasonMs);
+  const year=real?date.getFullYear():Math.floor(time.season/(seasonMs*4))+1;
   const slot=real?(now-epoch)/hour:virtual*24;
   return {realTime:real,hour:h,month,day:dateDay,year,season:seasons[index],slot,index,
+    seasonPhase:time.season,seasonDay:1+Math.floor(mod(time.season,seasonMs)/fastDay),
     date:[year,month,dateDay].map(n=>String(n).padStart(2,'0')).join('-'),
     isDay:h>=[6,5,6.3,7][index]&&h<[18.5,19.7,18,17.2][index]};
 }
@@ -146,7 +177,7 @@ function generated(c){
   for(let i=12;i>=0;i--){
     const dt=i?block:phase;
     const elapsed=i*block+phase;
-    const season=c.realTime?c.index:Math.floor(mod((c.slot-elapsed)/24,365)*4/365);
+    const season=c.realTime?c.index:Math.floor(mod(c.seasonPhase-elapsed*fastDay/24,4*seasonMs)/seasonMs);
     const w=i?forecastAt(id-i,season,mod(c.hour-elapsed+2,24)):sky;
     const sun=w.cloud<35?1:.33;
     const melt=.04+.057*Math.max(0,w.tempC)+sun*.11+w.rainRate*.21;
@@ -185,9 +216,9 @@ function scene(config,home,preview,now=Date.now()){
   }
   const {snow,shade,roof,wet,drip}=s;
   const {hour:clockHour,month,day,year,season,date,realTime}=clock;
-  return {...sky,hour:clockHour,month,day,year,season,date,realTime,realWeather:!!v&&!sky.preview,
+  return {...sky,seasonDay:clock.seasonDay,hour:clockHour,month,day,year,season,date,realTime,realWeather:!!v&&!sky.preview,
     ground:{snow,shade,roof,wet,drip},
     fireLit:home?.fireLit!==false,windowOpen:home?.windowOpen===true};
 }
-return {clean,profile,zone,observe,advance,scene,calendar,presets};
+return {clean,profile,zone,observe,advance,scene,calendar,presets,checkpoint,skipHours,changeTime,fastDay};
 });

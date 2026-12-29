@@ -1,4 +1,8 @@
 window.QPetLocale.register(`
+四季明信片|Seasonal postcard|四季の絵はがき|계절 엽서|Postal de temporada|Carte des saisons
+四季明信片 · 再点一次到屋顶|Seasonal postcard · Tap again for the rooftop|四季の絵はがき · もう一度で屋根へ|계절 엽서 · 한 번 더 누르면 지붕 위로|Postal · Toca otra vez para ver el tejado|Carte postale · Retouche pour voir le toit
+屋顶风景|Rooftop view|屋根からの眺め|지붕 위 풍경|Vista del tejado|Vue du toit
+屋顶看星星|Rooftop stargazing|屋根の上で星を見る|지붕 위 별 보기|Estrellas desde el tejado|Les étoiles depuis le toit
 摄影|Camera|カメラ|카메라|Cámara|Appareil photo
 照片|Photo|写真|사진|Foto|Photo
 方形|Square|正方形|정방형|Cuadrada|Carré

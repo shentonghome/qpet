@@ -2,9 +2,9 @@
 // Only timestamps and quantities survive a save. No growing or eating timer
 // runs when the room is off-screen.
 (function(root,build){
-  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'));
-  else root.QPetGarden=build(root.QPetCatalog);
-})(globalThis,function(catalog){
+  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'),require('./angling'));
+  else root.QPetGarden=build(root.QPetCatalog,root.QPetAngling);
+})(globalThis,function(catalog,river){
 'use strict';
 const crops=[
   ['pumpkin','金蜜南瓜',15,3],['carrot','甜脆胡萝卜',6,3],
@@ -37,6 +37,9 @@ const recipes=[
   ['pawsMeal','云朵爪爪冻','snack',{berry:1}],
   ['moonMeal','月牙小饼','snack',{rice:1,pumpkin:1}],
   ['iceMeal','雪山莓莓冰','snack',{berry:1,turnip:1}],
+  ['riverMeal','溪鱼小蒸盅','meal',{riverFish:1}],
+  ['cloudMeal','鱼米云朵汤','soup',{riverFish:1,rice:1}],
+  ['fishPuffMeal','金鱼小酥','snack',{riverFish:1,potato:1}],
   ['wreath','雏菊花冠','craft',{daisy:3,cotton:1}],
   ['hammock','花藤吊床','craft',{daisy:4,cotton:4}],
   ['blossom','花灯','craft',{sunflower:2,flax:2}],
@@ -46,7 +49,8 @@ const recipes=[
 ].map(([id,name,group,cost,species='both'])=>({
   id,name,group,cost,species,kind:group!=='craft'?'meal':id==='wreath'?'wear':'place'
 }));
-const ids=[...crops,...recipes].map(row=>row.id);
+const supplies=[...crops,{id:'riverFish',name:'河鲜',group:'fish'}];
+const ids=[...supplies,...recipes].map(row=>row.id);
 const placeables=recipes.filter(r=>r.kind==='place').map(r=>r.id);
 const byId=new Map(crops.map(c=>[c.id,c])),byRecipe=new Map(recipes.map(r=>[r.id,r]));
 const crop=id=>byId.get(id);
@@ -54,9 +58,10 @@ const recipe=id=>byRecipe.get(id);
 const cap=id=>recipe(id)?.group==='craft'?1:999;
 const speciesOf=breed=>catalog.byId[breed]?.species==='dog'?'dog':'cat';
 const kindOf=layout=>layout?.kind==='dog'?'dog':'cat';
-const groupOf=i=>i<4?'crop':i<8?'flower':'fiber';
+const groupOf=i=>i<4||i>=10&&i<14||i>=18&&i<22?'crop':i===8||i===9?'fiber':'flower';
 const LIMIT=10000000;
-const plotsCount=10;
+const plotsCount=26;
+const rowTypes=()=>Array.from({length:plotsCount},(_,i)=>groupOf(i));
 const HOUR=3600000;
 const copy=v=>JSON.parse(JSON.stringify(v));
 const key=n=>Number.isSafeInteger(n)&&n>0&&n<=LIMIT;
@@ -77,12 +82,12 @@ function grounds(now,kind){
   plots[4]=plant('daisy',now-601000);
   plots[5]=plant(kind==='dog'?'sunflower':'rose',now-638000);
   plots[8]=plant('cotton',now-288000);
-  return {plots,pots:{},bowls:{},nursery:[]};
+  return {plots,groups:rowTypes(),revision:0,pots:{},bowls:{},nursery:[]};
 }
 function fresh(now=Date.now()){
   return {version:1,stock:Object.fromEntries(ids.map(id=>[id,0])),previous:{},
     homes:{cat:grounds(now,'cat'),dog:grounds(now,'dog')},rainedAt:0,
-    firsts:{},tastings:{}};
+    firsts:{},tastings:{},river:river.fresh()};
 }
 function cleanPlant(p,now,flowersOnly=false){
   const spec=crop(p?.id);
@@ -103,7 +108,11 @@ function cleanHome(raw,now,kind,legacy){
   if(!Array.isArray(raw?.plots))return grounds(now,kind);
   // A mixed legacy bed stays exactly where the player left it until
   // harvested. Subsequent planting always respects the new zones.
-  const area={plots:[],pots:{},bowls:{},nursery:[]};
+  const area={plots:[],groups:rowTypes(),revision:integer(raw.revision,Number.MAX_SAFE_INTEGER),pots:{},bowls:{},nursery:[]};
+  if(Array.isArray(raw.groups)&&raw.groups.length===plotsCount&&
+    ['flower','crop','fiber'].every(k=>raw.groups.filter(v=>v===k).length===area.groups.filter(v=>v===k).length)){
+    area.groups=raw.groups.slice();
+  }
   for(let i=0;i<plotsCount;i++)area.plots.push(cleanPlant(raw.plots[i],now));
   if(legacy)return area;
   for(const [id,p] of Object.entries(raw.pots||{}).slice(0,256)){
@@ -145,6 +154,7 @@ function clean(value,now=Date.now(),kind='cat'){
     g.homes[home]=cleanHome(legacy?value:value.homes?.[home],now,home,legacy);
   }
   g.rainedAt=integer(value.rainedAt,Number.MAX_SAFE_INTEGER);
+  g.river=river.clean(value.river);
   return g;
 }
 function progress(p,now=Date.now()){
@@ -235,7 +245,8 @@ function info(h){
       suitable:b.id==='kibble'||b.id==='spring'||edible(recipe(b.id),species)});
   }
   const all=[...layout.items,...(layout.stored||[]),...(config.otherHabitat?.items||[]),...(config.otherHabitat?.stored||[])];
-  return {kind,breed:pet.breed,species,plots:home.plots.map((p,i)=>({...progress(p,now),group:groupOf(i)})),
+  return {kind,breed:pet.breed,species,plots:home.plots.map((p,i)=>({...progress(p,now),group:home.groups[i]})),
+    supplies,river:river.info(g,layout),plotRevision:home.revision,
     pots,nursery:home.nursery.map(p=>progress(p,now)),bowls,
     stock:{...g.stock},firsts:{...g.firsts},petName:pet.name,crops,recipes:recipes.map(r=>({...r,
       favorite:favorite(pet.breed,r.id),suitable:r.kind!=='meal'||edible(r,species),
@@ -299,7 +310,18 @@ function handlePlants(home,g,req,now,layout){
   const inPot=req.item!=null;
   if(inPot&&!pot||!inPot&&!bed)return no('这块地不在花园里');
   const p=inPot?home.pots[req.item]:home.plots[slot];
-  const group=inPot?'flower':groupOf(slot);
+  const group=inPot?'flower':home.groups[slot];
+  if(!inPot&&req.plotRevision!==undefined&&req.plotRevision!==home.revision)return stale();
+  if(op==='swapBeds'&&!inPot){
+    const {destination}=req;
+    if(!Number.isInteger(destination)||destination<0||destination>=plotsCount||destination===slot||
+      req.plotRevision!==home.revision)return stale();
+    // Move the entire planted bed, including growth times, moisture and
+    // purpose. The paving, paths and occupied footprints stay unchanged.
+    for(const a of [home.plots,home.groups])[a[slot],a[destination]]=[a[destination],a[slot]];
+    home.revision++;
+    return yes('整块花田换好位置了');
+  }
   function replace(next){
     if(!inPot)home.plots[slot]=next;
     else if(next.id)home.pots[req.item]=next;
@@ -429,7 +451,8 @@ function act(h,req={}){
     return yes(wear?'戴上小花冠了':'小花冠收好啦',true);
   }
   if(!h.config.littleWorld)return no('去小小世界试试吧');
-  const draft=copy(g),result=work(draft,h.config.habitat,req,now,s);
+  const draft=copy(g),result=river.actions.has(op)?
+    river.act(draft,h.config.habitat,req,now,s,h.config):work(draft,h.config.habitat,req,now,s);
   if(!result.ok)return result;
   h.config.garden=draft;
   if(!h.persist(true)){
@@ -441,7 +464,9 @@ function act(h,req={}){
   if(op==='water')h.notice('主人在花园浇水',now);
   if(op==='craft')h.notice('主人刚刚做好了'+recipe(id).name,now);
   if(op==='fill')h.notice('主人刚刚添好了'+(recipe(id)?.name||(id==='spring'?'清水':'基础粮')),now);
+  if(op==='riverCast')h.notice('主人正在河边钓鱼',now);
+  if(op==='riverLand')h.notice('主人在小河钓到了'+river.fish(result.catch.id).name,now);
   return result;
 }
-return {crops,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
+return {crops,supplies,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
 });

@@ -379,7 +379,7 @@ async function newCompanion(info) {
 
 const preferenceFields = [...document.querySelectorAll('[data-pref]')];
 const prefsFromForm = () => window.QPetPlatform.preferences(config?.experience,
-  Object.fromEntries(preferenceFields.map(el=>[el.dataset.pref,el.type==='checkbox'?el.checked:
+  Object.fromEntries(preferenceFields.map(el=>[el.dataset.pref,el.type==='checkbox'?el.checked:el.dataset.pref==='realTime'?el.value==='true':
     ['number','range'].includes(el.type)?Number(el.value):el.value])));
 let previewEnd;
 function endMusic() {
@@ -898,7 +898,7 @@ async function boot() {
     $('#stopFloating').hidden=!config.keepFloating;
     $('#stopFloating').onclick=()=>{ qpet.closeFloat(); $('#stopFloating').hidden=true; toast('已关闭悬浮陪伴'); };
     $('#inWeatherMode option[value=custom]').remove();
-    $('.guide span').textContent = '轻点拍拍，滑动顺毛，长按选道具，双击聊天。单指拖动空白处环视，双指捏合缩放、滑动平移、轻点回正。在「小小世界」里，点地面带路，点家具互动，点「布置」装扮房间。';
+    $('.guide span').textContent = '长按宠物或头像选道具。小窝里单指旋转。小小世界里单指拖动平移，点视角切换旋转，双指捏合缩放。点地面召唤。';
   }
   const systemToggle=$('[data-pref=followSystem]'), language=$('[data-pref=language]');
   language.addEventListener('input',()=>{systemToggle.checked=false;});

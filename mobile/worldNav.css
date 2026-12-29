@@ -1,0 +1,105 @@
+/* Controls attached to the edge of the miniature, leaving the centre clear. */
+.touch.index #room .room-lenses :is(#worldMove,#viewModes){
+  width:46px;height:46px;display:grid;place-items:center;border-radius:50%;color:#365a61;
+  background:linear-gradient(160deg,#fffffc,#ddf1ed);box-shadow:0 2px 0 #92aba2,0 3px 9px #57351825,inset 0 0 0 2px #fff;
+  border:1px solid #f4fffa;pointer-events:auto
+}
+.touch.index #room .room-lenses #worldMove[aria-pressed=true]{background:#fdd895;color:#764832;box-shadow:0 2px 0 #b37746,inset 0 0 0 2px #fff5e0}
+.touch.index #room #worldClock{
+  padding:0 10px;height:38px;min-height:38px;gap:4px;display:flex;align-items:center;color:#784923;
+  background:linear-gradient(#fff9ee,#ffe8c1);font-weight:760;pointer-events:auto;font-variant-numeric:tabular-nums
+}
+.touch.index #room #worldClock svg{height:19px;width:19px}
+.touch.index #room:not(.little-world) #worldClock,.touch.index #room:not(.little-world) #houseTools{display:none}
+.touch.index #room #quickSwitch{
+  background:var(--enamel);box-shadow:var(--sticker);width:42px;height:42px;display:grid;place-items:center;
+  padding:0;border:1px solid #b8825c70;pointer-events:auto;min-width:38px;border-radius:50%;color:#814522;
+}
+.touch.index #room.handheld #quickSwitch{
+  position:absolute;bottom:calc(var(--bottom) + 58px);left:calc(50% + 9px);z-index:11;
+  width:38px;height:38px;min-height:38px;background:linear-gradient(#fff7db,#ffd787);border:2px solid #fffbeb;
+}
+.touch.index #room.handheld #quickSwitch svg{width:20px;height:20px}
+.touch.index #room.handheld .room-top #places{max-width:30vw;min-width:44px;font-size:12px}
+.touch.index #room.handheld.little-world:not(.observing) .room-rail{
+  display:flex;align-items:center;justify-content:flex-start;left:var(--edge);right:auto;width:auto;max-width:none;top:calc(var(--brow) + 58px);gap:8px;
+}
+.touch.index #room.handheld .room-rail #watchWorld{min-height:38px;height:38px;font-size:12px}
+.touch.index #room.handheld .room-rail #watchWorld span{display:none}
+.touch.index #room.handheld.little-world #roomHeart{max-width:32vw}
+#houseTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
+.touch.index #room #houseTools :is(#roomFriends,#furnish,#seedBox){
+  min-width:0;width:auto;border-radius:16px;border:1px solid #c88e5770;box-shadow:0 2px 0 #b27d4a49;
+  background:linear-gradient(#fffdf6,#ffeed0);display:flex;gap:4px;height:51px;align-items:center;justify-content:center;padding:3px 5px;
+  font-size:12px;white-space:normal;line-height:1.12;
+}
+.touch.index #room #houseTools #furnish{background:linear-gradient(#ffeab8,#ffcd79)}
+.touch.index #room #houseTools :is(#roomFriends,#furnish,#seedBox) span{display:block;white-space:normal;max-width:100%;line-height:1.1}
+.touch.index #room #houseTools :is(#roomFriends,#furnish,#seedBox) svg{width:24px;height:24px}
+#orbitTarget{position:fixed;left:50%;top:50%;pointer-events:none;display:grid;place-items:center;width:17px;height:17px;
+  transform:translate(-50%,-50%);border:1.5px solid #fff8de;border-radius:50%;box-shadow:0 0 0 1px #78523665,inset 0 0 0 1px #78523665;z-index:9;
+  opacity:0;transition:opacity .32s}
+#orbitTarget.active{opacity:.88;transition-duration:.06s}
+#orbitTarget:before{content:'';width:4px;height:4px;background:#fff8de;box-shadow:0 1px 4px #463524;border-radius:100%}
+#worldTip{
+  position:absolute;left:50%;bottom:26%;transform:translateX(-50%);z-index:65;max-width:80%;width:max-content;
+  padding:10px 17px;background:#3c2b23dc;color:#fff9eb;font-size:13px;text-align:center;border:1px solid #fff7e0ad;
+  box-shadow:0 5px 18px #50290424;pointer-events:none;border-radius:24px;animation:quick-rise .16s ease-out
+}
+#viewSheet{
+  position:absolute;inset:var(--titlebar,0) 0 0;z-index:38;background:#38201742;pointer-events:auto;
+  display:flex;align-items:flex-end;justify-content:center;padding:10px 12px max(var(--bottom),14px)
+}
+#viewSheet>div{
+  background:var(--paper);width:min(100%,380px);border:2px solid #fff7e3;
+  padding:12px 15px 16px;box-shadow:0 4px 0 #bf865b,0 10px 36px #49342335,inset 0 0 0 1px #e5ba8888;border-radius:26px;
+  max-height:100%;overflow:auto;touch-action:pan-y;animation:quick-rise .19s ease-out
+}
+#viewSheet header{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;margin-bottom:10px}
+.touch.index #room #viewSheet header button{display:grid;place-items:center;background:#efd4ba;border-radius:50%;width:37px;height:37px}
+#viewOptions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.touch.index #room #viewSheet :is(#viewOptions,#focusRow) button{
+  display:flex;align-items:center;justify-content:flex-start;gap:7px;padding:9px;line-height:1.19;
+  font-size:13px;min-width:0;min-height:52px;background:#fffaf2;border:1px solid #ddab78a9;
+  box-shadow:0 2px 0 #bc895580;border-radius:17px;text-align:left;white-space:normal;overflow-wrap:anywhere
+}
+.touch.index #room #viewSheet #viewOptions button:nth-child(1){background:#dff1ee}
+.touch.index #room #viewSheet #viewOptions button:nth-child(2){background:#ffe6d7}
+#focusRow{display:flex;gap:8px}
+#focusRow:not(:empty){margin-top:14px}
+.touch.index #room #viewSheet #focusRow button{flex:1;flex-direction:column;padding:6px;gap:0}
+#focusRow button[aria-pressed=true]{background:#ffe49b!important}
+#focusRow img{width:56px;object-fit:contain;aspect-ratio:1}
+#viewSheet small:not(:empty){display:block;color:#815538;font-size:12px;text-align:center;margin-top:13px}
+#room .room-rail #watchWorld[aria-pressed=true],#room .room-rail #cineMode{transition:opacity .3s}
+.touch.index #room.observing:not(.show-controls) .room-rail:not(:hover,:focus-within){opacity:.16;transition:opacity .4s}
+.touch.index #room .room-lenses{transition:opacity .24s}
+.touch.index #room.observing.show-controls .room-lenses{display:flex!important}
+.touch.index #room:is(.observing,.choosing-view,.time-lapse) #quickSwitch,
+.touch.index:is(.playing-yarn,.arranging,.retrieving,.photographing,.floating,.docked,[data-arriving],[data-parcel],.fishing) #room :is(#quickSwitch,#worldTip,#viewSheet,#orbitTarget),
+.touch.index:has(#firstSteps:not([hidden]),#hud:not(.hidden),#settingsSheet:not([hidden]),#gardenBook[open],#chatbar:not(.hidden),.radial:not(.hidden),#moveIn[open]) #room :is(#quickSwitch,#worldTip,#viewSheet,#orbitTarget),
+.touch.index #room:has(#placeSheet:not([hidden])) #quickSwitch,
+.touch.index #room.time-lapse :is(.room-rail,.room-actions,.room-lenses,.room-top,.room-games,#worldTip,#waypoint){display:none!important}
+.touch.index #room #skipHours{
+  position:fixed;inset:var(--titlebar,0) 0 0;z-index:45;display:flex;flex-direction:column;gap:5px;
+  align-items:center;justify-content:flex-end;padding:0 0 8vh;background:linear-gradient(transparent 62%,#281e23a1);
+  width:100%;height:auto;color:#fff9e8;text-shadow:0 1px 5px #251416;pointer-events:auto;transform:none;
+}
+#skipHours time{font-size:32px;font-weight:760;letter-spacing:2px;font-variant-numeric:tabular-nums}
+#skipHours small{font-size:12px}
+#room.crossing-yard:before{content:'';position:fixed;inset:0;pointer-events:none;z-index:3;background:radial-gradient(transparent 16%,#fff0c876);animation:cross-breeze 1.1s both}
+@keyframes cross-breeze{0%,100%{opacity:0}35%,57%{opacity:1}}
+@media(max-width:370px){
+  .touch.index #room.handheld.little-world .room-top #roomHeart span{display:none}
+  .touch.index #room #houseTools :is(#roomFriends,#furnish,#seedBox){flex-direction:column;gap:0;height:60px;font-size:11px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  .touch.index #room.handheld #quickSwitch{bottom:auto;top:calc(50% - 22px);right:calc(var(--edge) + 72px);left:auto;min-width:44px;width:44px;height:44px;min-height:44px}
+  .touch.index #room.handheld.little-world .room-lenses{right:calc(var(--edge) + 84px);bottom:var(--bottom);flex-direction:row;gap:7px}
+  .touch.index #room.handheld.little-world .room-lenses button{min-width:44px;min-height:44px;width:44px;height:44px}
+}
+@media(orientation:portrait){
+  .touch.index #room.handheld #quickSwitch{width:42px;height:42px;min-height:42px;bottom:calc(var(--bottom) + 64px);left:calc(50% + 26px)}
+}
+.touch.index #room #viewSheet #viewOptions #autoFilm[aria-pressed=true]{background:#ffe5a9;outline:2px solid #e7b159}
+@media(prefers-reduced-motion:reduce){#viewSheet>div,#worldTip,#room.crossing-yard:before{animation:none}}

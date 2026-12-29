@@ -1,0 +1,40 @@
+.toy-sling{position:fixed;inset:0;z-index:31;pointer-events:none;touch-action:none;user-select:none}
+.toy-sling[hidden],.toy-sling:not(.pulled) :is(.sling-cancel,.sling-power,.sling-preview),
+.toy-sling.pulled .sling-angle,.toy-sling.discard :is(.sling-power,.sling-preview){display:none}
+.toy-sling .sling-preview{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.sling-shadow{stroke:#37261e65;stroke-width:5}
+.sling-path{stroke:#fffbcb;stroke-width:3;stroke-dasharray:1 8}
+.sling-zone{stroke:#fff8d1;stroke-width:2.5;fill:#80e0b584;stroke-dasharray:6 3;filter:drop-shadow(0 1px 2px #254a47c9)}
+.sling-impact,.sling-pocket{fill:#f9a754;stroke:#fff5cf;stroke-width:2.5}
+.sling-string{stroke:#ffda87;stroke-width:3.2;filter:drop-shadow(0 1px 1px #724118)}
+.toy-sling button,.toy-sling .sling-power{
+  display:flex;align-items:center;justify-content:center;position:absolute;
+  margin:0;color:#78452e;padding:0;border-radius:22px;
+  border:2px solid #fff5d6;background:linear-gradient(#fffcee,#ffe4b5);
+  font:750 13px/1.2 system-ui,"Microsoft Yahei",sans-serif;box-shadow:0 2px #b87347,0 4px 9px #63391533;
+}
+.toy-sling button{pointer-events:auto;touch-action:none;cursor:pointer}
+.toy-sling .sling-angle{
+  right:max(var(--edge,12px),env(safe-area-inset-right));bottom:max(calc(env(safe-area-inset-bottom) + 101px),15vh);
+  flex-direction:column;gap:2px;padding:6px 9px 7px;cursor:ns-resize;border-radius:25px 25px 22px 16px;
+}
+.toy-sling .sling-angle b{font-variant-numeric:tabular-nums}
+.sling-angle svg{width:44px;height:36px;overflow:visible}
+.toy-sling .sling-cancel{
+  border-style:dashed;background:#71462ede;color:#fff7df;min-height:44px;padding:4px 14px;
+  left:50%;bottom:var(--bottom,22px);transform:translateX(-50%);box-shadow:none;
+}
+.toy-sling.discard .sling-cancel{background:#bd5040}
+.toy-sling .sling-power{
+  top:0;left:0;padding:5px 10px;font-variant-numeric:tabular-nums;
+  color:#fff9df;background:#165753d9;box-shadow:none;border:1px solid #faffedcf;
+}
+body.sling-drawing :is(.fetch-footer,#yarnHint){visibility:hidden}
+body.sling-drawing #fetchGame{pointer-events:auto}
+body.sling-drawing #fetchGame .fetch-grip{opacity:0}
+.touch.index.playing-yarn #room #yarnHint{
+  text-align:center;white-space:normal;max-width:min(89vw,409px);
+}
+@media(max-height:480px){
+  .toy-sling .sling-angle{bottom:auto;top:45%;padding:4px 8px}
+}

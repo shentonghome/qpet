@@ -6,9 +6,11 @@ import locale from '../shared/locale.js';
 Object.assign(globalThis,{window:globalThis,document:{hidden:false},QPetCore:core,QPetHabitat:H,QPetLocale:locale,QPetPlatform:{night:()=>false}});
 const {Calls}=await import('../mobile/invitation.js');
 const {Journey}=await import('../mobile/journey.js');
+const {CompanyWalk}=await import('../mobile/companyWalk.js');
 const {House}=await import('../mobile/house.js');
 const {Supper}=await import('../mobile/supper.js');
 const {HomeLife}=await import('../mobile/homeLife.js');
+const {Ramble}=await import('../mobile/ramble.js');
 const at={x:0,z:.4},layout=H.fresh();
 let now=new Date(2026,11,23,12).getTime();
 const real=Date.now;
@@ -36,7 +38,7 @@ function room(breed='siamese',source){
     },
     events:(name,data)=>events.push({name,...data})
   });
-  h.life=new HomeLife(h);
+  h.life=new HomeLife(h);h.ramble=new Ramble(h,()=>.67);
   const frame=(dt=.04)=>{
     const before={...walk.at},mode=walk.sequence[0]?.mode;
     now+=Math.round(dt*1000);actor.mods.sleeping=state.sleeping;
@@ -120,6 +122,31 @@ try{
     assert.ok(h.goTo(toy,{swift:true,carry:true,onCancel:()=>cancelled++,onArrive:()=>delivered++}));
     finish();assert.equal(cancelled,1);assert.equal(delivered,1);
     assert.ok(H.gap(walk.at,toy)<.01);
+  }
+  for(const mode of ['occupied','incoming','perched','resting','dining']){
+    const {h,walk,finish,notices,layout}=room('british');
+    const other=new Journey(layout,.30);
+    const sofa=layout.items.find(f=>f.type==='sofa');
+    const at=mode==='perched'?sofa:mode==='incoming'?{x:-1.1,z:1.92}:end;
+    other.at={x:at.x,z:at.z,y:mode==='perched'?.52:0};
+    if(mode==='incoming')assert.ok(other.follow(end));
+    const company=h.company=new CompanyWalk(h);
+    company.menu={};company.update=()=>{};company.event=()=>{};company.finish=()=>{};
+    const partner={walk:other,at:other.at};
+    if(mode==='resting'||mode==='dining'){
+      partner.actor={action:mode==='resting'?'loaf':'stand',rig:{S:{dog:false}}};
+      if(mode==='dining')h.supper={table:{m:partner,site:{x:end.x+.44,z:end.z}},stop(){},update(){},seek(){}};
+    }
+    company.others=[partner];
+    company.supports=mode==='perched'?[sofa.id]:[];
+    assert.ok(mode==='perched'?h.invite(sofa):h.invite(null,end));
+    finish();
+    assert.ok(!walk.perch);
+    if(mode==='perched')assert.ok(H.gap(walk.at,sofa)<2);
+    else assert.ok(H.gap(walk.at,end)>.71&&H.gap(walk.at,end)<1.35,mode+' safe alternative');
+    if(mode==='resting'||mode==='dining')assert(!other.moving&&H.gap(other.at,end)<.01);
+    if(mode==='dining')assert(H.gap(walk.at,h.supper.table.site)>.42);
+    assert.ok(notices.every(v=>!v?.includes('路被挡')));
   }
   {
     const {h,walk,frame,finish,notices}=room('british');
@@ -253,14 +280,14 @@ for(const mode of ['offline','recent','waiting','long-gap']){
   const state=core.createState('siamese'),travel=[],pans=[];
   const actor={action:'loaf',mods:{},avatar:{dimensions:()=>({radius:.29})}};
   const house=Object.assign(Object.create(House.prototype),{
-    layout,enabled:true,age:0,observing:true,delay:.2,book:{},game:{},tools:{},
-    walk:{at:{...at},space:{radius:.29},heading:0},
+    layout:{...layout,moveIn:false},enabled:true,age:0,observing:true,delay:.2,book:{},game:{},tools:{},
+    walk:new Journey(layout,.29),
     ui:{stage:()=>true,free:()=>true,snapshot:()=>({state,config:{},llm})},
     api:{homeMind:()=>connected},calls:{animate(){}},
     world:{group:{visible:true},pan:(x,y)=>pans.push([x,y])},
     move:item=>travel.push(item.id)
   });
-  house.life=new HomeLife(house);
+  house.life=new HomeLife(house);house.ramble=new Ramble(house,()=>.73);
   const before=house.sense();
   for(let i=0;i<30;i++){
     house.pan(12,-3);

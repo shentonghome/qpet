@@ -6,7 +6,7 @@ const platform=(await import('../shared/platform.js')).default??globalThis.QPetP
 const prefs=platform.preferences({volume:100,quietNight:false});
 const surfaces=['wood','grass','stone','fabric','sand','tile','snow','damp'];
 const jobs=['build','store','turn','paint','finish','plant','water','harvest','weave','cook','wear','serve','bounce',
-  'throw','disc','chirpToy','fetchDrop'];
+  'throw','disc','chirpToy','fetchDrop','riverCast','riverReel','riverSplash','paperFly','paperTap'];
 function meter(samples,trim=1){
   let peak=0,sum=0,edge=0,prev=0;
   for(const x of samples){

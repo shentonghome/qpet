@@ -56,8 +56,13 @@ export function advanceAway(walk,actor,seconds){
       if(d>distance){
         at.x+=(step.to.x-at.x)*distance/d;
         at.z+=(step.to.z-at.z)*distance/d;
+        if(step.stair){
+          delete at.deck;
+          Object.assign(at,H.blueprint.onFlight(walk.space.layout.plan,at));
+        }
         return;
       }
+      if(step.stair){delete at.stair;delete at.deck;}
       Object.assign(at,step.to);
     }else if(step.mode==='leap'){
       // An off-screen hop takes the same curve as a live one. At most one
@@ -137,7 +142,7 @@ function continueGoal(h,actor,s,goal,seconds,savedAt,order){
       near=true;
     }
   }
-  const point=item?null:{x:goal.x,z:goal.z,face:goal.face};
+  const point=item?null:{x:goal.x,z:goal.z,face:goal.face,...(goal.deck?{deck:1}:{})};
   const options={near,swift:goal.swift,slow:s.sick||s.stats.energy<28,resuming:true};
   const live=seconds<12;
   // Older trips complete only the physical movement. The current state

@@ -146,7 +146,25 @@ app.whenReady().then(async()=>{
   });
   const js=(code)=>wc.executeJavaScript(code,true);
   const api=expr=>js('window.qpet.'+expr);
-  const click=sel=>js('document.querySelector('+JSON.stringify(sel)+')?.click()');
+  const click=async sel=>{
+    if(['#seedBox','#furnish','#roomFriends'].includes(sel)&&
+      await js("document.body.classList.contains('in-world')&&document.querySelector('#houseTools "+sel+"')&&!document.querySelector('#placeSheet:not([hidden])')")){
+      await click('#places');
+      await until("document.querySelector('#houseTools "+sel+"')?.getClientRects().length");
+    }
+    return js('document.querySelector('+JSON.stringify(sel)+')?.click()');
+  };
+  async function firstHome(){
+    const before=await api('homeLayout()');
+    if(!before.moveIn)return;
+    await until("document.querySelector('#moveIn[open] #moveInConfirm')");
+    assert.ok(await js("document.querySelector('#moveIn canvas')?.width>0"));
+    await snap('move-in');
+    await click('#moveInConfirm');
+    await until("!document.querySelector('#moveIn[open]')");
+    assert.ok(!(await api('homeLayout()')).moveIn);
+    await wait(350);
+  }
   async function until(code,retries=80) {
     for(let n=0;n<retries;n++){
       if(await js('!!('+code+')')) return;
@@ -290,6 +308,7 @@ app.whenReady().then(async()=>{
   const choose=id=>click('[data-choose="'+id+'"]');
   await click('#worldMode');
   await until("document.body.classList.contains('in-world')");
+  await firstHome();
   await click('#roomFriends');
   await until("document.querySelectorAll('#visitCards .visit-list article').length===14");
   await snap('visitor-list');
@@ -333,6 +352,35 @@ app.whenReady().then(async()=>{
   await checkStrip();
   const [px,py]=await middle('#roomProfile');
   assert.ok(Math.abs(px-195)<2 && py>700,'portrait is in the thumb area');
+  await touch('Start',[px,py]);await wait(590);
+  await until("document.querySelector('#radialMenu .radial-item')?.getClientRects().length");
+  await touch('End');
+  assert.ok(await js("document.querySelector('#roomProfile').getAttribute('aria-expanded')!=='true'"));
+  await js("window.QPetSurface.back()");
+  await until("!document.querySelector('#radialMenu .radial-item')?.getClientRects().length");
+  await tap('#viewModes');
+  await until("!document.querySelector('#viewSheet').hidden");
+  await wait(260);await tap('#seeEyes');
+  await until("!document.querySelector('#travelView').hidden");
+  await snap('through-the-eyes');
+  await tap('#leaveView');
+  await tap('#viewModes');await wait(245);
+  await tap('#flyPlane');
+  await until("!document.querySelector('#travelView').hidden");
+  await wait(320);await snap('folded-letter');
+  await js("window.QPetSurface.back()");
+  await until("document.querySelector('#travelView').hidden");
+  if(await js("document.querySelector('#room').classList.contains('little-world')")){
+    await tap('#cameraMode');await until("document.querySelector('#cameraPostcard').getClientRects().length");
+    for(const key of ['season','roof']){
+      await tap('#cameraPostcard');await wait(375);
+      assert.equal(await js("document.querySelector('#cameraPostcard').getAttribute('aria-pressed')"),'true');
+      assert.ok(await js("document.querySelector('#toast').getBoundingClientRect().height<88"));
+      await snap('postcard-'+key);
+    }
+    await tap('#cameraExit');
+    await until("document.querySelector('#viewfinder').hidden");
+  }
   const stats=await api('getState()');
   await tap('#roomProfile');
   const hudOpen="document.querySelector('#roomProfile').getAttribute('aria-expanded')==='true' && !!document.querySelector('#hud:not(.hidden)')";
@@ -776,6 +824,7 @@ app.whenReady().then(async()=>{
   // actual furniture and the room picker, even while the visitor is nearby.
   await click('#worldMode');
   await until("document.body.classList.contains('in-world')");
+  await firstHome();
   await wait(580);
   await click('#places');
   await until("document.querySelector('#placeSheet:not([hidden]) [data-visit]')");
@@ -1141,6 +1190,7 @@ app.whenReady().then(async()=>{
   await pinchToOverlay(true);
   await click('#worldMode');
   await until("document.body.classList.contains('in-world')");
+  await firstHome();
   assert.equal(await nestImage(),'none');
   // A new room can take a frame to appear on Android. Its night fallback
   // should use the same neutral shadows as the 3D scene.

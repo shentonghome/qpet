@@ -1,9 +1,11 @@
 import * as T from '../renderer/three.js';
 import {lightVolumes,volumeShadow} from '../renderer/windowLight.js';
+import {floorMirror,mirrorInputs} from './reflection.js';
+import {veilShader,cutawayInputs} from './cutaway.js';
 
 // Tileable relief maps. Furniture can mix a varnished foot, a fabric
 // seat and a brass button in the same geometry, using a byte per vertex.
-export const finish=Object.freeze({matte:0,wood:1,cloth:2,fabric:2,glaze:3,ceramic:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20,slate:21,curtain:22,pane:23,powder:24});
+export const finish=Object.freeze({matte:0,wood:1,cloth:2,fabric:2,glaze:3,ceramic:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20,slate:21,curtain:22,pane:23,powder:24,crossPlank:25});
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const value=value=>({value});
 function relief(name){
@@ -73,7 +75,7 @@ void main(){
     }
   #endif
   if(finish==16.){
-    vec2 tex=(world.xz+vec2(8.4,7.6))/18.4;
+    vec2 tex=(world.xz+vec2(8.4,7.6))/vec2(18.4,29.2);
     float mask=texture2D(shade,clamp(tex,0.,1.)).g;
     float lengthen=smoothstep(-.012,.125,position.y);
     vec2 delta=world.xz-home.xz;
@@ -119,6 +121,8 @@ uniform sampler2D glaze;
 uniform sampler2D grass;
 uniform sampler2D shade;
 uniform sampler2D sunDepth;
+uniform sampler2D lampDepth;
+uniform vec4 lampInfo,wind;
 uniform mat4 toSun;
 uniform float sunTexel;
 uniform vec4 climate;
@@ -141,11 +145,13 @@ uniform float sun;
 uniform float quality;
 uniform float time;
 uniform float placed;
-uniform float season,scaleDetail;
+uniform float season,scaleDetail,gridPitch;
 uniform float visitors;
 uniform vec4 bodies[6];
 uniform vec3 coats[6];
 ${volumeShadow}
+${floorMirror}
+${veilShader}
 
 vec3 pattern(sampler2D tex,vec2 uv){
   vec3 m=texture2D(tex,uv).rgb;
@@ -154,6 +160,11 @@ vec3 pattern(sampler2D tex,vec2 uv){
 float sunlight(vec3 point,vec3 n){
   vec3 proj=(toSun*vec4(point+n*.012,1.)).xyz*.5+.5;
   if(max(abs(proj.x-.5),abs(proj.y-.5))>.49)return 1.;
+  float canopy=smoothstep(5.78,8.39,abs(point.x))*smoothstep(3.,4.,point.z);
+  if(canopy>.001){
+    float wave=sin(1.45*time+.84*point.x+.61*point.z)+.47*cos(.983*time-.49*point.z);
+    proj.xy+=canopy*wind.xy*wave*.00238*wind.z;
+  }
   float shadeSum=0.;
   bool broad=quality>2.5;
   for(int i=0;i<9;i++){
@@ -165,9 +176,23 @@ float sunlight(vec3 point,vec3 n){
     #else
       float z=texture2D(sunDepth,proj.xy+jitter*sunTexel*1.21).r;
     #endif
-    shadeSum+=smoothstep(-.00072,.00072,proj.z-z-.00047);
+    float bias=.00015+sunTexel*mix(.41,1.,1.-abs(n.y));
+    shadeSum+=smoothstep(-.00028,.00028,proj.z-z-bias);
   }
   return 1.-shadeSum/(broad?9.:4.);
+}
+float lamplight(vec3 delta,int lamp){
+  if(lampInfo.w<=.0||delta.y<=.079)return 1.;
+  vec2 local=vec2(delta.x,-delta.z)*(lampInfo.x/delta.y);
+  float edge=max(abs(local.x),abs(local.y));
+  if(edge>=.49)return 1.;
+  vec2 uv=(local+.5+vec2(mod(float(lamp),2.),floor(float(lamp)*.5)))*.5;
+  vec2 s=vec2(.91,-.91)*lampInfo.w;
+  vec4 depth=vec4(texture2D(lampDepth,uv-s.xx).r,texture2D(lampDepth,uv+s.xx).r,
+    texture2D(lampDepth,uv-s).r,texture2D(lampDepth,uv+s).r);
+  float base=lampInfo.y+lampInfo.z/delta.y;
+  float block=dot(smoothstep(vec4(.00054),vec4(.00262),base-depth),vec4(.25));
+  return 1.-.803*block*(1.-smoothstep(.391,.49,edge));
 }
 float softrect(float x,float edge,float blur){
   return 1.-smoothstep(edge-blur,edge+blur,abs(x));
@@ -180,6 +205,7 @@ vec3 polish(vec3 p,vec3 ray,float blur,float inside){
   if(inside>.5){
     vec2 t=(vec2(8.4,5.6)-sign(ray.xz)*(p.xz+vec2(0.,2.)))/max(abs(ray.xz),vec2(.00001));
     vec3 hit=p+ray*min(t.x,t.y);
+    hit.y-=3.*step(2.98,p.y);
     float a=abs(hit.x);
     float pane=t.x<t.y?min(abs(hit.z-1.456),min(abs(hit.z+1.91),abs(hit.z+5.18))):
       hit.z>0.?min(abs(a-3.26),abs(a-6.53)):min(abs(a-3.79),abs(a-6.69));
@@ -208,11 +234,11 @@ vec3 polish(vec3 p,vec3 ray,float blur,float inside){
       if(float(i)>=visitors)break;
       vec3 v=bodies[i].xyz-p;
       float t=dot(v,ray);
-      if(t<.01||t>2.45)continue;
+      if(t<.01||t>4.5)continue;
       float d2=max(0.,dot(v,v)-t*t);
       float r=bodies[i].w+.064*blur;
       float mask=1.-smoothstep(r*r*.56,(r+blur*.57)*(r+blur*.57),d2);
-      art=mix(art,coats[i]*(.24+.52*sun),mask*.91);
+      art=mix(art,coats[i]*(.24+.52*sun),mask*.91*(1.-smoothstep(1.92,4.5,t)));
     }
   }
   return art;
@@ -222,6 +248,11 @@ void main(){
     float cut=(world.z+8.9)*.068+.0016*abs(world.x);
     if(cut>unfold)discard;
   #endif
+  float cover=veilAt(world,cameraPosition*meter+home);
+  if(veilMode>.5){
+    if(veilMode<1.5&&cover>.14)discard;
+    if(veilMode>1.5&&cover<.001)discard;
+  }
   vec3 n=normalize(norm);
   vec3 a=abs(localNorm);
   bool top=a.y>=a.x&&a.y>=a.z;
@@ -232,14 +263,23 @@ void main(){
   float spec=.015,shine=19.,fiber=0.;
   float strength=.26,contrast=.43;
   float id=floor(fabric+.5);
+  bool across=id==25.;
+  if(across){
+    id=19.;
+    if(top){uv=uv.yx;u=tangentZ;v=tangentX;}
+  }
+  vec2 boards=local.xz+vec2(8.4,7.6);
+  if(across)boards=boards.yx;
+  float plankHeight=gridPitch>0.?gridPitch:.32;
+  if(id==19.)boards.x+=(gridPitch>0.?gridPitch:-.53)*mod(floor(boards.y/plankHeight),3.);
   if(id==24.&&world.z<3.884)discard;
   vec3 data=vec3(0.);
   if(id==1.||id==14.||id==19.){
     vec2 grainUV=uv*vec2(.673,.98);
     // Offset each cut board independently, with the stagger from floors().
     if(id==19.){
-      float row=floor((local.z+7.6)/.32);
-      float col=floor((local.x+8.4-.53*mod(row,3.))/1.6);
+      float row=floor(boards.y/plankHeight);
+      float col=floor(boards.x/1.6);
       grainUV+=row*vec2(.247,.123)+col*vec2(.189,.367);
     }
     if(id==14.)grainUV=grainUV.yx;
@@ -325,10 +365,10 @@ void main(){
     // Round over only the last few millimetres. Fade out subpixel relief
     // in the overview so a camera move cannot make grout or joints flicker.
     bool tile=id==20.;
-    vec2 pitch=tile?vec2(6.1/13.,.45):vec2(1.6,.32);
-    vec2 grid=local.xz+vec2(tile?-2.3:8.4,7.6);
-    if(!tile)grid.x-=.53*mod(floor(grid.y/.32),3.);
+    vec2 pitch=tile?(gridPitch>0.?vec2(gridPitch):vec2(6.1/13.,.45)):vec2(1.6,plankHeight);
+    vec2 grid=tile&&gridPitch<=0.?local.xz+vec2(-2.3,7.6):boards;
     vec2 cell=fract(grid/pitch)-.5;
+    if(across){cell=cell.yx;pitch=pitch.yx;}
     vec2 edge=(.5-abs(cell))*pitch;
     vec2 pixel=fwidth(local.xz);
     vec2 slope=(1.-smoothstep(vec2(.002),vec2(tile?.015:.009),edge))*
@@ -351,10 +391,11 @@ void main(){
   float direct=1.,shadow=0.,sunbeam=0.,puddle=0.,rippleEdge=0.;
   vec3 tintSky=sky;
   if(placed>.5){
-    vec2 s=(world.xz+vec2(8.4,7.6))/18.4;
+    vec2 s=(world.xz+vec2(8.4,7.6))/vec2(18.4,29.2);
     vec3 stamps=texture2D(shade,clamp(s,0.,1.)).rgb;
-    float inYard=1.-smoothstep(.0,.43,max(abs(world.x)-8.43,abs(world.z-1.6)-9.22));
-    shadow=stamps.r*inYard;
+    float inYard=1.-smoothstep(.0,.43,max(abs(world.x)-8.43,abs(world.z-7.)-14.62));
+    bool upper=world.y>=2.965&&indoors>.52;
+    shadow=(upper?stamps.g:stamps.r)*inYard;
     if(sunTexel>0.)direct=sunlight(world,n);
     else{
       vec2 q=world.xz+vec2(.36,1.)*(world.y-.05);
@@ -371,12 +412,12 @@ void main(){
     float night=1.-smoothstep(.1,.31,sun);
     vec3 bounce=mix(vec3(.086,.047,.026),vec3(.144,.174,.192),.5+.5*n.y);
     vec3 indoorSky=mix(sky,vec3(dot(sky,vec3(.21,.72,.07))),.82*night);
-    tintSky=mix(indoorSky,sky,air)*(vec3(.484,.45,.438)+bounce+.076*air);
+    tintSky=mix(indoorSky,sky,air)*(vec3(.484,.45,.438)+bounce+.076*air+.13*sun*indoors);
     tintSky+=indoors*night*vec3(.079,.061,.04);
     tintSky+=sunbeam*mix(vec3(.698,.47,.236),vec3(.679,.534,.334),air);
     tintSky+=.109*max(0.,n.z)+.042*side;
     tintSky*=1.-air*night*vec3(.56,.39,.18);
-    tintSky*=1.-shadow*(1.-smoothstep(.035,.56,world.y))*.7;
+    tintSky*=1.-shadow*(1.-smoothstep(.035,.56,upper?world.y-3.:world.y))*.7;
     #ifdef HOUSE_SHELL
       air=1.;
     #endif
@@ -451,6 +492,17 @@ void main(){
       if(fall<=0.)continue;
       float flame=i==0?fire*(1.+.073*sin(time*6.5)+.048*sin(time*9.8)):.86-.42*sun;
       vec3 dir=normalize(delta+vec3(.0001));
+      float mask=lamplight(delta,i);
+      if(quality>1.){
+        float occlusion=0.;
+        for(int j=0;j<6;j++){
+          if(float(j)>=visitors)break;
+          vec3 v=bodies[j].xyz-world;
+          if(dot(v,v)<min(2.83,d))occlusion=max(occlusion,penumbra(v,bodies[j].w,dir));
+        }
+        mask*=1.-.78*occlusion;
+      }
+      flame*=mask;
       float k=fall*fall*flame*(.134+.88*max(0.,dot(n,dir)));
       vec3 bulb=i==0?vec3(.698,.235,.045):vec3(.666,.384,.141);
       diffuse+=k*bulb*(.178+tint);
@@ -464,19 +516,22 @@ void main(){
     vec3 reflected=mix(vec3(.29,.165,.104),vec3(.432,.638,.882),horizon)*sky;
     reflected+=vec3(.77,.71,.56)*stripe*(.2+.8*max(0.,r.y))*(.19+.81*sun);
     if(id==5.){
-      if(placed>.5&&scaleDetail>.2&&quality>1.)reflected=mix(reflected,polish(world,r,.064,indoors),.55);
+      if(placed>.5&&quality>1.)reflected=mix(reflected,polish(world,r,.064,indoors),.38+.17*scaleDetail);
       diffuse=diffuse*.55+reflected*tint*(.643+.54*rim);
     }else diffuse=mix(diffuse,reflected,id==15.?.59:.032+.19*rim);
   }
   diffuse+=(.23+.89*sun*direct)*vec3(1.,.936,.853)*gleam;
-  if(placed>.5&&top&&(id==6.||id==19.||id==20.||puddle>.01)){
-    float wax=id==19.?.047+.135*rim:id==20.?.095+.271*rim:id==6.?.255+.554*rim:puddle*(.53+.32*rim);
-    if(scaleDetail>.005&&quality>.5){
-      float rough=id==19.?.153:id==20.?.093:.058;
-      vec3 r=reflect(-eye,normalize(mix(vec3(0.,1.,0.),n,id==6.?.72:puddle>.01?.09+.33*rippleEdge:.44)));
-      vec3 reflected=polish(world,r,rough,indoors);
-      diffuse=mix(diffuse,reflected,scaleDetail*wax);
-    }
+  if(placed>.5&&top&&n.y>.23&&(id==6.||id==19.||id==20.||puddle>.001)){
+    // Distant varnish keeps its environment and Fresnel response even
+    // after the projected reflection has faded below a few pixels.
+    float wax=id==19.?.094+.162*rim:id==20.?.158+.286*rim:id==6.?.265+.554*rim:puddle*(.53+.32*rim);
+    float rough=id==19.?.69:id==20.?.39:.255;
+    vec3 rn=normalize(mix(vec3(0.,1.,0.),n,id==6.?.72:puddle>.001?.09+.33*rippleEdge:.28));
+    vec3 r=reflect(-eye,rn);
+    vec3 reflected=polish(world,r,rough*.218,indoors);
+    vec4 captured=floorEcho(world,rn.xz*(id==6.?.061:.035),rough);
+    reflected=mix(reflected,captured.rgb,captured.a*.936);
+    diffuse=mix(diffuse,reflected,wax*(.74+.26*scaleDetail));
     if(id==6.)diffuse+=sky*vec3(.019,.066,.082);
   }
   if(id==7.)diffuse=mix(tint*.081,tint*(1.29+.115*sin(6.*time))+vec3(.19,.069,.015),fire);
@@ -510,7 +565,7 @@ void main(){
   if(placed>.5){
     // Every pet, including one resting on a bed, can cast onto the
     // furniture, another pet, a wall or a patch of lawn below it.
-    if(world.y<1.93){
+    if(world.y<4.93){
       float block=0.;
       for(int i=0;i<6;i++){
         if(float(i)>=visitors)break;
@@ -519,12 +574,13 @@ void main(){
       }
       diffuse*=1.-block*(.139+.34*direct*sun*side);
     }
-    float border=max(abs(world.x)-8.61,abs(world.z-1.6)-9.41);
+    float border=max(abs(world.x)-8.61,abs(world.z-7.)-14.81);
     float haze=smoothstep(.0,9.,border)*(.275+.21*max(climate.z,climate.w));
     vec3 horizon=mix(vec3(.075,.19,.235),vec3(.685,.751,.8),smoothstep(.1,.31,sun));
     diffuse=mix(diffuse,horizon*sky,haze);
   }
-  gl_FragColor=vec4(diffuse,1.);
+  float opacity=smoothstep(.001,.138,cover)*(1.-smoothstep(.142,.96,cover)*.932);
+  gl_FragColor=vec4(diffuse,veilMode>1.5?opacity:1.);
   #include <colorspace_fragment>
 }`;
 // A shallow curved sheet inside a brick firebox. The bright cores share
@@ -591,15 +647,16 @@ export function finishMaterial(){
   base.needsUpdate=true;
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,toneMapped:false,vertexColors:true,
     uniforms:{
-      ...lightVolumes(),
+      ...lightVolumes(),...mirrorInputs(),...cutawayInputs(),
       limestone:value(maps[4]),boucle:value(maps[5]),oak:value(maps[0]),linen:value(maps[1]),glaze:value(maps[2]),grass:value(maps[3]),shade:value(base),
       quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),season:value(0),
-      scaleDetail:value(1),seatMarks:value([new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]),
+      scaleDetail:value(1),gridPitch:value(0),seatMarks:value([new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]),
       feet:value(Array.from({length:4},()=>vector(0,-200,0))),contact:value(vector(1,0,0)),trunk:value(vector()),cheek:value(vector()),
       climate:value(new T.Vector4(-.31,1,0,0)),dent:value(new T.Vector4(0,0,0,0)),
       wind:value(new T.Vector4(1,0,.16,1)),drift:value(new T.Vector4(0,0,0,0)),fall:value(new T.Vector4(0,0,0,0)),
       unfold:value(0),uncovered:value(0),fire:value(1),
       toSun:value(new T.Matrix4()),sunDepth:value(null),sunTexel:value(0),
+      lampDepth:value(null),lampInfo:value(new T.Vector4(0,0,0,0)),
       sky:value(new T.Color(0xffffff)),home:value(vector()),
       emitters:value(Array.from({length:4},()=>vector(0,-200,0)))
     }});
@@ -609,24 +666,26 @@ export function finishMaterial(){
   return m;
 }
 
-// Paint a metre-aligned mask only when the layout changes. This gives the
-// same contact and cast shadows in an overview without a second scene pass.
+// A contact mask in metres. Only ambient contact belongs here. Real
+// directional shadows come from the depth view, including the spaces
+// between the legs of a table and the seat of a raised sofa.
 export function castShadows(mats,layout){
   const H=globalThis.QPetHabitat,u=mats.china.uniforms;
   u.placed.value=1;
+  u.gridPitch.value=layout.plan?H.blueprint.pitch:0;
   const emitter=u.emitters.value;
   emitter.forEach(e=>e.set(0,-200,0));
   let lamp=1;
   for(const f of layout.items){
     if(f.type==='hearth'){
-      const p=H.local(f,0,.39);emitter[0].set(p.x,.47,p.z);
+      const p=H.local(f,0,.39);emitter[0].set(p.x,(H.baseY?.(f)||0)+.47,p.z);
     }else if((f.type==='lamp'||f.type==='blossom')&&lamp<4)
-      emitter[lamp++].set(f.x,(f.y||0)+(f.type==='lamp'?1.26:.336),f.z);
+      emitter[lamp++].set(f.x,(H.baseY?.(f)||0)+(f.y||0)+(f.type==='lamp'?1.26:.336),f.z);
   }
   // A warm night-light is sewn into the headboard. Explicit lamps win.
   for(const f of layout.items)if(f.type==='bed'&&lamp<4){
     const p=H.local(f,0,-.575);
-    emitter[lamp++].set(p.x,1.10,p.z);
+    emitter[lamp++].set(p.x,(H.baseY?.(f)||0)+1.10,p.z);
   }
   if(typeof document==='undefined')return;
   if(!u.shade.value.isCanvasTexture){
@@ -638,39 +697,57 @@ export function castShadows(mats,layout){
   }
   const ctx=u.shade.value.image.getContext('2d');
   ctx.resetTransform();ctx.fillStyle='#000';ctx.fillRect(0,0,512,512);
-  ctx.scale(512/18.4,512/18.4);ctx.translate(8.4,7.6);
-  function paint(r,h,q=0){
-    const d=Math.hypot(r.w,r.d);
-    if(!d)return;
-    // Several soft offsets give a penumbra that widens with height.
-    for(let i=0;i<6;i++){
-      const t=(i+.5)/6,b=.04+t*.063;
-      ctx.fillStyle='rgba(255,255,0,'+(.124-.067*t)+')';
+  ctx.scale(512/18.4,512/29.2);ctx.translate(8.4,7.6);
+  function paint(r,width=.13,q=0,strength=.083,upper=false){
+    if(!r.w||!r.d)return;
+    ctx.save();ctx.translate(r.x,r.z);ctx.rotate(-q*Math.PI/2);
+    for(let i=0;i<4;i++){
+      const t=(i+.5)/4,b=t*width;
+      const ink=upper?'rgba(0,255,0,':r.z>3.6?'rgba(255,255,0,':'rgba(255,0,0,';
+      ctx.fillStyle=ink+strength*(1.-t*.65)+')';
       ctx.beginPath();
-      ctx.save();ctx.translate(r.x+t*h*.32,r.z-t*h*.23);ctx.rotate(-q*Math.PI/2);
-      ctx.roundRect(-r.w*.5-b,-r.d*.5-b,r.w+2*b,r.d+2*b,.099+t*.072);ctx.restore();
+      ctx.roundRect(-r.w*.5-b,-r.d*.5-b,r.w+2*b,r.d+2*b,.026+t*width);
       ctx.fill();
     }
+    ctx.restore();
   }
-  for(const f of layout.items)if(H.solid(f)){
-    const spec=H.catalog[f.type];
-    paint({x:f.x,z:f.z,w:spec.w,d:spec.d},spec.h,f.q);
+  // Furniture already carries its own contact decals at the feet. Do
+  // not stamp an additional dark rectangle the size of its tabletop.
+  for(const w of H.wallsFor?.(layout)||H.walls)paint(w,.18);
+  // Solid plinths need contact along the entire edge. Legs retain their
+  // own circular occlusion instead of a stamp the size of the table.
+  for(const item of layout.items){
+    if(item.deck||item.on||!['fridge','pantry','hearth','windowseat'].includes(item.type))continue;
+    const {w,d}=H.catalog[item.type];
+    paint({x:item.x,z:item.z,w:w-.023,d:d-.039},.153,item.q,.206);
   }
-  for(const w of H.walls)paint(w,.94);
-  if(H.plots)for(const r of H.plots)paint(r,.25);
-  for(const m of H.landmarks)paint(m,2.15);
+  if(H.plots)for(const r of H.plots)paint(r,.07);
+  for(const m of H.landmarks)paint(m,.22);
   // Green is a separate grass exclusion mask. Use additive blending so
   // placing a rug never erases the contact shadows in the red channel.
   ctx.globalCompositeOperation='lighter';ctx.fillStyle='#0f0';
+  if(layout.plan?.stairs){
+    for(const w of H.wallsFor(layout,1))paint(w,.146,0,.071,true);
+    for(const item of layout.items){
+      if(!item.deck||item.on||!['fridge','pantry','hearth','windowseat'].includes(item.type))continue;
+      const {w,d}=H.catalog[item.type];
+      paint({x:item.x,z:item.z,w:w-.023,d:d-.039},.153,item.q,.136,true);
+    }
+  }
   const covered=new Map();
+  // Green belongs to the upper room indoors, and to grass outdoors.
+  // A ground-floor rug or bookcase near the door must not leave its
+  // footprint in the bedroom directly overhead.
+  ctx.save();ctx.beginPath();ctx.rect(-8.4,3.6,18.4,18);ctx.clip();
   for(const item of layout.items){
-    if(item.z<2.56)continue;
+    if(item.z<2.56||item.deck)continue;
     const b=H.catalog[item.type];
     if(item.z>3.66&&H.solid(item)&&b.w>.56)covered.set(item.id,{...item});
     ctx.beginPath();
     ctx.save();ctx.translate(item.x,item.z);ctx.rotate(-item.q*Math.PI/2);
     ctx.roundRect(-b.w*.5-.02,-b.d*.5-.02,b.w+.04,b.d+.04,.064);ctx.fill();ctx.restore();
   }
+  ctx.restore();
   // Blue stores soft shelter footprints. A bench moved after snowfall
   // leaves a fading impression on this lawn, never in another dwelling.
   const now=u.time.value;

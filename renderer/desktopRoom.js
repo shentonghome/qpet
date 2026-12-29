@@ -4,7 +4,7 @@ window.QPetLocale.register(`
 最小化|Minimize|最小化|최소화|Minimizar|Réduire
 关闭小小世界，回到桌面|Close Little World and return to the desktop|小さな世界を閉じてデスクトップに戻る|작은 세계를 닫고 바탕화면으로 돌아가기|Cerrar Pequeño mundo y volver al escritorio|Fermer Petit monde et retourner au bureau
 拖动窗口|Drag to move|ドラッグで移動|끌어서 이동|Arrastra para mover|Glisser pour déplacer
-鼠标拖动旋转 · 滚轮缩放 · 中键平移|Drag to rotate · Scroll to zoom · Middle-drag to pan|ドラッグで回転 · ホイールでズーム · 中ボタンで移動|드래그로 회전 · 휠로 확대 · 가운데 버튼으로 이동|Arrastra para girar · Rueda para ampliar · Botón central para desplazar|Glisser pour pivoter · Molette pour zoomer · Clic central pour déplacer
+左键旋转 · 右键平移 · 滚轮缩放|Left drag to orbit · Right drag to pan · Wheel to zoom|左ドラッグで回転 · 右ドラッグで移動 · ホイールでズーム|왼쪽 회전 · 오른쪽 이동 · 휠 확대|Izquierdo para girar · Derecho para mover · Rueda para ampliar|Clic gauche pour tourner · Droit pour déplacer · Molette pour zoomer
 `);
 
 // Keep navigation separate from the room HUD. Use a constrained drag
@@ -28,7 +28,7 @@ function titleBar(room){
     const {t}=window.qpetI18n;
     const labels={minimize:'最小化',close:'关闭小小世界，回到桌面'};
     grip.querySelector('span').textContent='QPet · '+t('小小世界');
-    grip.title=t('拖动窗口')+'\n'+t('鼠标拖动旋转 · 滚轮缩放 · 中键平移');
+    grip.title=t('拖动窗口')+'\n'+t('左键旋转 · 右键平移 · 滚轮缩放');
     for(const b of bar.querySelectorAll('button')){
       const op=b.dataset.command;
       b.title=t(labels[op]);b.setAttribute('aria-label',b.title);
@@ -137,7 +137,7 @@ export class DesktopRoom {
   report(){
     if(!this.active||!this.house)return;
     const {walk,busy}=this.house;
-    const {x,z}=walk.at,perch=walk.perch?.id||null,now=performance.now();
+    const {x,z,deck=0}=walk.at,perch=walk.perch?.id||null,now=performance.now();
     const old=this.last,story=this.house.life.story?.id;
     const cue=this.house.life.cue;
     // Poll settled guests at 2 Hz; the render loop must not serialize arrays every frame.
@@ -146,9 +146,9 @@ export class DesktopRoom {
       this.scene=this.house.liveScene?.();
       this.sceneKey=JSON.stringify(this.scene);
     }
-    if(old&&old.sceneKey===this.sceneKey&&old.occupied===busy&&old.perch===perch&&old.story===story&&old.cue===cue&&
+    if(old&&old.deck===deck&&old.sceneKey===this.sceneKey&&old.occupied===busy&&old.perch===perch&&old.story===story&&old.cue===cue&&
       (now-old.at<500||Math.hypot(old.x-x,old.z-z)<.04))return;
-    const sample={x,z,perch,occupied:busy,story,scene:this.scene,sound:old?.cue!==cue?this.house.life.sound:undefined};
+    const sample={x,z,deck,perch,occupied:busy,story,scene:this.scene,sound:old?.cue!==cue?this.house.life.sound:undefined};
     this.last={...sample,at:now,cue,sceneKey:this.sceneKey};
     this.send('report',sample);
   }
@@ -163,6 +163,7 @@ export class DesktopRoom {
         return !!(llm?.ready&&!llm.lastError);
       },
       homeLayout:()=>structuredClone(this.data.habitat),
+      otherHome:()=>this.data.otherHabitat,
       household:()=>this.data.household?.[this.data.habitat.kind],
       company:()=>this.send('company'),
       social:value=>this.send('social',{value}),

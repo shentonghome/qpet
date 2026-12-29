@@ -16,6 +16,7 @@ let cancelDictation;
 import { Parcel } from './parcel.js';
 import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
+import {Shortcuts} from './shortcuts.js';
 import { Handoff, greetingKind } from './handoff.js';
 import {stroke} from './strokes.js';
 import { contactAt } from './contact.js';
@@ -287,17 +288,19 @@ const budget=new FrameBudget();
 let firstFrame = true;
 let screenShadow = null;
 let scene = null;
-let yarn = null,roomUi,desktopRoom,worldGeneration=0;
+let yarn = null,roomUi,desktopRoom,worldGeneration=0,shortcuts;
 let skySample;
 function worldSky(){
   const h=yarn||desktopRoom?.house;
   const home=h?.api?.household?.(),view=undefined;
   const now=Date.now();
-  if(skySample?.cfg===config&&skySample.view===view&&skySample.fire===home?.fireLit&&
-      skySample.open===home?.windowOpen&&now-skySample.time>=0&&now-skySample.time<1250)return skySample.data;
-  const data=window.QPetSeasons.scene(config,home,view,now);
+  const lapse=!!h?.navigator?.lapsing;
+  if(skySample?.cfg===config&&skySample.lapse===lapse&&skySample.view===view&&skySample.fire===home?.fireLit&&
+      skySample.open===home?.windowOpen&&now-skySample.time>=0&&now-skySample.time<(lapse?32:h?.enabled?300:1250))return skySample.data;
+  const presented=lapse?h.navigator.timeFrame(config,now):null;
+  const data=window.QPetSeasons.scene(presented||config,home,view,now);
   if(h?.layout&&!h.layout.items.some(item=>item.type==='hearth'))data.fireLit=false;
-  skySample={cfg:config,view,fire:home?.fireLit,open:home?.windowOpen,time:now,data};
+  skySample={cfg:config,view,lapse,fire:home?.fireLit,open:home?.windowOpen,time:now,data};
   return data;
 }
 // The normal desktop pet never pays to build or render a house. The
@@ -847,7 +850,7 @@ function loadPet(breedId, changed = false) {
     // One deterministic grooming pass. Changing quality only selects more
     // interleaved locks, including while a paw or ear is being touched.
     const density=config?.capabilities?.touch ? .213 : .342;
-    const next=buildPet(breedId,density,state?.outfit);
+    const next=shortcuts?.take(breedId,state?.outfit)||buildPet(breedId,density,state?.outfit);
     if (prefs.scenery) preparePlace(breedId);
     orbit.reset();
     const actor = new PetAnimator(next.rig, next);
@@ -870,7 +873,7 @@ function loadPet(breedId, changed = false) {
     hideToolFx();
     props?.dispose();
     props = new Accessories(scene, next.species === 'dog');
-    if (changed && pet && pet.breed !== breedId) {
+    if (changed && pet && pet.breed !== breedId && !yarn?.inRoom) {
       const quiet=state.sleeping||state.sick||state.stats.energy<24||animator.mods.sleeping||
         animator.mods.energy<24||state.preferences?.quiet;
       const greeting=greetingKind(pet,next,Math.random(),state.friends?.[pet.breed],quiet);
@@ -1634,6 +1637,7 @@ async function openRadialMenu(press) {
   onResize();
   const rm = $('#radialMenu');
   rm.style.setProperty('--menu-scale', scale);
+  rm.style.top=press.nearThumb?Math.max((innerHeight-296)/2,innerHeight-148*(1+scale)-Math.max(35,innerHeight*.09))+'px':'';
   rm.innerHTML = `<header><img alt=""><strong translate="no"></strong><small>滑到外圈 · 松开选择</small></header>`;
   rm.querySelector('strong').textContent = state.pet.name;
   rm.querySelector('img').src = './portraits/' + state.pet.breed + '.webp';
@@ -1649,6 +1653,7 @@ async function openRadialMenu(press) {
       : [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
     ['nook', '小窝', 'link'],
     ...config.capabilities.touch ? [] : [
+      ...(config.worldActive?[]:[['world','小小世界','link']]),
       ['chat', '聊天', 'link'],
       ['hud', '状态', 'link'],
       ['settings', '设置', 'link']
@@ -1665,7 +1670,7 @@ async function openRadialMenu(press) {
       b.classList.toggle('selected', id === currentTool);
     } else b.dataset.func = id;
     if (press.request===id)b.classList.add('requested');
-    b.innerHTML = (careIcon(id)||icon(id)) + `<span>${label}</span>`;
+    b.innerHTML = (careIcon(id)||icon(id==='world'?'nook':id)) + `<span>${label}</span>`;
     const angle = (2 * Math.PI * i) / entries.length;
     b.style.setProperty('--x', 111 * Math.sin(angle) + 'px');
     b.style.setProperty('--y', -111 * Math.cos(angle) + 'px');
@@ -1701,10 +1706,11 @@ function openCare(){
   const press=rightPress={touch:true,persistent:true,id:-1,x:innerWidth/2,y:innerHeight/2,request:kind};
   openRadialMenu(press);
 }
-function mobileMenu() {
+function mobileMenu(nearThumb=false) {
   if (rightPress || radialOpen) return cancelRightPress();
   closeChat();
   const press = rightPress = {touch:true, persistent:true, id:-1, x:innerWidth/2,y:innerHeight/2};
+  if(nearThumb===true&&config.capabilities.touch)press.nearThumb=true;
   openRadialMenu(press);
 }
 
@@ -1715,6 +1721,7 @@ function radialAction(id) {
   }
   else if (['feed', 'water', 'bathe', 'heal', 'scoop', 'play', 'sleep', 'wake','shake_hands','fortune'].includes(id)) requestInteraction(id);
   else if (id === 'nook') nook.show();
+  else if (id === 'world') qpet.world?.('open');
   else if (id === 'chat') openChat();
   else if (id === 'hud') showHud();
   else if (id === 'settings') qpet.openSettings();
@@ -1832,6 +1839,7 @@ function overPetModel(x, y) {
 }
 
 function computeInteractive(target, x, y) {
+  if(shortcuts&&(shortcuts.open||!shortcuts.tray.hidden))return true;
   if (nook.opened || orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
   if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#skipParcel,#invitation,#bubble.heartbeat')) return true;
   if (target && target.id === 'stage') return overPetModel(x, y);
@@ -1879,13 +1887,19 @@ function bindUi() {
   window.addEventListener('pagehide', () => { sound.stop(); sound.music.stop(); });
   orbit.bind(canvas, {
     desktopWorld:()=>!!config.worldActive,
-    allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open &&
+    allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open && !yarn?.navigator?.openPanel && !yarn?.navigator?.lapsing && !yarn?.lenses?.immersive && !yarn?.riverside?.active &&
       (config.worldActive || e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
-    empty:e=>yarn?.photo?.active||yarn?.observing||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
+    empty:e=>yarn?.photo?.active||yarn?.observing||yarn?.inRoom&&!!yarn.navigator?.pick(e.clientX,e.clientY)||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
       !overPetModel(e.clientX,e.clientY)&&!atmosphere?.at(e.clientX,e.clientY,canvas,false),
     tap:e=>yarn?.floorTap?.(e.clientX,e.clientY),
     pan:(dx,dy)=>yarn?.photo?.active?yarn.photo.pan(dx,dy):yarn?.pan?.(dx,dy),
     slide:()=>yarn?.photo?.panning,
+    touchPan:()=>yarn?.inRoom&&!yarn.photo?.active&&!yarn.navigator?.turning,
+    anchor:single=>{
+      if(!yarn?.inRoom||yarn?.photo?.active)return;
+      if(single)yarn.world.lockPivot();
+      yarn.navigator?.endPan();
+    },
     center:()=>yarn?.photo?.active?yarn.photo.center():yarn?.recenter?.(),
     takeOver:()=>{if(yarn?.cinema)yarn.setCinema(false,true);},
     cancel() {
@@ -1913,6 +1927,9 @@ function bindUi() {
     const overCanvas = e.target && e.target.id === 'stage';
     const overPet = overCanvas && overPetModel(e.clientX, e.clientY);
     if(e.pointerType!=='touch'&&config.capabilities.desktop&&!config.worldActive)cursorVisit.move(pointer.x,pointer.y,overPet&&!e.buttons,performance.now()/1000);
+    if(config.capabilities.desktop&&!config.worldActive&&!e.target.closest?.('#petShortcuts')){
+      shortcuts?.hover(overPet&&!e.buttons);
+    }
     const holding = !!(rightPress && !rightPress.fired);
     // keep the system cursor hidden through click, drag and before the long-press opens the radial menu
     if (!chatOpen && !radialOpen && (overPet || dragState || holding)) showToolAt(e.clientX, e.clientY);
@@ -1922,12 +1939,14 @@ function bindUi() {
   document.addEventListener('mouseleave', () => {
     cursorVisit.leave();
     pointer.x = pointer.y = 0;
-    if (!chatOpen && !radialOpen && !rightPress && !dragState) setHover(false);
+    shortcuts?.linger();
+    if (!chatOpen && !radialOpen && !rightPress && !dragState && !shortcuts?.open) setHover(false);
     hideToolFx();
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if(yarn?.observing||yarn?.photo?.active)return;
+    shortcuts?.hide();
+    if(yarn?.observing||yarn?.photo?.active||yarn?.lenses?.immersive||yarn?.riverside?.active)return;
     if (rightPress?.persistent) return cancelRightPress();
     if (radialOpen || rightPress) return;
     if(e.button===0&&!handoff&&atmosphere?.at(e.clientX,e.clientY,canvas,true)){
@@ -2196,6 +2215,8 @@ function dismissFromBlur() {
 
 function handleTap(hit) {
   if (chatOpen||answerGame(hit)) return;
+  // On desktop a second pat must never open an input field and steal focus.
+  if(config.capabilities.desktop)return performToolAction('left',hit);
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
@@ -2396,7 +2417,16 @@ async function boot() {
   updateToolUi();
   updateHud();
   initThree();
+  shortcuts=new Shortcuts(qpet,{
+    chat:openChat,toast:showToast,refresh:refreshHover,
+    snapshot:()=>({state,keeper,home:yarn}),
+    allowed:(choose=false)=>!!animator&&!chatOpen&&!radialOpen&&!rightPress&&!dragState&&!guide.open&&!config.paused&&
+      !config.docked&&!config.floating&&!config.settingsOpen&&!parcel&&!handoff&&!playdate&&!nook.opened&&
+      (choose?!yarn?.tools?.open&&!yarn?.book?.open&&!yarn?.game?.active&&!yarn?.retrieve?.active:
+        !config.worldActive&&config.capabilities.desktop&&!lab.active&&!previewTimer)
+  });
   roomUi={
+      choose:()=>shortcuts.choose(),
       enterRoom(){
         nook.end();
         if(joining||playdate)finishVisit();
@@ -2420,7 +2450,7 @@ async function boot() {
       stage:(renderOnly=false)=>!!animator&&!parcel&&!guide.meeting&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
         (renderOnly||!nook.opened&&!nook.purr)&&!animator.moment?.window&&!animator.moment?.story&&
         (!atmosphere.feature?.visitor||['butterfly','feather','bird','plane','ladybug'].includes(atmosphere.feature.kind)),
-      free:()=>!guide.open&&!chatOpen&&!radialOpen&&!orbit.active&&!dragState&&!rightPress&&!config.settingsOpen&&
+      free:()=>!shortcuts?.open&&!guide.open&&!chatOpen&&!radialOpen&&!orbit.active&&!dragState&&!rightPress&&!config.settingsOpen&&
         !config.paused&&!config.docked&&!document.hidden&&$('#hud').classList.contains('hidden'),
       ready:()=>!!animator && !handoff && !nook.friend && !previewTimer && !chatOpen && !radialOpen && !config.floating,
       playMusic:(id='play')=>{

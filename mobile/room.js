@@ -3,6 +3,8 @@ import {welcomeTint} from '../renderer/atmosphere.js';
 import {House} from './house.js';
 import {Wildlife} from './wildlife.js';
 import {Retrieve} from './retrieve.js';
+import {Lenses} from './lenses.js';
+import {WorldNav} from './worldNav.js';
 import {CameraMode} from './scrapbook.js';
 import {NookWalk} from './nookWalk.js';
 import {charm} from './charms.js';
@@ -135,7 +137,7 @@ export function attachRoom(api, state, ui) {
       const h=ui.home;
       if(!h)return;
       h.calls.cancel();
-      if(h.focus||h.world.free||h.world.offset.lengthSq()>.1)h.recenter();
+      if(h.focus||h.world.free||h.world.offset.lengthSq()>.1||h.navigator?.guest)h.recenter();
     },true);
   }
   if(!handheld)$('#roomMenu').onclick = ui.menu;
@@ -301,9 +303,12 @@ export function attachRoom(api, state, ui) {
     const v=house.wildlife.context(),game=house.retrieve.context(),walk=house.walk;
     const guests=(house.company?.others||[]).map(m=>({
       breed:m.breed,room:window.QPetHabitat.roomAt(m.at.x,m.at.z).id,leaving:!!m.leaving,
-      moving:!!m.walk.moving,pose:m.actor.action,near:Math.hypot(m.at.x-walk.at.x,m.at.z-walk.at.z)<2.25
+      moving:!!m.walk.moving,deck:m.at.deck===1?1:0,pose:m.actor.action,near:(m.at.deck||0)===(walk.at.deck||0)&&Math.hypot(m.at.x-walk.at.x,m.at.z-walk.at.z)<2.25
     }));
-    return {guests,occupied:house.company?.supports||[],
+    const activity=house.riverside?.active?'fishing':house.lenses?.mode==='plane'?'paper':
+      house.lenses?.driving?'pilot':house.tools.open?'studio':house.navigator?.lapsing?'waiting':null;
+    return {guests,occupied:house.company?.supports||[],activity,
+      destination:house.trip?.item,goal:house.calls?.pending?.id,
       visitor:v&&!ui.snapshot().weather?.preview?{id:v.id,state:v.state,near:v.nearby,familiar:v.familiar}:null,
       game:game?{id:game.id,phase:game.phase,round:game.round}:null,
       action:lastEvent&&Date.now()<lastEvent.until?lastEvent.value:null};
@@ -346,5 +351,7 @@ export function attachRoom(api, state, ui) {
     observer.observe(hud);
     window.addEventListener('resize',reserve);
   }
+  house.navigator=new WorldNav(house);
+  house.lenses=new Lenses(house);
   return house;
 }

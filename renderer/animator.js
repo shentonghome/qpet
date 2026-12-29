@@ -15,7 +15,7 @@ import { gate as gateTouch, gaze as meetEyes } from './moves/gestures.js';
 import { progress, character, dogMouth } from './vitality.js';
 import {dailyLocks,startDaily,sampleDaily} from './daily.js';
 import {startledPose} from './flight.js';
-import {brushShake} from './strokes.js';
+import {brushShake,rebound} from './strokes.js';
 import { visitPose } from './cursorVisit.js';
 import { listeningPose } from './listening.js';
 import { HappyTail } from './happyTail.js';
@@ -627,6 +627,7 @@ export class PetAnimator {
     brushShake(this,p,ctx);
     startledPose(p,this.flight);
     // Ground support must fade with the rolling pose when it is interrupted.
+    rebound(this,p);
     p.tumbling=anim==='roll'?1:0;
     const b = this.blendFrom;
     if (b) {
@@ -708,6 +709,25 @@ export class PetAnimator {
         const phase=age*11.6;
         p.digReach+=.6*k*Math.cos(phase);p.digLift+=.57*k*Math.sin(phase);
         p.nod+=.31*k;p.bow+=.22*k;p.sway+=.023*k*Math.sin(phase);
+      }else if(use==='fish'&&this.habitatGesture.river){
+        // A companion watches from dry ground. Keep glances in pet-local
+        // space so a cast to either side never twists the shoulders.
+        const {towards:x,dog,shy,paw,attentive,splash}=this.habitatGesture;
+        const stare=k*(attentive?1:.73);
+        const recoil=smooth(.0,.14,splash)*smooth(.66,.22,splash)*k*(dog?.22:shy?1:.63);
+        const nose=dog?smooth(.26,.68,splash)*smooth(2.2,1.33,splash)*k:0;
+        const tap=smooth(0,13,paw)*smooth(36,16,paw)*k;
+        p.look=lerp(p.look,x*.57,stare);p.gazeX=lerp(p.gazeX,x*.88,stare);
+        p.gazeY=lerp(p.gazeY,-.48,stare);
+        p.nod+=.091*stare+.128*nose-.157*recoil;
+        p.earBack+=.28*recoil;p.pupil+=.27*stare;
+        p.pitch-=.096*recoil;p.z-=.146*recoil;
+        p.wag+=dog?.349*stare:.094*stare;
+        p.snuffle+=.49*nose;
+        if(tap>0){
+          p[x<0?'swatL':'swatR']=.72*tap;
+          p.ballAim=.428;p.bow+=.102*tap;
+        }
       }else if(use==='fish'){
         p.look+=k*.22*Math.sin(age*.96);
         p.gazeX+=k*.25*Math.sin(age*.96+.27);
@@ -782,6 +802,33 @@ export class PetAnimator {
       const date = new Date();
       this.hour = date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
       this.nextLight = t + 15;
+    }
+    if(this.paperCatch){
+      const v=this.paperCatch,age=2.06-(v.life-=dt);
+      if(!awake||v.life<=0||this.carried>.02)this.paperCatch=null;
+      else{
+        const hold=smooth(0,.24,age)*smooth(2.06,1.36,age);
+        if(v.dog){
+          p.jaw+=.088*hold;p.wag+=.22*hold;
+        }else if(!this.stroll){
+          const tap=smooth(.02,.18,age)*smooth(.82,.29,age);
+          p[v.side<0?'swatL':'swatR']=.69*tap;p.ballAim=.3;
+          p.bow+=.116*tap;p.nod+=.102*hold;p.snuffle+=.43*hold;
+        }
+      }
+    }
+    if(this.interestCue){
+      const v=this.interestCue,elapsed=1.84-(v.life-=dt);
+      if(v.life<=0||!awake)this.interestCue=null;
+      else{
+        const ears=clamp(elapsed*12)*clamp(v.life*2.5);
+        const turn=clamp((elapsed-.09)*4.1)*clamp(v.life*1.9);
+        p.earL+=ears*(v.side<0?.28:.11);
+        p.earR+=ears*(v.side>0?.28:.11);
+        p.look=lerp(p.look,clamp(v.yaw,-.58,.58),turn);
+        p.gazeX=lerp(p.gazeX,clamp(v.yaw*.27,-.19,.19),turn);
+        p.nod=lerp(p.nod,-v.nod*.46,turn);p.pupil+=.15*turn;
+      }
     }
     const aperture = pupilWidth(this.hour, this.mods.mood, p.pupil, this.rig.S.dog);
     this.aperture = lerp(this.aperture ?? aperture, aperture, 1 - Math.exp(-dt * 3.4));

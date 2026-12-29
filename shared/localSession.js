@@ -21,6 +21,7 @@
         : platform.preferences(input?.experience),
       weather: climate.preferences(cfg.weather),
       yard:seasons.clean(cfg.yard),
+      worldClock:seasons.checkpoint(cfg.worldClock,now,!!cfg.habitat),
       releaseNotice:cfg.releaseNotice,
       ...homes.load(cfg,breed,now),
       briefDay:Number.isSafeInteger(cfg.briefDay)?cfg.briefDay:'',
@@ -132,14 +133,14 @@
       for(const slot of Object.values(this.otherPets)) delete slot.petState.ownerDay;
       const tools=core.toolsForBreed(breed);
       this.publish('config');
-      this.publish('reset',copy({state:this.state, tools,changed,reset}));
+      this.publish('reset',copy({state:this.state,keeper:this.progress(),tools,changed,reset}));
       this.broadcast();
       return copy(this.state);
     }
     companions() {
       return Object.fromEntries(core.BREEDS.map(({id})=>{
         const s=id===this.state.pet.breed?this.state:this.otherPets[id]?.petState;
-        return [id,s ? {name:s.pet.name,stats:{energy:s.stats.energy,health:s.stats.health,mood:s.stats.mood},...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
+        return [id,s ? {name:s.pet.name,outfit:s.outfit,stats:{energy:s.stats.energy,health:s.stats.health,mood:s.stats.mood},...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
       }));
     }
     room() {
@@ -257,7 +258,9 @@
     saveConfig(patch) {
       if(patch?.weather) this.weather=null;
       // Settings opened earlier must not roll back a newer harvest or layout.
-      this.config=configFor({...patch,...homes.fields(this.config),yard:this.config.yard},this.config,this.now(),this.state.pet.breed);
+      const now=this.now();
+      const worldClock=seasons.changeTime(this.config,this.config.littleWorld?patch?.restUntil:null,now);
+      this.config=configFor({...patch,...homes.fields(this.config),yard:this.config.yard,worldClock},this.config,now,this.state.pet.breed);
       if(seasons.zone(this.config.weather)!==this.config.yard.zone)this.config.yard=seasons.clean();
       const s=this.state;
       if (!core.toolAllowedForBreed(this.config.tool,s.pet.breed)) this.config.tool='hand';

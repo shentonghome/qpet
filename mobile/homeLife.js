@@ -1,4 +1,5 @@
 import {Vector3} from '../renderer/three.js';
+import {floorLift} from './floorContact.js';
 
 const H=globalThis.QPetHabitat;
 const C=globalThis.QPetCore;
@@ -275,8 +276,11 @@ export class HomeLife {
     const {axis,delta,r,shell}=e.push;
     const u=age/e.duration;
     const amount=Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.22)/.7)))**2;
+    if(home.contacts?.scripted(item,{x:item.x+delta.x*amount,z:item.z+delta.z*amount})===false)return;
     shell.quaternion.setFromAxisAngle(axis,amount*delta.length()/r);
-    obj.position.set(item.x,0,item.z).addScaledVector(delta,amount);
+    const y=H.baseY(item)+(item.y||0);
+    obj.position.set(item.x,y,item.z).addScaledVector(delta,amount);
+    if(!item.on)obj.position.y+=floorLift(home.layout,{x:obj.position.x,z:obj.position.z,y,deck:H.deckOf(item)});
   }
   finish(e){
     const h=this.home;

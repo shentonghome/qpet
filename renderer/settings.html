@@ -88,7 +88,7 @@
       </div>
       <p class="hint" id="dayNote"></p>
     </details>
-    <div class="guide"><b>相处小贴士</b><span>左键拍拍，右键顺毛。长按右键滑动选道具，睡着时可以盖毯。滚轮换道具，双击聊天。按住 Shift 拖动或滚动可环视，按住 Shift 单击回正。试试说「跳舞」「猫面包」「贴贴」。</span></div>
+    <div class="guide"><b>相处小贴士</b><span>左键拍拍，右键顺毛。长按右键滑动选道具，睡着时可以盖毯。滚轮换道具，点气泡聊天。按住 Shift 拖动或滚动可环视，按住 Shift 单击回正。试试说「跳舞」「猫面包」「贴贴」。</span></div>
     <button type="button" class="mini-btn" id="showGuide">重看新手指引</button>
   </section>
   <section id="diary" hidden>
@@ -520,7 +520,7 @@
 <div id="climateWeather">
 <h3>时间与天气</h3>
   <div class="weather-box">
-    <label class="check"><input type="checkbox" data-pref="realTime">跟随当地时间和四季</label>
+    <label>小屋时间<select data-pref="realTime"><option value="false">快节奏 · 25 分钟一天</option><option value="true">跟随当地时间和四季</option></select></label>
     <label class="check"><input type="checkbox" id="inWeatherEnabled">跟随当地天气</label>
     <div class="hint" id="clearLocationStatus" role="status"></div>
     <div class="hint" id="seasonHint">关闭真实时间后，四周过完一年。关闭当地天气后，天气随季节自然变化。</div>

@@ -40,6 +40,10 @@
 }
 .touch.index #room #viewfinder button[aria-pressed=true]{color:#ffdb72;background:#20252fe0}
 #viewfinder #cameraExit{margin-right:auto}
+.touch.index.photographing:not(.floating):not(.docked) #toast{top:calc(var(--brow) + 56px);bottom:auto;height:max-content;max-width:84vw;pointer-events:none;background:#312923b8;box-shadow:0 0 0 1px #fff2}
+@media(min-aspect-ratio:6/5) and (max-height:520px){
+  .touch.index.photographing:not(.floating):not(.docked) #toast{top:var(--brow);max-width:54vw}
+}
 .touch.index #room #viewfinder #oldPhotos{padding:0 14px;border-radius:22px;max-width:38%;flex-shrink:1}
 #viewfinder nav{gap:0;padding:2px;border-radius:26px;background:#162b37c7;max-width:100%}
 .touch.index #room #viewfinder nav button{

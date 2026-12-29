@@ -14,6 +14,7 @@ import {PetAnimator} from '../renderer/animator.js';
 Object.assign(globalThis,{QPetHabitat:H,QPetCore:core,QPetPlatform:platform,document:{hidden:false}});
 const {Journey}=await import('../mobile/journey.js');
 const {HomeLife}=await import('../mobile/homeLife.js');
+const {floorLift}=await import('../mobile/floorContact.js');
 globalThis.window={QPetHabitat:H,QPetCore:core,QPetPlatform:platform,QPetLocale:{register(){}}};
 const {House}=await import('../mobile/house.js');
 const noon=new Date(2026,10,12,13,5).getTime(),start={x:0,z:.4};
@@ -247,7 +248,9 @@ try {
             const centre=shell.getWorldPosition(new Vector3());
             assert.equal(mesh.rotation.x,0,'floor shadow rotated with the ball');
             if(H.gap(item,centre)>.035)assert.ok(Math.abs(shell.quaternion.w)<.999);
-            assert.ok(Math.abs(centre.y-r)<1e-6,'rolling ball lifted off the floor');
+            const y=H.baseY(item)+(item.y||0);
+            const support=item.on?y:y+floorLift(layout,{x:centre.x,z:centre.z,y,deck:H.deckOf(item)});
+            assert.ok(Math.abs(centre.y-r-support)<1e-6,'rolling ball lifted off the floor');
             assert.ok(H.gap(item,centre)<.28,'rolling ball escaped');
           }
         }

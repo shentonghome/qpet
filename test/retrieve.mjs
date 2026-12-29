@@ -10,7 +10,8 @@ globalThis.QPetHabitat=H;
 globalThis.QPetCore=core;
 const {Journey}=await import('../mobile/journey.js');
 const {Retrieve}=await import('../mobile/retrieve.js');
-const {atTime,throwAim,toySpace,flight,putDown,doorstep,toySize}=await import('../mobile/toss.js');
+const {ToyContacts}=await import('../mobile/toyContacts.js');
+const {atTime,throwAim,pullAim,toySpace,flight,putDown,doorstep,toySize}=await import('../mobile/toss.js');
 const {PI,cos,sin,hypot}=Math;
 const ids=['bird','disc','ball'];
 let frames=0,checks=0,completed=0,contacts=0,interceptions=0;
@@ -90,7 +91,8 @@ function gameFor(pet,breed,clock,world){
   if(world&&['collie','ragdoll'].includes(breed))walk.at={...walk.space.anchor({x:0,z:7.2}),y:0};
   h.world.group.scale.setScalar(1/dims.meter);
   scene.add(pet.group,h.world.group);
-  const g=new Retrieve(h,ui);
+  const g=h.retrieve=new Retrieve(h,ui);
+  h.contacts=new ToyContacts(h);
   g.controls=()=>{
     for(const k of ['panel','close','handle','caption','launch','hint','count','line'])g[k]=widget();
   };
@@ -101,6 +103,7 @@ function gameFor(pet,breed,clock,world){
     camera.updateMatrixWorld();
     a.homeRoute=a.nookAt=a.habitatGesture=a.stroll=null;
     a.homeYaw=walk.heading;
+    if(world)h.contacts.tick(dt);
     if(h.company.member){
       h.age+=dt;
       for(const m of h.company.others)h.company.member(m,dt);
@@ -161,14 +164,22 @@ for(const {id:breed} of core.BREEDS){
       assert.equal(g.pick(17,19),false,'floor tap after fetch');
       assert.equal(scene.children.length,2);completed++;
     }
-    if(world&&pet.rig.S.dog){
+    if(world&&pet.rig.S.dog)for(const deck of [0,1]){
       const w=h.walk,item=h.layout.items.find(f=>f.type==='fetchDisc');
       assert.ok(item,breed+' disc at home');
-      Object.assign(item,{x:0,z:6.56});
-      const other={...item,id:566,x:1.21};
+      if(deck){
+        h.layout.plan=H.blueprint.preset('dog',true);
+        H.blueprint.staircase(h.layout.plan,{x:0,z:-2},{x:0,z:-2},0);
+        item.deck=1;
+      }
+      const x=deck?4:0,z=deck?-2:6.56,base=H.baseY(item);
+      Object.assign(item,{x,z});
+      const other={...item,id:566+deck,x:x+1.21};
       h.layout.items.push(other);
       w.setFloor(h.layout,w.space.radius);
-      w.restore({x:0,z:6.075,heading:0},'dog');
+      w.restore({x,z:z-.485,heading:0,deck},'dog');
+      assert.equal(H.deckOf(w.at),deck);
+      h.world.deck=deck;
       const original=new Group(),second=new Group();
       h.world.furniture=new Map([[item.id,original],[other.id,second]]);
       h.ui.snapshot=(()=>{
@@ -185,24 +196,26 @@ for(const {id:breed} of core.BREEDS){
       assert.ok(!original.visible&&second.visible,'borrow only the selected disc');
       assert.ok(g.throw(0,0));
       assert.equal(record.toy?.item,item.id);
+      assert.equal(H.deckOf(record.toy),deck);
       assert.ok(g.bound,breed+' short open throw must be reachable: '+JSON.stringify({at:w.at,heading:w.heading,origin:g.source,events:g.plan.events}));
       let maxHeight=0,gripped=false;
       const prev=g.layer.toy.position.clone();
       for(let i=0;i<720&&g.phase!=='won';i++){
         tick(1/60);
         assert.ok(!original.visible&&second.visible);
-        maxHeight=Math.max(maxHeight,w.at.y);
+        assert.equal(H.deckOf(w.at),deck);assert(w.at.y>=base);
+        maxHeight=Math.max(maxHeight,w.at.y-base);
         if(g.bound){
           const pos=g.layer.toy.position;
           assert.ok(pos.distanceTo(prev)<.089,breed+' abrupt disc correction');
-          if(g.held>.999&&w.at.y>.04)gripped=true;
+          if(g.held>.999&&w.at.y-base>.04)gripped=true;
         }
         prev.copy(g.layer.toy.position);
       }
       assert.ok(gripped&&maxHeight>.055,breed+' air grip');
       assert.equal(record.count,n+1);
       assert.equal(record.toy,null);
-      assert.equal(w.at.y,0);
+      assert.equal(w.at.y,base);
       assert.equal(g.phase,'won');
       g.finish();
       tick();
@@ -304,4 +317,38 @@ for(const [host,visitor] of [['siamese','bichon'],['golden','tuxedo'],['shiba','
   }
   g.dispose();disposePet(pet);disposePet(companion);
 }
-console.log('Fetch:',completed,'returns,',interceptions,'air catches,',turns,'visitor turns,',frames,'frames,',contacts,'muzzle contacts,',checks,'swept toy segments');
+// A hand-aimed throw uses the exact preview object. Close the approach
+// during release to model a blocked landing. Even an unreachable throw
+// follows the whole arc; recall reverses it without granting a catch.
+{
+  const pet=buildPet('siamese',.014),clock={t:0};
+  const {h,g,record,tick}=gameFor(pet,'siamese',clock,true);
+  assert(g.open('ball'));
+  for(let i=0;i<17;i++)tick();
+  for(const automatic of [false,true]){
+    const preview=g.preview(pullAim(-52,-136,.117,390,844,34));
+    const lane=h.walk.space,route=lane.route;
+    lane.route=()=>null;
+    assert(g.throw(0,0,0,.117,preview));
+    lane.route=route;
+    assert.equal(g.plan,preview.plan);
+    assert(g.stranded);
+    for(let i=0;i<76&&g.phase==='fly';i++)tick(.069);
+    assert.equal(g.phase,'stranded');
+    assert.equal(g.launch.hidden,false);
+    assert(H.gap(g.point,preview.plan.final)<1e-6);
+    if(!automatic)g.recall();
+    for(let i=0;i<150&&g.phase!=='ready';i++)tick(.078);
+    assert.equal(g.phase,'ready');
+    assert(H.gap(g.point,preview.plan.frames[0])<1e-6);
+    assert.equal(record.toy,null);assert.equal(record.count,0);
+    for(let i=0;i<15;i++)tick();
+  }
+  const shot=g.preview(pullAim(0,-34,0,390,844,11));
+  assert(g.throw(0,0,0,0,shot));
+  assert.equal(g.plan,shot.plan);
+  for(let i=0;i<560&&g.phase!=='won';i++)tick();
+  assert.equal(g.phase,'won');assert.equal(record.count,1);
+  g.dispose();disposePet(pet);
+}
+console.log('Fetch:',completed,'returns,',interceptions,'air catches,',turns,'visitor turns,',frames,'frames,',contacts,'muzzle contacts,',checks,'swept toy segments, manual and timed recall');

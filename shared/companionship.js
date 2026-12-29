@@ -14,6 +14,7 @@
     feed:'我吃了顿饭。',water:'我喝了水。',play:'我和你玩了一会儿。',chin:'你挠了挠我的下巴。',
     pet:'你轻轻摸了我。',highfive:'我和你碰了碰掌。',blanket:'我睡着时，你给我盖了小毯子。',
     nuzzle:'我把脸贴到了你手心。',bathe:'我洗了个澡。',nose_touch:'我和你碰了碰鼻尖。',
+    glider:'今天，纸飞机上多了一枚小爪印。',moveIn:'今天，我们有了自己的小屋。',firstFish:'你钓到了第一条鱼，我在岸边陪着你。',
     sill:'我在窗边看见了斑鸠。',watched:'我看着斑鸠吃完玉米飞走了。',chased:'我往前一扑，斑鸠飞走了。',
     startled:'斑鸠飞走时，我回头看了你一眼。',surprise:'盒盖突然弹开，吓了我一跳。',
     settle:'盒盖弹开吓了我一跳，你陪我缓了过来。',called:'你叫我，我就来到了你身边。',
@@ -40,6 +41,7 @@
   function noteDay(s,kind,t,event){
     if(!Number.isFinite(t)||!Object.hasOwn(experiences,kind)||results.includes(kind)&&!occasions.includes(event))return;
     const today=day(t),stamp=new Date(t),book=s.daybook||=[];
+    if((kind==='moveIn'||kind==='firstFish')&&book.some(p=>p.entries.some(e=>e.kind===kind)))return;
     let page=book.find(p=>p.day===today);
     if(!page){
       page={day:today,entries:[]};

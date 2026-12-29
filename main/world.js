@@ -12,7 +12,7 @@ const model=require('../shared/modelLink');
 const core=require('../shared/petCore');
 const clone=value=>JSON.parse(JSON.stringify(value));
 const activities=new Set(['plant','waterPlants','harvest','cook','craft','serve','decorate']);
-const floorMotion=new Set(['stand','look','sharpen_claws','sniff','listen']);
+const floorMotion=new Set(['stand','look','sharpen_claws','sniff','listen','groom','shake','stretch','look_back','slow_blink']);
 const places=new Set(['sit','lie','stand','knead','loaf','loaf_paws','look_back','listen','sniff','play_bow','look','flex_paw','chin_rest']);
 const approach=(f,pet)=>f&&Habitat.affordance(f,pet);
 
@@ -53,12 +53,15 @@ class DesktopWorld{
     if(!this.active)return;
     const {state}=this.host.current();
     if(!state)return;
-    const {x,z}=this.location;
+    const {x,z,deck}=this.location;
     const ownerActivity=this.activity?.until>Date.now()?this.activity.id:'';
     const actual=this.host.weather?.();
     const sky=Seasons.scene(this.host.current().config,this.data.household[this.data.habitat.kind]);
     const weather=actual?{...sky,...Seasons.profile(actual),isDay:sky.isDay,realWeather:true}:sky;
-    const home=Habitat.sense(this.data.habitat,state.pet,{x,z},{perch:this.perch||undefined,ownerActivity,
+    const layout=this.data.habitat;
+    if(this.space?.layout!==layout)this.space=new Habitat.Floor(layout,state.pet.species==='dog'?.31:.285);
+    const home=Habitat.sense(layout,state.pet,{x,z,deck},{perch:this.perch||undefined,ownerActivity,
+      space:this.space,ground:this.space.anchor({x,z,deck}),
       weather,story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
     return Scene.observe(this.data,state,home,this.scene,weather);
   }
@@ -102,12 +105,12 @@ class DesktopWorld{
     Habitat.noteVisit(this.data.habitat,state.pet.breed,item,action);
     this.host.changed();
   }
-  report({x,z,perch,occupied,story,sound,scene}){
+  report({x,z,deck,perch,occupied,story,sound,scene}){
     this.scene=Scene.live(scene,this.data.habitat);
     if(Habitat.habits.sound(sound))this.heard={id:sound,until:Date.now()+30000};
     this.story=typeof story==='string'&&Habitat.habits.script(story)?story:null;
     const b=Habitat.bounds;
-    if(Number.isFinite(x)&&Number.isFinite(z)&&x>=b.l&&x<=b.r&&z>=b.b&&z<=b.f)this.location={x,z};
+    if(Number.isFinite(x)&&Number.isFinite(z)&&x>=b.l&&x<=b.r&&z>=b.b&&z<=b.f)this.location={x,z,...(deck===1&&this.data.habitat.plan?.stairs?{deck:1}:{})};
     this.perch=this.data.habitat.items.find(f=>f.id===perch)?.id||null;
     this.occupied=occupied===true;
   }

@@ -354,6 +354,7 @@ function loadStore() {
   const rawState = readJson('state.json', null);
   const rawCfg = readJson('config.json', {});
   config = Object.assign({}, DEFAULT_CONFIG, rawCfg);
+  config.worldClock=require('../shared/seasons').checkpoint(rawCfg.worldClock,Date.now(),!!rawState);
   desktopWorld.load(rawState?.dwelling||rawCfg,rawState?.pet?.breed);
   if(rawState)delete rawState.dwelling;
   delete config.habitat;delete config.otherHabitat;delete config.household;delete config.garden;
@@ -540,7 +541,7 @@ function companions() {
   const list = {};
   for (const { id } of core.BREEDS) {
     const record = state.pet.breed === id ? state : otherPets[id]?.petState;
-    list[id] = record ? { name: record.pet.name, stats:{energy:record.stats.energy,health:record.stats.health,mood:record.stats.mood}, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
+    list[id] = record ? { name: record.pet.name, outfit:record.outfit, stats:{energy:record.stats.energy,health:record.stats.health,mood:record.stats.mood}, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
   }
   return list;
 }
@@ -1197,7 +1198,26 @@ function currentTrayImage() {
   trayBreed=core.BREEDS.some(b=>b.id===id)?id:'siamese';
   let icon=nativeImage.createFromPath(path.join(APP_ROOT,'assets','tray',trayBreed+'.png'));
   if(icon.isEmpty())icon=nativeImage.createFromPath(path.join(APP_ROOT,'assets','tray.png'));
-  return process.platform==='darwin'?icon.resize({width:18,height:18}):icon;
+  if(icon.isEmpty())icon=nativeImage.createFromPath(path.join(APP_ROOT,'assets','icon.png'));
+  if(process.platform!=='darwin'||icon.isEmpty())return icon;
+  // Explicit Retina and standard representations. Leave a translucent
+  // cream badge and dark keyline behind the pet even on a dark menu bar.
+  const badge=nativeImage.createEmpty();
+  for(const scaleFactor of [1,2]){
+    const size=18*scaleFactor;
+    const pixels=icon.resize({width:size,height:size,quality:'best'}).toBitmap();
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const r=Math.hypot(x+.5-size/2,y+.5-size/2)/scaleFactor;
+      if(r>=8.65)continue;
+      const offset=(y*size+x)*4,a=1-pixels[offset+3]/255;
+      const backing=r>7.96?[65,86,108]:[211,241,255];
+      for(let c=0;c<3;c++)pixels[offset+c]=Math.min(255,pixels[offset+c]+Math.round(backing[c]*a));
+      pixels[offset+3]=255;
+    }
+    const png=nativeImage.createFromBitmap(pixels,{width:size,height:size}).toPNG();
+    badge.addRepresentation({scaleFactor,buffer:png});
+  }
+  return badge.isEmpty()?icon.resize({width:18,height:18}):badge;
 }
 function refreshTrayMenu() {
   if (!tray) return;
@@ -1214,7 +1234,8 @@ function setCurrentTool(id) {
   sendToRenderer('pet:config', pc);
   return pc;
 }
-function createTray() {
+function createTray(retry=0) {
+  if(quitting||tray&&!tray.isDestroyed())return;
   try {
     tray = new Tray(currentTrayImage());
     refreshTrayMenu();
@@ -1231,7 +1252,11 @@ function createTray() {
         });
       } catch (e) {}
     }
-  } catch (e) {}
+  } catch (e) {
+    console.warn('QPet tray unavailable',e.message);
+    tray?.destroy();tray=null;
+    if(retry<2)setTimeout(()=>createTray(retry+1),1500*(retry+1)).unref();
+  }
 }
 // Windows: hit-test the exact QPet tray icon rectangle from tray.getBounds() (no whole-tray zone).
 function trayRectContains(cursor, rect, pad) {
@@ -1391,7 +1416,7 @@ function publicConfig() {
       custom: { url: config.weather.custom.url }
     },
     weatherHasKey: !!readSecretField('weather'),
-    yard:config.yard,
+    yard:config.yard,worldClock:config.worldClock,
     weatherStatus: weather.getStatus()
   };
 }
@@ -4045,6 +4070,8 @@ function setupIpc() {
       if(llm.enabled||moved||llm.model!==config.llm.model||config.llm.enabled||patch.modelKey)
         config.llm.configured=true;
     }
+    config.worldClock=require('../shared/seasons').changeTime(config,
+      desktopWorld.active&&e.sender===win?.webContents?patch.restUntil:null);
     config.experience = preferences(config.experience, patch.experience);
     if (!config.experience.systemEvents) desk.reset();
     if (config.dockSide && !config.experience.snap) setDock(null);
@@ -4594,7 +4621,8 @@ function chooseFirstCompanion() {
         for(const id of Object.keys(otherPets)) delete otherPets[id];
         return false;
       }
-      Object.assign(config,imported.config,{experience:preferences(imported.config.experience)});
+      Object.assign(config,imported.config,{experience:preferences(imported.config.experience),
+        worldClock:require('../shared/seasons').checkpoint(imported.config.worldClock,Date.now(),true)});
       delete config.habitat;delete config.otherHabitat;delete config.household;delete config.garden;
       config.weather=deepWeather(DEFAULT_CONFIG.weather,{enabled:false});
       saveConfig();
@@ -4698,7 +4726,13 @@ if (!gotLock) {
   app.on('window-all-closed', function () {
     if (!tray && !quitting) app.quit();
   });
-  app.on('activate', showExistingPet);
+  app.on('activate',()=>{
+    if(state&&process.platform==='darwin'){
+      if(!tray||tray.isDestroyed())createTray();
+      else tray.setImage(currentTrayImage());
+    }
+    showExistingPet();
+  });
 }
 function startCompanion() {
   app.on('browser-window-focus', () => typingWatcherTick(false));

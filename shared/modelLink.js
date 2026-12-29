@@ -42,13 +42,13 @@
     'flex_paw','invite','play_bow','hide_box','pretty_pose','cheek_fluff','pretend','air_catch','paw_mystery'
   ]);
   const canInWorld=action=>natural.has(action);
-  const worldGuide='小小世界里，播种、做饭、编织和布置都由主人完成。你的回答和动作要符合真实猫狗的能力。只与已有的物件互动，能闻香、听琴、在脚边仰望或趴在低吊床上，不能干活、弹琴或荡秋千。主人请你代劳时，不要答应或说交给我，只说自己能做什么。';
+  const worldGuide='小小世界里，播种、钓鱼、做饭、编织和布置都由主人完成。留意你所在的楼层、冷暖、脚下干湿和同伴的状态。你的回答和动作要符合真实猫狗的能力。只与已有的物件互动，能闻香、听琴、在脚边仰望或趴在低吊床上，不能干活、弹琴或荡秋千。主人请你代劳时，不要答应或说交给我，只说自己能做什么。';
   const shortWorldGuide='按真实猫狗的能力回应。主人干活，你可嗅闻、听琴或趴低吊床，不承诺种花、做饭、编织、弹琴或荡秋千。';
   // A model can choose a perfect sniff/sit sequence yet promise to do the
   // gardening in its first sentence. Keep the rest of the reply, including
   // refusals and descriptions of what the human is doing.
   const promises=[
-    /(?:我(?:也|来|会|能|要|去|可以|想|就|负责|亲自|一起|马上|帮你|给你|替你|和你|帮主人|替主人){0,5}|^(?:帮|替)(?:你|主人))(?:播种|种花|种菜|浇花|浇水|做饭|做菜|做加餐|下厨|炒菜|烹饪|编织|织围巾|织毛衣|摆家具|搬家具|布置房间|弹钢琴|弹琴|荡秋千)/,
+    /(?:我(?:也|来|会|能|要|去|可以|想|就|负责|亲自|一起|马上|帮你|给你|替你|和你|帮主人|替主人){0,5}|^(?:帮|替)(?:你|主人))(?:播种|钓鱼|种花|种菜|浇花|浇水|做饭|做菜|做加餐|下厨|炒菜|烹饪|编织|织围巾|织毛衣|摆家具|搬家具|布置房间|弹钢琴|弹琴|荡秋千)/,
     /(?:播种|种花|浇花|浇水|做饭|编织|弹琴|弹钢琴|荡秋千).{0,6}(?:交给我|我来|我负责|我包了)/,
     /\bI(?:['’]ll| will| can|['’]m going to) (?:help you )?(?:cook|plant|knit|weave|water the |play (?:the )?piano|decorate)\b/i,
     /(?:私|ぼく|僕|あたし)が(?:料理|水やり|種まき|編み物|ピアノを弾)|(?:내가|제가) (?:요리|물 주기|씨 뿌리기|뜨개질|피아노를 칠)/,
@@ -74,7 +74,8 @@
       // A shelf holding another object can be inspected but not climbed on.
       const use=item.use==='sniff'?'sniff':habitat.affordance(item,s.pet);
       if(!use||tired&&['perch','climb','high','ball','hide','dig'].includes(use))return [];
-      const room=habitat.rooms.find(r=>r.id===item.room)?.name;
+      const place=habitat.rooms.find(r=>r.id===item.room)?.name;
+      const room=item.deck===1?'二楼·'+(place||'房间'):place;
       const visits=Number.isInteger(item.visits)?Math.min(30,Math.max(0,item.visits)):0;
       return [{id:item.id,type:item.type,name:habitat.catalog[item.type].name,room,use,visits}];
     });

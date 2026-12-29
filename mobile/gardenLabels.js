@@ -1,4 +1,87 @@
 window.QPetLocale.register(`
+调换|Swap|入れ替え|옮기기|Cambiar|Échanger
+选择交换的位置|Choose a plot to swap|交換する場所を選ぼう|바꿀 밭을 선택해요|Elige la otra parcela|Choisis l’autre parcelle
+调换整块田，作物和生长进度一起移动。|Swap whole beds, keeping the plants and their growth.|植物の育ち具合はそのまま、畑ごと交換できるよ。|작물이 자란 상태 그대로 밭을 바꿔요.|Intercambia parcelas sin perder el progreso de los cultivos.|Permute les parcelles sans perdre la croissance des plantes.
+整块花田换好位置了|The beds have traded places.|畑を入れ替えたよ。|두 밭을 바꿨어요.|Las parcelas cambiaron de sitio.|Les parcelles ont changé de place.
+河鲜|River fish|川魚|민물고기|Pescado de río|Poisson de rivière
+溪鱼小蒸盅|Steamed river fish|川魚の蒸しもの|민물고기 찜|Pescado al vapor|Poisson à la vapeur
+鱼米云朵汤|Cloudy fish & rice soup|お魚とお米の雲スープ|생선 구름 쌀국|Sopa de pescado y arroz|Soupe de poisson au riz
+金鱼小酥|Goldfish crisps|金魚せんべい|금붕어 쿠키|Galletitas de pez|Biscuits poisson
+收下鱼获，就能做一份河鲜加餐。|Keep a catch to cook a fish treat.|釣った魚でおやつを作ろう。|잡은 물고기로 간식을 만들어요.|Guarda la pesca para hacer una merienda.|Garde ta prise pour préparer un goûter.
+去钓鱼|Go fishing|釣りへ|낚시하기|Ir a pescar|Pêcher
+收竿|Leave|納竿|그만하기|Salir|Rentrer
+上一个钓点|Previous fishing spot|前の釣り場|이전 낚시터|Punto anterior|Lieu précédent
+下一个钓点|Next fishing spot|次の釣り場|다음 낚시터|Punto siguiente|Lieu suivant
+芦苇浅滩|Reed shallows|葦の浅瀬|갈대 여울|Juncal|Roseaux
+木桥下|Under the bridge|木橋の下|나무다리 밑|Bajo el puente|Sous le pont
+镜潭深水|Mirror pool|鏡の深み|거울못|Poza del espejo|Bassin miroir
+面包屑|Crumbs|パンくず|빵 부스러기|Migas|Miettes
+闪银拟饵|Silver lure|銀ルアー|은빛 루어|Señuelo|Leurre argenté
+莓果团|Berry bait|ベリー団子|베리 경단|Bayas|Baies
+银线鱼|Silverthread|銀糸ウオ|은실어|Hilo de plata|Fil d’argent
+芦花鲫|Reed carp|葦花ブナ|갈대붕어|Carpa de junco|Carpe des roseaux
+灯笼鳉|Lantern minnow|ちょうちんメダカ|등불송사리|Pez farol|Vairon lanterne
+青纹鲈|Striped bass|碧縞スズキ|청줄농어|Lubina rayada|Bar rayé
+樱瓣鲤|Cherry koi|桜ゴイ|벚꽃잉어|Carpa de cerezo|Koï cerisier
+荷叶鲂|Lotus bream|蓮のヒラ|연잎도미|Brema loto|Brème lotus
+枫尾鳟|Maple trout|もみじマス|단풍송어|Trucha de arce|Truite érable
+雪晶鱼|Snow crystal|雪結晶ウオ|눈꽃물고기|Cristal de nieve|Cristal de neige
+雨滴鱼|Raindrop|雨粒ウオ|빗방울물고기|Gota de lluvia|Goutte de pluie
+月纱鱼|Moonveil|月衣ウオ|달빛물고기|Velo de luna|Voile de lune
+星河鳐|Starray|星川エイ|은하가오리|Raya estelar|Raie étoilée
+漂流瓶|Message in a bottle|瓶の手紙|유리병 편지|Mensaje en botella|Bouteille à la mer
+迷路的雨靴|Lost rain boot|迷子の長靴|길 잃은 장화|Bota perdida|Botte égarée
+今天把窗台晒暖了，留给那只爱打盹的朋友。|I warmed the windowsill for our sleepy little friend.|お昼寝好きのあの子のために、窓辺をぽかぽかにしておいたよ。|낮잠을 좋아하는 친구를 위해 창가를 데워 두었어.|Dejé el alféizar calentito para nuestro amigo dormilón.|J’ai réchauffé le rebord de la fenêtre pour notre ami qui aime la sieste.
+如果你看见萤火虫，请替我向夏天问好。|If you see fireflies, say hello to summer for me.|ホタルに会ったら、夏によろしく伝えてね。|반딧불이를 만나면 여름에게 안부를 전해 줘.|Si ves luciérnagas, saluda al verano de mi parte.|Si tu vois des lucioles, passe le bonjour à l’été.
+我把一颗星星藏在桥下。下次天黑，一起来找吧。|I hid a star under the bridge. Let’s find it after dark.|橋の下に星を隠したよ。暗くなったら一緒に探そう。|다리 밑에 별을 숨겨 뒀어. 어두워지면 같이 찾자.|Escondí una estrella bajo el puente. Busquémosla al anochecer.|J’ai caché une étoile sous le pont. Cherchons-la à la nuit tombée.
+沿着爪印走，总会找到等你回家的小家伙。|Follow the paw prints. A little friend is waiting for you at home.|足跡の先には、帰りを待ってる子がいるよ。|발자국을 따라가면 집에서 기다리던 친구를 만날 거야.|Sigue las huellas. Alguien te espera en casa.|Suis les empreintes. Un petit ami t’attend à la maison.
+先看看鱼篓里的收获吧|Check your basket first.|まずは魚籠を見てね。|먼저 어망을 확인해요.|Mira primero tu cesta.|Regarde d’abord ton panier.
+鱼漂入水啦|The float is in the water.|ウキが着水したよ。|찌가 물에 닿았어요.|El flotador cayó al agua.|Le flotteur est à l’eau.
+游回小河啦|Back to the river!|川に帰ったよ。|강으로 돌아갔어요.|¡De vuelta al río!|De retour à la rivière !
+记进图鉴啦|Added to your field guide|図鑑に記録したよ|도감에 기록했어요|Registro actualizado|Ajouté au carnet
+小河干净了一点|The river is a little cleaner.|川が少しきれいになったよ。|강이 조금 깨끗해졌어요.|El río está más limpio.|La rivière est un peu plus propre.
+鱼缸住满啦|The tank is full.|水槽がいっぱいだよ。|어항이 꽉 찼어요.|La pecera está llena.|L’aquarium est plein.
+鱼缸里多了一位新朋友|A new friend in the tank!|水槽に新しい仲間が来たよ。|어항에 새 친구가 왔어요.|¡Hay un nuevo amigo en la pecera!|Un nouvel ami dans l’aquarium !
+旧靴换来一束亚麻|Traded a boot for flax.|長靴を亜麻と交換したよ。|장화를 아마와 바꿨어요.|Cambiaste la bota por lino.|Botte échangée contre du lin.
+鱼还在试探，等浮漂沉下去|Too soon. Wait for the float to sink.|まだつついてるよ。ウキが沈むまで待とう。|아직 일러요. 찌가 잠길 때까지 기다려요.|Es pronto. Espera a que se hunda.|Trop tôt. Attends que le flotteur coule.
+线绷断了，下次试着松一松|The line snapped. Ease off next time.|糸が切れたよ。次は少し緩めてね。|줄이 끊어졌어요. 조금 풀어 주세요.|Se rompió el hilo. Prueba a soltar un poco.|La ligne a cassé. Relâche un peu la prochaine fois.
+鱼溜走了|It got away!|逃げちゃった！|물고기가 달아났어요.|¡Se escapó!|Il s’est échappé !
+线太松，鱼跑啦|Too much slack. It swam away.|糸を緩めすぎて逃げたよ。|줄이 너무 느슨해서 놓쳤어요.|El hilo quedó flojo. Se escapó.|Ligne trop lâche, il s’est échappé.
+夜晚 · 木桥下|Night · Bridge|夜・木橋|밤 · 나무다리|Noche · Puente|Nuit · Pont
+春天 · 莓果团|Spring · Berries|春・ベリー|봄 · 베리|Primavera · Bayas|Printemps · Baies
+夏天 · 莓果团|Summer · Berries|夏・ベリー|여름 · 베리|Verano · Bayas|Été · Baies
+秋天 · 闪银拟饵|Autumn · Silver lure|秋・銀ルアー|가을 · 은빛 루어|Otoño · Señuelo|Automne · Leurre
+冬天 · 清晨|Winter · Dawn|冬・朝|겨울 · 새벽|Invierno · Alba|Hiver · Aube
+雨雪天|Rain or snow|雨か雪|비 또는 눈|Lluvia o nieve|Pluie ou neige
+夜晚 · 浅滩|Night · Shallows|夜・浅瀬|밤 · 여울|Noche · Orilla|Nuit · Haut-fond
+深夜 · 远投|Night · Long cast|深夜・遠投|심야 · 멀리|Noche · Lejos|Nuit · Au loin
+靠近木桥|By the bridge|木橋のそば|나무다리 옆|Junto al puente|Près du pont
+浅水 · 近投|Shallows · Short cast|浅瀬・近投|여울 · 가까이|Orilla · Cerca|Haut-fond · Près
+河畔图鉴|River journal|川辺の図鑑|물가 도감|Diario del río|Carnet de rivière
+首次钓获|First catch|初めて！|첫 낚시|Primera vez|Première prise
+鱼缸|Tank|水槽|어항|Pecera|Aquarium
+收好信笺|Keep letter|手紙をしまう|편지 보관|Guardar carta|Garder la lettre
+清理掉|Clean up|片付ける|치우기|Retirar|Nettoyer
+换一束亚麻|Trade for flax|亜麻と交換|아마로 교환|Cambiar por lino|Échanger contre du lin
+放生|Release|逃がす|놓아주기|Soltar|Relâcher
+放进鱼缸|Add to tank|水槽へ|어항에 넣기|A la pecera|Aquarium
+收进背包|Keep|持ち帰る|담기|Guardar|Garder
+做加餐|Cook|料理する|요리|Cocinar|Cuisiner
+抛竿|Cast|投げる|던지기|Lanzar|Lancer
+松手抛竿|Release|離して投げる|놓아 던지기|Soltar|Relâcher
+按住拖动瞄准，松开抛竿|Hold and drag to aim. Release to cast.|押したまま狙い、離して投げよう。|길게 눌러 조준하고 놓으면 던져요.|Arrastra para apuntar y suelta para lanzar.|Glisse pour viser, relâche pour lancer.
+上下调远近，左右调方向|Drag up or down for distance, sideways to aim.|上下で距離、左右で向きを調整。|위아래로 거리, 좌우로 방향을 조절해요.|Arriba o abajo para distancia. A los lados para apuntar.|Vertical pour la portée, horizontal pour la direction.
+收线|Reel|巻く|감기|Recoger|Mouliner
+按住收线|Hold to reel|長押しで巻く|눌러서 감기|Mantén pulsado|Maintiens
+提竿|Hook!|引いて！|당겨요!|¡Tira!|Ferre !
+再来|Retry|もう一度|다시|Otra vez|Encore
+等一等|Wait|待とう|기다려요|Espera|Attends
+看着浮漂|Watch the float|ウキを見てね|찌를 봐요|Mira el flotador|Observe le flotteur
+等浮漂沉下去|Wait for the float to sink|ウキが沈むのを待ってね|찌가 잠길 때까지 기다려요|Espera a que se hunda|Attends que le flotteur coule
+轻轻试探，先别急|Just a nibble. Wait…|まだつついてるだけだよ|살짝 건드려요. 아직이에요.|Solo picotea. Espera…|Ça mordille. Patience…
+沉漂了！按住收线|It sank! Hold to reel!|沈んだ！長押しで巻こう！|잠겼어요! 눌러서 감아요!|¡Se hundió! ¡Mantén pulsado!|Ça coule ! Maintiens pour mouliner !
+松松手，别绷断了|Let go for a moment|いったん離してね|잠깐 놓아 주세요|Suelta un momento|Relâche un instant
+快到红色时松手|Let go near the red zone|赤に近づいたら離そう|빨간색에 가까워지면 놓아요|Suelta al acercarte al rojo|Relâche à l’approche du rouge
 金蜜南瓜|Honey pumpkin|蜜かぼちゃ|꿀 단호박|Calabaza miel|Potiron miel
 甜脆胡萝卜|Sweet carrot|しゃきしゃきにんじん|달콤한 당근|Zanahoria dulce|Carotte douce
 奶油雏菊|Cream daisy|クリームデイジー|크림 데이지|Margarita crema|Pâquerette crème

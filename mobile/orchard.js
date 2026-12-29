@@ -41,7 +41,8 @@ export function wetWindow(mats,centres,width){
         float edge=1.-smoothstep(.01,.081,abs(q.x));
         float trail=edge*step(0.,q.y)*(1.-smoothstep(.0,.63,q.y));
         float power=exposed*min(1.,fall.x+.22*fall.w);
-        float opacity=power*(.039+.173*trail+.54*bead);
+        float stripe=1.-smoothstep(.007,.113,abs(fract(.73*pos.x-.319*pos.y)-.67));
+        float opacity=.032+.062*stripe+power*(.039+.173*trail+.54*bead);
         vec3 c=mix(vec3(.24,.414,.529),sky*(.9+.32*bead),smoothstep(-.018,.008,q.y));
         gl_FragColor=vec4(c,opacity);
         #include <colorspace_fragment>
@@ -56,14 +57,14 @@ export function wetWindow(mats,centres,width){
 export function meadow(mats,rng){
   const p=new Craft(mats,'blade');
   const shades=[0x83ab4f,0x618e46,0x99bd5b,0xb2ce61,0x72a452,0x558949].map(c=>new T.Color(c));
-  for(let tuft=0;tuft<7272;tuft++){
-    const x=rng()*16.98-8.49,z=3.63+7.23*rng();
+  for(let tuft=0;tuft<10908;tuft++){
+    const x=rng()*16.98-8.49,z=3.63+18*rng();
     const inPath=H.stones.some(s=>{
       const a=x-s.x,b=z-s.z;
       return ((a*s.cos-b*s.sin)/.474)**2+((b*s.cos+a*s.sin)/.261)**2<1;
     });
     if(inPath||H.plots.some(b=>Math.abs(x-b.x)<.68&&Math.abs(z-b.z)<.49))continue;
-    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>10.56||Math.abs(x)>8.25?1.55:1);
+    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>21.35||Math.abs(x)>8.25?1.55:1);
     for(let j=0;j<3;j++){
       const a=rng()*TAU,dx=Math.cos(a),dz=Math.sin(a);
       const w=.006+rng()*.013,h=height*(.8+.46*rng());
@@ -118,15 +119,15 @@ export function borders(mats,rng){
   };
   for(let i=0;i<101;i++){
     const a=rng();
-    const x=i%3===0?(i%2?-1:1)*(8.67+.18*rng()):-8.39+16.78*a;
-    const z=i%3===0?3.82+6.97*a:11.15+.42*rng();
+    const x=i%3!==0?(i%2?-1:1)*(8.67+.18*rng()):-8.39+16.78*a;
+    const z=i%3!==0?3.82+17.64*a:26.1+.27*rng();
     if(Math.abs(x)<.83)continue;
     const r=.187+.308*rng();
     p.e(x,.038,z,r*1.6,r,r*1.41,i%3?'#6a9f4c':'#93b94d');
     if(i%2)for(let j=0;j<3;j++)bloom(x+.183*j-.16,z-.292+.082*Math.sin(i),i+5*j);
   }
   for(let i=0;i<36;i++){
-    const x=Math.sin(i*2.399)*8.3,z=11.97+Math.cos(i*2.399)*.523;
+    const x=Math.sin(i*2.399)*8.3,z=26.11+Math.cos(i*2.399)*.22;
     if(Math.abs(x)<1.32)continue;
     p.e(x,.36,z,.83,.91,.74,i%3?'#4e8f57':'#7caa55');
   }
@@ -141,8 +142,8 @@ export function air(mats){
   let state=73;
   const r=()=>((state=state*16807%2147483647)/2147483647);
   for(let i=0;i<count;i++){
-    let x=r()*24-12,z=r()*24-10;
-    if(i%3===0){x=r()*16.8-8.4;z=3.79+6.99*r();}
+    let x=r()*22-11,z=r()*36-10;
+    if(i%3===0){x=r()*16.8-8.4;z=3.79+17.74*r();}
     else if(Math.abs(x)<8.55&&z>-7.69&&z<3.77)z=-7.94-r()*1.86;
     seed.push(x,r()*7.2,z);indices.push(i);
   }
@@ -182,7 +183,7 @@ export function air(mats){
         float room=1.-smoothstep(-.34,.07,max(abs(home.x)-8.4,abs(home.z+2.)-5.6));
         float range=length((modelViewMatrix*vec4(home,1.)).xyz)/length(modelMatrix[0].xyz);
         visible*=1.-room*(1.-smoothstep(7.,17.,range))*(1.-smoothstep(-.53,.03,distance-range));
-        visible*=1.-smoothstep(-.06,.05,max(abs(q.x)-10.5,abs(q.z-1.6)-11.46));
+        visible*=1.-smoothstep(-.06,.05,max(abs(q.x)-10.5,abs(q.z-8.4)-18.26));
         float lean=dot(vec2(viewMatrix[0].x,viewMatrix[2].x),wind.xy)*wind.z;
         kind=vec4(r,visible,rain,lean);
       }`,

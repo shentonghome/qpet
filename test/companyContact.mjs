@@ -4,6 +4,9 @@ import {buildPet,disposePet} from '../renderer/petModel.js';
 import {PetAnimator} from '../renderer/animator.js';
 import {contactFrame} from '../mobile/companyContact.js';
 import core from '../shared/petCore.js';
+import H from '../shared/habitat.js';
+import locale from '../shared/locale.js';
+import {footContacts} from '../renderer/pawTiming.js';
 
 const close=(a,b,why)=>assert.ok(Math.abs(a-b)<1e-6,why+' '+a+' vs '+b);
 const anchor=new Vector3();
@@ -49,7 +52,7 @@ for(const {id} of core.BREEDS){
       node.position.set(-.65,guest,-1.06);
       const other=sample();
       floor.forEach((v,i)=>close(v,other[i],id+' '+pose+' at '+host+'/'+guest));
-      // Even when a distant visitor skips an animation tick, the host can leap.
+      // The host can leap after the visitor has sampled the frame.
       room.position.y-=.87;
       contactFrame(m,true);
       close(rig.brush.contactFrame.value.y,node.getWorldPosition(anchor).y,'frame');
@@ -60,3 +63,81 @@ for(const {id} of core.BREEDS){
   disposePet(pet);
 }
 console.log('Guest contact: '+checks+' furniture/pose pairs across all '+core.BREEDS.length+' breeds.');
+
+// Regression for different host and guest animation clocks. Sample the real
+// skeletons in both roles at 120, 90 and 60 Hz with an occasional long frame.
+// The timing below measures CPU simulation, not Android GPU frame rate.
+Object.assign(globalThis,{window:globalThis,QPetHabitat:H,QPetCore:core,QPetLocale:locale,QPetPlatform:{night:()=>false}});
+const {Company}=await import('../mobile/company.js');
+const {Footfalls}=await import('../mobile/footfalls.js');
+const {Journey}=await import('../mobile/journey.js');
+const timeline=[];
+let audible=0;
+for(const [owner,visitor] of [['siamese','husky'],['husky','siamese']]){
+  const layout={...H.fresh(),items:[],plan:H.blueprint.preset('cat',true)};
+  let time=0;
+  const pet=buildPet(owner,.014),guest=buildPet(visitor,.014);
+  const hostActor=new PetAnimator(pet.rig,pet,()=>time),actor=new PetAnimator(guest.rig,guest,()=>time);
+  const state=core.createState(owner),partner=core.createState(visitor);
+  for(const [a,s] of [[hostActor,state],[actor,partner]]){
+    a.setModifiers(s,{size:1},{awake:1});a.play('stand',12000,'',{mode:'hold'});
+  }
+  const world={group:new Group()};
+  const cues=[];
+  const ui={snapshot:()=>({state,config:{experience:{}}}),foley:(kind,p)=>cues.push([p.breed,p.paw,kind])};
+  const h=ui.home={world,layout,ui,actor:hostActor,age:0,tools:{},game:{},api:{},feet:new Footfalls(ui),
+    walk:new Journey(layout,hostActor.avatar.dimensions().radius)};
+  const c=Object.assign(Object.create(Company.prototype),{home:h,others:[],menu:{},gatherUntil:0});
+  const m=c.make(partner,actor);
+  Object.assign(m,{node:new Group(),feet:new Footfalls(ui),joined:0,due:Infinity,leavesAt:Infinity,socialAt:Infinity});
+  c.others.push(m);
+  world.group.add(m.node);m.node.add(guest.group);
+  m.node.scale.setScalar(actor.avatar.dimensions().meter);
+  const meter=hostActor.avatar.dimensions().meter;
+  world.group.scale.setScalar(1/meter);
+  const hist={};
+  for(const dist of [6,1.8]){
+    h.walk.at={x:-dist/2,y:0,z:0};m.walk.at={x:dist/2,y:0,z:0};
+    for(const j of [m.walk,h.walk]){j.sequence=[];j.heading=Math.PI;j.speed=0;}
+    for(let n=0;n<165;n++){
+      const dt=[1/120,1/90,1/60,.021,1/90,.031][n%6];
+      time+=dt;h.age=time;c.home.navigator={subject:n>90?m:null};
+      const start=performance.now();
+      if(n===25)for(const j of [m.walk,h.walk])assert(j.follow({x:j.at.x,z:-5.5}));
+      const before=[hostActor.phase,actor.phase];
+      hostActor.stroll=null;
+      if(h.walk.moving)h.walk.advance(hostActor,dt);
+      hostActor.homeYaw=h.walk.heading;
+      c.member(m,dt);hostActor.update(dt);
+      close(hostActor.now,actor.now,'host and guest sample one clock');
+      close(hostActor.ambientTime,actor.ambientTime,'no dropped idle updates');
+      world.group.position.set(-h.walk.at.x/meter,0,-h.walk.at.z/meter);
+      contactFrame(m,true);
+      cues.length=0;
+      h.feet.sample(layout,h.walk,hostActor);
+      c.sample(dt);c.sample(dt);
+      const row={dt,owner,visitor,dist,focus:n>90?visitor:owner,beats:[...cues]};
+      const expected=[];
+      for(const [i,rig] of [hostActor,actor].entries()){
+        const p=rig.avatar.anchor('pawR'),limb=rig.rig.legs[0].foot;
+        const q=limb.getWorldPosition(anchor);
+        const stride=footContacts(rig,before[i]);
+        for(const step of stride)expected.push([i?visitor:owner,step.paw,step.kind]);
+        const record=row[i?'guest':'host']={at:{...(i?m.walk:h.walk).at},time:rig.now,phase:rig.phase,
+          paw:[p.x,p.y,p.z],joint:[q.x,q.y,q.z],contacts:stride.map(s=>s.paw)};
+        assert.ok([...record.paw,...record.joint,record.time,record.phase].every(Number.isFinite));
+        if(stride.length){hist[i]=(hist[i]||0)+stride.length;audible+=stride.length;}
+      }
+      assert.deepEqual(cues,expected);
+      row.simulationMs=performance.now()-start;timeline.push(row);
+    }
+  }
+  assert(hist[0]>6&&hist[1]>6);
+  disposePet(pet);disposePet(guest);
+}
+if(process.env.QPET_COMPANY_AUDIT==='1'){
+  const {mkdirSync,writeFileSync}=await import('node:fs');
+  mkdirSync('dist/v140',{recursive:true});
+  writeFileSync('dist/v140/company-frames.json',JSON.stringify(timeline));
+}
+console.log('Companion timing: '+timeline.length+' paired frames and '+audible+' audible contact events, roles and focus swapped.');

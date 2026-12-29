@@ -153,6 +153,10 @@ const soup=(fill,accent)=>bowl(`<ellipse cx="32" cy="29" rx="24" ry="8" fill="${
 art.brothMeal=soup('#ffd282','#fff3c2');
 art.goldenMeal=soup('#ffb33d','#f06c32');
 art.stewMeal=soup('#cc7350','#c6d46e');
+art.riverFish='<path d="M19 32Q10 19 4 20L8 32L4 45Q13 46 19 32Z" fill="#f59162"/><path d="M20 24Q18 15 29 12Q35 11 44 21" fill="#f9bd64"/><path d="M14 32Q36 4 59 32Q38 59 14 32Z" fill="#6ebabf" stroke="#397886"/><path d="M38 19Q28 31 38 45" stroke="#fff2c7" stroke-width="4"/><ellipse cx="46" cy="29" rx="2.6" ry="3" fill="#393937" stroke="none"/><path d="M31 33L20 36Q23 43 31 33" fill="#fcd896"/>';
+art.riverMeal=bowl('<path d="M11 31Q32 8 53 31" fill="#fff5cc"/><g transform="translate(9 3) scale(.71)">'+art.riverFish+'</g>');
+art.cloudMeal=soup('#ffddae','#fffbed')+'<g transform="translate(28 15) scale(.35)">'+art.riverFish+'</g>';
+art.fishPuffMeal='<path d="M20 31Q37 3 59 32Q37 57 20 34L6 43L10 31L6 19Z" fill="#e39140"/><path d="M21 31Q37 8 54 31Q37 48 21 31" fill="#ffd16b"/><circle cx="46" cy="29" r="2" fill="#833e22"/><path d="M35 23Q29 29 34 38M28 28Q23 31 28 34" stroke="#d57229"/>';
 art.riceMeal=bowl('<path d="M12 31Q12 1 32 7Q47 8 53 31Q35 38 12 31Z" fill="#fff7df"/><rect x="24" y="18" width="16" height="16" rx="3" fill="#59755c"/>'+leaf(36,15,12,.63));
 art.beefMeal=bowl('<path d="M12 31C11 16 20 11 32 15Q53 0 53 30Q35 39 12 31Z" fill="#ffca79"/><path d="M17 29Q20 4 39 16C56 19 42 35 17 29Z" fill="#b15b39"/><path d="M24 26L28 17M33 27L37 17" stroke="#f3ad71" stroke-width="3"/>');
 art.cornMeal=bowl(repeat(9,i=>`<rect x="${15+(i%3)*11}" y="${9+Math.floor(i/3)*8}" width="12" height="10" rx="4" fill="${i%3?'#ffdb65':'#f5a750'}"/>`)+leaf(32,23,8,.82));

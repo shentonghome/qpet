@@ -85,8 +85,8 @@ export class Guide {
     const overlay = config.capabilities.overlay;
     this.meeting = meeting;
     const play = ['先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
-        : '左键拍拍，右键顺毛。双击说「贴贴」。'];
-    const care = ['和我一起玩', touch ? '长按我，打开环形菜单。滑到想用的道具上再松手。'
+        : '左键拍拍，右键顺毛。点气泡说「贴贴」。'];
+    const care = ['和我一起玩', touch ? '长按我或下方头像，打开环形菜单。轻点选择道具。'
         : '按住右键滑选道具。睡着后，可以盖毯子。'];
     const offer=touch&&overlay&&!config.keepFloating;
     this.steps = meeting?.friend ? [
@@ -106,7 +106,7 @@ export class Guide {
       touch ? (overlay ? ['换个地方陪你', '设置里可开启悬浮小窗，直接拖动，长按可放大或回小窝。']
         : ['看看我的状态','点我的头像看看心情，点旁边就能收起。'])
         : config.experience.snap ? ['留一点安静', '贴边后继续向左或右推才收起，拉出来就回来。提醒可在设置里关。']
-        : ['小客人来啦', '双击说「来只蝴蝶」。设置里能调整提醒和声音。']
+        : ['小客人来啦', '点气泡说「来只蝴蝶」。设置里能调整提醒和声音。']
     ];
     this.card.hidden = false;
     this.card.toggleAttribute('data-meeting',!!meeting);

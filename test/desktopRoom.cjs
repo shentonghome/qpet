@@ -54,6 +54,8 @@ async function check(win,errors){
       if(await js('!!('+expression+')'))return;
       await sleep(90);
     }
+    await shot('timeout');
+    console.error('UI at timeout',await js('({room:document.querySelector("#room")?.className,open:Array.from(document.querySelectorAll("dialog[open]"),d=>d.id),attrs:Object.keys(document.body.dataset),switcher:document.querySelector("#quickSwitch")?.hidden})'));
     throw Error('timeout '+expression+' '+await js('document.body.className+" "+document.querySelector("#err").innerText')+' '+errors.join('; '));
   };
   const click=async selector=>{
@@ -109,7 +111,14 @@ async function check(win,errors){
   await frame();
   assert.equal(win.isAlwaysOnTop(),false);
   assert.equal(win.isResizable(),true);
+  if((await snap()).data.habitat.moveIn){
+    await wait('document.querySelector("#moveIn[open] #moveInConfirm")');
+    await shot('move-in');
+    await click('#moveInConfirm');
+    await wait('!document.querySelector("#moveIn[open]")');
+  }
   const world=await snap();
+  assert.ok(!world.data.habitat.moveIn);
   assert.ok(world.active&&world.data.habitat.items.length>=25);
   await checkTitle();
   assert.equal(await js("qpet.world('garden',{serial:0,value:{op:'harvest',slot:0}})"),false);
@@ -173,7 +182,15 @@ async function check(win,errors){
       el.dispatchEvent(wheel);return active&&wheel.defaultPrevented&&!el.classList.contains('orbiting');
     })()`);
     assert.equal(orbit,true);
-    await click('#overview');await shot('overview');await click('#overview');
+    await click('#viewModes');await click('#flyPlane');
+    await wait('document.querySelector("#travelView:not([hidden])")');
+    await checkTitle();
+    await shot('flight');await click('#leaveView');
+    await wait('document.querySelector("#travelView[hidden]")');
+    await click('#cameraMode');await click('#cameraPostcard');
+    await checkTitle();await shot('postcard');
+    await click('#cameraPostcard');await shot('rooftop');
+    await click('#cameraExit');await click('#overview');await shot('overview');await click('#overview');
     await click('#roomMenu');
     await wait('document.querySelector("#radialMenu [data-func=nook]")');
     await click('#radialMenu [data-func=nook]');
@@ -323,8 +340,33 @@ async function check(win,errors){
     await wait('document.querySelector("#roomProfile b").innerText==="松饼"');
     assert.equal(await js("qpet.world('layout',{serial:"+again.serial+",value:QPetHabitat.fresh()})"),false);
     assert.equal((await snap()).data.habitat.walls,2);
-    assert.ok(await js("qpet.updatePet({breed:'siamese'})"));
-    await wait('document.querySelector("#roomProfile b").innerText==="小贝"');
+    await wait('!document.body.classList.contains("handoff")');
+    await wait('!!document.body.dataset.parcel||!document.querySelector("#firstSteps").hidden');
+    if(await js('!!document.body.dataset.parcel')){
+      await shot('new-family');
+      assert.ok(await js('document.querySelector("#skipParcel").getBoundingClientRect().top>document.querySelector("#worldTitlebar").getBoundingClientRect().bottom'));
+      await click('#skipParcel');
+    }
+    await wait('document.querySelector("#firstSteps b")?.textContent.includes("松饼")');
+    await shot('introduction');
+    await click('#firstSteps [data-next]');
+    await click('#firstSteps [data-next]');
+    await wait('document.querySelector("#firstSteps").hidden');
+    const newHome=await snap();
+    assert.equal(newHome.data.habitat.kind,'dog');
+    if(newHome.data.habitat.moveIn){
+      await click('#moveIn[open] #moveInConfirm');
+      await wait('!document.querySelector("#moveIn[open]")');
+    }
+    await frame();
+    await shot('after-introduction');
+    await click('#quickSwitch');
+    await wait('document.querySelector("#changeCompanion [data-breed=golden]")?.disabled');
+    await shot('roster');
+    await click('#changeCompanion [data-breed=siamese]');
+    await wait('document.querySelector("#roomProfile b").innerText==="小贝"&&document.querySelector("#changeCompanion").hidden');
+    assert.equal((await snap()).data.habitat.kind,'cat');
+    assert.equal((await snap()).data.habitat.walls,2);
     assert.equal((await snap()).data.garden.stock.pumpkin,2);
     await js("qpet.saveConfig({alwaysOnTop:false})");
     await wait('!document.body.classList.contains("handoff")');

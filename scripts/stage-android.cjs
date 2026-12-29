@@ -39,7 +39,7 @@ function stage(fixture=false) {
   subtree('assets/music',/\.mp3$/);
   subtree('renderer',/\.(js|css|webp|png)$/);
   subtree('mobile',/\.(js|css|webp|png)$/);
-  const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','habitat','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','seasons','sceneMind','modelLink','releaseNotice','homes','localSession','archive','visits'];
+  const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','blueprint','habitat','angling','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','seasons','sceneMind','modelLink','releaseNotice','homes','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
   copy(three);
   copy('assets/release-public.pem');

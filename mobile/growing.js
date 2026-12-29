@@ -24,11 +24,23 @@ function border(mats,i){
   const marker=p;
   marker.surface='wood';
   marker.b(-.476,.28,-.316,.041,.4,.055,'#f0c583',0,0,0,-.065);
-  marker.b(-.47,.453,-.321,.28,.169,.045,i<4?'#ffdb98':i<8?'#ffa798':'#a7c9dd',.017,0,0,-.065);
+  const labelStart=p.tints.length;
+  marker.b(-.47,.453,-.321,.28,.169,.045,'#ffffff',.017,0,0,-.065);
+  const labelEnd=p.tints.length;
   for(let j=0;j<=i%4;j++)marker.e(-.474+.047*(j-(i%4)*.5),.45,-.293,.032,.057,.013,'#874132');
   const g=p.group();
   const color=g.children[0].geometry.attributes.color;
   const original=color.array.slice(earth,end);
+  const sign=color.array.slice(labelStart,labelEnd);
+  g.label=group=>{
+    const c=new T.Color(group==='crop'?'#ffdb98':group==='flower'?'#ffa798':'#a7c9dd');
+    for(let j=0;j<sign.length;j+=3){
+      color.array[labelStart+j]=sign[j]*c.r;
+      color.array[labelStart+j+1]=sign[j+1]*c.g;
+      color.array[labelStart+j+2]=sign[j+2]*c.b;
+    }
+    color.needsUpdate=true;
+  };
   g.moisten=v=>{
     for(let i=0;i<original.length;i++)color.array[earth+i]=original[i]*(1-.38*v);
     color.needsUpdate=true;
@@ -307,6 +319,7 @@ export class GrowingBeds{
         plot.g.add(plot.crop);plot.id=row.id;plot.stage=stage;plot.dry=row.dry;
       }
       const wet=Math.round((row.moisture||0)*10)/10;
+      if(plot.group!==row.group){plot.group=row.group;plot.g.label(row.group);}
       if(plot.wet!==wet){plot.wet=wet;plot.g.moisten(wet);}
       const scale=stage===2?.45+.49*row.progress:stage===3?.84+.14*row.progress:1;
       plot.crop.scale.set(1,scale*(row.dry?.83:1),1);

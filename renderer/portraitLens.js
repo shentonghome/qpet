@@ -161,8 +161,11 @@ export class PortraitLens{
     const enabled=this.supported&&!floating&&!economy&&(rich||!mobile||!!room)&&
       !(camera.userData.focus?.amount>.003&&!room);
     const u=portraitLight.value;
-    u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,0,0);
-    if(room)windowKey.value.set(day.key,day.dusk?.69:1,-1.08).normalize();
+    if(room&&day.dark!=null){
+      const edge=(.93-.02*day.dark+.21*day.tint)*(1-day.damp)+.61*day.damp;
+      u.set(edge*(economy?.67:1),day.dark+day.damp*.31*(1-day.dark),0,0);
+    }else u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,0,0);
+    if(room)windowKey.value.set(day.key,day.height??(day.dusk?.69:1),-1.08).normalize();
     else windowKey.value.set(day.key,day.dusk?.46:.67,-.4).normalize();
     room?.sunlight.capture(r,room);
     if(!enabled){

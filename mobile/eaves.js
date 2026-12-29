@@ -18,13 +18,13 @@ function profile(p,x,y,z,points,depth,col,turn=0){
 function triangle(p,x,y,z,half,height,depth,col,turn=0){
   profile(p,x,y,z,[[-half,0],[half,0],[0,height]],depth,col,turn);
 }
-function shutters(p,cat){
+function shutters(p,cat,closed){
   for(const {x,z,nx,nz,w} of H.windows){
     const a=nx!==0,dx=nz,dz=-nx;
     const ledge=(u,y,v,b,h,d,col,r=0)=>p.b(x+u*dx-v*nx,y,z+u*dz-v*nz,a?d:b,h,a?b:d,col,r);
     const paint=cat?'#40817a':'#6d8d9e',trim=cat?'#315e62':'#446577';
-    p.surface='pane';
-    ledge(0,1.692,.18,w,1.29,.015,'#edbc7a');
+    closed.surface='pane';
+    closed.b(x-.18*nx,1.692,z-.18*nz,a?.015:w,1.29,a?w:.015,'#edbc7a');
     p.surface='wood';
     for(const s of [-1,1]){
       const u=s*(w*.5+.159);
@@ -55,7 +55,7 @@ function lantern(p,x,y,z){
   p.surface='bulb';
   p.c(x,y-.018,z,.191,.256,.191,'#ffce78',1.29,6);
 }
-function gate(p,cat){
+function gate(p,cat,frameBatch){
   // Contrasting double door with soft corners and individual glazed panes.
   const base=cat?'#467d70':'#9f5137',frame=cat?'#2b645c':'#773b30';
   p.surface='wood';
@@ -71,14 +71,15 @@ function gate(p,cat){
     p.surface='wood';
     p.b(x,1.718,3.76,.036,1.026,.041,cream);
     p.b(x,1.718,3.76,.773,.043,.041,cream);
-    p.b(s*1.127,1.39,3.665,.18,2.83,.242,cream,.035);
+    frameBatch.surface='wood';
+    frameBatch.b(s*1.127,1.39,3.665,.18,2.83,.242,cream,.035);
     p.surface='metal';
     p.e(.113*s,1.159,3.795,.14,.14,.123,honey);
     p.surface='wood';
-    lantern(p,s*1.527,1.91,3.896);
+    lantern(frameBatch,s*1.527,1.91,3.896);
   }
-  p.surface='stone';
-  for(let i=0;i<3;i++)p.b(0,.17-i*.074,3.73+i*.218,cat?2.69+i*.31:4.14+i*.39,.126,.446,
+  frameBatch.surface='stone';
+  for(let i=0;i<3;i++)frameBatch.b(0,.17-i*.074,3.73+i*.218,cat?2.69+i*.31:4.14+i*.39,.126,.446,
     i%2?'#e8ca98':'#ffddb1',.027);
 }
 function porch(p,cat){
@@ -232,7 +233,7 @@ function lodge(p,paint,roof,ridge,angle,height){
   }
   p.surface='wood';
 }
-export function envelope(mats,kind){
+export function envelope(mats,kind,loft=false){
   const cat=kind!=='dog';
   const roof=cat?'#438381':'#bc583d',ridge=cat?'#275660':'#803f32',paint=cat?'#ffe4b5':'#eab777';
   const p=new Craft(mats,'wood');
@@ -281,8 +282,28 @@ export function envelope(mats,kind){
   }
   p.b(x,y-.093,z,1.023,.218,.961,'#f8d9b7',.031);
   p.b(x,y+.023,z,.621,.047,.559,'#53362a');
-  shutters(p,cat);gate(p,cat);porch(p,cat);
+  // The gables and chimney move up together. Door, porch and ground-floor
+  // shutters stay at street level. Keep a separate drawn facade so the eye
+  // camera and a flying plane can actually see through the glazed openings.
+  const closed=new Craft(mats,'wood'),doors=new Craft(mats,'wood');
+  if(loft){
+    shutters(p,cat,closed);
+    for(const batch of [p,closed])for(let i=1;i<batch.p.length;i+=3)batch.p[i]+=H.blueprint.height;
+    chimney.y+=H.blueprint.height;
+    p.surface='wood';
+    for(const side of [-1,1]){
+      p.b(0,2.927,-2+side*5.61,17.074,.193,.233,cream,.025);
+      p.b(8.401*side,2.927,-2,.232,.193,11.378,cream,.025);
+      p.b(0,2.812,-2+side*5.61,17.133,.081,.286,pine);
+      p.b(8.401*side,2.812,-2,.286,.081,11.433,pine);
+      if(!cat)p.b(side*2.584,4.34,4.875,.144,3.18,.163,cream,.024);
+    }
+  }
+  shutters(p,cat,closed);gate(doors,cat,p);porch(p,cat);
   const group=p.group();
+  for(const [batch,name] of [[closed,'windows'],[doors,'gate']]){
+    for(const mesh of [...batch.group().children]){mesh.userData.closedFacade=name;group.add(mesh);}
+  }
   // A single cut plane lifts the roof from front to back. The near wall
   // is already open by the time the player can see the floor beneath it.
   const source=mats.china;

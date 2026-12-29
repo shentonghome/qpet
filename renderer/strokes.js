@@ -57,6 +57,38 @@ export function stroke(a,hit,x,y,pat=false){
   s.x=x;s.y=y;s.hit=hit;s.at=at;
   s.until=at+(pat?.176:.219);
   s.pat=pat;
+  if(pat){
+    // A tap impulses a damped patch, rather than rescaling the skeleton.
+    const part=hit.part;
+    const back=part==='back'||part==='body'&&hit.parent===a.rig.torso&&hit.local?.z<-.29;
+    const flank=part==='body'&&hit.parent===a.rig.torso&&!back;
+    const weight=back?1:flank?.92:part==='rump'?.83:part==='ear'?.28:part==='paw'?.32:.55;
+    s.elastic=back?'back':flank?'flank':part;
+    s.pulse=at;s.displacement=0;
+    s.amplitude=Math.min(1.16,(fresh?0:(s.amplitude||0)*.26)+weight*(a.mods?.sleeping?.45:1));
+    s.side=clamp((hit.local?.x||0)*1.3,-1,1);
+  }
+}
+export function rebound(a,p){
+  const s=a.stroke;
+  if(!s?.amplitude||!s.pat)return;
+  s.displacement=0;
+  if(a.carried>.04||a.stroll||a.touch?.style==='dodge'||a.touch?.style==='dislike')return;
+  const t=a.ambientTime-s.pulse;
+  if(t<0||t>.72)return;
+  const soft=['ragdoll','british','samoyed','bichon'].includes(a.breed);
+  const wave=d=>d>0?s.amplitude*Math.sin(d*(soft?25:30))*Math.exp(-d*(soft?7.8:9.6)):0;
+  s.displacement=wave(t);
+  if(a.mods?.sleeping)return;
+  const q=wave(t-.04),tip=wave(t-.084);
+  const flank=s.elastic==='flank',rump=s.elastic==='rump';
+  p.sway-=s.side*(flank?.066:.032)*q;
+  p.arch-=(s.elastic==='back'?.102:rump?.063:.048)*s.displacement;
+  p.headY-=.063*q;
+  p.nod+=.045*q;
+  p.earL+=.08*tip;p.earR+=.068*tip;
+  p.tailLift+=(rump?.168:.085)*wave(t-(rump?.044:.128));
+  p.tailFan-=.065*s.side*tip;
 }
 const max0=v=>Math.max(0,v);
 
@@ -116,13 +148,14 @@ export function settleStroke(a,dt){
       drive*(drop?.069:-.23),-rear*drive*(drop?.102:.249));
     if(!drop)e.scale.y*=1-drive*.082;
   }
-  if(s.pressure>.001){
+  const pressure=s.pat&&accepted?.37*s.pressure+1.56*(at-s.pulse<.63?s.displacement||0:0):s.pressure;
+  if(Math.abs(pressure)>.001){
     const q=contactWorld(s.hit,rig,s.hit.part);
     if(s.hit.part==='ear' && s.hit.parent.userData.bend){
       const y=smooth(.06,1.15,Math.abs(s.hit.local.y));
       q.copy(s.hit.parent.localToWorld(s.hit.local.clone().addScaledVector(s.hit.parent.userData.bend.value,y)));
     }
-    brush.press.value.set(q.x,q.y,q.z,s.pressure);
+    brush.press.value.set(q.x,q.y,q.z,clamp(pressure,-.5,1.38));
     if(brush.strokeDir) {
       const direction=s.direction.clone().transformDirection(s.hit.parent.matrixWorld);
       brush.strokeDir.value.copy(direction).multiplyScalar(s.influence||0);

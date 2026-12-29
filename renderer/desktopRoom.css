@@ -5,10 +5,12 @@
   --brow:calc(var(--titlebar) + clamp(9px,1.9vh,21px));
   --bottom:clamp(15px,3.3vh,38px);
 }
+.touch.index.pc-world #skipParcel{top:var(--brow);right:var(--edge);min-height:34px}
 .touch.index.pc-world #room .room-top{max-width:none;left:var(--edge);right:var(--edge)}
 .touch.index.pc-world #room .room-rail{left:var(--edge)}
 .touch.index.pc-world #room .room-games{right:var(--edge);bottom:var(--bottom)}
 .touch.index.pc-world #room .room-top{pointer-events:none}
+.touch.index.pc-world #room .room-top #roomProfile{margin-right:0}
 .touch.index.pc-world #room .room-top>*{pointer-events:auto}
 .pc-world #worldTitlebar{
   position:fixed;inset:0 0 auto;z-index:100;

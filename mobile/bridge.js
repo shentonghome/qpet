@@ -489,6 +489,8 @@
         return true;
       };
       if(dismiss(document))return;
+      const switcher=$('#changeCompanion:not([hidden])');
+      if(switcher){switcher.querySelector('header button')?.click();return;}
       if (playing) return send('ui','stop-toy');
       if (!settingsVisible() && $('.hud:not(.hidden)')) return send('ui','dismiss');
       if(!settingsVisible()&&dwelling?.back())return;
@@ -554,6 +556,7 @@
     connectHome:world=>{dwelling=session.home=world;},
     homeMode:()=>session.config.littleWorld,
     homeLayout:()=>clone(session.config.habitat),
+    otherHome:()=>session.config.otherHabitat,
     household:()=>session.config.household?.[session.config.habitat.kind],
     company:async()=>clone(window.QPetVisits.company(session.state,session.otherPets)),
     social:async value=>{

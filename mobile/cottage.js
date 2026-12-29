@@ -3,6 +3,7 @@ import {Craft,daisy,palette,pot} from './craft.js';
 import {borders,meadow,wetWindow,roofAir} from './orchard.js';
 import {envelope,windmill} from './eaves.js';
 import {horizon} from './horizon.js';
+import {customFloor,stairModel,rails,doorPost} from './blueprintModels.js';
 
 const H=globalThis.QPetHabitat;
 const fill=['#ffe4b6','#ffdfcc','#cfe7ea','#dfeac8','#ecdded','#e5c8a1'];
@@ -14,14 +15,14 @@ function timber(p,x,y,z,w,h,d){
 }
 // Full interior at eye height. Each stretch of wall is a separate batch so
 // the roofless camera can lift a single obstruction on the way outdoors.
-function panel(mats,wall,i,style,kind){
+function panel(mats,wall,i,style,kind,deck=0){
   const p=new Craft(mats,'wall'),w=wall.along?wall.w:wall.d;
   const base=fill[style],foot=wood[style],heading=wall.along?(wall.z>3?Math.PI:0):(wall.x>0?-Math.PI/2:Math.PI/2);
   const cx=Math.cos(heading),sz=Math.sin(heading);
   const panes=wall.outer?H.windows.filter(p=>Math.abs((p.x-wall.x)*sz+(p.z-wall.z)*cx)<.28&&
     Math.abs((p.x-wall.x)*cx-(p.z-wall.z)*sz)<w*.5):[];
-  const size=panes[0]?.w||0;
-  const windows=panes.map(p=>(p.x-wall.x)*cx-(p.z-wall.z)*sz).sort((a,b)=>a-b);
+  const size=wall.window?w-.23:panes[0]?.w||0;
+  const windows=wall.window?[0]:panes.map(p=>(p.x-wall.x)*cx-(p.z-wall.z)*sz).sort((a,b)=>a-b);
   let a=-w/2;
   p.b(0,.53,0,w,1.06,.12,base);
   for(const cx of [...windows,Infinity]){
@@ -71,8 +72,9 @@ function panel(mats,wall,i,style,kind){
   timber(p,0,2.774,0,w+.068,.147,.208);
   for(const side of [-1,1])p.b(side*(w*.5-.048),1.35,0,.097,2.71,.162,'#be8553');
   const g=p.group();
-  if(windows.length)g.add(wetWindow(mats,windows,size));
+  if(wall.outer&&windows.length)g.add(wetWindow(mats,windows,size));
   g.rotation.y=heading;g.position.set(wall.x,0,wall.z);
+  g.userData.bounds={...wall,y:H.blueprint.height*deck,h:2.84};
   return g;
 }
 function floors(mats,layout){
@@ -109,16 +111,19 @@ function floors(mats,layout){
   for(const w of H.walls)p.shadow(w.x,w.z,w.w+.84,w.d+.84,.38,.002);
   return p.group();
 }
-function posts(mats){
+function posts(mats,layout,deck=0){
   const result=[];
-  for(const d of H.doors){
-    const front=d.z>3;
+  for(const d of H.doorsFor(layout,deck)){
+    if(d.outer===false){result.push(doorPost(mats,d,deck));continue;}
+    const front=d.z===3.6;
     for(const sign of [-1,1]){
       const x=d.x+(front?1.064*sign:0),z=d.z+(front?0:sign*.735);
       const p=new Craft(mats,'wood');
       p.b(x,1.372,z,.14,2.746,.154,'#be8055');
       p.b(x,.168,z,.181,.333,.193,'#a26945');
-      result.push({obj:p.group(),x,z,w:.181,d:.193,h:2.75});
+      const obj=p.group(),bounds={x,z,w:.181,d:.193,h:2.75,y:H.blueprint.height*deck};
+      obj.userData.bounds=bounds;
+      result.push({obj,...bounds});
     }
   }
   return result;
@@ -136,24 +141,19 @@ function plinth(p){
       bevelThickness:lip,bevelSize:lip,curveSegments:8});
     // Craft applies a subtle tint in the source mesh's unit Y range.
     g.scale(1,1/d,1);
-    p.surface=surface;p.cast(g,0,y-height-lip,1.6,1,d,1,tint,-Math.PI/2);g.dispose();
+    p.surface=surface;p.cast(g,0,y-height-lip,8.4,1,d,1,tint,-Math.PI/2);g.dispose();
   }
-  layer(21.02,22.94,-.038,.214,2.24,.118,'#88b460','grass');
-  layer(21.53,23.42,-.217,.174,2.39,.066,'#efbf82');
-  layer(21.41,23.29,-.469,.793,2.35,.066,'#a66a41');
-  layer(21.60,23.46,-.633,.082,2.406,.03,'#f6c882','metal');
-  layer(21.57,23.427,-1.183,.182,2.406,.078,'#774636');
-  p.shadow(.1,1.9,41,42,.37,-1.95);
-  p.shadow(.28,2.5,34,34,.49,-1.91);
-  // Three stepping stones, then a small brass plaque and screws on the edge.
-  for(let i=0;i<3;i++){
-    p.surface='stone';
-    p.b(-.28+.26*i,-.022,11.47+.552*i,.986,.071,.453,'#e3c9a0',.034,0,.13-.21*i);
-  }
-  p.surface='metal';p.b(0,-.774,13.35,1.691,.577,.104,'#efb35f',.045);
-  for(const side of [-1,1])p.e(.694*side,-.775,13.428,.1,.1,.063,'#ffe4b0');
-  p.e(0,-.831,13.417,.281,.21,.04,'#a66337');
-  for(let i=0;i<4;i++)p.e((i-1.5)*.133,-.667-.073*Math.abs(i-1.5),13.417,.105,.125,.04,'#a66337');
+  layer(21.02,36.54,-.038,.214,2.24,.118,'#88b460','grass');
+  layer(21.53,37.02,-.217,.174,2.39,.066,'#efbf82');
+  layer(21.41,36.89,-.469,.793,2.35,.066,'#a66a41');
+  layer(21.60,37.06,-.633,.082,2.406,.03,'#f6c882','metal');
+  layer(21.57,37.027,-1.183,.182,2.406,.078,'#774636');
+  p.shadow(.1,8.7,41,58,.37,-1.95);
+  p.shadow(.28,9.3,34,53,.49,-1.91);
+  p.surface='metal';p.b(0,-.774,26.95,1.691,.577,.104,'#efb35f',.045);
+  for(const side of [-1,1])p.e(.694*side,-.775,27.028,.1,.1,.063,'#ffe4b0');
+  p.e(0,-.831,27.017,.281,.21,.04,'#a66337');
+  for(let i=0;i<4;i++)p.e((i-1.5)*.133,-.667-.073*Math.abs(i-1.5),27.017,.105,.125,.04,'#a66337');
 }
 function garden(mats,trees){
   let p=new Craft(mats,'grass');
@@ -164,7 +164,7 @@ function garden(mats,trees){
   plinth(p);
   p.distant=true;
   p.surface='grass';
-  p.b(0,-.097,7.2,17.09,.18,7.37,'#9ec265');
+  p.b(0,-.097,12.6,17.09,.18,18.17,'#9ec265');
   // Low, hand-worn pavers. The footprints are shared with the audio map.
   for(const [i,{x,z,angle,cos,sin}] of H.stones.entries()){
     p.surface='stone';
@@ -183,16 +183,19 @@ function garden(mats,trees){
   const blades=meadow(mats,random);scenery.add(blades,borders(mats,random));
   p=new Craft(mats,'wood');
   p.distant=true;
+  // Leave wide gaps to see the bobber and a lower pair of posts at each
+  // fishing access. The fishing piers start at the outside of the lawn.
+  const gate=i=>i===2||i===4||i===5||i===8;
   for(let i=0;i<67;i++){
     const x=-8.283+.251*i,h=.562+.03*Math.cos(i*1.162);
-    if(Math.abs(x)<.81)continue;
+    if(gate(Math.round(x/1.524)+5))continue;
     p.b(x,h/2,10.856,.179,h,.068,i%4?'#f5dfae':'#eed3a6',.02);
     p.c(x,h+.047,10.856,.254,.161,.096,'#ffedc1',.001,4,0,.785);
     for(const y of [.185,.497])p.e(x,y,10.812,.021,.021,.012,'#cc9359');
   }
   for(let i=0;i<11;i++){
     const x=(i-5)*1.524;
-    if(i!==5)for(const h of [.185,.507])p.b(x,h,10.905,1.53,.122,.076,'#e3ae6f');
+    if(!gate(i))for(const h of [.185,.507])p.b(x,h,10.905,1.53,.122,.076,'#e3ae6f');
     p.b(x-.762,.351,10.91,.148,.762,.127,white);
     p.c(x-.762,.785,10.91,.207,.193,.207,trim,0,4);
   }
@@ -200,7 +203,7 @@ function garden(mats,trees){
   p.c(8.382,.785,10.91,.207,.193,.207,trim,0,4);
   p.surface='powder';
   for(let j=0;j<11;j++){
-    if(j===5)continue;
+    if(gate(j))continue;
     p.e((j-5)*1.524,.568,10.901,1.54,.032,.118,'#f7fbff');
     for(let k=-1;k<=1;k++)
       p.e((j-5)*1.524+k*.47,.011,10.686,.722,.052,.417,'#e1edff',0,.227*k);
@@ -208,7 +211,7 @@ function garden(mats,trees){
   // Warm glass drops on a slack wire, batched with the fence. No point
   // lights, shadow maps or per-bulb draws are needed at dusk.
   for(let i=0;i<11;i++){
-    if(i===5)continue;
+    if(gate(i))continue;
     const x=(i-5)*1.524,wire=t=>[x+t*.762,.597+.179*t*t,10.767+.042*t*t];
     p.surface='metal';
     p.cord(Array.from({length:7},(_,k)=>wire(k/3-1)),.0066,ink,false,12);
@@ -222,23 +225,24 @@ function garden(mats,trees){
   }
   // Keep the near rail clear of a low resting pet when looking inward.
   const fence=p.group();
+  fence.position.z=10.8;
   scenery.add(fence);
-  trees.push({obj:fence,x:0,z:10.91,w:17.16,d:.16,h:.89,rail:true});
+  trees.push({obj:fence,x:0,z:21.71,w:17.16,d:.16,h:.89,rail:true});
   for(const s of [-1,1]){
     const post=new Craft(mats,'wood');
-    for(let i=0;i<27;i++){
+    for(let i=0;i<68;i++){
       const x=s*8.503,z=3.876+i*.264;
       post.b(x,.189,z,.066,.414,.173,white);
       post.c(x,.429,z,.134,.144,.221,white,.016,4,0,.785);
     }
-    for(const y of [.147,.343])post.b(s*8.565,y,7.222,.094,.087,7.26,'#dfa46a');
+    for(const y of [.147,.343])post.b(s*8.565,y,12.622,.094,.087,18.06,'#dfa46a');
     post.surface='powder';
-    for(let j=0;j<12;j++){
+    for(let j=0;j<30;j++){
       post.e(s*8.56,.393,3.95+j*.585,.156,.041,.707,'#f2f7ff');
       post.e(s*8.422,.016,4.072+j*.55,.273,.052,.836,'#e1edff',0,s*.13);
     }
     const obj=post.group();
-    scenery.add(obj);trees.push({obj,x:s*8.514,z:7.19,w:.19,d:7.39,h:.56,rail:true});
+    scenery.add(obj);trees.push({obj,x:s*8.514,z:12.59,w:.19,d:18.19,h:.56,rail:true});
   }
   // An orchard around the outer rim. Use short arcs for frustum culling,
   // and trim only the tall trees when orbiting over the gate.
@@ -247,8 +251,8 @@ function garden(mats,trees){
     p.distant=true;
     const a=4*(i%14)/14-2,k=Math.floor(i/14),side=k<2?1:-1;
     const x=k%2?side*(9.763+.165*random()):4.473*a;
-    const z=1.6+(k%2?5.021*a:side*(10.57+.207*random()));
-    if(Math.abs(x)<1.84&&z>10.83||k===0&&Math.abs(x)<8.2)continue;
+    const z=k%2?6.21+7.38*a:side>0?26.05+.07*random():-8.97-.207*random();
+    if(k===0)continue;
     const r=random()*.576+.65,bush=i%4!==1||z>10.83;
     p.shadow(x,z,3.458*r,3.227*r,.48,-.033);
     if(bush){
@@ -298,20 +302,37 @@ function garden(mats,trees){
   }
   return {scenery,blades};
 }
-export function cottage(mats,layout){
+export function cottage(mats,layout,previous){
   const base=new T.Group();
-  const trees=[],frames=posts(mats);
-  const {scenery:grass,blades}=garden(mats,trees);
-  const floor=floors(mats,layout);
-  const surroundings=horizon(mats,layout.kind);
+  // Interior edits never rebuild the large orchard, meadow and distant sky.
+  // Reparent the reusable batches before HomeView disposes the previous room.
+  const kind=H.styleOf(layout),trees=previous?.trees||[],frames=posts(mats,layout);
+  const {scenery:grass,blades}=previous?{scenery:previous.grass,blades:previous.blades}:garden(mats,trees);
+  const floor=layout.plan?customFloor(mats,layout.plan,0,wood[layout.floor]):floors(mats,layout);
+  const surroundings=previous?.kind===kind?previous.surroundings:horizon(mats,kind);
   base.add(grass,floor,surroundings);
-  const partitions=H.walls.map((w,i)=>panel(mats,w,i,layout.walls,layout.kind));
+  const walls=H.wallsFor(layout);
+  const partitions=walls.map((w,i)=>panel(mats,w,i,layout.walls,kind));
   base.add(...partitions,...frames.map(f=>f.obj));
-  const shell=envelope(mats,layout.kind),mill=windmill(mats);
-  shell.smoke=roofAir(mats,shell.chimney);shell.group.add(shell.smoke);
+  let loft,stairs;
+  if(layout.plan?.stairs){
+    stairs=stairModel(mats,layout.plan);
+    loft=new T.Group();
+    loft.position.y=H.blueprint.height;
+    loft.walls=H.wallsFor(layout,1);
+    loft.frames=posts(mats,layout,1);
+    loft.partitions=loft.walls.map((w,i)=>panel(mats,w,i,layout.walls,kind,1));
+    loft.floor=customFloor(mats,layout.plan,1,wood[layout.floor]);
+    loft.rails=rails(mats,layout.plan);
+    loft.add(loft.floor,loft.rails,...loft.partitions,...loft.frames.map(f=>f.obj));
+    base.add(stairs,loft);
+  }
+  const shell=previous?.kind===kind&&!!previous.loft===!!loft?previous.shell:envelope(mats,kind,!!loft);
+  const mill=previous?.mill||windmill(mats);
+  if(!shell.smoke){shell.smoke=roofAir(mats,shell.chimney);shell.group.add(shell.smoke);}
   base.add(shell.group,mill.obj);
-  trees.push(mill);
-  return {base,partitions,trees,frames,blades,shell,mill,surroundings};
+  if(!previous)trees.push(mill);
+  return {base,kind,grass,floor,walls,partitions,trees,frames,blades,shell,mill,surroundings,stairs,loft};
 }
 
 // Test the sight line, not just which side the eye occupies. This also

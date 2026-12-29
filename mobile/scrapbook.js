@@ -17,6 +17,8 @@ export class CameraMode {
     el.innerHTML='<div class="crop" aria-hidden="true"></div><div class="shutter-flash"></div>'+
       '<header>'+control('cameraExit','x','退出摄影')+control('cameraGrid','grid-3x3','构图网格','aria-pressed="false"')+
       control('cameraTimer','timer','延时三秒','aria-pressed="false"')+
+      '<button id="cameraPostcard" type="button" title="四季明信片" aria-label="四季明信片" aria-pressed="false" hidden>'+
+      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="2" y="4.5" width="20" height="15" rx="3"/><circle cx="15.5" cy="9" r="1.6"/><path d="m3 17 5.2-6 5.2 6 3.5-3.6 4.4 4.6M5 2h14"/></svg></button>'+
       '<button type="button" id="oldPhotos" hidden>导出旧照片</button></header>'+
       '<output aria-live="polite"></output><div class="lens-controls"><nav>'+
       ['照片','方形','宽幅'].map((name,i)=>'<button type="button" data-crop="'+['photo','square','wide'][i]+'">'+name+'</button>').join('')+
@@ -31,6 +33,8 @@ export class CameraMode {
     this.exporter=$('#oldPhotos');
     this.grid=$('#cameraGrid');
     this.delay=$('#cameraTimer');
+    this.card=$('#cameraPostcard');
+    this.card.onclick=()=>this.postcard();
     this.panner=$('#cameraPan');
     this.panner.onclick=()=>this.panner.setAttribute('aria-pressed',String(!this.panning));
     this.delay.onclick=()=>this.delay.setAttribute('aria-pressed',String(this.delay.getAttribute('aria-pressed')!=='true'));
@@ -58,11 +62,15 @@ export class CameraMode {
   open(){
     const {h,ui}=this;
     if(this.active||!ui.ready()||h.tools.open||h.book.open||h.game.active||h.retrieve?.active||
-        h.company?.menu.visible||ui.guide?.open||!ui.stage(true))return;
+        h.company?.menu.visible||h.navigator?.lapsing||h.navigator?.openPanel||h.lenses?.immersive||h.riverside?.active||
+        ui.guide?.open||!ui.stage(true))return;
     ui.hideHud();
     h.tools.closeTray();
     const w=h.world,v=ui.view;
-    this.prior={focus:h.focus,fixed:w.fixed,free:w.free,offset:w.offset.clone(),
+    this.card.hidden=!h.inRoom;
+    this.preset=0;this.card.setAttribute('aria-pressed','false');
+    this.prior={focus:h.focus,fixed:w.fixed&&{...w.fixed,pivot:w.fixed.pivot?.clone()},free:w.free,offset:w.offset.clone(),
+      floorChoice:w.floorChoice,guest:h.navigator?.guest,
       orbitPitch:v.orbitPitch,orbitYaw:v.orbitYaw,zoom:v.zoom};
     this.dx=this.dy=0;
     this.panner.setAttribute('aria-pressed','false');
@@ -94,7 +102,19 @@ export class CameraMode {
     this.fitY=this.fitX=0;
     this.fit=1;
   }
+  postcard(){
+    if(this.job||!this.h.inRoom)return;
+    const roof=this.preset===1;
+    if(!this.h.world.postcard(roof))return;
+    this.preset=roof?2:1;
+    this.card.setAttribute('aria-pressed','true');
+    this.manual=true;this.compose=false;
+    this.dx=this.dy=this.fitX=this.fitY=0;this.fit=1;this.resetLens();
+    const day=this.h.world.day;
+    this.ui.toast(roof?(day?.night&&!day.wet?'屋顶看星星':'屋顶风景'):'四季明信片 · 再点一次到屋顶');
+  }
   center(){
+    this.preset=0;this.card.setAttribute('aria-pressed','false');
     this.dx=this.dy=0;
     this.manual=false;
     this.fit=1;this.fitX=this.fitY=0;
@@ -143,10 +163,11 @@ export class CameraMode {
     this.panel.hidden=true;
     document.body.classList.remove('photographing');
     this.resetLens();
-    const {focus,fixed,free,offset,...view}=this.prior;
+    const {focus,fixed,free,offset,floorChoice,guest,...view}=this.prior;
     Object.assign(this.ui.view,view);
     this.h.focus=focus;
-    Object.assign(this.h.world,{free,fixed});
+    Object.assign(this.h.world,{free,fixed,floorChoice});
+    if(this.h.navigator)this.h.navigator.guest=guest;
     this.h.world.offset.copy(offset);
     this.job=this.background=this.prior=null;
     this.manual=false;

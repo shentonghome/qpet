@@ -11,6 +11,8 @@ const names={dove:'珠颈斑鸠',pigeon:'鸽子',parrot:'鹦鹉',squirrel:'松�
 const phases={prepare:'准备',ready:'等主人抛出',fly:'飞行中',chase:'追逐中',grab:'正在拾取',back:'正叼回来',drop:'正在放下',won:'已交还',call:'回应召唤'};
 const critter={leaving:'离开中',arriving:'刚到',eating:'在吃东西',visiting:'在花园'};
 const toys={disc:'飞盘',ball:'小球',bird:'布鸟'};
+const moments={paper:'纸飞机正在飞',pilot:'主人带我散步',studio:'主人正在布置',waiting:'主人在等时间过去',fishing:'主人在河边垂钓'};
+const places={fire:'炉边暖和',sun:'晒得到太阳',cold:'凉飕飕',snow:'积雪',wet:'湿滑',hot:'有些热',dry:'室内干燥',open:'露天',cover:'有遮蔽'};
 const events={depart:'动身',arrive:'已到达',cancel:'途中被打断',fetch:'已交还',call:'主人刚召唤',
   visitor:'来过',story:'正在玩',storyEnd:'刚结束'};
 const known=(dict,key)=>typeof key==='string'&&Object.hasOwn(dict,key)?dict[key]:undefined;
@@ -25,9 +27,10 @@ function live(raw,layout){
   const item=id=>Number.isSafeInteger(id)&&layout.items.find(f=>f.id===id);
   const guests=sample(raw?.guests,2).filter(g=>breed(g?.breed)).map(g=>({
     breed:g.breed,room:room(g.room)?g.room:undefined,leaving:g.leaving===true,moving:g.moving===true,
-    pose:known(core.ACTIONS,g.pose)?g.pose:undefined,near:g.near===true
+    pose:known(core.ACTIONS,g.pose)?g.pose:undefined,near:g.near===true,...(g.deck===1?{deck:1}:{})
   }));
-  return {guests,occupied:sample(raw?.occupied,8).filter(id=>item(id)),
+  const activity=known(moments,raw?.activity)?raw.activity:undefined;
+  return {guests,activity,destination:item(raw?.destination)?.id,goal:item(raw?.goal)?.id,occupied:sample(raw?.occupied,8).filter(id=>item(id)),
     visitor:known(names,visitor?.id)&&known(critter,visitor.state)?
       {id:visitor.id,state:visitor.state,near:visitor.near===true,familiar:visitor.familiar===true}:null,
     game:known(toys,game?.id)&&known(phases,game.phase)?{id:game.id,phase:game.phase,round:count(game.round)}:null,
@@ -47,10 +50,13 @@ function observe(data,state,home,raw,sky,now=Date.now()){
   const fresh=climate&&Number.isFinite(sky.tempC);
   const see=state.pet.breed;
   const scene={...facts,
-    kind:layout.kind,inside:life?{fire:layout.items.some(f=>f.type==='hearth')?life.fireLit!==false:null,open:life.windowOpen===true}:undefined,
+    kind:layout.kind,style:H.styleOf(layout),deck:home.deck===1?1:0,local:home.local,
+    spots:items.filter(o=>known(places,o.air)&&!['dry','open'].includes(o.air)).slice(0,7)
+      .map(o=>({id:o.id,type:o.type,air:o.air})),
+    inside:life?{fire:layout.items.some(f=>f.type==='hearth')?life.fireLit!==false:null,open:life.windowOpen===true}:undefined,
     guests:facts.guests.filter(v=>v.breed!==see).map(g=>({...g,
       resident:!!life?.residents?.includes(g.breed),count:count(state.friends?.[g.breed]?.count)})),
-    objects:layout.items.filter(f=>occupied.has(f.id)||f.id===facts.action?.item).map(f=>({id:f.id,type:f.type})),
+    objects:layout.items.filter(f=>occupied.has(f.id)||f.id===facts.action?.item||f.id===facts.destination||f.id===facts.goal).map(f=>({id:f.id,type:f.type})),
     bowls:garden?.bowls.map(b=>({qty:b.qty,drink:b.drink,suitable:b.suitable,occupied:occupied.has(b.item)})),
     garden:garden&&[...garden.plots,...garden.pots].filter(p=>p.id&&(p.ready||p.dry)).map(p=>({
       id:p.id,dry:p.dry,faded:p.faded,flower:G.crops.find(c=>c.id===p.id)?.group==='flower'})),
@@ -63,10 +69,10 @@ function observe(data,state,home,raw,sky,now=Date.now()){
 function describe(scene){
   if(!scene||typeof scene!=='object')return;
   const {visitor,game,action,inside,sky}=scene;
-  const objectName=id=>Number.isInteger(id)?label(sample(scene.objects,9).find(f=>f?.id===id)?.type):null;
+  const objectName=id=>Number.isInteger(id)?label(sample(scene.objects,12).find(f=>f?.id===id)?.type):null;
   const when=known(events,action?.kind);
   const people=sample(scene.guests,2).filter(v=>breed(v?.breed)).map(v=>[
-    breed(v.breed),v.resident?'同住':'来客',v.near?'身边':room(v.room),v.leaving?'告别':v.moving?'走动':known(core.ACTIONS,v.pose)?v.pose:'在场',
+    breed(v.breed),v.resident?'同住':'来客',v.near?'身边':v.deck===1?'楼上·'+(room(v.room)||'房间'):room(v.room),v.leaving?'告别':v.moving?'走动':known(core.ACTIONS,v.pose)?v.pose:'在场',
     count(v.count)>0?'相遇'+count(v.count)+'次':'刚认识']);
   const bowls=sample(scene.bowls,6).filter(Boolean).map(b=>[b.drink?'水或汤':'食物',count(b.qty,30),b.occupied?'有伙伴在用':b.suitable?'可用':'不合口味']);
   const garden=sample(scene.garden,4).filter(p=>p?.id).flatMap(p=>{
@@ -74,7 +80,12 @@ function describe(scene){
     return plant?[[plant.name,p.faded?'花谢':p.dry?'偏干':p.flower?'开花':'成熟']]:[];
   });
   const unavailable=sample(scene.occupied,5).map(objectName).filter(Boolean);
-  return {家:scene.kind==='dog'?'狗狗家':'猫咪家',
+  const spots=sample(scene.spots,7).filter(f=>Number.isInteger(f?.id)&&label(f.type)&&known(places,f.air))
+    .map(f=>[f.id,label(f.type),places[f.air]]);
+  return {家:(scene.style||scene.kind)==='dog'?'狗狗家':'猫咪家',
+    所在楼层:scene.deck===1?'二楼':'一楼或庭院',附近体感:known(places,scene.local),
+    地点体感:spots.length?spots:undefined,眼下:known(moments,scene.activity),
+    正走向:objectName(scene.destination)||undefined,等着去:objectName(scene.goal)||undefined,
     室内:inside?[...(inside.fire==null?[]:[inside.fire?'壁炉点着':'壁炉熄灭']),inside.open?'窗开着':'窗关着']:undefined,
     院子:sky?[sky.simulated?'游戏内天气':null,sky.virtualTime?'游戏内时令':null,
       sky.season,sky.night?'夜晚':'白天',Number.isFinite(sky.temp)?Math.max(-70,Math.min(60,sky.temp))+'℃':'',
@@ -91,6 +102,7 @@ function signature(home){
   const s=home?.scene;
   if(!s)return '';
   return [s.visitor?.id,s.visitor?.state,s.game?.phase,s.action?.kind,s.action?.item,
+    s.deck,s.activity,s.destination,s.goal,s.inside?.fire,s.sky?.ground,s.sky?.wet,
     sample(s.guests,2).map(g=>g?.breed).join(','),sample(s.occupied,8).join(','),
     sample(s.bowls,6).map(b=>b?.qty).join(',')].join('/');
 }
@@ -103,7 +115,13 @@ function changed(before,after,target){
   if(a.visitor&&a.visitor.state!=='leaving'&&(a.visitor.id!==b.visitor?.id||b.visitor.state==='leaving'))return true;
   if(a.game?.id!==b.game?.id||a.game?.round!==b.game?.round)return true;
   if(a.guests.some(g=>!g.leaving&&!b.guests.some(v=>v.breed===g.breed&&!v.leaving)))return true;
-  if(target&&b.occupied.includes(target))return true;
+  if(a.deck!==b.deck||a.activity!==b.activity||a.goal!==b.goal)return true;
+  if(target){
+    if(b.occupied.includes(target))return true;
+    const old=before.items?.find(f=>f.id===target),current=after.items?.find(f=>f.id===target);
+    if(old&&current&&(current.type!==old.type||current.use!==old.use||current.deck!==old.deck))return true;
+    if(old?.type==='hearth'&&a.inside?.fire!==b.inside?.fire)return true;
+  }
   return false;
 }
 return {observe,describe,signature,live,changed};

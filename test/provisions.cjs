@@ -60,7 +60,7 @@ function fixture(breed='siamese'){
   const {s,ok,no,advance,info,when}=f;
   assert.equal(G.crops.filter(c=>c.group==='crop').length,8);
   assert.equal(G.crops.filter(c=>c.group==='flower').length,8);
-  assert.equal(G.recipes.filter(c=>c.kind==='meal').length,17);
+  assert.equal(G.recipes.filter(c=>c.kind==='meal').length,20);
   for(const c of G.crops){
     const slot=c.group==='flower'?6:c.group==='fiber'?9:2;
     ok({op:'plant',slot,id:c.id});
@@ -89,7 +89,7 @@ function fixture(breed='siamese'){
   for(const r of G.recipes){
     if(r.kind!=='meal')continue;
     for(const id of Object.keys(r.cost)){
-      assert.equal(G.crops.find(c=>c.id===id)?.group,'crop');
+      assert.equal(G.supplies.find(c=>c.id===id)?.group,id==='riverFish'?'fish':'crop');
       s.config.garden.stock[id]=8;
     }
     ok({op:'craft',id:r.id});
@@ -281,11 +281,11 @@ for(const {id,species} of core.BREEDS){
 const locale=require('../shared/locale');
 global.window={QPetLocale:locale};
 for(const file of ['labels','gardenLabels'])require('../mobile/'+file);
-for(const item of [...G.crops,...G.recipes]){
+for(const item of [...G.supplies,...G.recipes]){
   for(const code of Object.keys(locale.names).slice(1)){
     const label=locale.translate(item.name,code);
     assert(label&&label!==item.name,item.name+' '+code);
     if(code!=='ja-JP')assert(!/[\u3400-\u9fff]/.test(label),label+' '+code);
   }
 }
-console.log('Provisions: mixed legacy plots, 18 crops and flowers, 17 recipes, both homes, 15 breed diets, atomic bowls, interrupted meals, plant recovery and six languages passed.');
+console.log('Provisions: mixed legacy plots, 18 crops and flowers, 20 recipes, both homes, 15 breed diets, atomic bowls, interrupted meals, plant recovery and six languages passed.');

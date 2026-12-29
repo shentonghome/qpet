@@ -26,7 +26,7 @@ export class Orbit {
   interrupt() {
     if(this.points.size)this.finish?.();
   }
-  bind(canvas, { allowed, cancel, release, empty, tap, pan, slide, center, desktopWorld, takeOver }) {
+  bind(canvas, { allowed, cancel, release, empty, tap, pan, slide, center, desktopWorld, takeOver, anchor, touchPan }) {
     const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
     const finish = this.finish = () => {
       for(const id of this.points.keys()){
@@ -44,10 +44,16 @@ export class Orbit {
       if (!allowed(e) && !this.points.size) return;
       const touch = e.pointerType === 'touch';
       const floorClick=!touch&&desktopWorld?.()&&e.button===0&&!e.shiftKey&&empty?.(e);
-      if (!touch && !floorClick && !(e.button === 1 || (e.button === 0 && e.shiftKey))) return;
+      const rightPan=!touch&&desktopWorld?.()&&e.button===2&&empty?.(e);
+      if (!touch && !floorClick && !rightPan && !(e.button === 1 || (e.button === 0 && e.shiftKey))) return;
+      if(this.points.size>=2)return;
       if(!this.points.size){
         this.single=!!floorClick;this.multi=false;
-        this.panning=!touch&&desktopWorld?.()&&e.button===1;
+        this.panning=touch?!!touchPan?.():!!rightPan||desktopWorld?.()&&e.button===1;
+        this.down=[e.clientX,e.clientY];
+        this.tolerance=touch?7:4;
+        this.dragged=false;
+        this.didPan=false;
       }
       this.points.set(e.pointerId, [e.clientX, e.clientY]);
       if(touch&&this.points.size===1){
@@ -73,13 +79,18 @@ export class Orbit {
       if (!this.active) return;
       stop(e);
       if (e.pointerType === 'touch' && this.points.size < 2 && this.multi) return;
-      const dx = (e.clientX - last[0]) / this.points.size;
-      const dy = (e.clientY - last[1]) / this.points.size;
-      this.travel += Math.hypot(dx, dy);
+      // Never start moving the world underneath a tap. The origin owns
+      // the whole gesture even when a drag later crosses an animal.
+      const prev=!this.dragged&&!other?this.down:last;
+      const dx=(e.clientX-prev[0])/this.points.size,dy=(e.clientY-prev[1])/this.points.size;
+      if(!this.dragged&&!other&&Math.hypot(dx,dy)<this.tolerance)return;
+      this.dragged=true;
+      this.travel+=Math.hypot(dx,dy);
       if(!this.travel)return;
       takeOver?.();
       // Pin a room preset before zooming so the first pinch is not lost.
-      if(!(other||this.panning||slide?.())||!pan?.(dx,dy))this.rotate(dx, dy, Math.min(canvas.clientWidth, canvas.clientHeight));
+      if((other||this.panning||slide?.())&&pan?.(dx,dy))this.didPan=true;
+      else this.rotate(dx,dy,Math.min(canvas.clientWidth,canvas.clientHeight));
       if(other){
         const dist=(x,y)=>Math.max(10,Math.hypot(x-other[0],y-other[1]));
         const ratio=dist(last[0],last[1])/dist(e.clientX,e.clientY);
@@ -89,9 +100,12 @@ export class Orbit {
     const up = (e) => {
       if (!this.points.delete(e.pointerId) || !this.active) return;
       stop(e);
+      if(e.type==='pointercancel'){finish();return;}
       if (this.points.size) return;
-      const short=e.type==='pointerup'&&this.travel<7;
+      const short=e.type==='pointerup'&&(this.multi?this.travel<7:!this.dragged&&
+        Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<this.tolerance);
       if(short&&this.multi){this.reset();center?.();}
+      else if(this.didPan&&e.type==='pointerup')anchor?.(!this.multi);
       finish();
       if(short&&this.single&&!this.multi)tap?.(e);
     };

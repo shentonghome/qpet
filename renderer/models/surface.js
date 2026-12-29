@@ -156,12 +156,13 @@ void main(){
  #endif
  // Per-strand root weights keep the skin and the base of each hair fixed.
  // The same uniforms are shared by the skull, limbs, chest and tail.
- if(fibre>0. && press.w>.001){
+ if(fibre>0. && abs(press.w)>.001){
    vec3 d=world-press.xyz;
-   float area=press.w*(1.-smoothstep(.002,.194,dot(d,d)))*fibre;
+   float pulse=smoothstep(.6,1.15,abs(press.w));
+   float area=press.w*(1.-smoothstep(.002,.194+.119*pulse,dot(d,d)))*fibre;
    vec3 outward=normalize(mat3(modelMatrix)*normal0);
    vec3 tangent=strokeDir-outward*dot(outward,strokeDir);
-   world+=(tangent*.058-outward*.055)*area;
+   world+=(tangent*.058-outward*(.055+.041*pulse))*area;
    col*=1.-.069*area;
  }
  #ifdef TRUNK

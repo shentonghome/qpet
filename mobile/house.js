@@ -1,8 +1,10 @@
 import './labels.js';
+import {ToyContacts} from './toyContacts.js';
 import {Journey,reachable} from './journey.js';
 import {checkpoint,resumeRoom,suspendRoom,savedGoal} from './roomPosition.js';
 import {Supper} from './supper.js';
 import {Company} from './company.js';
+import {Ramble} from './ramble.js';
 import {HomeLife} from './homeLife.js';
 import {Calls} from './invitation.js';
 import {Footfalls} from './footfalls.js';
@@ -10,13 +12,13 @@ import {Fixtures} from './fixtures.js';
 import {HomeView} from './homeView.js';
 import {Decorate} from './decorate.js';
 import {YarnGame} from './yarn.js';
+import {Riverside} from './riverside.js';
 import {GardenBook} from './gardenBook.js';
 import {gardenIcon} from './gardenIcons.js';
 
 const H=window.QPetHabitat,C=window.QPetCore;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const draw=a=>a[Math.floor(Math.random()*a.length)];
-const quietPoses=new Set(['sit','lie','stand','loaf','loaf_paws','company','listen','look','daze','slow_blink','idle','look_back']);
 const routeActions=new Set(['wander','run','come','pounce','stalk','hop','pom','bat_ball']);
 const getSpecies=s=>C.getBreed(s.pet.breed).species;
 const pickGesture=(use,type,dog)=>{
@@ -50,8 +52,10 @@ export class House {
     ui.home=this.enabled?this:null;
     this.tools=new Decorate(this,root);
     this.book=new GardenBook(this,root);
+    this.riverside=new Riverside(this,root);
     this.supper=new Supper(this);
     this.company=new Company(this);
+    this.contacts=new ToyContacts(this);
     this.fixtures=new Fixtures(this);
     const pouch=this.pouch=document.createElement('button');
     pouch.id='seedBox';pouch.type='button';
@@ -62,7 +66,8 @@ export class House {
       this.api.homeIntent();
       this.book.show(this.enabled?'plots':'bag');
     };
-    this.delay=24+Math.random()*28;
+    this.ramble=new Ramble(this);
+    this.delay=6.4+Math.random()*6.8;
     this.focus=false;
     this.dt=.033;
     this.age=0;
@@ -82,6 +87,7 @@ export class House {
     api.connectHome(this);
     api.onReset(p=>{
       if(p?.outfitOnly)return;
+      this.lenses?.exit();this.contacts?.flush();
       this.company.pause(true);
       this.supper.stop(true);
       this.calls.cancel();
@@ -94,7 +100,8 @@ export class House {
       this.recenter();
       this.effect=null;this.lastId=null;this.owner=null;this.lastDoze=0;
       this.life.reset();
-      this.delay=42;
+      this.ramble.reset();
+      this.delay=7+Math.random()*6;
     });
     api.onConfig(c=>{
       if(c.floating||c.docked||c.paused){
@@ -106,7 +113,8 @@ export class House {
       if(this.tools.open)this.tools.pause(c);
       if(c.settingsOpen||c.paused||c.floating||c.docked){
         this.fixtures.hide();
-        if(this.enabled)suspendRoom(this);
+        this.lenses?.exit();
+        if(this.enabled){this.contacts?.flush();suspendRoom(this);}
         if(this.observing)this.observe(false);
       }
       if(c.paused||c.floating||c.docked){
@@ -124,12 +132,12 @@ export class House {
         (p.actionId==='wake'||p.actionId==='stand'||p.source==='llm'||p.source==='auto'))return;
       if(this.effect?.script||p.directed||['ui','command','chat'].includes(p.source)||p.actionId==='sleep'){
         this.interrupt();
-        this.delay=40;
+        this.delay=9.6;
       }
     });
-    window.addEventListener('pagehide',()=>{if(this.inRoom)this.remember('pause',true);});
+    window.addEventListener('pagehide',()=>{this.contacts?.flush();if(this.inRoom)this.remember('pause',true);});
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden&&this.enabled)suspendRoom(this);
+      if(document.hidden&&this.enabled){this.contacts?.flush();suspendRoom(this);}
     });
   }
   emit(kind,detail={}){
@@ -145,6 +153,7 @@ export class House {
     this.tools.closeTray();
     this.tools.tell(null);
     this.observing=on;
+    if(on)this.navigator?.showObserve();
     this.root.classList.toggle('observing',on);
     document.body.classList.toggle('observing',on);
     this.watchButton.setAttribute('aria-pressed',String(on));
@@ -156,7 +165,7 @@ export class House {
   }
   setCinema(on,keepShot=false){
     if(on&&!this.observing)return;
-    if(on)this.recenter();
+    if(on){const id=this.navigator?.guest;this.recenter();if(id)this.navigator.guest=id;}
     else if(this.cinema&&keepShot)this.world.pin();
     this.cinema=on;
     this.cineButton?.setAttribute('aria-pressed',String(on));
@@ -168,17 +177,20 @@ export class House {
     this.unload=setTimeout(()=>{
       this.unload=null;
       if(this.inRoom||this.world.group.visible)return;
+      this.riverside?.close();
       this.world.unload();
       this.nextPlants=0;
       this.ui.releaseRoom?.();
     },delay);
   }
   setMode(on){
+    this.riverside?.close();
     this.photo?.close();
     this.fixtures.hide();
     if(on)this.ui.enterRoom?.();
     else{
-      if(this.enabled)suspendRoom(this);
+      this.lenses?.exit();
+      if(this.enabled){this.contacts?.flush();suspendRoom(this);}
       this.supper?.stop(true);
       this.game.finish(true);
       if(this.actor){
@@ -188,6 +200,7 @@ export class House {
     }
     if(this.observing)this.observe(false);
     this.enabled=on;
+    this.navigator?.mode(on);
     this.ui.home=on?this:null;
     this.root.classList.toggle('little-world',on);
     this.pouch.innerHTML=gardenIcon(on?'plots':'bag')+'<span>'+(on?'花圃':'背包')+'</span>';
@@ -212,11 +225,11 @@ export class House {
     const c=this.ui.snapshot().config;
     return this.enabled&&!c.docked&&!c.paused&&!c.floating;
   }
-  get active(){return !!(this.book.open||this.game.active||this.tools.open||this.tools.tray||this.company?.busy||
+  get active(){return !!(this.navigator?.openPanel||this.navigator?.lapsing||this.lenses?.driving||this.lenses?.capture||this.riverside?.active||this.book.open||this.game.active||this.tools.open||this.tools.tray||this.company?.busy||
     this.inRoom&&(this.walk.moving||this.supper?.busy));}
   get visible(){return this.world.group.visible;}
   get redirectable(){
-    return !this.book.open&&!this.tools.open&&!this.game.active&&!this.tools.tray&&!this.company?.menu.visible;
+    return !this.navigator?.openPanel&&!this.navigator?.lapsing&&!this.lenses?.immersive&&!this.riverside?.active&&!this.book.open&&!this.tools.open&&!this.game.active&&!this.tools.tray&&!this.company?.menu.visible;
   }
   gardenInfo(){return this.api.gardenInfo();}
   async gardenAct(request){
@@ -286,25 +299,33 @@ export class House {
     const {state,weather}=this.ui.snapshot();
     const {x,z}=this.walk.at;
     const ownerActivity=this.owner&&Date.now()-this.owner.at<60000?this.owner.kind:'';
-    return H.sense(this.layout,state.pet,{x,z},{perch:this.walk.perch?.id,ownerActivity,weather,
+    return H.sense(this.layout,state.pet,{x,z,deck:this.walk.at.deck},{perch:this.walk.perch?.id,ownerActivity,weather,
+      space:this.walk.space,ground:this.walk.ground,
       story:this.life.story?.id,sound:this.life.sound});
   }
-  recenter(){this.focus=false;this.setCinema(false);this.world.reset();}
+  recenter(){
+    this.focus=false;this.setCinema(false);this.world.floorChoice=null;this.world.reset();
+    this.navigator?.follow();
+  }
   pan(dx,dy){
     if(!this.visible||this.tools.open)return;
     // Looking around never changes when a companion decides to go exploring.
     if(this.cinema)this.setCinema(false,true);
     const ok=this.world.pan(dx,dy);
-    if(ok)this.focus=false;
+    if(ok){
+      this.focus=false;
+      this.navigator?.showPivot();
+    }
     return ok;
   }
   back(){
+    if(this.navigator?.back()||this.lenses?.exit()||this.riverside?.back())return true;
     if(this.photo?.close())return true;
     if(this.company?.menu.visible){this.company.menu.close();return true;}
     if(this.observing){this.observe(false);return true;}
     if(this.game.active){this.finish();return true;}
     if(this.book.back()||this.tools.back())return true;
-    if(this.focus||this.world.free||this.world.offset.lengthSq()>.001){this.recenter();return true;}
+    if(this.focus||this.world.free||this.navigator?.guest||this.world.offset.lengthSq()>.001){this.recenter();return true;}
     return false;
   }
   stopRoute(reason='interrupt'){
@@ -330,12 +351,16 @@ export class House {
     this.game.finish(...args);
   }
   canExplore(){
-    return this.inRoom&&this.ui.ready()&&this.ui.stage()&&!this.book.open&&!this.tools.open&&!this.game.active;
+    return this.inRoom&&this.ui.ready()&&this.ui.stage()&&!this.riverside?.active&&!this.book.open&&!this.tools.open&&!this.game.active;
   }
   floorTap(x,y){
-    if(this.observing||this.photo?.active)return;
+    if(this.photo?.active)return;
+    const picked=this.navigator?.pick(x,y);
+    if(picked){this.navigator.focus(picked);return;}
+    if(this.observing){this.navigator?.showObserve();return;}
     if(!this.visible||(this.active&&!this.redirectable)||!this.ui.free())return;
     if(this.world.openRoof?.(x,y))return;
+    if(this.riverside?.tap(x,y))return;
     if(this.life.shoo(x,y)||this.wildlife?.tap(x,y))return;
     this.ui.releaseRest?.();
     if(this.retrieve?.pick(x,y))return;
@@ -359,7 +384,7 @@ export class House {
     }
     // A tap invites the animal to investigate. A carpet is also a path.
     const p=this.world.homePoint(x,y);
-    if(obj&&(toy||H.catalog[obj.type].category!==5||p&&H.gap(p,obj)<.48))this.invite(obj,null,!!toy);
+    if(obj&&(toy||H.catalog[obj.type].category!==5))this.invite(obj,null,!!toy);
     else if(p)this.invite(null,p);
   }
   invite(item,target,toy=false){
@@ -380,24 +405,26 @@ export class House {
     const use=item&&H.affordance(item,s.pet,this.layout);
     // A call always has a safe ground alternative. It does not force a
     // sick dog to climb or make a full cat eat or use its tray again.
-    const near=!!item&&(call.kind==='near'||!use||s.sick||s.stats.energy<16||
+    const near=!!item&&(call.kind==='near'||!use||s.sick||s.stats.energy<16||this.company?.supports?.includes(item.id)||
       ['perch','high','climb','ball'].includes(use)&&s.stats.energy<29);
-    const target=item?null:reachable(walk.space,walk.ground||walk.at,call.goal);
+    let target=item?null:reachable(walk.space,walk.ground||walk.at,call.goal);
     if(!item&&!target)return false;
+    const route=this.company?.callRoute?.(item,target);
+    if(!item&&route)target=route.at(-1)||walk.ground||walk.at;
     const distance=H.gap(walk.at,item||target);
     const close=!walk.moving&&(item&&walk.perch?.id===item.id&&!near||
-      !item&&!walk.perch&&distance<.125);
+      !item&&!walk.perch&&distance<.125&&(walk.at.deck||0)===(target.deck||0));
     if(close){
       this.supper?.stop();
       this.life.stop();
       this.api.homeMotion(call.response.action,2.44);
       this.tools.tell('在这里呀');
       this.emit('arrive',{source:'call',item:item?.id,point:target});
-      this.delay=H.pause(s);
+      this.delay=H.pause(s,Math.random,this.ui.snapshot().weather);
       return true;
     }
     const moved=this.move(item,target,null,true,{
-      ...call.response,swift:call.response.swift&&distance>1.31,call,near,toy:!!call.toy});
+      ...call.response,swift:call.response.swift&&distance>1.31,call,near,route,toy:!!call.toy});
     if(moved&&this.calls.voice&&!item)this.calls.voice.goal=target;
     return moved;
   }
@@ -476,7 +503,7 @@ export class House {
     const sill=plan?.sill;
     const yaw=sill?Math.atan2(sill.x-item.x,sill.z-item.z):options.yaw;
     const ok=this.walk.follow(target,item,use,species,done,{yaw,swift:options.swift,slow:options.slow,
-      stalk:options.stalk,skip:options.skip});
+      stalk:options.stalk,skip:options.skip,route:options.route});
     if(ok){
       this.trip=trip;
       this.life?.depart?.(item,target,plan,options,source);
@@ -489,7 +516,8 @@ export class House {
           this.focus=false;
         }
       }
-      this.life.stop();this.delay=H.pause(s);
+      this.life.stop();this.delay=H.pause(s,Math.random,this.ui.snapshot().weather);
+      if(manual&&this.ramble)this.ramble.after=null;
       if(!options.resuming&&!options.clip)this.api.homeMotion('stand',18);
       if(!this.observing&&!options.resuming)this.tools.tell(item?H.catalog[item.type].name:manual?'来啦':null);
       if(!options.resuming)this.emit('depart',{source,item:item?.id,point:target});
@@ -522,7 +550,13 @@ export class House {
     const {item,start,duration,use}=effect,age=this.age-start;
     if(use==='supper')return;
     if(this.walk.moving&&!effect.pursuit||actor.mods.sleeping||this.tools.open){this.life.stop();return;}
-    if(age>=duration){this.life.finish(effect);return;}
+    if(age>=duration){
+      if(use==='dig'){
+        const {state,weather}=this.ui.snapshot();
+        this.ramble?.throughTray(state,weather);
+      }
+      this.life.finish(effect);return;
+    }
     if(effect.script){this.life.perform(actor,effect,age);return;}
     if(use==='bowl')this.world.hiddenItem=item.id;
     if(use==='dig'||use==='fish'){
@@ -554,7 +588,7 @@ export class House {
     const d=state.doze;
     if(!d||this.lastDoze===d.start||now-d.start<3500||d.end-now<4300)return;
     this.lastDoze=d.start;
-    const bed=H.bedtime(this.layout,state,this.walk);
+    const bed=H.bedtime(this.layout,state,this.walk,Math.random,this.ui.snapshot().weather);
     if(!bed){
       if(this.walk.perch&&this.walk.ground){
         const here=this.layout.items.find(f=>f.id===this.walk.perch.id);
@@ -592,7 +626,7 @@ export class House {
       if(scale*d<.295)continue;
       for(const a of [0,.49,-.49,1.19,-1.19,2.12,-2.12,Math.PI]){
         if(come&&Math.abs(a)>1.25)continue;
-        const target={x:j.at.x+Math.sin(yaw+a)*d*scale,z:j.at.z+Math.cos(yaw+a)*d*scale};
+        const target={x:j.at.x+Math.sin(yaw+a)*d*scale,z:j.at.z+Math.cos(yaw+a)*d*scale,deck:H.deckOf(j.at)};
         if(!j.space.clear(j.at,target))continue;
         if(this.move(null,target,()=>true,false,{
           clip:true,skip:leap,swift:fast||come,stalk:id==='stalk',yaw:yaw+a}))return;
@@ -602,6 +636,7 @@ export class House {
   }
   before(actor,dt){
     this.actor=actor;
+    this.ramble??=new Ramble(this);
     actor.treeScratch=false;
     actor.stroll=null;actor.homeRoute=null;actor.homeYaw=0;actor.habitatGesture=null;
     this.dt=dt=clamp(dt,.001,.09);
@@ -612,7 +647,8 @@ export class House {
       this.walk.cancel();
     }
     if(!this.inRoom||c.settingsOpen||document.hidden){
-      if(this.enabled)suspendRoom(this);
+      this.lenses?.exit();
+      if(this.enabled){this.contacts?.flush();suspendRoom(this);}
       if(this.inRoom)actor.homeYaw=this.walk.heading;
       return;
     }
@@ -622,7 +658,10 @@ export class House {
       this.walk.setFloor(this.layout,dims.radius);
     }
     if(this.roomBreed!==s.pet.breed||this.pausedAt!=null)resumeRoom(this,actor);
+    this.contacts?.tick(dt);
+    this.lenses?.before(actor,dt);
     if(this.walk.moving&&(s.sleeping||s.sick&&this.trip?.source!=='call')&&!this.calls.pending)this.interrupt();
+    if(this.effect&&!this.walk.moving&&!this.tools.open&&!this.lenses?.driving)this.ramble.survey(s,this.ui.snapshot().weather);
     if(this.game.group)this.game.before(actor,dt);
     else if((!this.tools.open||this.walk.moving)&&this.ui.stage()){
       // Selecting the occupied seat in the decorator may request a safe
@@ -646,24 +685,7 @@ export class House {
         this.settleForNight(s,Date.now());
       }else if(this.ui.free()&&this.available()&&s.stats.energy>19&&!s.waking&&!s.doze&&
         !s.preferences?.quiet&&!s.pendingOffer&&!window.QPetPlatform.night(c.experience)){
-        const {llm,weather}=this.ui.snapshot(),now=Date.now();
-        const online=this.api.homeMind();
-        const deliberate=online&&(llm?.busy||s.behavior?.source==='llm'&&s.behavior.endsAt>now);
-        // Quiet ears and eyes stay active even when a model is thinking.
-        // A fresh plan owns the body. A long gap between plans allows a
-        // short, unscripted local trip instead of freezing in one spot.
-        this.delay-=dt;
-        if(!this.effect&&!deliberate){
-          const followed=this.supper?.seek()||this.life.continueTrip();
-          if(!followed&&quietPoses.has(actor.action)&&!this.reactToOwner(s,dt)&&this.delay<=0&&
-              (!online||now-(llm?.lastAt||0)>52000)){
-            this.delay=26;
-            if(!this.life.visitWindow(s,weather)){
-              const item=H.choose(this.layout,s,this.walk.at,this.lastId,Math.random,{weather,now});
-              if(item)this.move(item);
-            }
-          }
-        }
+        this.ramble.update(actor,dt);
       }
       if(!this.tools.open){
         this.effectFrame(actor);
@@ -677,6 +699,7 @@ export class House {
       }
       this.life.listen(actor,dt);
       this.calls.animate(this,actor);
+      if(this.riverside?.active)this.riverside.companion();
     }
     this.company?.update(dt);
     actor.homeYaw=this.ui.stage(true)&&!actor.drag?.active?this.walk.heading:0;
@@ -754,17 +777,28 @@ export class House {
       this.world.crops.set(plots,info);
       this.pouch.classList.toggle('harvest',plots.some(p=>p.ready));
     }
+    this.riverside?.update(this.dt,weather);
+    this.navigator?.tick(weather);
     this.world.update(camera,this.actor,this.walk,this.dt,{
+      lenses:this.lenses?.immersive?this.lenses:null,subject:this.navigator?.subject,lapse:!!this.navigator?.lapsing,
+      aimThrow:this.game?.sling?.shot||this.retrieve?.sling?.shot,
+      angling:this.riverside?.shot,otherHome:this.api.otherHome?.(),solidView:!!this.lenses?.immersive,
       edit:this.tools.open,playing:this.game.group?.position,focus:this.tools.open?this.tools.zone:this.focus,
       tend:this.book.open&&this.book.tab==='plots'?this.book:null,care:this.book.open&&this.book.tab==='care'?this.book:null,
       weather,quality:this.ui.snapshot().simple?'battery':c.experience.worldQuality||c.experience.quality,
-      supports:[this.walk.perch?.id,this.walk.sequence[0]?.support?.id,this.trip?.item,this.supper?.meal?.item?.id,
+      supports:[this.game.group&&this.game.ball?.item?.id,this.walk.perch?.id,
+        this.walk.sequence[0]?.support?.id,this.trip?.item,this.supper?.meal?.item?.id,
         ...(this.company?.supports||[])].filter(Boolean),
       together:this.company?.together,fetch:this.retrieve?.shot,
       perch:this.walk.sequence[0]?.landed?this.walk.sequence[0].support?.id:this.walk.perch?.id,
       calling:this.photo?.active?null:this.calls.voice,age:this.age,observing:this.observing,cinema:!!this.cinema,config:c,story:this.life.story
     });
-    this.fixtures.frame(camera);
-    if(!document.hidden)this.feet.sample(this.layout,this.walk,this.actor);
+    if(!this.lenses?.immersive&&!this.navigator?.lapsing)this.fixtures.frame(camera);
+    else this.fixtures.hide();
+    this.riverside?.frame(camera);
+    if(!document.hidden){
+      this.feet.sample(this.layout,this.walk,this.actor);
+      this.company?.sample?.(this.dt);
+    }
   }
 }

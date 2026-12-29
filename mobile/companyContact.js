@@ -9,8 +9,8 @@ export function contactFrame(member,lighting=false){
   const m=node.matrixWorld.elements;
   frame.set(m[12],m[13],m[14],Math.max(.001,Math.abs(m[5])));
   if(lighting){
-    // The host can move on a frame when the guest has no animation tick.
-    // Rebase the neck occlusion and pendant in the same final space.
+    // Rebase the neck occlusion and pendant after the host moves the
+    // world origin. Both skeletons have now sampled the same frame.
     rig.ribbon?.getWorldPosition(rig.throat.value);
     rig.bell?.getWorldPosition(rig.gleam.value);
   }

@@ -24,8 +24,9 @@ async function run(){
   const info=()=>s.gardenInfo();
   assert.deepEqual(old.gardenInfo(),info());
   assert.equal(old.state.pet.name,s.state.pet.name);
-  assert.deepEqual(info().plots.map(p=>p.ready),[true,false,false,false,true,false,false,false,false,false]);
-  assert.deepEqual(info().plots.map(p=>p.group),['crop','crop','crop','crop','flower','flower','flower','flower','fiber','fiber']);
+  assert.deepEqual(info().plots.map(p=>p.ready),Array.from({length:26},(_,i)=>i===0||i===4));
+  assert.deepEqual(info().plots.map(p=>p.group),['crop','crop','crop','crop','flower','flower','flower','flower','fiber','fiber',
+    'crop','crop','crop','crop','flower','flower','flower','flower','crop','crop','crop','crop','flower','flower','flower','flower']);
   const perform=(op,slot,id)=>s.gardenAct({op,slot,id});
   const ok=(...args)=>assert(perform(...args).ok,args.join(' '));
   const no=(...args)=>{
@@ -42,7 +43,7 @@ async function run(){
   t+=300000;
   assert(s.interact('feed').ok);
   assert.equal(JSON.stringify(info().stock),empty);
-  for(const invalid of [-1,.25,NaN,'1',10,null,{}])no('harvest',invalid);
+  for(const invalid of [-1,.25,NaN,'1',26,null,{}])no('harvest',invalid);
   for(const id of ['__proto__','constructor','wreath','hammock','unknown'])no('plant',3,id);
   no('craft',0,'constructor');no('craft',0,'wreath');
   assert.equal(s.gardenAct(null).ok,false);
@@ -137,6 +138,6 @@ async function run(){
       assert.equal(pet.state.outfit.head,expected);
     }
   }
-  console.log('Garden: ten zoned beds, offline growth, harvest, crafting, all breeds, ordinary food, atomic meals, retained outfits, layout and backups passed.');
+  console.log('Garden: 26 zoned beds, offline growth, harvest, crafting, all breeds, ordinary food, atomic meals, retained outfits, layout and backups passed.');
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

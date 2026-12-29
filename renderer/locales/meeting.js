@@ -1,5 +1,5 @@
 QPetLocale.register(`
-长按我，打开环形菜单。滑到想用的道具上再松手。|Hold me to open the wheel. Slide to a tool and let go.|私を長押しするとリングメニューが開くよ。道具まで指を滑らせて離してね。|나를 길게 누르면 원형 메뉴가 열려요. 도구 위로 손가락을 옮긴 뒤 떼세요.|Mantenme pulsado para abrir la rueda. Desliza hasta un objeto y suelta.|Appuie longtemps sur moi pour ouvrir la roue. Glisse vers un objet et relâche.
+长按我或下方头像，打开环形菜单。轻点选择道具。|Hold me or the portrait below to open the wheel, then tap a tool.|私か下のアイコンを長押しして、リングから道具を選んでね。|나나 아래 초상화를 길게 누르고 원형 메뉴에서 도구를 골라 줘.|Mantén pulsado sobre mí o mi retrato y elige un objeto en la rueda.|Maintiens le doigt sur moi ou mon portrait et choisis un objet dans la roue.
 曼谷的金塔、重檐与盛开的鸡蛋花|Golden spires, tiered roofs and plumerias in bloom in Bangkok|バンコクの金の塔、重なる屋根と満開のプルメリア|방콕의 황금빛 탑과 겹지붕, 활짝 핀 플루메리아|Agujas doradas, tejados escalonados y frangipanes en flor en Bangkok|Flèches dorées, toits étagés et frangipaniers en fleurs à Bangkok
 英式宫殿前的金门和玫瑰拱廊|Gilded gates and arches of roses at an English palace|英国の宮殿を飾る金の門とバラのアーチ|영국 궁전 앞 황금 문과 장미 아치|Puertas doradas y arcos de rosas ante un palacio inglés|Grilles dorées et arches de roses devant un palais anglais
 中国乡村的油菜花田、白墙黛瓦与小石桥|Yellow fields of rapeseed, white houses with dark roofs and a stone bridge in rural China|中国の田舎の菜の花畑、白壁と黒瓦の家、小さな石橋|중국 시골의 유채꽃밭과 하얀 벽에 검은 기와를 얹은 집, 작은 돌다리|Colza en flor, casas blancas de tejas oscuras y un puente de piedra en la China rural|Champs de colza, maisons blanches aux tuiles sombres et petit pont de pierre en Chine rurale
@@ -127,7 +127,7 @@ QPetLocale.register(`
 先打个招呼|Say hi|ごあいさつ|인사하기|Di hola|Dis bonjour
 靠近一点点|Come closer|そばに来て|더 가까이|Acércate|Approche
 轻点拍拍，滑动顺毛。双击试试说「贴贴」。|Tap or stroke me. Double-tap and say “cuddle”.|タップでポン、スワイプでなでて。ダブルタップで「すりすり」。|톡 누르거나 쓸어 줘. 두 번 누르고 “안아 줘” 해 봐.|Tócame o acaríciame. Toca dos veces y di «abrazo».|Touche-moi ou caresse-moi. Touche deux fois et dis « câlin ».
-左键拍拍，右键顺毛。双击说「贴贴」。|Click to pat, right-drag to stroke. Double-click and say “cuddle”.|左でポン、右でなでて。ダブルクリックで「すりすり」。|왼쪽은 토닥, 오른쪽은 쓰담. 더블 클릭 후 “안아 줘”.|Clic para tocar, botón derecho para acariciar. Doble clic y di «abrazo».|Clic gauche pour tapoter, droit pour caresser. Double-clic et dis « câlin ».
+左键拍拍，右键顺毛。点气泡说「贴贴」。|Click to pat, right-drag to stroke. Click the bubble and say “cuddle”.|左でポン、右でなでて。吹き出しを押して「すりすり」。|왼쪽은 토닥, 오른쪽은 쓰담. 말풍선을 눌러 “안아 줘”.|Clic para tocar, botón derecho para acariciar. Pulsa el globo y di «abrazo».|Clic gauche pour tapoter, droit pour caresser. Clique sur la bulle et dis « câlin ».
 和我一起玩|Play with me|遊ぼう|같이 놀자|Juega conmigo|On joue ?
 长按再滑动选道具。睡着后，可以盖毯子。|Hold and slide to pick a toy. Tuck me in when I’m asleep.|長押しして道具を選んでね。寝たら毛布をかけてね。|꾹 눌러 밀면 도구가 보여. 잠들면 이불을 덮어 줘.|Mantén y desliza para elegir. Cuando duerma, tápame.|Maintiens et glisse pour choisir. Borde-moi quand je dors.
 按住右键滑选道具。睡着后，可以盖毯子。|Hold right-click and slide to pick a toy. Tuck me in when I sleep.|右ボタンを押して道具を選んでね。寝たら毛布をかけてね。|오른쪽 버튼을 누르고 밀어서 골라. 잠들면 이불을 덮어 줘.|Mantén el botón derecho y desliza. Cuando duerma, tápame.|Glisse avec le bouton droit pour choisir. Borde-moi quand je dors.
@@ -143,7 +143,7 @@ QPetLocale.register(`
 留一点安静|Quiet time|静かな時間|조용한 시간|Un descanso|Au calme
 贴边后继续向左或右推才收起，拉出来就回来。提醒可在设置里关。|Push past either side to tuck me away. Pull me back out. Adjust reminders in settings.|左右の端まで押すと隠れるよ。引いて戻してね。通知は設定から。|양쪽 끝으로 밀어 숨기고 당겨 꺼내 줘. 알림은 설정에서 바꿔.|Empújame más allá del borde para ocultarme. Tira para volver. Avisos en ajustes.|Pousse-moi au-delà du bord pour me cacher. Tire pour me retrouver. Rappels dans les réglages.
 小客人来啦|A little visitor|小さなお客さん|작은 손님|Una visita|Une visite
-双击说「来只蝴蝶」。设置里能调整提醒和声音。|Double-click and say “butterfly”. Adjust sound and reminders in settings.|ダブルクリックで「ちょうちょ」。音と通知は設定から。|더블 클릭하고 “나비”라고 해 봐. 소리와 알림은 설정에 있어.|Doble clic y di «mariposa». Sonido y avisos en ajustes.|Double-clique et dis « papillon ». Sons et rappels dans les réglages.
+点气泡说「来只蝴蝶」。设置里能调整提醒和声音。|Click the bubble and say “butterfly”. Adjust sound and reminders in settings.|吹き出しで「ちょうちょ」。音と通知は設定から。|말풍선을 누르고 “나비”라고 해 봐. 소리와 알림은 설정에 있어.|Pulsa el globo y di «mariposa». Sonido y avisos en ajustes.|Clique sur la bulle et dis « papillon ». Sons et rappels dans les réglages.
 `);
 
 QPetLocale.register(`

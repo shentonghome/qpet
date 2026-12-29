@@ -1,20 +1,67 @@
 // Local rig units, +X towards the right paw, +Z towards the toy.
 // Integrate at small bounded intervals even after an interrupted frame.
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// World metres, not rig units. Passive nudges and the playable toys share
+// the exact swept-disc check, bounded substeps and surface resistance.
+// The optional guard is a second swept segment test (e.g. the player's
+// reach). Position and velocity stay together so a bump cannot be applied
+// twice by a slow frame.
+export function rollStep(track,body,dt,{drag=1.65,restitution=.54,loss=.13,guard}={}){
+  let distance=0,bumps=0;
+  if(!Number.isFinite(dt)||!Number.isFinite(body.vx)||!Number.isFinite(body.vz))return {distance,bumps};
+  const clear=p=>track.clear(body,p)&&(!guard||guard(body,p));
+  let remaining=clamp(dt,0,.2);
+  while(remaining>1e-7){
+    const step=Math.min(.01,remaining);
+    remaining-=step;
+    const speed=Math.hypot(body.vx,body.vz);
+    if(speed<.008){body.vx=body.vz=0;break;}
+    const decay=Math.max(0,Math.exp(-drag*step)-loss*step/speed);
+    body.vx*=decay;body.vz*=decay;
+    const {x,z}=body;
+    const dest={x:x+body.vx*step,z:z+body.vz*step};
+    if(clear(dest)){body.x=dest.x;body.z=dest.z;}
+    else{
+      const alongX=clear({x:dest.x,z}),alongZ=clear({x,z:dest.z});
+      if(alongX&&(!alongZ||Math.abs(body.vx)>Math.abs(body.vz))){
+        body.x=dest.x;body.vz*=-restitution;
+      }else if(alongZ){
+        body.z=dest.z;body.vx*=-restitution;
+      }else{
+        body.vx*=-restitution;body.vz*=-restitution;
+      }
+      bumps++;
+    }
+    distance+=Math.hypot(body.x-x,body.z-z);
+  }
+  return {distance,bumps};
+}
+
 export class RollingBall {
   constructor(track,item,at,meter){
     this.track=track;
     this.item=item;
-    this.at={x:at.x,z:at.z};
+    this.meter=meter;
     this.radius=track.radius/meter;
-    this.yaw=Math.atan2(item.x-at.x,item.z-at.z);
+    this.rebase(at,item);
+  }
+  rebase(at,point){
+    const meter=this.meter;
+    this.at={x:at.x,z:at.z};
+    this.yaw=Math.atan2(point.x-at.x,point.z-at.z);
     this.s=Math.sin(this.yaw)*meter;this.c=Math.cos(this.yaw)*meter;
-    this.x=0;
-    this.z=Math.hypot(item.x-at.x,item.z-at.z)/meter;
+    this.vx=this.vz=this.ax=this.az=this.x=0;
+    this.z=Math.hypot(point.x-at.x,point.z-at.z)/meter;
     this.start=this.z;
   }
+  put(point){
+    const dx=point.x-this.at.x,dz=point.z-this.at.z;
+    this.x=(dx*this.c-dz*this.s)/(this.meter*this.meter);
+    this.z=(dz*this.c+dx*this.s)/(this.meter*this.meter);
+  }
   point(x=this.x,z=this.z){
-    return {x:this.at.x+this.c*x+this.s*z,y:0,z:this.at.z+this.c*z-this.s*x};
+    return {x:this.at.x+this.c*x+this.s*z,y:0,z:this.at.z+this.c*z-this.s*x,
+      ...(this.track.deck?{deck:1}:{})};
   }
   input(x,z,view){
     // A swipe to the right follows the screen, even mid-camera turn.
@@ -68,7 +115,7 @@ export class RollingBall {
       if(p.age>=0.52) this.paw=null;
     }
     const speed=Math.hypot(this.vx,this.vz);
-    const drag=Math.exp(-1.07*h)*Math.max(0,1-0.31*h/Math.max(speed,0.001));
+    const drag=Math.exp(-1.07*h*(this.dragMultiplier||1))*Math.max(0,1-0.31*h/Math.max(speed,0.001));
     this.vx=this.vx*drag+this.ax*h;
     this.vz=this.vz*drag+this.az*h;
     if(!this.vx&&!this.vz)return;

@@ -114,6 +114,7 @@ export class GardenBook {
     const cfg=this.home.ui.snapshot().config;
     if(cfg.floating||cfg.paused||cfg.docked)return;
     this.item=item;
+    this.swapping=false;
     this.slot=Number.isInteger(plot)&&plot>=0&&plot<this.home.gardenInfo().plots.length?plot:0;
     this.tab=Object.hasOwn(tabs,tab)?tab:'plots';
     this.selection.bag=null;
@@ -170,7 +171,7 @@ export class GardenBook {
       if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return;
       // The world is input-inert under a modal. Only the visible planting
       // beds share the same selection as the paper plot buttons.
-      if(this.tab==='plots'&&!this.pending){
+      if(this.tab==='plots'&&!this.pending&&!this.swapping){
         const slot=this.home.world?.plotAt?.(x,y);
         if(Number.isInteger(slot)&&slot>=0&&slot<this.plants.length){
           this.slot=slot;
@@ -185,6 +186,19 @@ export class GardenBook {
     if(!b||b.disabled)return;
     if(b.id==='gardenClose')return this.close();
     if(this.pending)return;
+    if(b.hasAttribute('data-river')){
+      this.close();
+      this.home.riverside?.open();
+      return;
+    }
+    if(b.hasAttribute('data-swap')){
+      this.swapping=!this.swapping;this.render();
+      return;
+    }
+    if(b.hasAttribute('data-bed-target')){
+      this.act('swapBeds',null,{destination:Number(b.dataset.bedTarget)});
+      return;
+    }
     if(b.hasAttribute('data-world')){
       this.close();
       this.sheet.parentElement.querySelector('#worldMode[aria-pressed=false]')?.click();
@@ -211,7 +225,7 @@ export class GardenBook {
     }
     if(op)return this.act(op,id,{quantity:quantity==='all'?quantity:quantity?Number(quantity):undefined,
       index:index?Number(index):undefined,start:index?Number(b.dataset.start):this.view?.start});
-    if(gardenTab)this.tab=gardenTab;
+    if(gardenTab){this.tab=gardenTab;this.swapping=false;}
     if((plot??b.dataset.section)!==undefined)this.slot=Number(plot??b.dataset.section);
     if(recipe||b.dataset.shelf)this.selection[this.tab]=recipe||b.dataset.shelf;
     this.render();
@@ -234,6 +248,10 @@ export class GardenBook {
     const ok=!!result?.ok;
     const message=t(result?.message||(ok?'完成啦':'暂时没能完成，请再试一次。'));
     if(ok){
+      if(op==='swapBeds'){
+        this.swapping=false;this.slot=extra.destination;
+        this.home.ui.foley?.('place',{surface:'soil'});
+      }
       if(placing)this.home.ui.foley?.('place',{surface:'fabric'});
       else if(op==='craft')this.home.ui.foley?.(id?.endsWith('Meal')?'cook':'weave');
       else if(['fill','empty'].includes(op))this.home.ui.foley?.(id==='spring'?'water':'serve');
@@ -295,7 +313,7 @@ export class GardenBook {
   }
   render(info=this.home.gardenInfo()){
     if(!info.world)this.tab='bag';
-    this.scope={breed:info.breed,kind:info.kind};
+    this.scope={breed:info.breed,kind:info.kind,plotRevision:info.plotRevision};
     if(this.item&&!this.container(info))this.item=null;
     if(this.tab==='care'&&!this.item)this.tab='plots';
     this.sheet.dataset.page=this.tab;
@@ -363,6 +381,7 @@ export class GardenBook {
   plots(info){
     this.plants=info.plots.map(p=>({...p}));
     this.view=this.plants[this.slot];
+    if(this.swapping)return this.arrange();
     const section=this.view.group;
     const chips=node('div','gb-chips');
     for(const [group,label] of Object.entries(sections)){
@@ -375,9 +394,25 @@ export class GardenBook {
       chips.append(b);
     }
     this.page.append(chips);
+    const matching=this.plants.flatMap((p,i)=>p.group===section?[i]:[]);
+    const page=Math.floor(matching.indexOf(this.slot)/4);
+    const pages=Math.ceil(matching.length/4);
+    const strip=node('div','gb-strip');
+    const prev=this.chip('‹',false),next=this.chip('›',false);
+    for(const [b,d] of [[prev,-1],[next,1]]){
+      const index=(page+d+pages)%pages;
+      b.dataset.plot=matching[index*4];b.disabled=pages<2;
+      b.setAttribute('aria-label',t('地块 '+(matching[index*4]+1)));
+    }
+    const position=node('b','',t('地块 '+(this.slot+1))+' · '+(page+1)+' / '+pages);
+    const swap=this.chip('调换',this.swapping);
+    swap.dataset.swap='';
+    strip.append(prev,position,next,swap);
+    if(this.home.riverside)strip.append(this.fishingButton());
+    this.page.append(strip);
     const row=node('div','gb-fields');
     for(const [i,p] of this.plants.entries()){
-      if(p.group!==section)continue;
+      if(p.group!==section||Math.floor(matching.indexOf(i)/4)!==page)continue;
       const name=info.crops.find(c=>c.id===p.id)?.name;
       const tile=button('gb-field',[
         t('地块 '+(i+1)),name&&t(name),stateLabel(p)
@@ -402,6 +437,29 @@ export class GardenBook {
     this.page.append(row);
     this.plantCare(info,this.view,section);
     if(section==='flower'&&info.pots.length)this.plantPots(info);
+  }
+  fishingButton(){
+    const b=button('gb-chip');
+    b.dataset.river='';b.append(art('riverFish'),node('span','',t('去钓鱼')));
+    return b;
+  }
+  arrange(){
+    const cancel=this.chip('取消',true);
+    cancel.dataset.swap='';
+    const head=node('div','gb-strip');
+    head.append(node('b','',t('地块 '+(this.slot+1))+' · '+t('选择交换的位置')),cancel);
+    this.page.append(head);
+    const map=node('div','gb-map');
+    const icon={crop:'carrot',flower:'daisy',fiber:'cotton'};
+    for(const [i,p] of this.plants.entries()){
+      const b=button('gb-field',t('地块 '+(i+1))+' · '+t(sections[p.group]));
+      b.setAttribute('aria-pressed',String(i===this.slot));
+      b.dataset.bedTarget=i;b.disabled=i===this.slot;b.dataset.fieldType=p.group;
+      b.append(art(p.id||icon[p.group]),node('small','',String(i+1)));
+      map.append(b);
+    }
+    this.page.append(map);
+    this.note('调换整块田，作物和生长进度一起移动。');
   }
   plantPots(info){
     const row=node('div','gb-chips gb-pots');
@@ -605,7 +663,7 @@ export class GardenBook {
     if(!bag&&!owned(info,r)){
       const materials=node('div','gb-stock gb-cost');
       for(const [id,need] of Object.entries(r.cost)){
-        const c=info.crops.find(c=>c.id===id);
+        const c=info.supplies.find(c=>c.id===id);
         const line=node('div','gb-ingredient');
         const qty=count(id)+' / '+need;
         line.classList.toggle('gb-lacking',count(id)<need);
@@ -622,6 +680,11 @@ export class GardenBook {
         this.note('你亲手做的礼物可以一直用。');
       }else if(missing(info,r).length){
         const needed=missing(info,r).map(([id])=>id);
+        if(needed.includes('riverFish')){
+          this.page.append(this.fishingButton());
+          this.note('收下鱼获，就能做一份河鲜加餐。');
+          return;
+        }
         const group=info.crops.find(c=>c.id===needed[0]).group;
         const plot=info.plots.findIndex(p=>p.ready&&needed.includes(p.id));
         const empty=info.plots.findIndex(p=>p.group===group&&!p.id);
@@ -690,7 +753,7 @@ export class GardenBook {
       }
       this.page.append(collection);
     }
-    const available=info.crops.filter(c=>count(c.id));
+    const available=info.supplies.filter(c=>count(c.id));
     if(available.length){
       this.page.append(node('h3','gb-subtitle',t('材料')));
       const materials=node('div','gb-stock');

@@ -6,8 +6,9 @@ import {turnTo} from './companyWalk.js';
 const H=globalThis.QPetHabitat;
 const dishes=['water','waterBowl','dish'];
 const vessel=item=>!!item&&dishes.includes(item.type);
-const siteOf=({x,z,q})=>({x,z,q});
-const sameSite=(a,b)=>!!a&&!a.on&&a.x===b.x&&a.z===b.z&&a.q===b.q;
+const siteOf=({x,z,q,deck})=>({x,z,q,...(deck?{deck}: {})});
+const sameFloor=(a,b)=>H.deckOf(a)===H.deckOf(b);
+const sameSite=(a,b)=>!!a&&!a.on&&sameFloor(a,b)&&a.x===b.x&&a.z===b.z&&a.q===b.q;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const surface=b=>b.type==='water'?.134+.054*b.qty/b.capacity:.086+.061*b.qty/b.capacity;
 const t=label=>window.qpetI18n.t(label);
@@ -134,7 +135,7 @@ export class Supper {
     const b=info.bowls.find(b=>b.item===item.id),plan=this.plan;
     this.plan=null;
     if(!b||!b.qty||!b.suitable||!h.inRoom||s.sleeping||s.sick)return false;
-    if(!manual&&plan?.item===item.id&&this.changed(plan,info))return false;
+    if(!sameFloor(item,h.walk.at)||!manual&&plan?.item===item.id&&this.changed(plan,info))return false;
     const stat=b.drink?s.stats.hydration:s.stats.fullness;
     if(stat>=(manual?(b.drink?87:84):62))return false;
     const target=nearestFace(item,h.walk.at),gap=distance(target,h.walk.at);
@@ -199,7 +200,7 @@ export class Supper {
   // spend the owner's portions, change the guest's save, or award care XP.
   welcome(m,item){
     const h=this.home;
-    if(!item||!vessel(item)||item.on||m.leaving||h.age<(m.guestFedAt??-600)+180||
+    if(!item||!vessel(item)||item.on||!sameFloor(item,m.at)||m.leaving||h.age<(m.guestFedAt??-600)+180||
        this.waiters.some(q=>q.m===m)||this.table?.m===m)return;
     const b=h.gardenInfo().bowls.find(b=>b.item===item.id);
     if(!b)return;
@@ -223,25 +224,30 @@ export class Supper {
     let d=this.table;
     if(!d&&!this.waiters.length)return false;
     if(!h.inRoom||h.book.open||h.tools.open||h.retrieve?.active||h.company?.menu?.visible||
-       h.calls.pending||h.walk.moving||h.game.active||h.ui.snapshot().state.sleeping){
+       h.game.active||h.ui.snapshot().state.sleeping){
       this.farewell();return false;
     }
-    if(m.leaving||m.wish||w.moving||w.perch||distance(w.at,h.walk.at)<.78||distance(w.at,h.walk.at)>2.24){
+    // A free saucer belongs to its guest. Calling the resident away must
+    // not clear someone else's meal halfway through a bite.
+    if(m.leaving||m.wish||w.moving||w.perch||d?.m===m&&!sameFloor(w.at,d.site)){
       this.farewell(m);return false;
     }
     if(d&&d.m!==m)return this.waiters.some(q=>q.m===m&&q.until>=h.age);
     if(!d){
+      if(h.calls.pending||h.walk.moving||!sameFloor(w.at,h.walk.at)||
+         distance(w.at,h.walk.at)<.78||distance(w.at,h.walk.at)>2.24){this.farewell(m);return false;}
       while(this.waiters.length&&this.waiters[0].until<h.age)this.waiters.shift();
       if(this.waiters[0]?.m!==m)return false;
       const {drink}=this.waiters.shift();
-      const track=H.toyTrack(h.layout,{type:'ball'});
+      const deck=H.deckOf(w.at);
+      const track=H.toyTrack(h.layout,{type:'ball',deck});
       track.radius=.182;
       let site;
       for(const turn of [0,.58,-.58,1.14,-1.14,1.74,-1.74]){
         const yaw=w.heading+turn;
-        const p={x:w.at.x+.438*Math.sin(yaw),z:w.at.z+.438*Math.cos(yaw)};
+        const p={x:w.at.x+.438*Math.sin(yaw),z:w.at.z+.438*Math.cos(yaw),deck};
         if(!track.clear(w.at,p)||distance(p,h.walk.at)<.627||
-          h.company.others.some(g=>g!==m&&distance(p,g.at)<.57))continue;
+          h.company.others.some(g=>g!==m&&sameFloor(p,g.at)&&distance(p,g.at)<.57))continue;
         site=p;break;
       }
       if(!site)return false;
@@ -250,7 +256,8 @@ export class Supper {
       p.c(0,.061,0,.324,.053,.324,'#ffe8b1',1.027);
       p.ring(0,.086,0,.294,.294,.017,drink?'#67b2d1':'#d78851');
       const plate=p.group();
-      plate.position.set(site.x,floorLift(h.layout,{...site,y:0})+.002,site.z);
+      const base=H.baseY(site);
+      plate.position.set(site.x,base+floorLift(h.layout,{...site,y:base})+.002,site.z);
       const fill={type:'waterBowl',id:drink?'spring':'kibble',qty:2,capacity:5,drink};
       const content=foodModel(h.world.mats,fill);
       plate.add(content);plate.scale.setScalar(.001);
@@ -262,7 +269,8 @@ export class Supper {
       m.guestFedAt=h.age;m.play('stand',5.4);
       d=this.table={m,site,drink,plate,content,fill,elapsed:0};
     }
-    if(h.company.others.some(g=>g!==m&&distance(d.site,g.at)<.51)){
+    d.plate.visible=!d.site.deck||!!h.world.deck||!!h.world.exterior;
+    if(h.company.others.some(g=>g!==m&&sameFloor(d.site,g.at)&&distance(d.site,g.at)<.51)){
       this.farewell(m);return false;
     }
     const elapsed=d.elapsed+=dt;

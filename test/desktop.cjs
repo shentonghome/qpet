@@ -214,7 +214,8 @@ async function check(win, phase) {
       return {items:data,name:panel.querySelector('strong').textContent,w:r.width,h:r.height,open:!panel.classList.contains('hidden')};
     })()`);
     assert.ok(!info.error, JSON.stringify(info));
-    const size=['wake','blanket'].includes(expected)?12:14;
+    assert.ok(info.items.some(b=>b.id==='world'),'desktop radial shortcut to the house');
+    const size=['wake','blanket'].includes(expected)?13:15;
     assert.equal(info.items.length, size);
     assert.equal(new Set(info.items.map((b) => b.id)).size, size);
     assert.ok(info.items.some(b=>b.id===(['wake','blanket'].includes(expected)?'blanket':'box')));
@@ -374,12 +375,25 @@ async function check(win, phase) {
     await hold();
     const meal = await buttonAt('feed'),
       drink = await buttonAt('water');
-    mouse('mouseMove', ...meal);
-    await wait(100);
-    assert.equal(await run(`document.querySelector('#radialMenu .aimed')?.dataset.func`), 'feed');
-    mouse('mouseMove', ...drink);
-    await wait(100);
-    assert.equal(await run(`document.querySelector('#radialMenu .aimed')?.dataset.func`), 'water');
+    const hoverSlice=async ([x,y],expected)=>{
+      // sendInputEvent can return before the compositor has delivered its
+      // coalesced pointermove. Read the slice on that event, even under load.
+      await run(`(()=>{
+        window.radialMove=new Promise(resolve=>{
+          const timer=setTimeout(()=>finish('no pointermove'),2000);
+          const finish=value=>{clearTimeout(timer);removeEventListener('pointermove',move,true);resolve(value);};
+          function move(e){
+            if(Math.abs(e.clientX-${x})>1||Math.abs(e.clientY-${y})>1)return;
+            setTimeout(()=>finish(document.querySelector('#radialMenu .aimed')?.dataset.func),0);
+          }
+          addEventListener('pointermove',move,true);
+        });
+      })()`);
+      mouse('mouseMove',x,y);
+      assert.equal(await run('window.radialMove'),expected);
+    };
+    await hoverSlice(meal,'feed');
+    await hoverSlice(drink,'water');
     assert.ok(!(await api('getState()')).life.firsts.water);
     mouse('mouseUp', ...drink);
     await wait(195);

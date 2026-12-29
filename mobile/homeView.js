@@ -3,11 +3,15 @@ import {floorLift} from './floorContact.js';
 import {RoomTraces} from './traces.js';
 import {Silvering} from './lookingGlass.js';
 import {Sunlight} from './sunlight.js';
-import {daylight,outsideLight} from '../renderer/daylight.js';
+import {outsideLight} from '../renderer/daylight.js';
+import {firmament,lighting} from './daySky.js';
 import {clamp,lerp,smooth} from '../renderer/math.js';
 import {materials,release,Craft} from './craft.js';
 import {castShadows} from './surfaces.js';
-import {cottage,blocks} from './cottage.js';
+import {cottage} from './cottage.js';
+import {Cutaway,reveal} from './cutaway.js';
+import {updateNeighbour} from './farCottage.js';
+import {daylightAir,updateDaylightAir,sunlightLevel} from './sunshafts.js';
 import {air} from './orchard.js';
 import {makeFurniture} from './furnishings.js';
 import {GrowingBeds} from './growing.js';
@@ -23,7 +27,7 @@ const softSeats=new Set(['sofa','bed','cushion','nest','tree','rattan']);
 function cushion(mark,dt,actor,walk,seat){
   const at=walk?.at,step=walk?.sequence?.[0];
   const grounded=seat&&softSeats.has(seat.type)&&!actor.carried&&
-    Math.abs(at.y-H.catalog[seat.type].h)<.048&&
+    Math.abs(at.y-H.baseY(seat)-H.catalog[seat.type].h)<.048&&
     (!walk.moving||step?.mode==='turn'||step?.mode==='arrive'||step?.landed);
   let pressure=0;
   if(grounded){
@@ -37,7 +41,8 @@ function cushion(mark,dt,actor,walk,seat){
 }
 
 function gardenArea(index){
-  const start=index>7?8:index>3?4:0,first=H.plots[start],last=H.plots[start===8?9:start+3];
+  const start=index>=10?10+Math.floor((index-10)/4)*4:index>7?8:index>3?4:0;
+  const first=H.plots[start],last=H.plots[start===8?9:start+3];
   return {x:(first.x+last.x)/2,z:(first.z+last.z)/2,w:last.x-first.x+first.w,d:last.z-first.z+first.d};
 }
 // Project all eight corners onto the camera basis. A fixed zoom multiplier
@@ -46,7 +51,7 @@ export function estateDistance(aspect,fov,yaw,pitch,roof){
   const half=Math.tan(fov*Math.PI/360),c=Math.cos(yaw),s=Math.sin(yaw);
   const cp=Math.cos(pitch),sp=Math.sin(pitch),level=1.28+roof*.47;
   let result=0;
-  for(const x of [-10.861,10.861])for(const z of [-11.81,11.81])for(const y of [-1.53,2.815+3.862*roof]){
+  for(const x of [-10.861,10.861])for(const z of [-18.82,18.82])for(const y of [-1.53,2.815+3.862*roof]){
     const side=x*c-z*s,d=x*s+z*c,up=(y-level)*cp-d*sp,depth=d*cp+(y-level)*sp;
     result=Math.max(result,depth+Math.max(Math.abs(side)/(aspect*.951),Math.abs(up)/.819)/half);
   }
@@ -74,15 +79,18 @@ function environment(view,settings,day,dt){
   const wet=rate(ground.wet,day.rain?.89:0),depth=rate(ground.snow,day.snow?.36:0,130);
   drift.set(lerp(drift.x,depth,blend),lerp(drift.y,rate(ground.shade,depth,130),blend),
     lerp(drift.z,rate(ground.roof,depth,130),blend),lerp(drift.w,rate(w.cloud,day.wet?81:16,100)*.01,blend));
-  u.sun.value*=1.-drift.w*.26;
+  u.sun.value=sunlightLevel(u.sun.value,drift.w,view.t);
   const fall=u.fall.value;
   fall.set(rain>0?clamp(.18+Math.sqrt(rain/17)):0,snow>0?clamp(.18+Math.sqrt(snow/3.5)):0,
     lerp(fall.z,wet,blend),lerp(fall.w,rate(ground.drip,day.rain?.61:0),blend));
   u.fire.value=lerp(u.fire.value,w.fireLit===false||u.emitters.value[0].y<-.1?0:1,blend);
   view.mats.fire.visible=u.fire.value>.16;
   view.room.shell.smoke.visible=u.unfold.value>.886&&(u.fire.value>.04||fall.w>.05);
-  for(const panel of view.room.partitions)for(const child of panel.children)if(child.userData.weatherGlass)
-    child.visible=!view.editing&&w.windowOpen!==true&&(fall.x>.04||fall.w>.06);
+  for(const storey of [view.room,view.room.loft]){
+    if(!storey)continue;
+    for(const panel of storey.partitions)for(const child of panel.children)if(child.userData.weatherGlass)
+      child.visible=!view.editing&&w.windowOpen!==true&&(settings.solidView||fall.x>.04||fall.w>.06);
+  }
   if(rain||snow)day.wet=true;
   if(rain)day.rain=true;
   if(snow)day.snow=true;
@@ -101,13 +109,19 @@ export class HomeView {
     this.group.visible=false;
     scene.add(this.group);
     this.mats=materials();this.sunlight=new Sunlight(this.mats);this.silvering=new Silvering();this.glass=[];
+    this.silvering.cam.layers.enable(29);
+    this.cutaway=new Cutaway(this.mats,this.group);
     this.traces=new RoomTraces(this.group,this.mats);
     this.detail=new WorldDetail();
     this.furniture=new Map();
     this.ray=new T.Raycaster();
     this.ground=new T.Plane(V(0,1,0),0);
+    this.loftPlane=new T.Plane(V(0,1,0),0);
+    this.deck=0;this.floorChoice=null;
     this.motes=air(this.mats);
-    this.group.add(this.motes);
+    this.dome=firmament(this.mats.china.uniforms);
+    this.skyColor=new T.Color();
+    this.group.add(this.motes,this.dome);
     this.t=0;this.offset=V();this.scale=.174;
     this.free=false;
     this.marker=new T.Mesh(new T.RingGeometry(.47,.5,56),new T.MeshBasicMaterial({
@@ -128,15 +142,42 @@ export class HomeView {
     this.group.add(this.shade);
     this.layout=layout;
   }
+  // Pre-build only furniture that cannot be reused during a cross-house
+  // handoff. Work in short slices and never hold a second full environment.
+  async prefetch(layout){
+    this.dropPrefetch();
+    if(!layout||layout.kind===this.layout.kind)return;
+    const gen=this.upcoming=new Map(),end=performance.now()+780;
+    let slice=performance.now();
+    for(const f of layout.items){
+      if(gen!==this.upcoming||performance.now()>end)break;
+      const style=f.type+':'+f.color+':'+!!f.on;
+      if(this.furniture.get(f.id)?.userData.style===style)continue;
+      const node=makeFurniture(this.mats,f);node.userData.style=style;gen.set(f.id,node);
+      if(performance.now()-slice>=5){
+        await new Promise(resolve=>setTimeout(resolve,8));slice=performance.now();
+      }
+    }
+    this.releaseWarm=setTimeout(()=>this.dropPrefetch(),5400);
+  }
+  dropPrefetch(){
+    clearTimeout(this.releaseWarm);
+    if(this.upcoming)for(const node of this.upcoming.values())release(node);
+    this.upcoming=null;
+  }
   setLayout(layout){
     this.layout=layout;
     const u=this.mats.china.uniforms;
     u.dent.value.w=0;
     for(const mark of u.seatMarks.value)mark.w=0;
-    const label=layout.floor+':'+layout.walls+':'+layout.kind;
+    const label=layout.floor+':'+layout.walls+':'+layout.kind+':'+(layout.plan?JSON.stringify(layout.plan):'');
+    if(!layout.plan?.stairs){this.deck=0;this.floorChoice=null;}
     if(!this.room||this.theme!==label){
-      if(this.room)release(this.room.base);
-      this.room=cottage(this.mats,layout);
+      const old=this.room;
+      this.room=cottage(this.mats,layout,old);
+      this.beams=daylightAir(this.mats,!!this.room.loft);
+      this.room.base.add(this.beams);
+      if(old)release(old.base);
       this.group.add(this.room.base);
       this.theme=label;
     }
@@ -151,7 +192,9 @@ export class HomeView {
       const style=f.type+':'+f.color+':'+!!f.on;
       if(!obj||obj.userData.style!==style){
         if(obj)release(obj);
-        obj=makeFurniture(this.mats,f);
+        const prepared=this.upcoming?.get(f.id);
+        if(prepared?.userData.style===style){obj=prepared;this.upcoming.delete(f.id);}
+        else obj=makeFurniture(this.mats,f);
         obj.userData.style=style;
         this.group.add(obj);this.furniture.set(f.id,obj);
       }
@@ -162,13 +205,18 @@ export class HomeView {
       }
       this.position(f);
     }
+    this.dropPrefetch();
   }
   position(f){
     const obj=this.furniture.get(f.id);
     if(!obj)return;
-    obj.position.set(f.x,f.y||0,f.z);
+    obj.position.set(f.x,H.baseY(f)+(f.y||0),f.z);
+    obj.userData.deck=H.deckOf(f);
     obj.rotation.set(0,f.q*Math.PI/2,0);
-    if(H.catalog[f.type].use==='ball')obj.getObjectByName('rolling').quaternion.identity();
+    if(H.catalog[f.type].use==='ball'||f.type==='fetchBall'){
+      obj.getObjectByName('rolling')?.quaternion.identity();
+      if(!f.on)obj.position.y+=floorLift(this.layout,{x:f.x,z:f.z,y:obj.position.y,deck:H.deckOf(f)});
+    }
   }
   refreshFloor(){
     castShadows(this.mats,this.layout);
@@ -178,7 +226,7 @@ export class HomeView {
     this.marker.visible=!!f;
     this.forward.visible=!!f;
     if(!f)return;
-    this.marker.position.set(f.x,(f.y||0)+.052,f.z);
+    this.marker.position.set(f.x,H.baseY(f)+(f.y||0)+.052,f.z);
     const b=H.catalog[f.type];
     this.marker.rotation.set(-Math.PI/2,f.q*Math.PI/2,0,'YXZ');
     this.marker.scale.set(b.w+.22,b.d+.22,1);
@@ -187,6 +235,15 @@ export class HomeView {
   homePoint(x,y){
     if(!this.camera||!this.group.visible)return null;
     this.ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera);
+    if(this.deck&&this.layout.plan?.stairs){
+      this.loftPlane.constant=this.ground.constant-H.blueprint.height*this.group.scale.y;
+      const hit=this.ray.ray.intersectPlane(this.loftPlane,V());
+      if(hit){
+        const a=this.group.worldToLocal(hit);
+        const pt={x:a.x,z:a.z,deck:1};
+        if(this.placing||H.blueprint.surface(this.layout.plan,pt))return pt;
+      }
+    }
     const v=this.ray.ray.intersectPlane(this.ground,V());
     if(!v)return null;
     const p=this.group.worldToLocal(v);
@@ -204,16 +261,18 @@ export class HomeView {
     if(!this.camera||!this.group.visible||!this.crops)return -1;
     this.ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera);
     const pt=this.homePoint(x,y);
-    if(!pt||pt.z<4.55||pt.x<2.22)return -1;
+    if(!pt||pt.z<4.55)return -1;
     return this.crops.plots.findIndex(p=>this.ray.intersectObject(p.g,true).length>0);
   }
   pick(x,y,touch=false){
     if(!this.camera||!this.group.visible)return;
+    const viewed=this.deck?H.deckOf(this.homePoint(x,y)):0;
     this.ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera);
     let first=Infinity,chosen;
     for(const [id,g] of this.furniture){
-      if(!g.visible)continue;
-      const hit=this.ray.intersectObject(g,true).find(h=>h.object.visible&&h.object.material!==this.mats.ink);
+      if(!g.visible||g.userData.deck&&this.deck===0||!g.userData.deck&&viewed)continue;
+      const hit=this.ray.intersectObject(g,true).find(h=>h.object.visible&&h.object.material!==this.mats.ink&&
+        !this.cutaway.through(h.object,h.point));
       if(hit&&hit.distance<first){first=hit.distance;chosen=id;}
     }
     const found=this.layout.items.find(i=>i.id===chosen);
@@ -223,7 +282,7 @@ export class HomeView {
     if(touch&&(!found||H.catalog[found.type].category===5)){
       let limit=18,near;
       for(const f of this.layout.items){
-        if(H.catalog[f.type].use!=='ball')continue;
+        if(H.catalog[f.type].use!=='ball'||H.deckOf(f)!==viewed)continue;
         const obj=this.furniture.get(f.id);
         if(!obj?.visible)continue;
         const p=obj.getObjectByName('rolling').getWorldPosition(V()).project(this.camera);
@@ -247,6 +306,7 @@ export class HomeView {
     const zoom=.62+1.37*clamp(Math.log(this.range/near)/Math.log(wide/near));
     view.zoom=outer>.001?1.99+outer*.31:zoom;
     this.fixed={
+      deck:this.deck||0,
       pivot:this.aim.clone(),distance:this.range,zoom:view.zoom,wide,
       yaw:this.yaw-(view.orbitYaw||0),pitch:this.pitch-(view.orbitPitch||0),
       near
@@ -255,22 +315,86 @@ export class HomeView {
     this.free=true;
     return true;
   }
+  // Two repeatable photographs, independent of the actor and of the
+  // previous pan. The same lens can be reused next season, or nudged
+  // afterwards. Never move the animal to the roof to create the shot.
+  postcard(rooftop=false){
+    if(!this.pin()||!this.camera||!this.room)return false;
+    const {camera,view}=this,aspect=camera.aspect;
+    const half=Math.tan(camera.fov*Math.PI/360);
+    const loft=this.room.loft?3:0;
+    const wide=estateDistance(aspect,camera.fov,-.23,.34,1);
+    const distance=rooftop?Math.max(19,Math.min(30,3.4/(aspect*half))):
+      5.8+Math.max(11.76/aspect,8.12+loft*.45)/half;
+    const yaw=rooftop?-.055:-.23,pitch=rooftop?-.044:.274;
+    view.zoom=2.3;view.orbitYaw=view.orbitPitch=0;
+    this.fixed={pivot:rooftop?V(-.33,7.51+loft,-1.09):V(0,1.96+loft*.42,1.42),locked:true,rooftop,
+      pitch,yaw,distance,zoom:2.3,deck:this.deck,wide:Math.max(distance,wide),near:1.65};
+    this.offset.set(0,0,0);
+    return true;
+  }
   pan(dx,dy){
     if(!this.pin())return false;
     const amount=this.range*2*Math.tan(this.camera.fov*Math.PI/360)/innerHeight;
     const c=Math.cos(this.yaw),s=Math.sin(this.yaw);
+    this.fixed.subject=null;
     const p=this.fixed.pivot;
     dy/=Math.max(.36,Math.sin(this.pitch));
     this.offset.x=clamp(this.offset.x-(dx*c+dy*s)*amount,H.bounds.l-p.x,H.bounds.r-p.x);
-    this.offset.z=clamp(this.offset.z-(-dx*s+dy*c)*amount,H.bounds.b-p.z,H.bounds.f-p.z);
+    this.offset.z=clamp(this.offset.z-(-dx*s+dy*c)*amount,H.bounds.b-p.z,H.bounds.f+4.1-p.z);
+    return true;
+  }
+  // Resolve the centre of the *intended* frame on release, not a frame
+  // left behind by camera damping. Ray tests run once per gesture. Moving
+  // the pivot along this line and changing range together preserves the eye.
+  lockPivot(){
+    if(!this.free||!this.camera||!this.group.visible)return false;
+    const f=this.fixed,zoom=this.view.zoom||1;
+    const yaw=f.yaw+(this.view.orbitYaw||0);
+    const pitch=clamp(f.pitch+(this.view.orbitPitch||0)+.36*(zoom-f.zoom),.12,1.33);
+    const dir=V(-Math.cos(pitch)*Math.sin(yaw),-Math.sin(pitch),-Math.cos(pitch)*Math.cos(yaw));
+    const distance=clamp(f.distance*Math.pow(f.wide/f.near,
+      (Math.min(1.99,zoom)-Math.min(1.99,f.zoom))/1.37),1.25,f.wide*1.15);
+    const aim=f.pivot.clone().add(this.offset),origin=aim.clone().addScaledVector(dir,-distance);
+    const groundY=(this.deck||0)*3;
+    const floorD=(groundY-origin.y)/dir.y;
+    const floor=origin.clone().addScaledVector(dir,floorD);
+    const valid=p=>p.x>=H.bounds.l-.25&&p.x<=H.bounds.r+.25&&p.z>=H.bounds.b-.25&&p.z<=H.bounds.f+4.3;
+    let anchored=null;
+    let best=floorD>0&&valid(floor)?floorD:Infinity;
+    this.group.updateWorldMatrix(true,false);
+    const ray=this.ray;
+    ray.set(this.group.localToWorld(origin.clone()),dir);
+    const items=[...this.furniture.values(),...(this.room?.trees||[]).map(t=>t.obj)];
+    if(this.exterior&&this.room?.shell?.group)items.push(this.room.shell.group);
+    for(const obj of items){
+      if(!obj?.visible)continue;
+      obj.updateWorldMatrix(false,true);
+      for(const hit of ray.intersectObject(obj,true)){
+        const d=hit.distance*this.scale;
+        if(d>=best||d<1.25||!hit.object.isMesh||hit.object.material===this.mats.ink||
+           hit.object.material?.opacity<.63||hit.object.material?.depthWrite===false)continue;
+        let visible=true;
+        for(let n=hit.object;n&&n!==this.group;n=n.parent)if(!n.visible){visible=false;break;}
+        if(!visible||this.cutaway?.through(hit.object,hit.point))continue;
+        const p=origin.clone().addScaledVector(dir,d);
+        if(valid(p)&&p.y>=groundY-.04){best=d;anchored=obj;}
+        break;
+      }
+    }
+    if(!Number.isFinite(best)||best<1.25||best>f.wide*1.15)return false;
+    f.pivot.copy(origin).addScaledVector(dir,best);
+    f.distance=best;f.zoom=zoom;f.pitch=pitch-(this.view.orbitPitch||0);f.locked=true;f.subject=anchored;
+    this.offset.set(0,0,0);
     return true;
   }
   reset(){
-    this.free=false;this.fixed=null;
+    this.free=false;this.fixed=null;this.floorChoice=null;
     this.view.orbitYaw=this.view.orbitPitch=0;
     this.view.zoom=1;this.offset.set(0,0,0);
   }
   hide(){
+    if(this.hiddenResident){this.hiddenResident.visible=true;this.hiddenResident=null;}
     this.detail.finish(true);
     if(this.group.visible)this.traces.reset();
     this.group.visible=false;this.eye=null;
@@ -282,6 +406,13 @@ export class HomeView {
   update(camera,actor,walk,dt,settings){
     const {edit,playing,weather,perch}=settings;
     const focus=this.free&&!edit?false:settings.focus;
+    const observed=settings.subject?.walk?.at||walk.at;
+    this.deck=this.room.loft&&!settings.tend&&!settings.angling?
+      (this.floorChoice??(this.free?this.fixed.deck:H.deckOf(observed))):0;
+    if(this.hiddenResident){this.hiddenResident.visible=true;this.hiddenResident=null;}
+    if(this.room.loft&&this.deck===0&&walk.at.deck&&!walk.at.stair&&!settings.solidView&&actor.rig.root?.visible){
+      this.hiddenResident=actor.rig.root;this.hiddenResident.visible=false;
+    }
     const centerBed=gardenArea(settings.tend?.slot);
     this.camera=camera;
     this.t+=dt;
@@ -311,6 +442,12 @@ export class HomeView {
     const seat=perch&&this.layout.items.find(f=>f.id===perch);
     const dent=cushion(u.dent.value,dt,actor,walk,!edit&&seat);
     const guests=this.company?.others||settings.companions||[];
+    if(this.room.loft&&this.deck===0&&!settings.solidView)for(const m of guests){
+      if(m.walk?.at.deck&&!m.walk.at.stair&&m.node){
+        m.node.visible=false;
+        if(m.shadow)m.shadow.visible=false;
+      }
+    }
     for(let i=0;i<u.seatMarks.value.length;i++){
       const peer=guests[i],w=peer?.walk;
       const support=!edit&&peer?.node?.visible&&w?.perch;
@@ -332,9 +469,10 @@ export class HomeView {
       this.previousFar=camera.far;this.previousNear=camera.near;
     }
     const sky=weather&&typeof weather==='object'?weather:settings.config?outsideLight(settings.config,weather):weather;
-    const day=this.day=daylight(sky,settings.hour??sky?.hour);
+    const day=this.day=lighting(this.eye?this.day:null,sky,settings.hour??sky?.hour,dt,settings.lapse);
+    this.dome.material.uniforms.air.value.set(day.dark,day.tint,day.damp,day.clear);
     u.home.value.set(at.x,at.y,at.z);
-    u.meter.value=m;u.sky.value.set(day.sky);
+    u.meter.value=m;u.sky.value.lerp(this.skyColor.set(day.sky),day.blend);
     u.time.value=t;u.sun.value=day.sun;
     u.season.value={spring:0,summer:1,autumn:2,winter:3}[sky?.season]??0;
     u.quality.value=settings.quality==='battery'?0:settings.quality==='ultra'?3:settings.quality==='fine'?2:1;
@@ -343,7 +481,7 @@ export class HomeView {
     environment(this,settings,day,dt);
     const {night,wet,dusk:evening}=day;
     this.warmth=0;
-    u.climate.value.set(day.key,day.dusk?.69:1,day.rain?1:0,day.snow?1:0);
+    u.climate.value.set(day.key,day.height,day.rainMix,day.snowMix);
     const feet=u.feet.value;
     for(let i=0;i<4;i++){
       const foot=actor.rig.legs[i].foot.getWorldPosition(feet[i]);
@@ -363,7 +501,7 @@ export class HomeView {
         u.coats.value[id].setHex(parseInt(style?.[i?2:1]||'b29176',16));
       }
     };
-    if(!edit)cast(trunk,cheek,dims.radius,actor);
+    if(!edit&&!this.hiddenResident)cast(trunk,cheek,dims.radius,actor);
     for(const guest of guests){
       if(!guest.node?.visible||used>=6||edit)continue;
       const peer=guest.actor.rig;
@@ -381,7 +519,7 @@ export class HomeView {
     const reach=clamp((.49-cheek.y)*3.4)*.27;
     const size=dims.radius/.285;
     this.shade.position.set(at.x+lerp(trunk.x,cheek.x,reach),at.y+.002,at.z+lerp(trunk.z,cheek.z,reach));
-    this.shade.visible=lift<.08&&!actor.carried&&!seat;
+    this.shade.visible=lift<.08&&!actor.carried&&!seat&&!this.hiddenResident;
     this.shade.rotation.y=heading;
     this.shade.scale.set(.785*size,1,(1.08+reach*.46)*size);
     const backdrop=night?'night':wet?'wet':evening?'dusk':'day';
@@ -414,7 +552,19 @@ export class HomeView {
     const move=walk.moving;
     let distance,azimuth,elevation,unfold=0,panorama=0;
     const care=settings.care&&this.layout.items.find(item=>item.id===settings.care.item);
-    if(settings.tend){
+    const subject=settings.subject;
+    const followGuest=subject&&!this.free&&!edit&&!focus&&!care&&!settings.tend&&!settings.fetch&&!playing;
+    if(settings.lapse){
+      target.set(0,1.5,.8);
+      distance=Math.max(18/ratio,16)/(2*half);azimuth=.39;elevation=.53;
+      unfold=1;this.aperture=.55;
+    }else if(settings.aimThrow){
+      const a=settings.aimThrow;
+      target.copy(a.target);distance=a.distance;azimuth=a.yaw;elevation=a.pitch;this.aperture=.56;
+    }else if(settings.angling){
+      const a=settings.angling;
+      target.copy(a.target);distance=a.distance;azimuth=a.yaw;elevation=a.pitch;this.aperture=.45;
+    }else if(settings.tend){
       // Fit the selected garden group to the remaining canvas.
       // Shift in the camera plane to avoid a second perspective distortion.
       const wide=ratio>=1.18,sheet=settings.tend.sheet;
@@ -425,7 +575,7 @@ export class HomeView {
       const vertical=(1-height)*distance*half;
       target.set(centerBed.x+(1-width)*distance*half*ratio,.27-vertical*Math.cos(elevation),centerBed.z+vertical*Math.sin(elevation));
     }else if(care){
-      target.set(care.x,(care.y||0)+(care.type==='flowerpot'?.481:.185),care.z);
+      target.set(care.x,H.baseY(care)+(care.y||0)+(care.type==='flowerpot'?.481:.185),care.z);
       azimuth=care.q*Math.PI/2+.267;elevation=care.type==='flowerpot'?.475:.76;
       distance=Math.max(1.68,1.74/ratio)/(half*2);
       this.aperture=.45;
@@ -433,10 +583,10 @@ export class HomeView {
       const zone=focus;
       const off=this.editShift||{x:0,z:0,zoom:1};
       distance=Math.max((zone.w+1.1)/ratio,zone.d*1.6+1.3)*off.zoom/(2*half);
-      target.set(zone.x+off.x,.17,zone.z+off.z+(ratio>1.25?0:.26)*distance*half);
+      target.set(zone.x+off.x,.17+this.deck*H.blueprint.height,zone.z+off.z+(ratio>1.25?0:.26)*distance*half);
       if(ratio>1.25)target.x+=distance*half*.4*ratio;
       azimuth=0;elevation=1.203;
-    }else if(this.free){
+    }else if(this.free&&!playing&&!settings.fetch){
       const pin=this.fixed;
       const zoom=clamp(view.zoom||1,.62,2.3);
       target.copy(pin.pivot).add(this.offset);
@@ -446,16 +596,25 @@ export class HomeView {
       distance=clamp(pin.distance*mult,1.25,pin.wide*1.15);
       panorama=smooth(13,Math.max(32,pin.wide*.68),distance);
       unfold=clamp((zoom-1.99)/.31);
-      if(pin.distance>13)target.y=lerp(.317,pin.pivot.y,smooth(6,Math.min(29,pin.distance),distance));
-      elevation=clamp(pin.pitch+(view.orbitPitch||0)+.36*diff,.12,1.33);
+      if(pin.distance>13&&!pin.locked)target.y=lerp(.317,pin.pivot.y,smooth(6,Math.min(29,pin.distance),distance));
+      elevation=clamp(pin.pitch+(view.orbitPitch||0)+.36*diff,pin.rooftop?-.083:.12,1.33);
       this.editing=panorama>.25;
-      this.aperture=.72*(1.-panorama);
+      this.aperture=pin.rooftop?0:.72*(1.-panorama);
+    }else if(followGuest&&!playing&&!settings.fetch){
+      const point=subject.walk.at;
+      const height=subject.actor.avatar.dimensions().height;
+      target.set(point.x,point.y+height*(subject.actor.mods.sleeping?.32:.49),point.z);
+      const zoom=view.zoom||1;
+      azimuth=(view.orbitYaw||0)+.065;
+      elevation=clamp((view.orbitPitch||0)+.41,.12,1.296);
+      distance=Math.max(1.62,1.28/ratio)/(2*half)*zoom*(subject.walk.moving?1.38:1.05);
+      this.aperture=subject.walk.moving?.66:.91;
     }else if(playing){
       // Keep both the paws and the full return path in frame. Match the
       // room's orbit interpolation so a pass never cuts to another scene.
       azimuth=walk.heading+.623;elevation=.548;
       distance=Math.max(1.72,1.46/ratio)/(2*half);
-      target.set(at.x+.162*Math.sin(walk.heading)+.33*(playing.x-at.x),.288,
+      target.set(at.x+.162*Math.sin(walk.heading)+.33*(playing.x-at.x),H.baseY(at)+.288,
         at.z+.162*Math.cos(walk.heading)+.33*(playing.z-at.z));
     }else{
       const glance=actor.lastPose?.closeUp||0;
@@ -472,7 +631,7 @@ export class HomeView {
       }else if(settings.observing)distance*=.96;
       if(focus){
         const entry=typeof focus==='object'?focus:H.roomAt(at.x,at.z);
-        target.set(entry.x,.16,entry.z+.38);
+        target.set(entry.x,.16+this.deck*H.blueprint.height,entry.z+.38);
         // A narrow screen should see the garden, not a distant speck.
         // Panning reveals its far edges.
         const span=entry.id==='garden'?Math.min(13.6,8.15+ratio*3.2):entry.w+1.85;
@@ -513,12 +672,36 @@ export class HomeView {
         }
         elevation=Math.max(.31,elevation);
       }
-      if(settings.cinema&&!focus&&!move&&!settings.fetch&&!settings.together&&!settings.story&&
+      if(settings.cinema&&!focus&&!settings.story&&!settings.lenses&&
           !view.orbitYaw&&!view.orbitPitch&&Math.abs((view.zoom||1)-1)<.003){
         const arc=t*.133,rest=actor.mods.sleeping;
-        azimuth+=Math.sin(arc)*(rest?.17:.34);
-        elevation+=.082+.067*Math.cos(arc*.69);
-        distance*=1.+.056*Math.cos(arc*.84);
+        if(settings.fetch){
+          // Keep room ahead of the chase. Never replace the aiming camera.
+          elevation=clamp(elevation+.05,.31,.9);azimuth+=Math.sin(.32*t)*.19;
+        }else if(pair?.members?.length>1){
+          const a=pair.members[0],b=pair.members[1];
+          const line=Math.atan2(a.x-b.x,a.z-b.z),side=Math.cos(line)>.0?-1:1;
+          // Hold the same side through a nose touch even if they cross.
+          this.cinemaPair??=side;
+          azimuth=line+this.cinemaPair*Math.PI*.5+Math.sin(.24*t)*.11;
+          if(Math.abs(wrap(azimuth-this.yaw))>1.94){azimuth+=Math.PI;this.cinemaPair*=-1;}
+          elevation=.238+.056*Math.cos(.19*t);
+          distance*=1.025+.047*Math.sin(.31*t);
+        }else if(move){
+          this.cinemaPair=null;
+          const dir=walk.heading;
+          target.x+=.43*Math.sin(dir);target.z+=.43*Math.cos(dir);
+          const side=Math.sin(this.yaw-dir)>0?1:-1;
+          azimuth=dir+side*1.32;
+          elevation=.362;distance*=1.07;
+        }else{
+          this.cinemaPair=null;
+          const sunset=smooth(16.9,17.72,weather?.hour||0)*(1-smooth(18.92,19.89,weather?.hour||0));
+          const widen=sunset*(.5+.5*Math.cos(arc))**2;
+          azimuth+=Math.sin(arc)*(rest?.17:.34);
+          elevation+=.082+.067*Math.cos(arc*.69)+widen*.12;
+          distance*=1.+.056*Math.cos(arc*.84)+.52*widen;
+        }
       }
       // Pinch from a room through a complete cutaway to the closed house.
       // The overview button jumps to the cutaway scale, still allowing a
@@ -532,12 +715,12 @@ export class HomeView {
         const wide=estateDistance(ratio,camera.fov,yaw,pitch,unfold);
         distance=lerp(distance,wide,panorama);
         azimuth+=wrap(yaw-azimuth)*panorama;elevation=lerp(elevation,pitch,panorama);
-        target.lerp(V(0,1.28+unfold*.47,1.6),panorama);
+        target.lerp(V(0,1.28+unfold*.47,8.4),panorama);
         this.aperture*=1.-panorama;
         this.editing=panorama>.12||this.editing;
       }
     }
-    if(!this.free&&!edit&&!focus&&!settings.tend&&!care&&!settings.fetch&&!walk.moving&&!playing&&panorama===0){
+    if(!settings.lapse&&!followGuest&&!settings.angling&&!this.free&&!edit&&!focus&&!settings.tend&&!care&&!settings.fetch&&!walk.moving&&!playing&&panorama===0){
       const shot=this.traces.shot(settings.story,actor,walk,view,target,distance,azimuth,elevation);
       if(shot)({distance,azimuth,elevation}=shot);
       if(['vanity','reflection'].includes(settings.story?.id)){
@@ -554,16 +737,22 @@ export class HomeView {
       }
     }
     const blend=this.eye?1-Math.exp(-Math.min(.09,dt)*(edit?9:5.8)):1;
-    this.yaw=(this.yaw||0)+wrap(azimuth-(this.yaw||0))*blend;
+    const turn=wrap(azimuth-(this.yaw||0))*blend;
+    this.yaw=(this.yaw||0)+(settings.cinema&&!settings.lapse?clamp(turn,-dt*.69,dt*.69):turn);
     this.pitch=lerp(this.pitch||0,elevation,blend);
     this.range=lerp(this.range||0,distance,blend);
     u.scaleDetail.value=1-smooth(10,32,this.range);
-    const prevShell=u.unfold.value;
-    u.unfold.value=lerp(prevShell,edit||care||settings.tend?0:unfold,blend);
+    const prevShell=this.wasSolid&&!settings.solidView?0:u.unfold.value;
+    this.wasSolid=!!settings.solidView;
+    u.unfold.value=settings.solidView?1:lerp(prevShell,edit||care||settings.tend?0:unfold,blend);
     if(edit||settings.tend||care||u.unfold.value<.003)u.unfold.value=0;
     const outer=u.unfold.value;
     this.exterior=outer>.51;
+    updateNeighbour(this,settings.otherHome);
     this.room.shell.group.visible=outer>0;
+    for(const part of this.room.shell.group.children){
+      if(part.userData.closedFacade)part.visible=!settings.solidView;
+    }
     if(!this.aim)this.aim=target.clone();
     this.aim.lerp(target,Math.max(blend,move&&!this.free?.26:0));
     // Orbit distances are metres, while Three's clipping planes are in
@@ -581,6 +770,8 @@ export class HomeView {
     const dxz=this.range*Math.cos(this.pitch);
     eye.set(dxz*Math.sin(this.yaw),this.range*Math.sin(this.pitch),dxz*Math.cos(this.yaw)).add(this.aim);
     this.eye=eye;
+    const viewing=settings.lenses?.compose(camera,eye,origin,dt,actor);
+    if(viewing)this.aperture=0;
     const screen=(globalThis.innerHeight||840)*Math.min(2,globalThis.devicePixelRatio||1)/(2*half);
     this.detail.begin();
     this.detail.fit(actor,eye.distanceTo(origin),screen,u.quality.value);
@@ -588,40 +779,23 @@ export class HomeView {
       if(member.node?.visible)this.detail.fit(member.actor,eye.distanceTo(member.node.position),screen,u.quality.value);
     }
     this.detail.finish();
-    // Cut away near walls instead of pushing the camera through a wall.
-    const anchor=settings.tend?V(centerBed.x,.28,centerBed.z):target.clone();
-    if(edit)anchor.z=focus.z;
+    const anchor=settings.tend?V(centerBed.x,.28,centerBed.z):this.aim;
     const company=!this.free&&!edit&&!focus&&!care&&!settings.tend&&panorama<.55&&settings.together?.members;
-    const heads=company?.length?company.map(p=>V(p.x,(p.y||0)+.32,p.z)):null;
-    const obstructs=(rect,h,pad)=>blocks(rect,h,eye,anchor,pad)||
-      !!heads?.some(head=>blocks(rect,h,eye,head,pad+.056));
-    // Door jambs and fruit trees can be nearer than a wall at oblique
-    // angles. Keep the whole canopy out of the view of the active bed.
-    for(const tree of this.room.trees){
-      const front=(tree.x-this.aim.x)*Math.sin(this.yaw)+(tree.z-this.aim.z)*Math.cos(this.yaw);
-      const trim=panorama>.6&&!tree.rail&&!tree.low&&tree!==this.room.mill&&front>5.2;
-      tree.obj.visible=!settings.tend&&!trim&&!obstructs(tree,tree.h,tree.rail?.34:focus?1.2:.44);
+    let heads=company?.length?company.map(p=>V(p.x,(p.y||0)+.32,p.z)):null;
+    // A throwing camera is framed between the animal and its destination.
+    // Open separate small sight lines to the handle and landing marker,
+    // never a giant cutaway spanning the full length of the throw.
+    if(!edit&&!settings.solidView&&(settings.fetch||playing||settings.aimThrow)){
+      heads=[];
+      const include=(p,offset=.086)=>{
+        if(p&&Number.isFinite(p.x)&&Number.isFinite(p.z))heads.push(V(p.x,(p.y??H.baseY(at))+offset,p.z));
+      };
+      include(settings.aimThrow?.landing);
+      include(settings.fetch?.toy||playing,playing?.148:.088);
+      include(at,.327);
     }
-    const wallHeight=edit?.196:lerp(focus?.196:1-.804*panorama,1,smooth(0,.37,outer));
-    for(const frame of this.room.frames){
-      frame.obj.visible=outer>.4||!obstructs(frame,frame.h,.43);
-      frame.obj.scale.y=wallHeight;
-    }
-    for(let i=0;i<H.walls.length;i++){
-      const wall=H.walls[i],obj=this.room.partitions[i];
-      const keep=outer>.4||panorama>.749||!obstructs(wall,2.84,focus?.27:.145);
-      const scale=keep?wallHeight:.001;
-      obj.scale.y=lerp(obj.scale.y,scale,Math.min(1,blend*2.27));
-      obj.visible=obj.scale.y>.01;
-    }
-    for(const f of this.layout.items){
-      const obj=this.furniture.get(f.id),spec=H.catalog[f.type];
-      obj.visible=edit||focus||panorama>.55||!H.solid(f)&&!f.y||f.id===perch||f.id===care?.id||
-        settings.supports?.includes(f.id)||f.id===step?.support?.id||
-        !obstructs(H.box(f),(f.y||0)+(heights[f.type]||spec.h),settings.tend?1.26:.164);
-      if(outer>.985&&f.z<3.56)obj.visible=false;
-      if(!edit&&f.id===this.hiddenItem)obj.visible=false;
-    }
+    reveal(this,settings,{anchor,heads,outer,care,perch,step,heights});
+    updateDaylightAir(this,settings);
     if(!edit){
       this.forward.visible=false;
       const call=settings.calling;
@@ -630,13 +804,13 @@ export class HomeView {
       if(this.marker.visible){
         const f=call.goal;
         this.marker.rotation.set(-Math.PI/2,0,0);
-        this.marker.position.set(f.x,.045+(H.catalog[f.type]?.h||0),f.z);
+        this.marker.position.set(f.x,(f.deck===1?3:0)+.045+(H.catalog[f.type]?.h||0),f.z);
         this.marker.scale.setScalar(.23+.52*t);
         this.marker.material.color.set('#fff5b1');
         this.marker.material.opacity=.92*(1-t/1.22);
       }
     }else this.marker.material.opacity=.91;
-    const kp=this.aim.clone().sub(origin).divideScalar(m);
+    const kp=(viewing||this.aim).clone().sub(origin).divideScalar(m);
     camera.position.copy(eye).sub(origin).divideScalar(m);
     camera.lookAt(kp);
     camera.updateMatrixWorld();
@@ -646,9 +820,11 @@ export class HomeView {
   }
   unload(){
     if(this.group.visible)return;
+    this.dropPrefetch();
+    this.cutaway.free();
     this.traces.reset();
     if(this.room)release(this.room.base);
-    this.room=null;
+    this.room=null;this.beams=null;
     for(const obj of this.furniture.values())release(obj);
     this.furniture.clear();
     this.fish=[];this.bubble=[];this.hammock=[];
@@ -661,10 +837,12 @@ export class HomeView {
     this.sunlight.free();this.silvering.dispose();this.glass=[];
   }
   dispose(){
+    this.dropPrefetch();
+    if(this.hiddenResident){this.hiddenResident.visible=true;this.hiddenResident=null;}
     this.detail.finish(true);
     this.crops?.material.dispose();
     this.traces.dispose();
-    this.sunlight.dispose();this.silvering.dispose();
+    this.sunlight.dispose();this.silvering.dispose();this.cutaway.dispose();
     release(this.group);
     this.mats.ink.dispose();this.mats.china.dispose();this.mats.glass.dispose();this.mats.fire.dispose();this.marker.material.dispose();
   }

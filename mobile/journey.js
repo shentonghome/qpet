@@ -6,10 +6,11 @@ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
 const range=(a,b,u)=>a+(b-a)*u;
 const pulse=(t,start,end)=>Math.sin(Math.PI*clamp((t-start)/(end-start)));
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
-const plane=p=>({x:p.x,z:p.z,y:0});
-const sameSeat=(a,b)=>a&&b&&a.id===b.id&&a.type===b.type&&a.x===b.x&&a.z===b.z&&a.q===b.q;
+const plane=p=>({x:p.x,z:p.z,y:H.baseY(p),...(p.deck?{deck:1}:{})});
+const sameSeat=(a,b)=>a&&b&&a.id===b.id&&a.type===b.type&&a.x===b.x&&a.z===b.z&&a.q===b.q&&H.deckOf(a)===H.deckOf(b);
 const makeSeat=(item,ground,levels,index)=>({
   id:item.id,type:item.type,x:item.x,z:item.z,q:item.q,level:index,tray:item.type==='litter',
+  ...(item.deck?{deck:1}:{}),
   back:[plane(ground),...levels.slice(0,index)].reverse()
 });
 
@@ -18,7 +19,7 @@ const makeSeat=(item,ground,levels,index)=>({
 export function reachable(space,from,point,slack=1.35){
   if(!Number.isFinite(point?.x)||!Number.isFinite(point?.z))return;
   const {l,r,b,f}=H.bounds;
-  const target={x:Math.max(l,Math.min(r,point.x)),z:Math.max(b,Math.min(f,point.z))};
+  const target={x:Math.max(l,Math.min(r,point.x)),z:Math.max(b,Math.min(f,point.z)),...(point.deck?{deck:1}:{})};
   const path=space.route(from,target,space.free(target)?.22:slack);
   if(path)return {...(path.at(-1)||from),face:point.face};
 }
@@ -27,7 +28,7 @@ export function landing(f,use,species){
   const spec=H.catalog[f.type];
   const high=['high','perch','climb'].includes(use);
   if(species==='dog'&&high)return [];
-  const at=(x,z,y)=>({...H.local(f,x,z),y});
+  const at=(x,z,y)=>({...H.local(f,x,z),y:H.baseY(f)+y});
   if(use==='climb')return [at(-.322,.309,.44),at(.316,.314,.813),at(0,-.204,1.425)];
   if(use==='high')return [at(0,0,spec.h)];
   if(['perch','hide','dig','tent','rest'].includes(use)){
@@ -47,15 +48,15 @@ export class Journey {
   get moving(){return !!this.sequence.length;}
   get inTray(){return !!this.perch?.tray;}
   get enteringTray(){return !!this.sequence[0]?.support?.tray;}
-  get airborne(){const step=this.sequence[0];return step?.mode==='leap'&&step.launched;}
+  get airborne(){const step=this.sequence[0];return step?.mode==='leap'&&step.launched||!!(step?.stair&&this.at.stair);}
   get canRetarget(){
-    return this.moving&&!this.perch&&this.at.y<.001&&['turn','walk'].includes(this.sequence[0].mode);
+    return this.moving&&!this.perch&&!this.sequence[0].stair&&this.at.y-H.baseY(this.at)<.001&&['turn','walk'].includes(this.sequence[0].mode);
   }
   // A touch can supersede a route on any video frame. Keep support under
   // the paws. Only a leap that has actually left the floor must finish.
   interrupt(){
     const current=this.sequence[0];
-    this.sequence=current?.mode==='leap'&&current.launched?[current]:[];
+    this.sequence=this.airborne?[current]:[];
     this.speed=0;
   }
   setFloor(layout,radius){
@@ -73,7 +74,7 @@ export class Journey {
     this.perch=null;
     this.speed=0;
     const at=this.space.anchor(floor||this.at);
-    this.at={...at,y:0};this.ground=null;
+    this.at=plane(at||{x:0,z:.4});this.ground=null;
   }
   // Save the last safe contact, never a mid-air point. Live mode switches
   // retain the actual airborne phase in memory. A cold start resumes at the
@@ -88,7 +89,7 @@ export class Journey {
     const r={...at,heading:this.heading};
     if(seat){
       const {id,type,x,z,q,level}=seat;
-      r.perch={id,type,x,z,q,level};r.ground=plane(ground);
+      r.perch={id,type,x,z,q,level,...(seat.deck?{deck:1}:{})};r.ground=plane(ground);
     }
     return r;
   }
@@ -96,6 +97,15 @@ export class Journey {
     this.sequence=[];this.speed=0;this.ground=this.perch=null;
     this.heading=wrap(record.heading);
     const {layout}=this.space;
+    const flight=record.stair&&H.blueprint.onFlight(layout.plan,record);
+    if(flight){
+      this.at=flight;
+      if(!record.goal){
+        const target=H.blueprint.landing(layout.plan,H.deckOf(flight));
+        this.follow(target,null,null,species);
+      }
+      return;
+    }
     const f=record.perch&&layout.items.find(f=>sameSeat(record.perch,f));
     if(f&&f.type!=='litter'&&record.ground&&this.space.free(record.ground)){
       const levels=landing(f,H.affordance(f,{species},layout),species),i=record.perch.level;
@@ -115,7 +125,7 @@ export class Journey {
       // Trays against walls may only have room to leave sideways.
       const yaw=Math.atan2(p.x-this.at.x,p.z-this.at.z);
       for(const turn of [0,.78,-.78,1.57,-1.57]){
-        const target={x:p.x+.74*Math.sin(yaw+turn),z:p.z+.74*Math.cos(yaw+turn)};
+        const target={x:p.x+.74*Math.sin(yaw+turn),z:p.z+.74*Math.cos(yaw+turn),...(p.deck?{deck:1}:{})};
         if(this.space.clear(p,target)&&this.follow(target))return;
       }
       if(this.follow(p))return;
@@ -146,25 +156,26 @@ export class Journey {
       for(const point of route){
         const previous=next.at(-1)?.to||from,to=plane(point),distance=H.gap(previous,to);
         if(distance<.01)continue;
-        if(last===point&&approach.skip&&distance<=1.5&&distance>.26&&this.space.clear(previous,to)){
+        if(last===point&&approach.skip&&!point.stair&&distance<=1.5&&distance>.26&&this.space.clear(previous,to)){
           leap(previous,to,null,true);continue;
         }
-        next.push({to,mode:'walk',swift:!!approach.swift,speed,stalk:!!approach.stalk});
+        next.push({to,mode:'walk',swift:!!approach.swift&&!point.stair,speed:point.stair?speed*.84:speed,
+          stair:!!point.stair,stalk:!!approach.stalk&&!point.stair});
       }
     }
     const ground=plane(onSeat?from:(route.at(-1)||from));
     if(!onSeat&&item&&H.solid(item)){
       next.push({mode:'turn',yaw:yawTo(ground,route.at(-1)?.face||item)});
       if(use==='climb')next.push({mode:'scratch',time:2.8});
-      else if(levels.length&&levels.at(-1).y>.24)
-        next.push({mode:'look',time:levels.at(-1).y>.63?.5:dog?.36:.25});
+      else if(levels.length&&levels.at(-1).y-ground.y>.24)
+        next.push({mode:'look',time:levels.at(-1).y-ground.y>.63?.5:dog?.36:.25});
     }
     levels.forEach((to,i)=>{
       if(!onSeat||i>this.perch.level)leap(levels[i-1]||ground,to,makeSeat(item,ground,levels,i));
     });
     const yaw=Number.isFinite(approach.yaw)?approach.yaw:
       item&&levels.length?item.q*Math.PI/2:item&&H.solid(item)?null:
-      item&&use==='ball'?Math.atan2(item.x-ground.x,item.z-ground.z):
+      item&&H.looseToy(item)?Math.atan2(item.x-ground.x,item.z-ground.z):
       target?.face?Math.atan2(target.face.x-ground.x,target.face.z-ground.z):0;
     if(yaw!=null)next.push({mode:'turn',yaw:wrap(yaw)});
     next.push({mode:'arrive',run:()=>onDone?.(false)});
@@ -183,7 +194,8 @@ export class Journey {
   // Catching a disc is a short, timed jump. It uses the usual landing
   // callback and cannot be redirected while the feet are off the ground.
   intercept(catchPlan){
-    if(this.moving||this.perch||this.at.y>.01||!this.space.free(catchPlan.to)||
+    if(this.moving||this.perch||this.at.stair||Math.abs(this.at.y-H.baseY(this.at))>.01||
+       H.deckOf(this.at)!==H.deckOf(catchPlan.to)||!this.space.free(catchPlan.to)||
        !(catchPlan.lane||this.space).clear(this.at,catchPlan.to))return;
     const step={mode:'leap',dog:true,to:catchPlan.to,support:null,catchPlan};
     this.sequence=[step];
@@ -238,14 +250,38 @@ export class Journey {
         const hz=range(walkHz*tempo,(runHz||walkHz)*1.53,run);
         const travel=Math.min(dist,dt*foot*hz*this.speed);
         if(dist>.00001){
-          at.x+=(step.to.x-at.x)*travel/dist;at.z+=(step.to.z-at.z)*travel/dist;
+          const k=dist-travel<.005?1:travel/dist;
+          const x=at.x+(step.to.x-at.x)*k,z=at.z+(step.to.z-at.z)*k;
+          if(k>0&&this.contacts?.toys.length){
+            const p={x,z,y:at.y,deck:H.deckOf(at)};
+            const next=step.stair&&H.blueprint.onFlight(this.space.layout.plan,p)||p;
+            if(!this.contacts.cross(this,next,dt,step)){
+              this.speed=0;nav.yaw=this.heading;nav.watch=-.39;
+              actor.stroll=nav;return;
+            }
+          }
+          at.x=x;at.z=z;
           this.traveled+=travel;this.steps=Math.floor(2*this.traveled/foot);
+        }
+        if(step.stair){
+          const point=H.blueprint.onFlight(this.space.layout.plan,at);
+          if(point){
+            at.y=point.y;at.stair=true;
+            if(point.deck)at.deck=1;else delete at.deck;
+            const slope=Math.min(1,point.y*3,(H.blueprint.height-point.y)*3);
+            const up=step.to.y>step.from.y;
+            nav.pitch=(up?-.23:.19)*slope;
+            nav.watch=(up?.36:-.47)*slope;
+          }
         }
         const impulse=Math.sqrt(clamp(travel/(Math.max(dt,.00001)*foot*hz)));
         gait=impulse*(1-run);nav.run=impulse*run;
         nav.cadence=impulse*hz;
         if(step.stalk)nav.stalk=.82*impulse;
-        if(dist-travel<.005){Object.assign(at,step.to);done();}
+        if(dist-travel<.005){
+          if(step.stair){delete at.stair;delete at.deck;}
+          Object.assign(at,step.to);done();
+        }
       }else{
         this.speed*=.43;gait=.31*clamp(Math.abs(error));
         if(Math.abs(error)<.035)done();
@@ -268,9 +304,22 @@ export class Journey {
       // the lip first and the rump follows before all four touch the floor.
       const lead=small?.05:Math.min(.29,.122+.105*height);
       const cross=disc?u:step.skip?ease(u):up?ease((u-lead)/(1-lead)):ease(u/(1-lead));
+      const power=3+height*.87;
+      if(!step.reserved&&this.contacts?.toys.length){
+        const path=[];
+        for(let i=1;i<=12;i++){
+          const f=i/12,k=disc?f:step.skip?ease(f):up?ease((f-lead)/(1-lead)):ease(f/(1-lead));
+          path.push({x:range(start.x,end.x,k),z:range(start.z,end.z,k),
+            y:range(start.y,end.y,up?1-(1-f)**power:f**power)+4*arc*f*(1-f)});
+        }
+        if(!this.contacts.launch(this,step,dt,path)){
+          step.launched=false;step.age=0;nav.watch=-.37;actor.stroll=nav;
+          return;
+        }
+        step.reserved=true;
+      }
       at.x=range(start.x,end.x,cross);
       at.z=range(start.z,end.z,cross);
-      const power=3+height*.87;
       at.y=range(start.y,end.y,up?1-(1-u)**power:u**power)+4*arc*u*(1-u);
       const tension=pulse(elapsed/gather,0,1),impact=pulse(settle,0,1);
       const strength=disc?1:small?.52:1;

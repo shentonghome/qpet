@@ -16,7 +16,7 @@ export function response(state){
   return {pause:pause+(slow?.164:0),swift:!!eager&&!slow,slow,action:slow?'look':action};
 }
 const duplicate=(a,b)=>a&&a.breed===b.breed&&a.kind===b.kind&&
-  (a.id?a.id===b.id:!b.id&&H.gap(a.goal,b.goal)<.085);
+  (a.id?a.id===b.id:!b.id&&(a.goal.deck||0)===(b.goal.deck||0)&&H.gap(a.goal,b.goal)<.085);
 export class Calls{
   constructor(){
     this.pending=null;
@@ -31,7 +31,7 @@ export class Calls{
     const {state,config}=house.ui.snapshot();
     const breed=state.pet.breed,goal=item||point;
     if(!house.inRoom||config.settingsOpen||!Number.isFinite(goal?.x)||!Number.isFinite(goal.z))return false;
-    const request={breed,kind,goal:{x:goal.x,z:goal.z},id:item?.id,type:item?.type,toy,
+    const request={breed,kind,goal:{x:goal.x,z:goal.z,...(goal.deck===1?{deck:1}:{})},id:item?.id,type:item?.type,toy,
       firstFrame:house.pausedAt!=null||house.roomBreed!==breed};
     if(point?.face)request.goal.face={...point.face};
     if(duplicate(this.pending,request)||duplicate(house.trip?.call,request))return true;

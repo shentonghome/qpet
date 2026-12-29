@@ -8,12 +8,16 @@
   'use strict';
   const kindOf=breed=>breed&&core.getBreed(breed)?.species==='dog'?'dog':'cat';
   const other=kind=>kind==='dog'?'cat':'dog';
+  const papers=['spring','summer','autumn','winter'];
   const visitors=['dove','pigeon','parrot','squirrel','butterfly','ladybug','dragonfly','firefly','snail','cricket'];
   const valid=id=>typeof id==='string'&&Object.hasOwn(core.catalog.byId,id);
   function roomLife(s){
     const life={fireLit:s?.fireLit!==false,windowOpen:s?.windowOpen===true,
       dropIns:s?.dropIns!==false,residents:[...new Set(Array.isArray(s?.residents)?s.residents.filter(valid):[])].slice(0,2),
       wildlife:{},toy:null};
+    const known=Array.isArray(s?.papers)?papers.filter(id=>s.papers.includes(id)):[];
+    if(known.length)life.papers=known;
+    if(known.includes(s?.paper))life.paper=s.paper;
     for(const id of visitors){
       const encounter=s?.wildlife?.[id];
       if(Number.isSafeInteger(encounter?.at)&&encounter.at>0){
@@ -23,7 +27,8 @@
     }
     const toy=s?.toy,b=H.bounds;
     if(['ball','bird','disc'].includes(toy?.id)&&Number.isFinite(toy.x)&&Number.isFinite(toy.z)&&
-       toy.x>=b.l&&toy.x<=b.r&&toy.z>=b.b&&toy.z<=b.f)life.toy={id:toy.id,x:toy.x,z:toy.z,
+       toy.x>=b.l&&toy.x<=b.r&&toy.z>=b.b&&toy.z<=(toy.deck===1?3.6:b.f))life.toy={id:toy.id,x:toy.x,z:toy.z,
+         ...(toy.deck===1?{deck:1}:{}),
          ...(Number.isInteger(toy.item)&&toy.item>0&&toy.item<=1e7?{item:toy.item}:{})};
     return life;
   }
@@ -46,8 +51,21 @@
       }
       life.residents=rest;
     }else if(op==='daybook'){
-      if(!state?.pet||request.breed!==state.pet.breed||!['called','interrupted','sill'].includes(id))return false;
+      if(!state?.pet||request.breed!==state.pet.breed||!['called','interrupted','sill','moveIn','firstFish'].includes(id))return false;
       core.mind.noteDay(state,id,now);
+    }else if(op==='fold'||op==='imprint'){
+      if(!state?.pet||request.breed!==state.pet.breed)return false;
+      if(op==='imprint'){
+        if(!papers.includes(id))return false;
+        const known=life.papers||=[];
+        if(!known.includes(id)){
+          known.push(id);
+          life.paper=id;
+          core.mind.noteDay(state,'glider',now);
+        }
+      }else if(id==='classic')delete life.paper;
+      else if(papers.includes(id)&&life.papers?.includes(id))life.paper=id;
+      else return false;
     }else if(op==='visitor'&&visitors.includes(id)){
       const old=life.wildlife[id];
       const count=Math.min(10000,(old?.count||0)+(!old||now-old.at>45000?1:0));
@@ -91,7 +109,7 @@
     const home=data?.habitat, life=data?.household?.[home?.kind];
     const at=home?.positions?.[breed];
     const nearFire=!!(world&&at&&life?.fireLit!==false&&home.items?.some(item=>
-      item.type==='hearth'&&Math.hypot(item.x-at.x,item.z-at.z)<4.5));
+      item.type==='hearth'&&H.deckOf(item)===H.deckOf(at)&&Math.hypot(item.x-at.x,item.z-at.z)<4.5));
     return {world:!!world,at:home?.positions?.[breed],tempC:Number.isFinite(tempC)?tempC:undefined,
       fire:nearFire,open:life?.windowOpen};
   }

@@ -1,0 +1,240 @@
+import * as T from '../renderer/three.js';
+import {smooth} from '../renderer/math.js';
+
+// The same floor in house metres feeds the two ground materials and the
+// river. A reflected image has its own *last* camera, so on frames where
+// it is reused the reflection still stays attached to the room.
+export const mirrorInputs=u=>({
+  echoMap:u?.echoMap||{value:null},echoView:u?.echoView||{value:new T.Matrix4()},
+  echoInfo:u?.echoInfo||{value:new T.Vector4()}
+});
+export const floorMirror=`
+uniform sampler2D echoMap;
+uniform mat4 echoView;
+uniform vec4 echoInfo;
+vec4 floorEcho(vec3 p,vec2 distortion,float rough){
+  float weight=echoInfo.w*(1.-smoothstep(.04,.16,abs(p.y-echoInfo.z)));
+  if(weight<.001)return vec4(0.);
+  vec4 projected=echoView*vec4(p.x,echoInfo.z,p.z,1.);
+  if(projected.w<.01)return vec4(0.);
+  vec2 uv=projected.xy*(.5/projected.w)+.5+distortion;
+  vec2 edge=min(uv,1.-uv);
+  weight*=smoothstep(.003,.071,min(edge.x,edge.y));
+  if(weight<.001)return vec4(0.);
+  float level=rough*echoInfo.x;
+  #if __VERSION__ >= 300
+    vec4 color=textureLod(echoMap,uv,level);
+  #else
+    vec4 color=texture2D(echoMap,uv,level);
+  #endif
+  // The empty part of a filtered sample belongs to the sky. It must
+  // never show up as a dark outline at the feet of a reflected chair.
+  return vec4(color.rgb/max(.008,color.a),color.a*weight);
+}`;
+
+// Mirrored colour is captured in linear light, without sampling any of
+// the main scene's textures (in particular, without recursion).
+const mirrorVS=`
+varying float height;
+varying vec3 paint;
+uniform vec4 climate;
+uniform vec3 sky;
+uniform float sun,plane;
+#ifdef PET
+ attribute vec3 tint;
+#else
+ attribute float finish;
+#endif
+void main(){
+  vec4 p=modelMatrix*vec4(position,1.);
+  height=p.y-plane;
+  vec3 n=normalize(mat3(modelMatrix)*normal);
+  vec3 l=normalize(vec3(climate.xy,-1.08));
+  float key=.34+.1*n.y+sun*(.24+.33*max(0.,dot(n,l)));
+  #ifdef PET
+    vec3 pigment=clamp(tint,0.,1.);
+    paint=pigment*pigment*(.61+.62*key);
+  #else
+    paint=color*key;
+    if(finish==18.||finish==7.)paint+=vec3(.76,.36,.11);
+  #endif
+  paint*=mix(vec3(.71,.75,.82),sky,.63);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`;
+const mirrorFS=`
+varying float height;
+varying vec3 paint;
+void main(){
+  if(height<.009)discard;
+  gl_FragColor=vec4(paint,1.);
+}`;
+
+export function mirrorCamera(cam,source,eye,plane){
+  const forward=new T.Vector3(0,0,-1).applyQuaternion(source.quaternion);
+  forward.y*=-1;
+  cam.up.set(0,1,0).applyQuaternion(source.quaternion);cam.up.y*=-1;
+  cam.position.set(eye.x,2*plane-eye.y,eye.z);
+  cam.lookAt(forward.add(cam.position));
+  cam.aspect=source.aspect;
+  cam.fov=source.fov;
+  cam.zoom=(source.zoom||1)*.87;
+  cam.near=.029;cam.far=110;
+  cam.view=source.view?.enabled?{...source.view}:null;
+  cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
+}
+
+// A small independent index reads only every fourth or sixth vertex of
+// the moving body, never fur ribbons. Keep the pet's own position and
+// colour data, so ear turns, paw contact, colours and gait remain its own.
+function skin(g){
+  const {m,n,reverse}=g.userData.lattice;
+  const samples=new T.BufferGeometry(),out=[],w=m+1;
+  const step=Math.max(2,Math.floor(Math.min(m/15,n/10)));
+  for(let y=0;y<n;y+=step){
+    for(let x=0;x<m;x+=step){
+      const a=y*w+x,b=Math.min(y+step,n)*w+x,d=Math.min(step,m-x);
+      if(reverse)out.push(a,b,a+d,a+d,b,b+d);
+      else out.push(a,a+d,b,a+d,b+d,b);
+    }
+  }
+  for(const key of ['position','normal','tint'])samples.setAttribute(key,g.attributes[key]);
+  samples.setIndex(out);
+  return samples;
+}
+function petSurface(root,material){
+  const rows=[];
+  root.traverse(o=>{
+    const g=o.geometry;
+    if(!o.isMesh||g.userData.coat||!g.attributes.tint||!g.attributes.normal)return;
+    const lattice=g.userData.lattice;
+    if(!lattice){
+      if(!g.boundingSphere)g.computeBoundingSphere();
+      if(g.boundingSphere.radius<.27)return;
+    }
+    const mesh=new T.Mesh(lattice?skin(g):g,material);
+    mesh.matrixAutoUpdate=false;mesh.frustumCulled=false;
+    rows.push({source:o,mesh,sampled:!!lattice});
+  });
+  return rows;
+}
+
+export class FloorMirror{
+  constructor(u){
+    this.u=u;
+    this.camera=new T.PerspectiveCamera();
+    this.camera.layers.enable(29); // first-person head still appears in a reflection
+    this.clear=new T.Color();
+    this.scene=new T.Scene();
+    this.pets=new Map();
+    this.toMetres=new T.Matrix4();
+    this.ground={value:0};
+    const mat=pet=>new T.ShaderMaterial({
+      uniforms:{climate:u.climate,sky:u.sky,sun:u.sun,plane:this.ground},
+      vertexShader:mirrorVS,fragmentShader:mirrorFS,defines:pet?{PET:1}:{},
+      vertexColors:!pet,side:T.DoubleSide,toneMapped:false
+    });
+    this.scenery=mat(false);
+    this.animal=mat(true);
+    this.oldDirection=new T.Quaternion();
+    this.last=-Infinity;
+  }
+  forget(root,rows){
+    for(const row of rows){
+      row.mesh.removeFromParent();
+      if(!row.sampled)continue;
+      // Shared attributes belong to the real animal, never free its GPU
+      // buffers just because the reflected view went out of range.
+      const g=row.mesh.geometry;
+      for(const key of Object.keys(g.attributes))g.deleteAttribute(key);
+      g.dispose();
+    }
+    this.pets.delete(root);
+  }
+  actors(view){
+    const subjects=view.detail.roots,m=this.u.meter.value;
+    this.toMetres.makeScale(m,m,m).setPosition(this.u.home.value);
+    for(const [root,rows] of this.pets)if(!subjects.has(root))this.forget(root,rows);
+    for(const root of subjects.keys()){
+      let rows=this.pets.get(root);
+      if(!rows){
+        rows=petSurface(root,this.animal);this.pets.set(root,rows);
+        for(const row of rows)this.scene.add(row.mesh);
+      }
+      root.updateWorldMatrix(true,true);
+      const near=!view.placing&&root.visible&&
+        Math.abs(root.matrixWorld.elements[13]*m+this.u.home.value.y-this.ground.value)<2.9;
+      for(const {source,mesh} of rows){
+        mesh.visible=near&&source.visible;
+        if(mesh.visible)mesh.matrix.multiplyMatrices(this.toMetres,source.matrixWorld);
+      }
+    }
+  }
+  build(casters,generation){
+    this.stage?.removeFromParent();
+    this.stage=new T.Group();
+    for(const obj of casters){
+      if(!obj.geometry.attributes.finish||!obj.geometry.attributes.color)continue;
+      const proxy=new T.Mesh(obj.geometry,this.scenery);
+      proxy.matrixAutoUpdate=false;
+      proxy.matrix.copy(obj.matrix);
+      this.stage.add(proxy);
+    }
+    this.scene.add(this.stage);
+    this.generation=generation;
+  }
+  capture(renderer,view,casters,generation){
+    const u=this.u,level=u.quality.value,source=view.camera,info=u.echoInfo.value;
+    const {x,y,z}=view.eye;
+    const inside=Math.abs(x)<8.4&&z>-7.6&&z<3.6;
+    const upper=view.wasSolid?inside:view.deck===1&&view.aim.z<3.6;
+    const plane=upper&&view.room.loft&&y>3.04?3:0;
+    const range=view.wasSolid?Math.max(y,0):view.range;
+    const factor=(1-smooth(19,46,range))*smooth(.018,.12,y-plane);
+    info.w=view.placing||!level?0:factor;
+    if(info.w<.001){this.last=-Infinity;return;}
+    const size=level===3?512:level===2?384:256;
+    const width=Math.round(Math.min(1,source.aspect)*size);
+    const height=Math.round(Math.min(1,1/source.aspect)*size);
+    if(!width||!height){info.w=0;return;}
+    const refit=!this.rt||this.rt.width!==width||this.rt.height!==height;
+    const rebuilt=generation!==this.generation;
+    // Allow camera movement to request an early refresh. Re-project from
+    // the previous capture while walking to keep the regular pass light.
+    const hz=level===3?32:level===2?24:16;
+    const age=view.t-this.last;
+    if(!refit&&!rebuilt&&this.ground.value===plane&&age>=0&&age<1/hz&&
+       Math.abs(source.quaternion.dot(this.oldDirection))>.99935)return;
+    if(rebuilt)this.build(casters,generation);
+    if(!this.rt){
+      this.rt=new T.WebGLRenderTarget(width,height,{
+        minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,stencilBuffer:false
+      });
+    }else if(refit)this.rt.setSize(width,height);
+    const cam=this.camera;
+    this.ground.value=plane;
+    mirrorCamera(cam,source,view.eye,plane);
+    this.actors(view);
+    const old=renderer.getRenderTarget(),alpha=renderer.getClearAlpha();
+    renderer.getClearColor(this.clear);
+    try{
+      renderer.setClearColor(0,0);
+      renderer.setRenderTarget(this.rt);renderer.render(this.scene,cam);
+      u.echoMap.value=this.rt.texture;
+      u.echoView.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+      info.set(Math.log2(size/39),1/size,plane,factor);
+      this.oldDirection.copy(source.quaternion);
+      this.last=view.t;
+    }finally{
+      renderer.setRenderTarget(old);
+      renderer.setClearColor(this.clear,alpha);
+    }
+  }
+  free(){
+    this.u.echoMap.value=null;this.u.echoInfo.value.w=0;
+    this.rt?.dispose();this.rt=null;
+    this.stage?.removeFromParent();this.stage=null;
+    this.generation=null;this.last=-Infinity;
+    for(const [root,rows] of this.pets)this.forget(root,rows);
+  }
+  dispose(){this.free();this.scenery.dispose();this.animal.dispose();}
+}

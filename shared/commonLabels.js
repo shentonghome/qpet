@@ -501,6 +501,9 @@ QPetLocale.register(`
 盒盖弹开吓了我一跳，你陪我缓了过来。|The lid startled me. You helped me calm down.|ふたが開いてびっくりしたけど、そばにいてくれて落ち着いたよ。|뚜껑이 열려서 놀랐는데 네 덕분에 진정됐어.|La tapa me asustó. Me ayudaste a calmarme.|Le couvercle m’a fait peur. Tu m’as aidé à retrouver mon calme.
 你叫我，我就来到了你身边。|You called and I came over to you.|呼んでくれたから、そばまで行ったよ。|네가 불러서 곁으로 갔어.|Me llamaste y fui a tu lado.|Tu m’as appelé et je suis venu près de toi.
 你叫我时，我停下了追逐。|I stopped chasing when you called me.|呼ばれて追いかけるのをやめたよ。|네가 부르자 쫓아가던 걸 멈췄어.|Dejé de correr detrás cuando me llamaste.|J’ai arrêté ma course quand tu m’as appelé.
+今天，纸飞机上多了一枚小爪印。|A tiny paw print landed on the paper plane today.|今日、紙飛行機に小さな肉球の跡がついたよ。|오늘 종이비행기에 작은 발자국을 남겼어.|Hoy apareció una huellita en el avión de papel.|Une petite empreinte de patte sur notre avion en papier, aujourd’hui.
+今天，我们有了自己的小屋。|Today we got a little home of our own.|今日、ふたりのおうちができたよ。|오늘 우리만의 작은 집이 생겼어.|Hoy estrenamos nuestra casita.|Aujourd’hui, on a emménagé chez nous.
+你钓到了第一条鱼，我在岸边陪着你。|I was on the bank with you when you caught your first fish.|初めての魚が釣れたね。岸辺で一緒に見てたよ。|네가 첫 물고기를 잡을 때 강가에서 함께 있었어.|Te acompañé en la orilla cuando pescaste tu primer pez.|J’étais sur la berge avec toi pour ta première prise.
 我在窗边看见了斑鸠。|I saw a dove at the window.|窓辺でハトを見たよ。|창가에서 멧비둘기를 봤어.|Vi una tórtola en la ventana.|J’ai vu une tourterelle à la fenêtre.
 你告诉我，{0}很顺利！|You told me your {0} went well!|{0}がうまくいったって教えてくれたよ！|{0} 잘됐다고 알려 줬어!|¡Me contaste que te fue bien en tu {0}!|Tu m’as dit que tout s’était bien passé ({0}) !
 你告诉我，{0}没能如愿。|You told me your {0} didn’t go as you hoped.|{0}が思うようにいかなかったって話してくれたよ。|{0} 결과가 아쉬웠다고 얘기해 줬어.|Me contaste que tu {0} no salió como esperabas.|Tu m’as dit que ça ne s’était pas passé comme prévu ({0}).

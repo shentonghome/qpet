@@ -91,6 +91,7 @@ export class Silvering{
     if(!this.rt)this.rt=new T.WebGLRenderTarget(size,Math.round(size*1.536));
     if(this.rt.width!==size)this.rt.setSize(size,Math.round(size*1.536));
     const cam=this.cam,q=pick.getWorldQuaternion(this.turn);
+    cam.layers.enable(29); // A pet looking at the mirror can see its own face.
     const c=pick.worldToLocal(this.point.copy(eye.position));
     const m=view.scale,z=c.z-front,near=z/m,far=near+6/m;
     cam.position.copy(c);cam.position.z=front-z;

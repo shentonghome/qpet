@@ -69,36 +69,40 @@ function sky(weather){
 // A position never contains an executable plan or a raw route. Restore
 // supports and derive a new route from the current house's collision map.
 const point=p=>Number.isFinite(p?.x)&&Number.isFinite(p?.z)&&Math.max(Math.abs(p.x),Math.abs(p.z))<=32?
-  {x:p.x,z:p.z}:undefined;
+  {x:p.x,z:p.z,...(p.deck===1?{deck:1}:{})}:undefined;
 const reasons=new Set(['pause','save','depart','arrive','edit','cancel','resume','call','land']);
 function cleanPosition(record,layout,breed){
   const xy=point(record),kind=layout?.kind||'cat';
   if(!xy||record.v!==1||!Object.hasOwn(profiles,breed)||record.breed!==breed||record.kind!==kind||
     !Number.isSafeInteger(record.savedAt)||record.savedAt<0||record.savedAt>8640000000000000||
-    !Number.isFinite(record.heading)||!Number.isFinite(record.y)||record.y<0||record.y>4)return;
+    !Number.isFinite(record.heading)||!Number.isFinite(record.y)||record.y<0||record.y>(layout.plan?.stairs?5.2:4))return;
   const r={v:1,breed,kind,savedAt:record.savedAt,...xy,y:record.y,heading:Math.max(-Math.PI,Math.min(Math.PI,record.heading))};
+  if(!layout.plan?.stairs)delete r.deck;
+  if(record.stair===true&&layout.plan?.stairs)r.stair=true;
   if(reasons.has(record.reason))r.reason=record.reason;
   if(record.resting===true)r.resting=true;
   const locate=p=>p&&Number.isSafeInteger(p.id)&&layout.items.find(f=>f.id===p.id&&p.type===f.type);
   const seat=locate(record.perch),ground=point(record.ground);
   // A litter tray is only a temporary stop, never a place to resume a nap.
-  if(seat&&seat.type!=='litter'&&ground&&seat.x===record.perch.x&&seat.z===record.perch.z&&seat.q===record.perch.q){
+  if(seat&&seat.type!=='litter'&&ground&&seat.x===record.perch.x&&seat.z===record.perch.z&&seat.q===record.perch.q&&
+    !!seat.deck===!!r.deck&&!!ground.deck===!!r.deck){
     const {id,type,x,z,q}=seat;
     const level=record.perch.level;
-    r.perch={id,type,x,z,q,level:Number.isInteger(level)&&level>=0&&level<3?level:0};
+    r.perch={id,type,x,z,q,level:Number.isInteger(level)&&level>=0&&level<3?level:0,...(seat.deck?{deck:1}:{})};
     r.ground=ground;
     const rest=record.rest;
     if(!record.goal&&['lie','loaf','loaf_paws','curl','sit','chin_rest','slow_blink','listen'].includes(rest?.action)&&
       Number.isFinite(rest.left)&&rest.left>0)r.rest={action:rest.action,left:Math.min(60,rest.left)};
-  }else if(r.y>.001||record.perch){
-    if(ground)Object.assign(r,ground);
-    r.y=0;
+  }else if(!r.stair&&(r.y>.001||record.perch||r.deck)){
+    if(ground){delete r.deck;Object.assign(r,ground);}
+    if(!layout.plan?.stairs)delete r.deck;
+    r.y=r.deck?3:0;
   }
   const goal=record.goal;
   if(goal){
     const target=point(goal),f=locate(goal);
     if(f&&f.type!=='litter')r.goal={id:f.id,type:f.type};
-    else if(target&&!goal.id)r.goal=target;
+    else if(target&&!goal.id&&(!target.deck||layout.plan?.stairs))r.goal=target;
     if(r.goal){
       if(goal.near===true)r.goal.near=true;
       if(goal.manual===true)r.goal.manual=true;

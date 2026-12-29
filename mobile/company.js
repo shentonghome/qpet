@@ -1,6 +1,7 @@
 import {CompanyWalk,bearing,turnTo} from './companyWalk.js';
 import {CompanyMenu} from './companyMenu.js';
 import {atPlay,playTogether,endPair,familiarity,greetDistance} from './companyPlay.js';
+import {explore,peerLife,endMeeting,homePlay} from './companyLife.js';
 import {Footfalls} from './footfalls.js';
 import {floorLift} from './floorContact.js';
 import {contactFrame} from './companyContact.js';
@@ -9,7 +10,8 @@ import {PetAnimator} from '../renderer/animator.js';
 import {Group} from '../renderer/three.js';
 
 const H=globalThis.QPetHabitat,C=globalThis.QPetCore;
-const face=(a,yaw,d)=>({x:a.x+Math.sin(yaw)*d,z:a.z+Math.cos(yaw)*d});
+const face=(a,yaw,d)=>({x:a.x+Math.sin(yaw)*d,z:a.z+Math.cos(yaw)*d,...(a.deck?{deck:1}:{})});
+const same=(a,b)=>H.deckOf(a)===H.deckOf(b);
 const floor=w=>w.ground||w.at;
 const groundPose=new Set(['stand','sit','look','lie','company','listen','loaf','loaf_paws','sniff','daze','idle','head_tilt','slow_blink']);
 const pick=list=>list[Math.floor(Math.random()*list.length)];
@@ -36,7 +38,7 @@ export class Company extends CompanyWalk{
     this.memory=new Map();
     this.doorAt=128+Math.random()*115;
   }
-  get busy(){return !!(this.menu.visible||this.pair||this.request?.kind==='ball'||this.gatherUntil>this.home.age);}
+  get busy(){return !!(this.menu.visible||this.pair||this.meeting?.lead.owner||this.request?.kind==='ball'||this.gatherUntil>this.home.age);}
   get life(){return this.home.api.household?.()||{};}
   get capacity(){
     const {config}=this.home.ui.snapshot();
@@ -53,7 +55,7 @@ export class Company extends CompanyWalk{
   get together(){
     const h=this.home;
     if(!this.others.length||h.tools.open||h.book.open||h.game.active||h.walk.inTray||h.effect?.script)return null;
-    const a=h.walk.at,peers=this.others.filter(m=>H.gap(a,m.at)<(m===this.pair?.guest?2.9:2.35));
+    const a=h.walk.at,peers=this.others.filter(m=>same(a,m.at)&&H.gap(a,m.at)<(m===this.pair?.guest?2.9:2.35));
     if(!peers.length)return null;
     const group=[a,...peers.map(m=>m.at)];
     const mid=(k)=>group.reduce((sum,p)=>sum+p[k],0)/group.length;
@@ -96,7 +98,7 @@ export class Company extends CompanyWalk{
     }
     for(const loader of this.loaders.values())loader.close();
     this.loaders.clear();
-    if(reset){this.memory.clear();this.cards=[];}
+    if(reset){this.memory.clear();this.cards=[];this.friendships?.clear();this.nextMeet=this.nextHome=0;}
   }
   resume(){
     if(this.running)return;
@@ -128,6 +130,7 @@ export class Company extends CompanyWalk{
   }
   remove(m){
     this.home.supper?.farewell?.(m);
+    if(m.inMeeting)endMeeting(this);
     if(this.pair?.guest===m||this.request?.guest===m)this.finish();
     m.node.removeFromParent();
     m.shadow?.removeFromParent();
@@ -170,7 +173,8 @@ export class Company extends CompanyWalk{
       m.invited=!resume;
       const prior=resume&&H.habits.cleanPosition(this.memory.get(id)||m.resident&&h.layout.positions?.[id],h.layout,id);
       if(prior)m.walk.restore(prior,m.dog?'dog':'cat');
-      const nearby=prior&&!this.occupied(m,m.at)&&!this.occupied(m,floor(m.walk));
+      const nearby=prior&&!this.occupied(m,m.at)&&!this.occupied(m,floor(m.walk))&&
+        !(m.at.stair&&this.peers(m).some(w=>w.at.stair));
       if(!nearby){
         const gate=this.gate(m);
         if(!gate){gallery.close();h.tools.tell('给朋友留一条过道吧');return;}
@@ -213,13 +217,14 @@ export class Company extends CompanyWalk{
   }
   goodbye(m){
     if(!m||m.leaving)return;
+    if(m.inMeeting)endMeeting(this);
     m.fetch?.finish(true);
     if(this.pair?.guest===m||this.request?.guest===m)this.finish();
     m.leaving=true;m.wish='gate';m.due=0;
     this.memory.delete(m.breed);
     if(!m.walk.airborne)m.walk.interrupt();
     const h=this.home;
-    if(!quiet(h)&&!h.busy&&!h.effect&&H.gap(h.walk.at,m.at)<1.6)h.api.homeMotion('wave',2.1);
+    if(!quiet(h)&&!h.busy&&!h.effect&&same(h.walk.at,m.at)&&H.gap(h.walk.at,m.at)<1.6)h.api.homeMotion('wave',2.1);
     this.menu.render();
   }
   event(kind,detail){
@@ -229,19 +234,11 @@ export class Company extends CompanyWalk{
       for(const m of this.others)if(m.wish==='greet')m.due=this.home.age+.34;
     }
     if(kind==='story'&&detail.sill)this.signal('visitor',detail.sill);
-    if(kind==='depart'&&detail.item){
-      // Ask an occupant to yield before the caller stands in the only
-      // landing space. They keep their seat while the door is blocked.
-      for(const m of this.others){
-        if(m.leaving||m.walk.airborne||m.walk.perch?.id!==detail.item&&m.target?.item!==detail.item)continue;
-        const p=floor(m.walk);
-        if(this.reserve(m,p,bearing(m.at,p),{distance:1.13,face:m.at})){
-          m.play('stand',12);m.due=this.home.age+11;
-        }
-      }
-    }
+    // An arrival at an already reserved seat is handled on the floor.
+    // Never evict an occupant to make space for a second jumping pet.
   }
   finish(){
+    endMeeting(this);
     endPair(this.home,this.pair);
     this.request=this.pair=null;this.gatherUntil=0;
   }
@@ -253,8 +250,16 @@ export class Company extends CompanyWalk{
       this.others.some(m=>m.wish==='here')))return;
     this.finish();
     for(const m of this.others){
-      if(m.leaving||m.walk.airborne||m.fetch)continue;
-      if(done&&H.gap(h.walk.at,m.at)<2.26){
+      if(m.leaving||m.walk.airborne||m.fetch||h.supper?.table?.m===m)continue;
+      if(h.retrieve?.active&&!done){
+        // Companions follow the airborne toy with their eyes. Only the
+        // designated retriever is allowed to run through the landing zone.
+        if(m.walk.canRetarget){m.walk.interrupt();m.target=null;}
+        m.wish=null;m.facing={...target};m.lookUntil=h.age+12;
+        if(!m.walk.moving)m.play(kind==='bird'||kind==='disc'?'look_up':'listen',6);
+        continue;
+      }
+      if(done&&same(h.walk.at,m.at)&&H.gap(h.walk.at,m.at)<2.26){
         if(!m.walk.moving)m.play(m.dog?'welcome_wag':'head_tilt',2.4);
         continue;
       }
@@ -270,7 +275,7 @@ export class Company extends CompanyWalk{
     const w=h.walk,a=floor(w),yaw=h.world.yaw||0;
     const candidates=[1.34,.82,.38,0,-.42,-.96].map(d=>face(a,yaw,d)).filter(p=>w.space.clear(a,p));
     const sides=this.others.length>1?[-1,1]:[-1];
-    const target=candidates.find(p=>H.doors.every(door=>H.gap(p,door)>.98)&&
+    const target=candidates.find(p=>H.doorsFor(h.layout,H.deckOf(p)).every(door=>H.gap(p,door)>.98)&&
       sides.every(side=>w.space.clear(p,face(p,yaw+side*1.49,.978))))||candidates[0];
     if(!target||!h.invite(null,target))return false;
     this.menu.close();
@@ -286,7 +291,7 @@ export class Company extends CompanyWalk{
   }
   relay(m){
     const h=this.home;
-    if(!m||m.leaving||quiet(h)||h.game.active||h.walk.moving||h.supper?.busy||h.retrieve?.active||
+    if(!m||m.leaving||quiet(h)||h.game.active||h.walk.moving||h.supper?.busy||h.retrieve?.active||h.riverside?.active||
        h.walk.inTray||h.tools.open||h.calls.pending||h.effect?.script)return false;
     this.finish();
     this.menu.close();
@@ -301,12 +306,12 @@ export class Company extends CompanyWalk{
     const h=this.home;
     if(m.walk.airborne)return false;
     const ball=m.wish==='ball';
-    const near=H.gap(m.at,center)<2.2;
+    const near=same(m.at,center)&&H.gap(m.at,center)<2.2;
     const yaw=m.wish==='here'?m.side:ball?(h.world.yaw||0)+(this.others.indexOf(m)?1:-1)*1.47:
       near?bearing(center,m.at):this.others.indexOf(m)?-1.54:1.54;
     const arrived=member=>{member.due=0;member.docked=member.wish;};
     const target=m.wish==='look'?m.stimulus:center;
-    const ok=this.reserve(m,center,yaw,{face:target,distance,sight:ball,spread:!ball,
+    const ok=this.reserve(m,center,yaw,{face:target,distance,sight:ball||m.wish==='greet'&&!h.walk.perch,spread:!ball,
       heading:m.wish==='here'?h.world.yaw||0:undefined,
       swift:!near&&m.record.stats.energy>39,stalk:near&&!m.dog&&m.notice==='bird',arrive:arrived});
     if(ok){m.play('stand',35);m.docked=null;m.destination={...center};}
@@ -326,7 +331,7 @@ export class Company extends CompanyWalk{
       m.wish=null;m.due=h.age+3;return;
     }
     if(kind==='ball'&&host.moving)return;
-    if(m.docked===kind&&H.gap(m.destination,center)<.45){
+    if(m.docked===kind&&same(m.destination,center)&&H.gap(m.destination,center)<.45){
       m.wish=null;m.due=h.age+6;
       if(kind==='look'){
         m.facing=m.stimulus;
@@ -353,58 +358,60 @@ export class Company extends CompanyWalk{
   }
   ready(m){
     const h=this.home;
-    return !this.busy&&!h.busy&&!h.walk.perch&&!m.walk.perch&&!h.effect&&!h.retrieve?.active&&
+    return same(m.at,h.walk.at)&&!this.busy&&!h.busy&&!h.walk.perch&&!m.walk.perch&&!h.effect&&!h.retrieve?.active&&!h.riverside?.active&&
+      h.walk.space.clear(h.walk.at,m.at)&&
       !quiet(h)&&h.ui.free()&&groundPose.has(h.actor.action);
   }
   idle(m){
     const h=this.home,d=H.gap(h.walk.at,m.at);
-    m.due=h.age+7+Math.random()*9;m.facing=null;
+    m.due=h.age+4.4+Math.random()*6;m.facing=null;
+    const weather=h.ui.snapshot().weather;
+    const standIn=H.comfort(h.layout,m.at,m.record.pet,weather);
+    const outside=!standIn.shelter&&(standIn.damp||standIn.cold||standIn.frost);
+    if(outside&&explore(this,m))return;
     if(quiet(h)||h.ui.snapshot().state.sleeping){m.play(m.dog?'lie':'loaf',14);return;}
     if(this.ready(m)&&d<1.22&&!(m.socialAt>h.age)){
+      if(homePlay(this,m))return;
       const bond=familiarity(m);
-      m.socialAt=h.age+42-bond*15;
-      const nap=m.record.stats.energy<35||m.record.previous!=='nap'&&
-        Math.random()<.19+.36*bond+(m.record.pet.personality==='lazy'?.21:0);
+      m.socialAt=h.age+28-bond*11;
+      const nap=!outside&&(m.record.stats.energy<35||m.record.previous!=='nap'&&
+        Math.random()<.14+.24*bond+(m.record.pet.personality==='lazy'?.18:0));
       this.pair=atPlay(h,m,nap?'nap':'mimic');return;
     }
-    const occupied=new Set([h.walk.perch?.id,h.trip?.item,...this.supports]);
-    const use=item=>H.affordance(item,m.record.pet,h.layout);
-    const spots=h.layout.items.filter(item=>!occupied.has(item.id)&&H.gap(item,h.walk.at)<3.38&&
-      ['rest','tent','soft','perch','gaze','listen'].includes(use(item)));
-    if(spots.length&&Math.random()<.49){
-      for(const item of spots.slice(0,5)){
-        if(this.to(m,null,{item,use:use(item),arrive:()=>{
-          m.play(['rest','tent','soft','perch'].includes(use(item))?m.dog?'lie':'loaf':'listen',18);
-          m.due=h.age+14+Math.random()*14;
-        }})){m.play('stand',26);return;}
-      }
-    }
+    if(Math.random()<(m.resident?.73:.54)&&explore(this,m))return;
     if(!(m.socialAt>h.age)&&(d>2.1||Math.random()<.19+.3*familiarity(m))){m.wish='greet';this.follow(m);}
     else m.play(pick(m.dog?['head_tilt','listen','sniff','lie']:['slow_blink','listen','loaf_paws','groom']),8);
   }
   member(m,dt){
     const h=this.home,w=m.walk,a=m.actor;
-    a.homeYaw=w.heading;a.stroll=null;
+    a.homeYaw=w.heading;a.stroll=null;a.treeScratch=w.sequence[0]?.mode==='scratch';
     if(m.leaveAt&&h.age>=m.leaveAt){this.remove(m);return;}
     if(!m.leaving&&!m.resident&&h.age>=m.leavesAt)this.goodbye(m);
     if(w.space.layout!==h.layout){
+      if(m.inMeeting)endMeeting(this);
       w.setFloor(h.layout,a.avatar.dimensions().radius);
+      if(this.occupied(m,w.at,false)){
+        const space=this.floor(w,this.peers(m));
+        const safe=this.place(m,w.at,{distance:1.12,spread:true});
+        if(safe&&space.free(safe))w.restore({...safe,heading:w.heading},m.dog?'dog':'cat');
+      }
       m.target=m.docked=null;m.due=h.age+.6;
     }
-    const dining=!m.fetch&&h.supper?.guest?.(m,dt);
-    if(!m.fetch&&!m.leaving&&!m.wish&&!this.busy&&!(m.socialAt>h.age)&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
+    const watching=!m.fetch&&!m.leaving&&(h.retrieve?.active||h.riverside?.active);
+    const dining=!m.fetch&&!m.inMeeting&&h.supper?.guest?.(m,dt);
+    if(!m.fetch&&!dining&&!m.inMeeting&&!watching&&!m.leaving&&!m.wish&&!this.busy&&!(m.socialAt>h.age)&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
       !(m.retry>h.age)&&!w.moving)m.wish='greet';
     if(w.moving){
       if(this.proceed(m,dt)){
         w.advance(a,dt,(kind,support,speed)=>{
-          if(kind==='land')m.feet.emit('land',h.layout,w,a,0,speed,support);
+          if(kind==='land')m.landing={speed,support};
         });
       }
-    }else if(!m.fetch&&!dining&&!m.leaveAt&&m!==this.pair?.guest&&m.due<=h.age&&!(m.retry>h.age)){
+    }else if(!m.fetch&&!m.inMeeting&&!watching&&!dining&&!m.leaveAt&&m!==this.pair?.guest&&m.due<=h.age&&!(m.retry>h.age)){
       if(m.wish)this.follow(m);
       else if(!this.busy)this.idle(m);
     }
-    if(!m.fetch&&!dining&&!w.moving&&m.facing&&m.lookUntil>h.age)turnTo(w,m.facing,dt);
+    if(!m.fetch&&!dining&&!m.inMeeting&&!w.moving&&m.facing&&m.lookUntil>h.age)turnTo(w,m.facing,dt);
     if(m.fetch&&a.stroll)a.stroll.retrieve=m.fetch.held>.5;
     a.homeYaw=w.heading;
     if(m.resident&&h.age>(m.savedAt||0)+12&&(w.moving||m.wasMoving))this.save(m,'save');
@@ -421,13 +428,26 @@ export class Company extends CompanyWalk{
       m.shadow.position.set(w.at.x,w.at.y+lift+.002,w.at.z);
       m.shadow.scale.set(.785*size,1,1.14*size);
     }
-    const far=!m.fetch&&H.gap(w.at,h.walk.at)>4.4&&!h.focus&&!h.observing&&!h.world.free;
-    const cost=m.fetch||this.pair?.guest===m?0:far?.08:w.moving?0:.046;
-    m.elapsed=(m.elapsed||0)+dt;
-    if(m.elapsed>=cost){
-      contactFrame(m);
-      a.update(Math.min(.09,m.elapsed));m.elapsed=0;
-      if(!far)m.feet.sample(h.layout,w,a);
+    // Root motion, the gait phase and the skeleton must agree on every
+    // displayed frame. WorldDetail budgets hair by projected size instead.
+    contactFrame(m);
+    a.update(dt);
+    m.sampleDue=true;
+  }
+  // The room translates under the host after animation. Sampling feet at
+  // this point gives both pets the final camera pan and material underfoot.
+  sample(){
+    const h=this.home;
+    for(const m of this.others){
+      if(!m.sampleDue)continue;
+      m.sampleDue=false;
+      const landing=m.landing;
+      m.landing=null;
+      if(!m.node.visible||h.tools.open||h.game.active||this.menu.visible){
+        m.feet.phase=m.actor.phase;continue;
+      }
+      if(landing)m.feet.emit('land',h.layout,m.walk,m.actor,0,landing.speed,landing.support);
+      m.feet.sample(h.layout,m.walk,m.actor);
     }
   }
   update(dt){
@@ -447,6 +467,7 @@ export class Company extends CompanyWalk{
       this.gatherUntil=Math.min(this.gatherUntil,h.age+4.2);
     }
     if(this.pair&&!playTogether(h,this.pair,dt))this.finish();
+    if(this.others.length>1||this.meeting)peerLife(this,dt,quiet(h));
     for(const m of this.others)this.member(m,dt);
     // A familiar face at the gate asks first. Neither an unseen invitation
     // nor quiet hours can start a visit or wake a sleeping pet.

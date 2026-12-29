@@ -10,7 +10,8 @@ const blank=()=>({version:1,walls:0,floor:0,items:[],stored:[],likes:{}});
 const {l,r,b,f}=H.bounds;
 assert.ok((r-l)*(f-b)>=2*12*12.8);
 assert.ok(H.capacity>=128&&Object.keys(H.catalog).length>=42);
-assert.equal(H.plots.length,10);
+assert.equal(H.plots.length,26);
+assert.equal((f-3.6)/7.2,2.5);
 assert.ok(H.windows.length>=12);
 for(const w of H.windows){
   assert.equal(H.roomAt(w.x,w.z).id,w.room);
@@ -195,7 +196,7 @@ for(const pitch of [.287,.631,1.014,1.33])for(let i=0;i<24;i++){
   const dist=estateDistance(aspect,angle,yaw,pitch,roof);
   const c=Math.cos(yaw),s=Math.sin(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
   const h=Math.tan(angle*Math.PI/360);
-  for(const x of [-10.84,10.84])for(const z of [-11.78,11.78])for(const y of [-1.53,2.81+3.85*roof]){
+  for(const x of [-10.84,10.84])for(const z of [-18.78,18.78])for(const y of [-1.53,2.81+3.85*roof]){
     const front=x*s+z*c,up=y-1.28-roof*.47,depth=dist-front*cp-up*sp;
     assert.ok(depth>0&&Math.abs(x*c-z*s)<depth*h*aspect&&Math.abs(up*cp-front*sp)<depth*h);
   }

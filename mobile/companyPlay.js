@@ -21,8 +21,8 @@ function tap(actor,walk,p,age,side,focus){
   const x=(dx*c-dz*s)/m,z=(dx*s+dz*c)/m;
   actor.yarn={x,z,focus,paw:age>=0&&age<.52?{side,x,age}:null};
 }
-function rally(home,pair,time){
-  const guest=pair.guest,a=home.walk.at,b=guest.at;
+export function rally(home,pair,time,lead=home){
+  const guest=pair.guest,a=lead.walk.at,b=guest.at;
   const ball=pair.ball||(pair.ball=yarnBall(home.world.group));
   const warmup=.88,interval=1.626,beat=Math.max(0,(time-warmup)/interval);
   const which=Math.floor(beat),t=beat-which,dir=which%2;
@@ -32,18 +32,19 @@ function rally(home,pair,time){
   const gap=H.gap(a,b),ux=(b.x-a.x)/gap,uz=(b.z-a.z)/gap;
   // A receiver cushions the rolling ball. The next swat happens just
   // after the front paw begins its downward stroke, on either side.
-  const rA=home.actor.avatar.dimensions().step*1.74+.028;
+  const rA=lead.actor.avatar.dimensions().step*1.74+.028;
   const rB=guest.actor.avatar.dimensions().step*1.74+.028;
   const distance=rA+(gap-rA-rB)*(dir?1-progress:progress);
   const x=a.x+ux*distance+.063*uz,z=a.z+uz*distance-.063*ux;
   const size=clamp((time-warmup+.37)*4)*clamp((span.ball-time)*4);
   ball.scale.setScalar(size*.29);
-  ball.position.set(x,.057*size+.009*Math.sin(Math.PI*travel)+floorLift(home.layout,{x,y:0,z}),z);
+  const y=H.baseY(a);
+  ball.position.set(x,y+.057*size+.009*Math.sin(Math.PI*travel)+floorLift(home.layout,{x,y,z,deck:a.deck}),z);
   const spin=(distance-rA)/.057;
   ball.rotation.set(spin*uz,0,-spin*ux);
   ball.visible=true;
   const age=time-warmup-which*interval;
-  tap(home.actor,home.walk,ball.position,dir?-1:age,1,focus);
+  tap(lead.actor,lead.walk,ball.position,dir?-1:age,1,focus);
   tap(guest.actor,guest.walk,ball.position,dir?age:-1,-1,focus);
   if(age>=.181&&pair.tapped!==which){
     pair.tapped=which;
@@ -76,9 +77,9 @@ export function playTogether(h,pair,dt){
   const m=pair.guest,{kind}=pair,here=h.walk.at,there=m.at;
   const {state}=h.ui.snapshot();
   if(h.walk.moving||m.walk.moving||m.leaving||state.sleeping||state.sick||state.doze||
-    h.tools.open||h.game.active||h.supper?.busy||h.calls.pending||h.retrieve?.active)return false;
+    h.tools.open||h.game.active||h.supper?.busy||h.calls.pending||h.retrieve?.active||h.riverside?.active)return false;
   const t=pair.age+=dt,d=H.gap(here,there);
-  if(t>span[kind]||d>2.69||kind==='greet'&&!closeEnough(here,there))return false;
+  if(t>span[kind]||d>2.69||H.deckOf(here)!==H.deckOf(there)||kind==='greet'&&!closeEnough(here,there))return false;
   if(kind==='watch'){
     if(!h.walk.perch)turnTo(h.walk,pair.target,dt);
     turnTo(m.walk,pair.target,dt);
@@ -93,6 +94,11 @@ export function playTogether(h,pair,dt){
   }else{
     turnTo(m.walk,here,dt);
     if(!h.walk.perch)turnTo(h.walk,there,dt);
+    if(kind==='greet'&&!pair.answered&&t>1.29){
+      pair.answered=true;
+      const shy=['tsundere','lazy'].includes(m.record.pet.personality);
+      m.play(m.dog?shy?'head_tilt':'welcome_wag':h.actor.rig.S.dog?'listen':'slow_blink',2.1);
+    }
     if(kind==='ball'){
       if(d<1.16||d>2.52||h.walk.perch||m.walk.perch)return false;
       rally(h,pair,t);

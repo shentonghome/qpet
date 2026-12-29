@@ -1,0 +1,315 @@
+// Friends keep their own routines and local relationships. A guest-guest
+// encounter never plays a host animation or awards keeper XP.
+import {bearing,turnTo} from './companyWalk.js';
+import {familiarity,rally} from './companyPlay.js';
+import {discard} from '../renderer/miniatures.js';
+import {floorLift} from './floorContact.js';
+const H=globalThis.QPetHabitat;
+const same=(p,q)=>H.deckOf(p)===H.deckOf(q);
+const point=(p,x,z)=>({x:p.x+x,z:p.z+z,...(p.deck?{deck:1}:{})});
+const lively=m=>['mischievous','goofy','curious','lively'].includes(m.record.pet.personality);
+const shy=m=>['tsundere','lazy'].includes(m.record.pet.personality);
+const mood=m=>m.record.stats?.mood??75;
+const energy=m=>m.record.stats?.energy??75;
+const seat=new Set(['rest','tent','perch','soft','hide','climb','warm','high']);
+const other=new Set(['sniff','gaze','listen','fish']);
+const sharedKey=(a,b)=>[a.breed,b.breed].sort().join('/');
+const range=(a,b)=>H.gap(a,b)+(same(a,b)?0:5);
+const free=m=>!(m.fetch||m.wish||m.leaving||m.walk.moving||m.walk.perch||m.record.sleeping||m.record.sick);
+
+export function interests(c,m,random=Math.random){
+  const h=c.home,pet=m.record.pet;
+  const weather=h.ui.snapshot().weather;
+  const tired=energy(m)<40||weather?.isDay===false;
+  const occupied=new Set([h.walk.perch?.id,h.trip?.item,...c.supports]);
+  const options=[];
+  for(const f of h.layout.items){
+    if(f.on||occupied.has(f.id)||m.lastSpot===f.id)continue;
+    const use=H.affordance(f,pet,h.layout);
+    if(!(seat.has(use)||other.has(use)))continue;
+    const rest=seat.has(use);
+    if(use==='warm'&&weather?.fireLit===false)continue;
+    if((use==='high'||use==='climb')&&tired)continue;
+    let weight=H.appeal(h.layout,f,pet,weather,use);
+    if(!weight)continue;
+    if(rest)weight*=tired||shy(m)?2.6:1.1;
+    if(['climb','high','hide'].includes(use))weight*=lively(m)?3.6:.64;
+    if(m.dog&&use==='sniff')weight*=lively(m)?2.4:1.3;
+    const nearHost=range(f,h.walk.at)<3.42;
+    if(nearHost)weight*=pet.personality==='clingy'?3.4:1.22;
+    const distance=range(f,m.at);
+    const affinity=H.habits.likes(m.breed,f.type)||1;
+    const rate=weight*Math.sqrt(affinity)/(1+.13*distance);
+    // A weighted random order lets another safe piece win when the first
+    // one is behind a visitor. Failed attempts do not consume an activity.
+    options.push({item:f,use,rest,score:-Math.log(Math.max(.0001,random()))/rate});
+  }
+  return options.sort((a,b)=>a.score-b.score);
+}
+
+export function explore(c,m){
+  const h=c.home;
+  for(const choice of interests(c,m).slice(0,5)){
+    const {item,use,rest}=choice;
+    const arrive=()=>{
+      m.lastSpot=item.id;
+      const stay=rest?(shy(m)?22:13)+Math.random()*11:4+Math.random()*4;
+      const action=rest?(use==='climb'||use==='high'?'look':m.dog?'lie':'loaf'):
+        use==='sniff'?'sniff':use==='fish'?'look':'listen';
+      m.play(action,stay);
+      m.due=h.age+stay;
+      m.socialAt=h.age+Math.min(14,stay*.8);
+    };
+    if(c.to(m,null,{item,use,arrive,swift:lively(m)&&energy(m)>52&&H.gap(item,m.at)>3.2})){
+      m.play('stand',30);return true;
+    }
+  }
+  return false;
+}
+
+// Around a low table the two cats can each retreat to their own side.
+// Test the flank and the later peek separately before committing a route.
+function tableSeats(c,a,b){
+  const h=c.home;
+  const tables=h.layout.items.filter(f=>['table','desk','box'].includes(f.type)&&same(f,a.at)&&
+    ![h.walk.perch?.id,h.trip?.item,...c.supports].includes(f.id));
+  tables.sort((x,y)=>H.gap(x,a.at)+H.gap(x,b.at)-H.gap(y,a.at)-H.gap(y,b.at));
+  for(const f of tables)for(const across of [true,false]){
+    const box=H.box(f),r=(across?box.w:box.d)/2+.48;
+    const dz=(across?box.d:box.w)/2+.17;
+    const sides=[-1,1].map(s=>point(f,across?r*s:0,across?0:r*s));
+    if(H.gap(sides[1],a.at)<H.gap(sides[0],a.at))sides.reverse();
+    for(const sign of [1,-1]){
+      const peeks=sides.map(s=>point(s,across?0:dz*sign,across?dz*sign:0));
+      if([a,b].every((m,i)=>!c.occupied(m,sides[i])&&!c.occupied(m,peeks[i])&&
+        m.walk.space.clear(sides[i],peeks[i])&&m.walk.space.route(m.at,sides[i],.05))){
+        return {sides,peeks,table:f};
+      }
+    }
+  }
+}
+
+export function socialScene(a,b,bond,previous,random=Math.random){
+  const tired=Math.min(energy(a),energy(b))<42;
+  if(tired||bond>.56&&previous!=='rest'&&random()<(shy(a)||shy(b)?.48:.24))return 'rest';
+  if(a.dog!==b.dog)return 'nose';
+  if(previous==='ball'||previous==='hide')return 'nose';
+  return a.dog?'ball':'hide';
+}
+function occupiedBallLane(c,a,b,x,y){
+  const dx=y.x-x.x,dz=y.z-x.z;
+  return c.peers(a).some(w=>{
+    const p=w.at;
+    if(w===b.walk||!same(p,x))return false;
+    const u=Math.max(0,Math.min(1,((p.x-x.x)*dx+(p.z-x.z)*dz)/(dx*dx+dz*dz||1)));
+    return H.gap(p,point(x,dx*u,dz*u))<w.space.radius+.24;
+  });
+}
+
+function moveMember(c,m,p,options){
+  if(!m.owner)return c.to(m,p,options);
+  const yaw=options.face&&bearing(p,options.face);
+  if(!c.home.goTo(p,{...options,yaw}))return false;
+  m.trip=c.home.trip;
+  return true;
+}
+function stopMember(c,m){
+  if(!m.walk.moving||m.fetch||m.walk.airborne||m.wish||m.leaving)return;
+  if(m.owner){
+    if(m.trip&&c.home.trip===m.trip)c.home.stopRoute('play');
+  }else {m.walk.interrupt();m.target=null;}
+}
+
+// On a stretch of open floor, a stronger nudge can send the ball past
+// both dogs. Each chases one pass. In a narrow room the seated game keeps
+// going, so neither dog has to squeeze past a table or across a void.
+function startChase(c,g){
+  const {lead:a,guest:b}=g;
+  const d=H.gap(a.at,b.at),ux=(b.at.x-a.at.x)/d,uz=(b.at.z-a.at.z)/d;
+  const track=H.toyTrack(c.home.layout,{type:'fetchBall',id:-1,deck:a.at.deck});
+  const start={x:g.ball.position.x,z:g.ball.position.z};
+  for(const side of [1,-1]){
+    const ends=[a,b].map((m,i)=>{
+      const span=(i?1.62:1.93)*side;
+      return point(m.at,-uz*span,ux*span);
+    });
+    const hits=ends.map((p,i)=>point(p,ux*(i?-.4:.4),uz*(i?-.4:.4)));
+    if(!track.clear(start,hits[1])||!track.clear(hits[1],hits[0])||
+       [a,b].some((m,i)=>!m.walk.space.clear(m.at,ends[i])||c.occupied(m,ends[i])||
+         occupiedBallLane(c,a,b,m.at,ends[i])))continue;
+    if(occupiedBallLane(c,a,b,ends[0],ends[1])||occupiedBallLane(c,a,b,start,hits[1]))continue;
+    if(!moveMember(c,b,ends[1],{swift:true,face:ends[0]}))return false;
+    g.run={ends,hits,index:1,start,time:0};
+    for(const m of g.members){m.actor.yarn=null;m.play('stand',10);}
+    return true;
+  }
+  return false;
+}
+function chase(c,g,dt){
+  const r=g.run,{index:i,ends,hits,start}=r;
+  const runner=g.members[i],watcher=g.members[1-i];
+  const t=r.time+=dt,q=Math.min(1,t/1.49),u=q*(1.76-.76*q);
+  const dx=hits[i].x-start.x,dz=hits[i].z-start.z;
+  const p=point(start,dx*u,dz*u),y=H.baseY(runner.at);
+  const size=r.caught?Math.min(1,(r.caught+1.46-t)*4):1;
+  if(size<=0){endMeeting(c,true);return;}
+  g.ball.position.set(p.x,y+.057*size+floorLift(c.home.layout,{...p,y,deck:runner.at.deck}),p.z);
+  g.ball.rotation.set(dz*u/.057,0,-dx*u/.057);g.ball.scale.setScalar(size*.29);
+  turnTo(watcher.walk,p,dt);
+  if(runner.walk.moving||q<1)return;
+  if(H.gap(runner.at,ends[i])>.12){endMeeting(c);return;}
+  turnTo(runner.walk,p,dt);
+  if(!r.caught){
+    r.caught=t;runner.play('sniff',2);watcher.play('listen',2);
+    return;
+  }
+  if(i===1&&t>r.caught+.87){
+    if(!moveMember(c,watcher,ends[0],{swift:true,face:ends[1]})){endMeeting(c);return;}
+    c.home.ui.hit?.();
+    watcher.play('stand',7);runner.play('welcome_wag',4);
+    g.run={ends,hits,index:0,start:hits[1],time:0};
+  }
+}
+
+export function invitePeers(c,a,b,kind){
+  const h=c.home;
+  if(!free(a)||!free(b)||!same(a.at,b.at)||c.meeting||c.busy||h.retrieve?.active||h.riverside?.active)return false;
+  const group={kind,lead:a,guest:b,members:[a,b],start:h.age,elapsed:0,ready:false};
+  if(kind==='hide'){
+    const table=tableSeats(c,a,b);
+    if(!table)return false;
+    Object.assign(group,table);
+  }else{
+    const stay=kind==='rest';
+    if(stay&&!H.appeal(h.layout,a.at,a.record.pet,h.ui.snapshot().weather,'rest'))return false;
+    const yaw=stay?a.walk.heading+Math.PI/2:bearing(a.at,b.at);
+    const distance=kind==='ball'?1.83:stay?.97:1.03;
+    const p=c.place(b,a.at,{yaw,distance,sight:true,spread:false});
+    if(!p||occupiedBallLane(c,a,b,a.at,p))return false;
+    group.sides=[{...a.at},p];
+  }
+  for(const [i,m] of group.members.entries()){
+    const target=group.sides[i];
+    if(H.gap(m.at,target)<.04)continue;
+    const approach={stalk:kind==='hide',face:group.sides[1-i],swift:kind==='ball'&&H.gap(m.at,target)>2.36};
+    if(!moveMember(c,m,target,approach)){
+      stopMember(c,a);
+      return false;
+    }
+    m.play('stand',20);
+  }
+  for(const m of group.members){m.inMeeting=true;m.facing=null;}
+  c.meeting=group;
+  return true;
+}
+
+export function homePlay(c,m){
+  const h=c.home;
+  if(c.meeting||c.nextHome>h.age||h.walk.moving||h.effect||h.lenses?.driving||h.riverside?.active)return false;
+  const record=h.ui.snapshot().state;
+  const a={owner:true,record,walk:h.walk,actor:h.actor,breed:record.pet.breed,dog:!!h.actor.rig.S.dog,
+    get at(){return h.walk.at;},
+    play:(action,seconds)=>h.api.homeMotion(action,seconds)
+  };
+  if(energy(a)<34||energy(m)<30||mood(a)<27||mood(m)<27)return false;
+  const previous=c.friendships?.get(sharedKey(a,m));
+  const bond=familiarity(m);
+  const chance=.44+bond*.24+(lively(a)||lively(m)?.16:0);
+  if(Math.random()>chance)return false;
+  const scene=socialScene(a,m,bond,previous?.last);
+  if(scene==='rest')return false;
+  return invitePeers(c,a,m,scene);
+}
+
+export function endMeeting(c,completed=false){
+  const pair=c.meeting;
+  if(!pair)return;
+  c.meeting=null;
+  const {lead:a,guest:b}=pair,age=c.home.age;
+  if(pair.ball){
+    discard(pair.ball);a.actor.yarn=b.actor.yarn=null;
+  }
+  for(const m of pair.members){
+    m.inMeeting=false;
+    m.due=age+2.2+Math.random()*4.3;
+    m.socialAt=age+9.3+Math.random()*8.4;
+    if(!completed)stopMember(c,m);
+  }
+  if(completed){
+    const history=c.friendships||=new Map(),key=sharedKey(a,b);
+    history.set(key,{count:(history.get(key)?.count||0)+1,last:pair.kind});
+  }
+  c.nextMeet=age+(completed?13:6)+Math.random()*12;
+  if(a.owner)c.nextHome=age+(completed?26:11)+Math.random()*13;
+}
+function meet(c,dt){
+  const h=c.home,g=c.meeting,{lead:a,guest:b,kind}=g;
+  if(h.age>g.start+39||!same(a.at,b.at)||g.members.some(m=>m.leaving||m.fetch||m.wish||
+    m.walk.perch||!m.owner&&!c.others.includes(m))||g.table&&g.table!==h.layout.items.find(f=>f.id===g.table.id)){
+    endMeeting(c);return;
+  }
+  if(g.run){chase(c,g,dt);return;}
+  if(g.members.some(m=>m.walk.moving))return;
+  if(g.members.some((m,i)=>H.gap(m.at,g.sides[i])>.18)){endMeeting(c);return;}
+  if(!g.ready){
+    g.ready=true;
+    if(kind==='hide'){a.play('loaf_paws',2);b.play('listen',3);}
+    if(kind==='ball'){a.play('sit',11);b.play('sit',11);}
+    if(kind==='nose'){a.play('sniff',2.5);b.play('listen',2);}
+    if(kind==='rest'){a.play(a.dog?'lie':'loaf',14);b.play(b.dog?'lie':'loaf_paws',14);}
+  }
+  const t=g.elapsed+=dt;
+  if(kind==='rest'){
+    turnTo(b.walk,point(b.at,Math.sin(a.walk.heading),Math.cos(a.walk.heading)),dt);
+    if(t>11.7)endMeeting(c,true);
+    return;
+  }
+  turnTo(a.walk,b.at,dt);turnTo(b.walk,a.at,dt);
+  if(kind==='ball'){
+    if(occupiedBallLane(c,a,b,a.at,b.at)||!a.walk.space.clear(a.at,b.at)){endMeeting(c);return;}
+    rally(h,g,t,a);
+    if(t>=4.34&&!g.triedChase&&g.ball&&a.dog&&b.dog){
+      g.triedChase=true;
+      if(startChase(c,g))return;
+    }
+    if(t>9.74)endMeeting(c,true);
+    return;
+  }
+  if(kind==='hide'){
+    for(let i=0;i<2;i++)if(t>(i?2.1:1.25)&&g.sides[i]!==g.peeks[i]){
+      const m=g.members[i];
+      if(!moveMember(c,m,g.peeks[i],{stalk:true,face:g.sides[1-i]})){endMeeting(c);return;}
+      g.sides[i]=g.peeks[i];m.play('stand',6);
+      g.members[1-i].play('look',3);return;
+    }
+    if(t>2.65&&!g.glimpse){g.glimpse=true;a.play('head_tilt',2.5);b.play('slow_blink',2.7);}
+    if(t>5.1)endMeeting(c,true);
+    return;
+  }
+  if(!g.nose&&t>.84){b.play('sniff',2.15);g.nose=true;}
+  if(!g.answer&&t>2.13){
+    g.answer=true;
+    for(const m of g.members)m.play(m.dog?(lively(m)?'play_bow':'welcome_wag'):'slow_blink',2.6);
+  }
+  if(t>4.87)endMeeting(c,true);
+}
+
+export function peerLife(c,dt,quiet){
+  const h=c.home,age=h.age;
+  if(quiet||h.tools.open||h.game.active||h.book.open||h.retrieve?.active||h.riverside?.active||h.supper?.busy||h.supper?.table||
+     h.lenses?.driving||h.calls.pending||c.busy&&!c.meeting?.lead.owner){
+    endMeeting(c);return;
+  }
+  if(c.meeting){meet(c,dt);return;}
+  if(age<(c.nextMeet||0)||c.others.length<2)return;
+  c.nextMeet=age+3.7;
+  const [a,b]=c.others;
+  if(age-Math.max(a.joined,b.joined)<10||!free(a)||!free(b)||!same(a.at,b.at))return;
+  if(Math.min(mood(a),mood(b))<27||Math.min(energy(a),energy(b))<18)return;
+  const history=c.friendships?.get(sharedKey(a,b));
+  const bond=Math.min(1,(history?.count||0)*.19+(familiarity(a)+familiarity(b))*.24);
+  const chance=.53+bond*.24+(lively(a)||lively(b)?.16:0)-(shy(a)&&shy(b)?.18:0)-Math.min(.35,H.gap(a.at,b.at)*.026);
+  if(Math.random()>chance)return;
+  const scene=socialScene(a,b,bond,history?.last);
+  if(!invitePeers(c,a,b,scene)&&scene!=='nose')invitePeers(c,a,b,'nose');
+}

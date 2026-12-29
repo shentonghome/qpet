@@ -73,13 +73,32 @@ async function check(app,win,phase) {
     await wait(950);
     assert.ok(await js("document.getElementById('slotUnlock').hidden"));
     assert.doesNotMatch(await js("document.getElementById('toast').textContent"),/陪伴者|经验|升级/);
+    // Measure the actual visibility interval in the renderer. The main process
+    // may see the first non-hidden frame late while the 3D scene is loading.
+    await js(`(()=>{
+      const badge=document.getElementById('slotUnlock');
+      const record=window.slotTiming={};
+      const observer=new MutationObserver(()=>{
+        if(!badge.hidden)record.shown??=performance.now();
+        else if(record.shown!=null){
+          record.hidden=performance.now();
+          observer.disconnect();
+        }
+      });
+      observer.observe(badge,{attributes:true,attributeFilter:['hidden']});
+      badge.addEventListener('animationend',e=>{
+        if(e.target===badge&&!e.pseudoElement){
+          record.name=e.animationName;
+          record.duration=e.elapsedTime;
+        }
+      });
+    })()`);
     award('water');award('play');award('heal');
     assert.ok(award('handshake').unlocked);
     for(let i=0;i<65 && await js("document.getElementById('slotUnlock').hidden");i++)await wait(90);
     const check=await js(`(()=>{const x=document.getElementById('slotUnlock');
       return [x.hidden,x.querySelector('span').textContent,getComputedStyle(x).pointerEvents];})()`);
     assert.deepEqual(check,[false,await js("qpetI18n.t('第 4 个卡槽已解锁')"),'none']);
-    const opened=Date.now();
     if(process.env.QPET_CAPTURE) {
       await wait(770);
       fs.mkdirSync(process.env.QPET_CAPTURE,{recursive:true});
@@ -87,7 +106,9 @@ async function check(app,win,phase) {
     }
     for(let i=0;i<50 && !await js("document.getElementById('slotUnlock').hidden");i++)await wait(100);
     assert.ok(await js("document.getElementById('slotUnlock').hidden"));
-    assert.ok(Date.now()-opened>2250,'the sparkle must not dismiss the slot unlock early');
+    const timing=await js("window.slotTiming");
+    assert.ok(timing.hidden-timing.shown>2250,'the sparkle must not dismiss the slot unlock early '+JSON.stringify(timing));
+    assert.ok(timing.duration>2.25,'the main badge fade must finish '+JSON.stringify(timing));
     assert.equal((await js('qpet.bootstrap()')).keeper.xp,initial.keeper.xp);
   }
   // Only the settings window may request a switch.

@@ -111,7 +111,17 @@ export function makeFurniture(mats,item){
   if(info.category!==5&&!H.hanging(item))p.shadow(0,0,w*1.55,d*1.66,.35,item.on?.003:.023);
   switch(item.type){
     case 'pomBall':case 'snowMat':case 'pressedFrame':keepsake(p,item,mats,ornaments);break;
-    case 'fetchBall':case 'fetchBird':case 'fetchDisc':case 'birdBowl':
+    case 'fetchBall':{
+      // Use the same resting centre as the fabric toy. Its stitched seam
+      // follows a nudge, while the soft contact stays on the floor.
+      const ball=new Craft(mats,'fabric');
+      makeProp(ball,item);
+      for(let i=1;i<ball.p.length;i+=3)ball.p[i]-=.081;
+      const spindle=ball.group();
+      spindle.name='rolling';spindle.position.y=.081;
+      ornaments.push(spindle);break;
+    }
+    case 'fetchBird':case 'fetchDisc':case 'birdBowl':
       makeProp(p,item);break;
     case 'sofa':case 'bench': {
       legs(w,d,.22,.064,deep);

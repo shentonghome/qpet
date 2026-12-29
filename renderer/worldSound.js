@@ -11,6 +11,8 @@ const clips={
   paint:[.22,.105],turn:[.21,.105],store:[.23,.11],finish:[.21,.12],bounce:[.36,.134],
   plant:[.26,.115],water:[.59,.135],harvest:[.32,.13],weave:[.4,.135],
   cook:[.53,.13],serve:[.28,.13],wear:[.2,.09],
+  paperFly:[.46,.085],paperTap:[.216,.104],
+  riverCast:[.34,.111],riverReel:[.204,.082],riverSplash:[.564,.136],
   throw:[.223,.084],disc:[.417,.097],chirpToy:[.243,.091],fetchDrop:[.261,.106]
 };
 
@@ -87,6 +89,41 @@ function makeClip(ctx,kind,surface){
     case 'chirpToy':
       brush(.004,.117,294,1682,.531,.193);
       ring(.041,.111,1045,1520,.222,.024);ring(.116,.119,1273,791,.107,.008);
+      break;
+    case 'paperFly':
+      // The leading edge passes the listener first, then the softer
+      // paper flutter catches up with the turn.
+      brush(0,.332,580,5620,.48,.54);
+      brush(.092,.354,167,1840,1.05,.31);
+      for(let i=0;i<7;i++)brush(.185+i*.033,.046,1100,6400,.3-i*.024,.28);
+      break;
+    case 'paperTap':
+      brush(0,.067,148,1760,.87,.073);
+      brush(.026,.121,851,5920,.91,.125);
+      grains(.071,.1,25,5520,.74);
+      break;
+    case 'riverCast':
+      brush(.001,.153,251,2390,.89,.095);
+      ring(.013,.113,311,1079,.52);
+      ring(.071,.086,568,1576,.35);
+      grains(.041,.219,24,4860,.55);
+      break;
+    case 'riverReel':
+      brush(.003,.157,380,3720,.37,.27);
+      for(let i=0;i<7;i++){
+        const at=.022*i+.00086*i*i;
+        brush(at,.018,610,5170,.74-i*.053,.055);
+        ring(at,.025,1470-i*37,1300-i*42,.23);
+      }
+      break;
+    case 'riverSplash':
+      brush(.004,.261,98,1540,.82,.095);
+      brush(.024,.37,710,6725,.427,.173);
+      grains(.047,.406,85,5210,.733);
+      for(let i=0;i<11;i++){
+        const hz=182+rnd()*883;
+        ring(.02+rnd()*.33,.093,hz,hz*1.94,.26+rnd()*.14);
+      }
       break;
     case 'fetchDrop':
       brush(.002,.174,141,1866,.795,.197);
