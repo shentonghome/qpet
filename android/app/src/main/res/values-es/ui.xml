@@ -20,4 +20,12 @@
     <string name="float_retry">Reintentar en QPet</string>
     <string name="backup_done">Copia de seguridad guardada y verificada. Guárdala en un lugar seguro.</string>
     <string name="backup_error">No se pudo leer, escribir o verificar el archivo. Elige una copia local de QPet u otra ubicación para guardar.</string>
+    <string name="update_channel">Descargar actualización</string>
+    <string name="update_ready">Actualización verificada. Toca para verla.</string>
+    <string name="update_failed">Descarga interrumpida. Toca para ver detalles.</string>
+    <string name="update_paused">Descarga en pausa</string>
+    <string name="update_check">Verificando archivos…</string>
+    <string name="update_pause">Pausar</string>
+    <string name="update_resume">Reanudar</string>
+    <string name="update_cancel">Cancelar</string>
 </resources>

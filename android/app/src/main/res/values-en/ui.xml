@@ -20,4 +20,12 @@
     <string name="float_retry">Retry in QPet</string>
     <string name="backup_done">Backup saved and verified. Keep the file somewhere safe.</string>
     <string name="backup_error">Could not read, write or verify the file. Choose a local QPet backup or another save location.</string>
+    <string name="update_channel">Download update</string>
+    <string name="update_ready">Update verified. Tap to view.</string>
+    <string name="update_failed">Download interrupted. Tap for details.</string>
+    <string name="update_paused">Download paused</string>
+    <string name="update_check">Checking files…</string>
+    <string name="update_pause">Pause</string>
+    <string name="update_resume">Resume</string>
+    <string name="update_cancel">Cancel</string>
 </resources>

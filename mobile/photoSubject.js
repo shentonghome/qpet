@@ -1,4 +1,5 @@
 import {Vector3} from '../renderer/three.js';
+import {ledge,departAt} from './sillVisit.js';
 
 // A photo is a view of an actual subject. The room, the pet and a carried
 // toy use different scene roots, so compare them in camera space after the
@@ -72,9 +73,8 @@ export function inPhoto(h,event){
   const story=h.life?.story;
   if(event==='visitor'&&story?.id==='sill'){
     const w=story.sill;
-    if(!w||h.world.traces?.storyId!=='sill'||story.elapsed<2.12||story.elapsed>=(story.shooAt??8.4))return false;
-    // The dove occupies the inner opening from landing to take-off.
-    const at=new Vector3(w.x+w.nz*w.w*.112,w.y+.13,w.z-w.nx*w.w*.112);
+    if(!w||h.world.traces?.storyId!=='sill'||story.elapsed<2.12||story.elapsed>=(story.shooAt??departAt))return false;
+    const at=ledge(w,story.deck);at.y+=.13;
     return framed(h.world.group.localToWorld(at),.34,.025,3.12);
   }
   const e=h.wildlife?.current;

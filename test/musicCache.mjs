@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MusicDirector } from '../renderer/music.js';
+import { MusicDirector,chooseTrack } from '../renderer/music.js';
 import { PetSound } from '../renderer/sound.js';
 import { Listening } from '../renderer/listening.js';
 
@@ -164,6 +164,65 @@ try {
   mixer.master=ctx.createGain();
   mixer.buffer=async()=>({duration:1.2});
   mixer.music.attach(ctx);
+  const morning='sicily_morning',square='sicily_square',harbor='sicily_harbor';
+  const dog={pet:{breed:'golden',personality:'lively'}};
+  const pick=(hour,action='sit',extra={})=>chooseTrack(dog,action,{house:'dog',hour,...extra});
+  assert.equal(pick(7),morning);
+  assert.equal(pick(13),square);
+  assert.equal(pick(19),harbor);
+  assert.equal(pick(13,'run',{weather:'rain'}),harbor);
+  assert.equal(pick(8,'run'),square);
+  assert.equal(pick(13,'lie'),morning);
+  assert.equal(pick(13,'sit',{recent:[morning,square],previous:square}),harbor);
+  assert.equal(pick(13,'sit',{birthday:true}),'candle');
+  const songs=[];
+  for(let i=0;i<12;i++){
+    songs.unshift(pick(13,'sit',{recent:songs.slice(0,3),previous:songs[0]}));
+    if(songs.length>=3)assert.equal(new Set(songs.slice(0,3)).size,3);
+  }
+  const home=async(extra={})=>{
+    mixer.music.nextCheck=0;
+    mixer.sample({action:'sit'},dog,{house:'dog',hour:8,scoreWeather:'',...extra});
+    await mixer.music.task;
+  };
+  mixer.configure(settings);
+  await home();
+  const day=mixer.music.playing;
+  assert.equal(day.id,morning);
+  tick(21000);
+  dog.pet={breed:'husky',personality:'lazy'};
+  await home({hour:15});
+  assert.equal(mixer.music.playing,day);
+  const before=reads.length;
+  for(let n=0;n<20;n++){
+    mixer.configure({...settings,muted:true});tick(58);
+    mixer.configure(settings);await home();
+    assert.equal(mixer.music.playing,day);
+    assert.equal(live.size,1);
+  }
+  for(const reason of ['mute','volume','floating','background','audition','night']){
+    if(reason==='audition')mixer.music.audition=true;
+    mixer.configure({...settings,muted:reason==='mute',musicVolume:reason==='volume'?0:90,floatingMusic:false},
+      reason==='background',false,reason==='floating');
+    await home({night:reason==='night'});
+    const seek=mixer.music.parked.offset;
+    assert.ok(seek>21);
+    tick(260);
+    assert.equal(live.size,0,reason);
+    mixer.music.audition=false;
+    mixer.configure(settings);
+    await home();
+    assert.equal(mixer.music.playing.id,morning);
+    assert.ok(Math.abs(ctx.currentTime-mixer.music.playing.started-seek)<.01,reason);
+    tick(640);
+  }
+  assert.equal(reads.length,before);
+  await home({house:'cat',hour:12});
+  assert.equal(mixer.music.playing.id,'theme_husky');
+  mixer.music.stop(.1);tick(500);
+  assert.equal(live.size,0);
+  assert.equal(timers.size,0);
+  console.log('Sicily: day, rain, activity, dog focus, quick mute, slider, overlay, night and audition resume passed.');
   function configure(paused,docked,v=settings){
     mixer.configure(v,paused,docked,true);
     listen.surface(!paused&&!docked,now);

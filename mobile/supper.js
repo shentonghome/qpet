@@ -1,5 +1,5 @@
 import {Craft,release} from './craft.js';
-import {potted} from './growing.js';
+import {potted,bouquet} from './growing.js';
 import {floorLift} from './floorContact.js';
 import {turnTo} from './companyWalk.js';
 
@@ -87,12 +87,13 @@ export class Supper {
     return true;
   }
   tap(item){
-    if(!vessel(item)&&item?.type!=='flowerpot')return false;
+    if(!vessel(item)&&!['flowerpot','starVase','vase','shareBasket'].includes(item?.type))return false;
     const h=this.home;
     if(!this.swallowing){
       h.calls.cancel();
       this.stop();
-      h.book.showItem(item.id);
+      if(item.type==='shareBasket')h.book.showBasket();
+      else h.book.showItem(item.id);
     }
     return true;
   }
@@ -196,13 +197,58 @@ export class Supper {
       this.dirty=true;
     }
   }
+  invitePicnic(){
+    // The book can remain open for as long as the player wants. Gather
+    // visitors only when the world resumes and a portion is still packed.
+    this.nextPicnic=0;
+  }
+  picnic(){
+    const h=this.home;
+    if(!h.company?.others?.length||h.book.open||h.tools.open||h.game.active||this.table||
+       this.waiters.length||h.walk.moving||h.age<(this.nextPicnic||0))return;
+    this.nextPicnic=h.age+8;
+    const info=h.gardenInfo(),meal=info.picnic&&info.recipes.find(r=>r.id===info.picnic.id);
+    if(!meal)return;
+    const guest=h.company.others.find(m=>!m.resident&&!m.leaving&&!m.fetch&&!m.inMeeting&&
+      m.breed!==info.breed&&(meal.species==='both'||meal.species===(m.dog?'dog':'cat'))&&
+      h.age>=(m.guestFedAt??-600)+180&&sameFloor(m.at,h.walk.at));
+    if(!guest)return;
+    const wares={type:'dish',picnic:true,guestDrink:meal.group==='soup',...h.walk.at};
+    if(distance(guest.at,h.walk.at)<=2.24&&!guest.walk.moving&&!guest.wish){
+      this.welcome(guest,wares);
+    }else h.company.signal?.('meal',wares);
+  }
+  async takePicnic(d){
+    const h=this.home;
+    d.pending=true;
+    let result;
+    try{result=await h.api.gardenAct(d.picnic);}catch{}
+    if(this.table!==d)return;
+    d.pending=false;
+    if(!result?.ok){
+      d.m.guestFedAt=undefined;
+      this.farewell(d.m);return;
+    }
+    d.served=true;
+    h.nextPlants=0;
+    h.ui.toast?.(t('收到一封爪印回信'));
+  }
   // Visitors wait their turn for a separate, complimentary saucer. Never
   // spend the owner's portions, change the guest's save, or award care XP.
   welcome(m,item){
     const h=this.home;
     if(!item||!vessel(item)||item.on||!sameFloor(item,m.at)||m.leaving||h.age<(m.guestFedAt??-600)+180||
        this.waiters.some(q=>q.m===m)||this.table?.m===m)return;
-    const b=h.gardenInfo().bowls.find(b=>b.item===item.id);
+    const info=h.gardenInfo();
+    if(item.picnic){
+      const meal=info.picnic&&info.recipes.find(r=>r.id===info.picnic.id);
+      if(!meal||m.resident||!m.breed||m.breed===info.breed||
+        meal.species!=='both'&&meal.species!==(m.dog?'dog':'cat'))return;
+      this.waiters.push({m,drink:meal.group==='soup',until:h.age+13,picnic:{
+        op:'guestBite',id:meal.id,to:m.breed,breed:info.breed,kind:info.kind,farmRevision:info.farmRevision}});
+      return;
+    }
+    const b=info.bowls.find(b=>b.item===item.id);
     if(!b)return;
     // The last bite can empty the dish before a friend arrives, especially
     // with a single serving of soup. Their own saucer remains available.
@@ -238,7 +284,12 @@ export class Supper {
          distance(w.at,h.walk.at)<.78||distance(w.at,h.walk.at)>2.24){this.farewell(m);return false;}
       while(this.waiters.length&&this.waiters[0].until<h.age)this.waiters.shift();
       if(this.waiters[0]?.m!==m)return false;
-      const {drink}=this.waiters.shift();
+      const {drink,picnic}=this.waiters.shift();
+      if(picnic){
+        const info=h.gardenInfo();
+        if(info.picnic?.id!==picnic.id)return false;
+        picnic.farmRevision=info.farmRevision;
+      }
       const deck=H.deckOf(w.at);
       const track=H.toyTrack(h.layout,{type:'ball',deck});
       track.radius=.182;
@@ -258,7 +309,7 @@ export class Supper {
       const plate=p.group();
       const base=H.baseY(site);
       plate.position.set(site.x,base+floorLift(h.layout,{...site,y:base})+.002,site.z);
-      const fill={type:'waterBowl',id:drink?'spring':'kibble',qty:2,capacity:5,drink};
+      const fill={type:'waterBowl',id:picnic?.id||(drink?'spring':'kibble'),qty:2,capacity:5,drink};
       const content=foodModel(h.world.mats,fill);
       plate.add(content);plate.scale.setScalar(.001);
       h.world.group.add(plate);
@@ -266,14 +317,15 @@ export class Supper {
       // starts a chase or a shared nap across the dining space.
       m.facing=site;m.lookUntil=h.age+4.8;m.due=h.age+11.6;
       m.socialAt=Math.max(m.socialAt||0,m.due+6);
-      m.guestFedAt=h.age;m.play('stand',5.4);
-      d=this.table={m,site,drink,plate,content,fill,elapsed:0};
+      if(!picnic)m.guestFedAt=h.age;
+      m.play('stand',5.4);
+      d=this.table={m,site,drink,plate,content,fill,picnic,elapsed:0};
     }
     d.plate.visible=!d.site.deck||!!h.world.deck||!!h.world.exterior;
     if(h.company.others.some(g=>g!==m&&sameFloor(d.site,g.at)&&distance(d.site,g.at)<.51)){
       this.farewell(m);return false;
     }
-    const elapsed=d.elapsed+=dt;
+    const elapsed=d.elapsed+=d.pending?0:dt;
     const second=d.drink?3.48:3.85;
     const intro=.71;
     d.plate.scale.setScalar(Math.max(.001,Math.min(1,(elapsed-.15)*3.7,(intro+second+.42-elapsed)*3.8)));
@@ -284,6 +336,10 @@ export class Supper {
       a.habitatGesture={id:'supper',use:'home',guest:true,elapsed:elapsed-intro,duration:second,
         drink:d.drink,reach:.376/step,surface:(d.drink?.107:.128)/step};
       if((u>.29&&d.fill.qty===2)||(u>.69&&d.fill.qty===1)){
+        if(d.picnic&&!d.served){
+          if(!d.pending){m.guestFedAt=h.age;this.takePicnic(d);}
+          return true;
+        }
         d.fill.qty--;
         release(d.content);
         if(d.fill.qty){
@@ -293,7 +349,10 @@ export class Supper {
         h.ui.foley?.(d.drink?'lap':'bite',{dog:m.dog,beat:2-d.fill.qty});
       }
     }else if(a.habitatGesture?.guest)a.habitatGesture=null;
-    if(elapsed>=intro+second+.42)this.farewell(m);
+    if(elapsed>=intro+second+.42){
+      if(d.served&&!m.resident)m.leavesAt=Math.min(m.leavesAt||Infinity,h.age+2.2);
+      this.farewell(m);
+    }
     return true;
   }
   dress(info){
@@ -317,6 +376,19 @@ export class Supper {
     for(const p of info.pots)if(p.id){
       put(p.item,p.id+':'+p.phase+':'+p.dry,()=>potted(world.mats,p));
     }
+    for(const v of info.vases||[])if(v.stems.length){
+      put(v.item,JSON.stringify(v.stems),()=>bouquet(world.mats,v.stems));
+    }
+    for(const b of info.feeders||[])if(b.full){
+      put(b.item,'corn',()=>{
+        const p=new Craft(world.mats,'matte');
+        for(let i=0;i<18;i++){
+          const rad=.037*Math.sqrt(i),a=2.4*i;
+          p.e(rad*Math.sin(a),.531+.015*Math.cos(a*3),rad*Math.cos(a),.049,.044,.061,i%2?'#eda634':'#ffe180',0,a);
+        }
+        return p.group();
+      });
+    }
     for(const [id,{model}] of this.contents)if(!keep.has(id)){
       release(model);this.contents.delete(id);
     }
@@ -329,6 +401,7 @@ export class Supper {
       return;
     }
     const info=h.world.crops?.info;
+    if(info?.picnic)this.picnic();
     if(this.dirty||this.layout!==h.layout||info&&this.lastInfo!==info){
       this.dress(this.dirty||!info?h.gardenInfo():info);
       this.layout=h.layout;this.dirty=false;

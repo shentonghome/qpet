@@ -46,6 +46,20 @@ for(const kind of ['cat','dog']){
       assert.equal(entry.plan.decks[0].tiles,'0'.repeat(B.count));
     }else{
       assert(entry.items.some(f=>f.type===(style==='cat'?'tree':'kennel')));
+      assert.ok(entry.plan.stairs);
+      assert.ok(entry.items.filter(f=>f.deck===1).length>=6);
+      const space=new H.Floor(entry,.36);
+      assert.ok(space.route(gate,B.landing(entry.plan,1),.18));
+      const reset=selectHouse(entry,style,true);
+      assert.deepEqual(reset.items,entry.items.filter(f=>f.z>B.front));
+      assert.deepEqual(reset.stored.map(f=>f.id),entry.items.filter(f=>f.z<=B.front).map(f=>f.id));
+      assert.deepEqual(H.clean(reset),reset);
+      assert(!reset.plan.stairs);
+      const bad=copy(entry);
+      bad.plan.stairs.x=99;
+      const recovered=H.clean(bad);
+      assert(recovered.moveIn);
+      assert.equal(recovered.items.length+recovered.stored.length,entry.items.length);
     }
   }
   const other=kind==='cat'?'dog':'cat';
@@ -257,6 +271,7 @@ assert.equal(session.config.habitat.kind,'cat');
 assert.equal(H.styleOf(session.config.habitat),'dog');
 const sealed=copy(clear.plan);
 assert(B.erase(sealed,0,p(-2,-3)));
+assert(Homes.load({habitat:{...house,plan:sealed}},'siamese').habitat.moveIn);
 assert(!session.furnish({...house,plan:sealed}));
 assert(session.furnish({...house,sketch:sealed}));
 const loaded=new local.LocalSession({data:saved});

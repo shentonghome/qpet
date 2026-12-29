@@ -162,6 +162,7 @@ function makeParts(m,k) {
   return extras;
 }
 function anchor(actor,camera,ear){
+  if(actor?.propAnchor)return actor.propAnchor(ear);
   if(!actor?.rig?.head||!camera)return {x:0,y:.067};
   const {head,face}=actor.rig, ratio=Math.min(1,camera.aspect);
   const pos=ear?face.ears[1].localToWorld(V(.18,.84,.039)):head.localToWorld(face.noseTip.clone());

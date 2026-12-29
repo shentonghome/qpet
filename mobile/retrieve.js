@@ -36,6 +36,29 @@ globalThis.QPetLocale?.register(`
 捡起上次的玩具|Picking up where we left off|前のおもちゃを取りに行くよ|지난번 장난감을 찾으러 가요|Voy por el juguete anterior|Je retrouve mon jouet
 `);
 
+export function throwView(origin,plan,camera,preferred){
+  const from=origin,frames=plan?.frames;
+  const sample=frames?.[Math.min(9,frames.length-1)];
+  const yaw=sample&&gap(sample,from)>.025?yawTo(sample,from):preferred||0;
+  const pitch=.397,cp=cos(pitch),sp=sin(pitch),s=sin(yaw),c=cos(yaw);
+  const half=Math.tan((camera?.fov||26)*PI/360);
+  const wide=half*(camera?.aspect||1);
+  // Fixed launch position at the bottom third. Fit every bounce, including
+  // a sideways deflection, before the camera settles into the shot.
+  let d=Math.max(.856/wide,1.042/half);
+  const fit=(x,y,z)=>{
+    const dx=x-from.x,dz=z-from.z,dy=y-.223;
+    const towards=dx*s+dz*c,up=dy*cp-towards*sp,depth=dy*sp+towards*cp;
+    d=Math.max(d,(Math.abs(dx*c-dz*s)+.55)/(.85*wide)+depth,
+      (up+.57+.79*half*depth)/(1.06*half),(-up+.33+.7*half*depth)/(.43*half));
+  };
+  if(frames)for(const p of frames)fit(p.x,p.y,p.z);
+  const slide=.27*d*half;
+  const target=new Vector3(from.x-slide*sp*s,H.baseY(from)+.223+slide*cp,from.z-slide*sp*c);
+  const last=frames?.at(-1);
+  return {target,distance:d,pitch,yaw,landing:last&&{x:last.x,y:H.baseY(from)+last.y,z:last.z}};
+}
+
 // One owner, one mesh, one route. The same piece of felt is in the
 // player's hand, on the ground, in the animal's mouth and back again.
 export class Retrieve {
@@ -107,7 +130,8 @@ export class Retrieve {
     const h=this.h,{state:s,config:c,actor:a}=this.ui.snapshot();
     if(!grip.includes(id)||this.active||!s||!a||c.floating||c.docked||c.paused||c.settingsOpen||
       document.hidden||h.riverside?.active||h.game.active||h.book.open||h.tools.open||!this.ui.stage(true))return false;
-    if(item&&(!h.inRoom||item.type!==furniture[id]||!h.layout.items.includes(item)))return false;
+    const fromBasket=item?.basket&&h.layout.items.some(f=>f.type==='basket'&&f.id===item.basket&&H.deckOf(f)===H.deckOf(item));
+    if(item&&(!h.inRoom||item.type!==furniture[id]||!(fromBasket||h.layout.items.includes(item))))return false;
     if(s.sleeping||s.waking||s.sick||s.doze||s.stats.energy<16||h.inRoom&&
         (h.walk.inTray||h.walk.airborne||h.supper?.swallowing)){
       this.ui.toast(t('先歇一会儿吧'));return false;
@@ -134,6 +158,7 @@ export class Retrieve {
     this.panel.hidden=false;
     document.body.classList.add('retrieving');
     if(this.world){
+      h.navigator?.saveGame?.();
       h.tools.closeTray();
       if(h.observing)h.observe(false);
       h.interrupt();
@@ -211,7 +236,7 @@ export class Retrieve {
   }
   record(p){
     if(!this.world||this.h.layout.kind!==this.kind)return;
-    const toy=p&&Number.isFinite(p.x)&&Number.isFinite(p.z)?{id:this.id,x:p.x,z:p.z}:null;
+    const toy=!this.item?.basket&&p&&Number.isFinite(p.x)&&Number.isFinite(p.z)?{id:this.id,x:p.x,z:p.z}:null;
     if(toy&&this.item)toy.item=this.item.id;
     if(toy&&this.track.deck)toy.deck=1;
     Promise.resolve(this.h.api.homeChange?.({kind:this.kind,op:'toy',toy})).catch(()=>{});
@@ -323,10 +348,29 @@ export class Retrieve {
     this.surprise=preview&&this.id==='ball'&&bounceBack&&!this.dog&&s.stats.energy>24&&
       Math.random()<(shy?.39:bold?.29:.21)*(1-.33*familiar)?bounceBack.frame/90:null;
     this.change('fly','盯紧啦');
-    if(this.sling&&preview?.shot)this.sling.shot=preview.shot;
+    if(this.world){
+      // Keep the exact release frame through the pick-up and return.
+      // A quick toss has no dragged preview, so frame its open lane here.
+      const camera=this.ui.snapshot().camera;
+      this.stationShot=preview?.shot||throwView(this.source,best.plan,camera,this.teeYaw);
+      this.adaptShot(camera,true);
+    }
     this.cue(this.id==='disc'?'disc':'throw');
     this.h.company?.signal(this.id,this.plan.final);
     return true;
+  }
+  // Resize around a single fixed launch axis. Keep the preview intact
+  // during a throw. Recompute only if the viewport actually changes.
+  adaptShot(camera,initial=false){
+    const shot=this.stationShot;
+    if(!shot||!camera?.aspect)return;
+    const key=camera.aspect+':'+camera.fov;
+    if(key===this.shotFormat&&!initial)return;
+    if(this.shotFormat&&!initial){
+      const fit=throwView(this.source,this.shotPlan,camera,shot.yaw);
+      this.stationShot=fit;
+    }else this.shotPlan=this.plan;
+    this.shotFormat=key;
   }
   recall(){
     if(this.phase!=='stranded'||!this.plan)return;
@@ -467,6 +511,8 @@ export class Retrieve {
     this.owns=false;
     this.sling?.show(false);
     this.shot=this.plan=this.path=this.catchAt=this.drop=null;
+    this.stationShot=this.shotPlan=this.shotFormat=null;this.teeYaw=null;
+    if(this.world)h.navigator?.restoreGame?.();
     this.recovery=false;this.carry=0;
     this.panel.hidden=true;
     document.body.classList.remove('retrieving');
@@ -607,6 +653,10 @@ export class Retrieve {
     }else if(grab&&!this.bound&&u>=1)this.bring();
     else if(this.phase==='drop'&&u>=1)this.win();
     if(!this.active)return;
+    if(this.world&&this.teeYaw!=null&&!this.stationShot&&this.phase!=='prepare'){
+      this.stationShot=throwView(this.source,null,this.ui.snapshot().camera,this.teeYaw);
+    }
+    if(this.world&&this.stationShot&&!this.sling?.pulling)this.adaptShot(this.ui.snapshot().camera);
     // The opening throw and chase share a wide shot. During a return,
     // frame the mouth rather than an invisible, obsolete landing point.
     const focus=this.held>.53?at:aim,dist=gap(at,focus);
@@ -628,7 +678,7 @@ export class Retrieve {
     this.orbit=lerp(this.orbit,turn*side*1.39,blend);
     this.rise=lerp(this.rise,.24*turn,blend);
     const toy={x:this.point.x,z:this.point.z,y:H.baseY(this.source)+(this.point.y||0)+this.size.bottom};
-    this.shot={orbit:this.orbit,rise:this.rise,toy:this.held>.53?null:toy,
+    this.shot={runner:at,orbit:this.orbit,rise:this.rise,toy:this.held>.53?null:toy,
       anchor:{x:lerp(at.x,focus.x,.405),z:lerp(at.z,focus.z,.405),
       y:H.baseY(this.source)+.31+dy*.44},radius:Math.max(.635,.394+dist*.54,.48+dy*.68)};
   }

@@ -259,6 +259,12 @@ body.is-sleeping:not(.no-effects) .zzz {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
 }
+#toast:has(>svg){
+  display:flex;align-items:center;gap:6px;width:max-content;max-width:min(92%,340px);
+  color:#65422d;background:#fff2d7;border:1px solid #b88859;box-sizing:border-box;
+  white-space:normal;line-height:1.45;box-shadow:0 2px 4px #4429102b;
+}
+#toast>svg{flex:none;width:31px;height:31px;transform:rotate(-8deg)}
 
 #err {
   position: absolute;

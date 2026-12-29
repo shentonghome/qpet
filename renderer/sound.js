@@ -5,6 +5,7 @@ import { WorldSound } from './worldSound.js';
 import { Surroundings } from './surroundings.js';
 import { visitors } from './gardenSounds.js';
 import { loadPaws } from './pawSounds.js';
+import { loadDoves, dovePosition, doveTakes, followDove } from './doveSounds.js';
 
 import { voices, vocalCue, CallHistory } from './voices.js';
 import { effectsGain, detailGain, callGain, outputBus, purrBus, purrGain } from './mix.js';
@@ -12,7 +13,7 @@ export {voices};
 
 // The bird can keep flapping while the cat turns to look at the player.
 const windowDove=Object.freeze({kind:'dove',visitor:true});
-const voiceDetails=new Set(['huff','dreamcat','dreamdog']);
+const voiceDetails=new Set(['huff','dreamcat','dreamdog','dove-coo']);
 const amount=(prefs,key)=>Math.min(100,Math.max(0,prefs?.[key]??100))*.01;
 
 // A single local mixer per surface. Touch devices unlock it on interaction.
@@ -69,8 +70,11 @@ export class PetSound {
     this.nextAuto = 0;
     this.nextCue = 0;
     this.epoch = 0;
+    this.effectsEpoch = 0;
   }
   configure(prefs, quiet = false, docked=false, floating=false) {
+    const pauseScore=!!(prefs.music&&(prefs.muted||floating&&prefs.floatingMusic!==true));
+    const unmuting=this.prefs?.muted&&!prefs.muted;
     if(prefs.muted||floating)prefs={...prefs,
       music:!prefs.muted&&prefs.music&&(!floating||prefs.floatingMusic===true),
       sound:!prefs.muted&&prefs.sound&&(!floating||prefs.floatingSound!==false)};
@@ -86,10 +90,16 @@ export class PetSound {
     this.floating=floating;
     this.prefs = prefs;
     this.quiet = quiet || docked;
-    this.music.configure(prefs, quiet, docked);
+    this.music.configure(prefs, quiet, docked, pauseScore);
     this.volume = prefs.sound && !this.quiet ? Math.pow(prefs.volume / 100, 1.28) : 0;
-    if (!this.volume) this.stop();
-    else if(!floating&&typeof document!=='undefined')loadPaws();
+    // On a muted cold start pointerdown saw the previous preference. Use
+    // this same tap to open the mixer once the saved update is delivered.
+    if(unmuting&&globalThis.navigator?.userActivation?.isActive)this.unlock();
+    if (!this.volume) this.stop(true);
+    else if(!floating&&typeof document!=='undefined'){
+      loadPaws();
+      if(prefs.voice&&prefs.autoVoice)loadDoves();
+    }
     this.levels();
     if(!prefs.ambiance||!prefs.ambianceVolume||this.quiet)this.room.stop();
     if(floating||this.quiet||!prefs.ambiance||!prefs.ambianceVolume)this.leaveGarden(.22);
@@ -98,10 +108,13 @@ export class PetSound {
     if(!prefs.voice||!purr||!this.volume)this.breath.stop();
     if (prefs.voice===false || (!purr && this.clip === 'purr')) this.stopVoice();
     for (const cue of this.cues) {
-      if ((!prefs.chimes && cue.bell) || (prefs.voice === false && cue.clip === 'dove-coo')) this.fadeCue(cue);
+      if ((!prefs.chimes && cue.bell) || ((!prefs.voice||!prefs.autoVoice) && cue.clip === 'dove-coo')) this.fadeCue(cue);
     }
-    if (this.master&&oldLevel!==this.volume)
-      this.master.gain.setTargetAtTime(effectsGain(this.volume), this.ctx.currentTime, docked?.58:.16);
+    if (this.master&&oldLevel!==this.volume){
+      const at=this.ctx.currentTime,gain=this.master.gain;
+      hold(gain,at);
+      gain.linearRampToValueAtTime(effectsGain(this.volume),at+(this.volume?oldLevel?.11:.28:.115));
+    }
 
     // A parked surface stops drawing. Give existing tails and the dock ramp
     // time to finish without keeping an audio output open indefinitely.
@@ -236,19 +249,20 @@ export class PetSound {
     return Math.max(0, Math.min(1, time / 2.63, (this.purrLength - time) / 3.12)) *
       (0.84 - 0.16 * Math.cos(time * 2.14));
   }
-  stop() {
-    this.leaveGarden(.182);
+  stop(silence=false) {
+    this.effectsEpoch++;
+    this.leaveGarden(silence?.11:.182);
     this.worldSounds?.stop();
-    this.breath.stop();
-    this.room.stop();
+    this.breath.stop(silence?.11:undefined);
+    this.room.stop(silence?.11:undefined);
     this.special=null;
     this.motion = null;
-    this.stopVoice();
-    for (const cue of this.cues) this.fadeCue(cue);
+    this.stopVoice(silence);
+    for (const cue of this.cues) this.fadeCue(cue,silence);
   }
-  stopVoice() {
+  stopVoice(silence=false) {
     this.epoch++;
-    const length=this.clip==='purr'?2.76:.28;
+    const length=silence?.11:this.clip==='purr'?2.76:.28;
     this.clip = null;
     if (!this.source) return;
     const t = this.ctx.currentTime;
@@ -257,40 +271,38 @@ export class PetSound {
     this.source.stop(t+length+.02);
     this.source = null;
   }
-  fadeCue(cue) {
+  fadeCue(cue,silence=false) {
     if (!this.cues.delete(cue)) return;
     const t = this.ctx.currentTime;
     hold(cue.gain.gain,t);
-    const length = cue.owner?.kind === 'dove' ? .075 : cue.owner?.visitor ? .55 : .18;
+    const length = cue.owner?.kind === 'dove' ? .075 : silence ? .11 : cue.owner?.visitor ? .55 : .18;
     cue.gain.gain.linearRampToValueAtTime(0,t+length);
     cue.source.stop(t+length+.02);
   }
   async effect(cue, motion, owner=null) {
-    if(!this.detailLevel(cue.clip))return;
+    if(this.sceneQuiet||!this.detailLevel(cue.clip))return;
+    const epoch=this.effectsEpoch;
     if (this.volume&&(this.napping||this.waking))await this.wake();
     if (!this.volume || !this.ctx || this.ctx.state !== 'running') return;
     const data = await this.buffer(cue.clip);
-    if (!data || (owner?owner!==this.special:motion!==this.motion) || !this.volume || this.ctx.state !== 'running') return;
+    if (!data || epoch!==this.effectsEpoch || (owner?owner!==this.special:motion!==this.motion) || !this.volume || this.ctx.state !== 'running') return;
     this.startEffect(cue, data, owner);
   }
   // Ground contacts must not restart the minutes-long voice cooldown,
   // interrupt a chirp or duck the music on every single paw.
   foley(kind,opts) {
-    if(this.floating||!this.volume||this.quiet||this.ctx?.state!=='running'||!this.master)return false;
+    if(this.floating||!this.volume||this.quiet||this.sceneQuiet||this.ctx?.state!=='running'||!this.master)return false;
     if(visitors.has(kind)){
       if(this.sceneMuted||!this.prefs.ambiance||!this.prefs.ambianceVolume)return false;
       this.garden??=new Surroundings(this);
       return this.garden.cue(kind,opts);
     }
+    if(kind==='dove-coo'||kind==='dove-wings')
+      return this.doveCue(kind==='dove-coo'?'coo':'wings',windowDove,opts);
     if(!amount(this.prefs,'effectVolume'))return false;
     if(kind==='bite'||kind==='lap'){
       this.effect({clip:kind==='bite'?'crunch':'lap',level:kind==='bite'?.28:.31,
         rate:(opts?.dog?.96:1.05)+.032*(opts?.beat%3||0)},this.motion);
-      return true;
-    }
-    if(kind==='dove-coo'||kind==='dove-wings'){
-      if(kind==='dove-coo'&&(!this.prefs.voice||!this.prefs.autoVoice))return false;
-      this.doveCue(kind==='dove-coo'?'coo':'wings',windowDove);
       return true;
     }
     try {
@@ -298,20 +310,40 @@ export class PetSound {
       return this.worldSounds.play(kind,opts);
     } catch { return false; }
   }
-  doveCue(kind, owner = null) {
-    if (!this.volume || this.quiet || this.ctx?.state !== 'running') return;
-    if (kind !== 'coo' && kind !== 'wings') return;
-    if (kind === 'coo' && this.prefs.voice === false) return;
-    if (kind === 'wings') {
-      for (const cue of this.cues) if (cue.clip === 'dove-coo') this.fadeCue(cue);
-    }
+  doveCue(kind, owner=null, opts={}) {
+    if (!this.volume || this.quiet || this.sceneMuted || this.ctx?.state !== 'running') return false;
+    if (kind !== 'coo' && kind !== 'wings') return false;
+    if (kind === 'coo' && (!this.prefs.voice||!this.prefs.autoVoice)) return false;
     const clip = 'dove-' + kind;
-    if (!this.cache.has(clip)) {
-      this.cache.set(clip, doveBuffer(this.ctx, kind));
+    if(owner===windowDove){
+      // The world offers a second call after about eleven seconds. Leave
+      // some visits quiet and never replay a missed response on resume.
+      if(kind==='wings')this.sillCall=null;
+      else{
+        const gap=this.ctx.currentTime-this.sillCall;
+        if(this.sillCall!=null&&gap>6&&gap<21&&Math.random()<.43)return false;
+        this.sillCall=this.ctx.currentTime;
+      }
+    }
+    // Cancel a call even when the player has turned wing effects down to zero.
+    for(const cue of this.cues)if(cue.clip==='dove-coo')this.fadeCue(cue);
+    if(!this.detailLevel(clip))return false;
+    const coo=kind==='coo';
+    const take=coo?(this.lastDove===undefined?Math.floor(Math.random()*doveTakes):
+      (this.lastDove+1+Math.floor(Math.random()*(doveTakes-1)))%doveTakes):0;
+    const key=clip+take;
+    if (!this.cache.has(key)) {
+      const data=doveBuffer(this.ctx,kind,take);
+      if(!data)return false;
+      this.cache.set(key,data);
       this.trimCache();
     }
-    this.startEffect({clip, level:kind === 'coo' ? .037 : .155, rate:.986 + Math.random() * .028},
-      this.cache.get(clip), owner);
+    if(coo)this.lastDove=take;
+    const position=dovePosition(opts);
+    const follow=opts.follow||(owner?.obj?.soundPosition?()=>owner.obj.soundPosition:null);
+    this.startEffect({clip,level:coo?.151:.18,rate:coo?1:.976+Math.random()*.048,position,follow},
+      this.cache.get(key),owner);
+    return true;
   }
   detailLevel(clip){
     return amount(this.prefs,voiceDetails.has(clip)?'voiceVolume':'effectVolume');
@@ -327,15 +359,36 @@ export class PetSound {
     gain.gain.value = cue.level*detailGain(cue.clip);
     source.buffer = data;
     source.playbackRate.value = cue.rate;
-    source.connect(gain).connect((voiceDetails.has(cue.clip)?this.voiceBus:this.effectBus)||this.master);
+    let tail=source.connect(gain);
+    if(cue.position){
+      playing.base=gain.gain.value;
+      playing.follow=cue.follow;
+      playing.nextPosition=ctx.currentTime+.065;
+      gain.gain.value=playing.base*cue.position.gain;
+      if(ctx.createBiquadFilter&&(cue.follow||cue.position.cutoff<8500)){
+        const filter=playing.filter=ctx.createBiquadFilter();
+        filter.type='lowpass';
+        filter.frequency.value=cue.position.cutoff;
+        filter.Q.value=-3;
+        tail=tail.connect(filter);
+      }
+      if(ctx.createStereoPanner&&(cue.follow||cue.position.pan)){
+        const pan=playing.pan=ctx.createStereoPanner();
+        pan.pan.value=cue.position.pan;
+        tail=tail.connect(pan);
+      }
+    }
+    tail.connect((voiceDetails.has(cue.clip)?this.voiceBus:this.effectBus)||this.master);
     source.onended = () => {
       this.cues.delete(playing);
       source.disconnect();
       gain.disconnect();
+      playing.filter?.disconnect();
+      playing.pan?.disconnect();
     };
     this.cues.add(playing);
     source.start();
-    this.nextAuto = Date.now() + (180 + Math.random()*240)*1000;
+    if(!cue.position)this.nextAuto = Date.now() + (180 + Math.random()*240)*1000;
   }
   // Register the clip once. Short sounds are attached to visible contacts
   // in sample(), independently of a continuing purr or a spoken reaction.
@@ -345,7 +398,7 @@ export class PetSound {
     if(event.source==='birthday')this.partyUntil=Date.now()+14500;
     this.motion = null;
     for (const cue of this.cues) if(!cue.owner)this.fadeCue(cue);
-    if (!this.volume || (this.ctx?.state !== 'running'&&!this.napping&&!this.waking) || state.preferences?.quiet ||
+    if (!this.volume || night || this.sceneQuiet || (this.ctx?.state !== 'running'&&!this.napping&&!this.waking) || state.preferences?.quiet ||
         event.vitals?.quiet || id === 'sleep' || (state.sleeping && !['pet','pat','wake'].includes(id))) {
       if (id === 'sleep' || event.vitals?.quiet) this.stopVoice();
       return;
@@ -365,6 +418,12 @@ export class PetSound {
   }
   scene(actor,state,opts) {
     const direct=opts.feature?.preview;
+    const quiet=!!(opts.night||state.preferences?.quiet);
+    if(quiet&&!this.sceneQuiet){
+      this.stop(true);
+      this.music.nextCheck=0;
+    }
+    this.sceneQuiet=quiet;
     this.waitForMedia=this.floating&&(opts.playbackPending||opts.listening);
     if(this.napping){
       if(this.quiet||opts.night||state.preferences?.quiet||this.waitForMedia)return;
@@ -384,6 +443,7 @@ export class PetSound {
     const silent=this.quiet||!this.volume||opts.night||state.preferences?.quiet||this.ctx?.state!=='running';
     this.sceneMuted=silent;
     if(silent){this.worldSounds?.stop();this.leaveGarden(.182);}
+    else for(const cue of this.cues)if(cue.follow)followDove(cue,this.ctx.currentTime);
     const dream=actor.dream;
     const dog=!voices[state.pet.breed]?.purr;
     const v=this.prefs;
@@ -419,13 +479,17 @@ export class PetSound {
       if (feature.kind === 'dove') {
         const takeoff = feature.obj.takeoff;
         const flying = opts.elapsed >= takeoff;
-        const kind = flying ? 'wings' : 'coo';
-        const age = opts.elapsed - (flying ? takeoff : 2.15);
         // Keep this per visit even if the mixer is briefly muted and resumed.
-        const last = this.dovePlayed.get(feature);
-        if (age >= 0 && age < .35 && last !== kind && last !== 'wings') {
-          this.dovePlayed.set(feature, kind);
-          this.doveCue(kind, feature);
+        let visit=this.dovePlayed.get(feature);
+        if(!visit){
+          visit={reply:Math.random()<.43?5.02+Math.random()*.46:Infinity};
+          this.dovePlayed.set(feature,visit);
+        }
+        const phase=flying?'wings':opts.elapsed>=visit.reply?'reply':'coo';
+        const at=flying?takeoff:phase==='reply'?visit.reply:2.17;
+        if(opts.elapsed>=at&&opts.elapsed-at<.35&&!visit[phase+'Played']&&!visit.wingsPlayed){
+          visit[phase+'Played']=true;
+          this.doveCue(flying?'wings':'coo',feature,feature.obj.soundPosition);
         }
         return;
       }
@@ -472,7 +536,7 @@ export class PetSound {
     const id = event.actionId, user = event.directed || ['ui','command','preview'].includes(event.source);
     if (this.breath.clip && ['purr','pet','pat'].includes(id))return id==='purr';
     const dormant=this.napping||this.waking;
-    if(!this.volume||!this.ctx||(!dormant&&this.ctx.state!=='running')||!state?.pet)return false;
+    if(!this.volume||this.sceneQuiet||!this.ctx||(!dormant&&this.ctx.state!=='running')||!state?.pet)return false;
     if(!user&&this.waitForMedia)return false;
     if (!opts.preview && (state?.preferences?.quiet || event.vitals?.quiet || opts.busy)) return false;
     if (this.clip === 'purr' && ['pat','pet','nuzzle'].includes(id) && !opts.preview &&

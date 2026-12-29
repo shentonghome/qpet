@@ -59,7 +59,11 @@ public final class CompanionSignals extends AccessibilityService {
         return super.onUnbind(i);
     }
     @Override public void onDestroy(){
-        if(connected==this)connected=null;
+        if(connected==this){
+            connected=null;
+            mask=0;
+            PetSession.get(this).refresh();
+        }
         super.onDestroy();
     }
     @Override public void onInterrupt(){}

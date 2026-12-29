@@ -60,7 +60,7 @@
       }
     }
     activate(s) {
-      homes.select(this.config,s.pet.breed);
+      homes.select(this.config,s.pet.breed,this.state?.pet?.breed,this.now());
       this.state=s;
       this.revision=(this.revision||0)+1;
       this.moment=null;
@@ -95,7 +95,11 @@
     progress() { return keeper.summary(this.keeper,this.now()); }
     credit(id,now=this.now()) {
       const receipt=keeper.reward(this.keeper,id,now);
-      if(receipt)this.publish('progress',receipt);
+      if(receipt){
+        keeper.offer(this.keeper,this.state,receipt.key,now,seasons.calendar(this.config,now).season,
+          this.config.experience.souvenirs);
+        this.publish('progress',receipt);
+      }
     }
     adoptSlot(info) {
       if(!this.state)return false;
@@ -121,20 +125,34 @@
       if (changed) {
         const slot=this.otherPets[breed];
         if(!slot)return false;
-        this.otherPets[this.state.pet.breed]={pausedAt:now,petState:this.state};
-        delete this.otherPets[breed];
-        const s=core.sanitizeState(slot.petState);
+        const messages=[];
+        const draft=Object.assign(Object.create(LocalSession.prototype),this,{
+          config:{...this.config,household:copy(this.config.household)},
+          otherPets:{...this.otherPets,[this.state.pet.breed]:{pausedAt:now,petState:copy(this.state)}},
+          publish:(...args)=>messages.push(args)
+        });
+        delete draft.otherPets[breed];
+        delete draft.otherPets[this.state.pet.breed].petState.ownerDay;
+        const s=core.sanitizeState(copy(slot.petState));
         core.resumeCare(s,slot.pausedAt,now);
-        this.activate(s);
+        draft.activate(s);
+        s.pet.name=cleanName(info?.name,s.pet.name);
+        s.ownerDay=ownerDay;
+        core.personalize(s,info||{});
+        if(!draft.persist(true))return false;
+        delete draft.publish;
+        Object.assign(this,draft);
+        for(const args of messages)this.publish(...args);
+      }else{
+        this.state.pet.name=cleanName(info?.name,this.state.pet.name);
+        core.personalize(this.state,info||{});
       }
-      this.state.pet.name=cleanName(info?.name,this.state.pet.name);
-      this.state.ownerDay=ownerDay;
-      core.personalize(this.state,info || {});
       for(const slot of Object.values(this.otherPets)) delete slot.petState.ownerDay;
       const tools=core.toolsForBreed(breed);
       this.publish('config');
       this.publish('reset',copy({state:this.state,keeper:this.progress(),tools,changed,reset}));
-      this.broadcast();
+      if(changed)this.publish('state',copy(this.state));
+      else this.broadcast();
       return copy(this.state);
     }
     companions() {
@@ -241,9 +259,9 @@
     // Arrival is conditional. A newly touched or sleeping pet, another
     // companion or an expired plan must not resume an old gesture on landing.
     travel(plan,source){
-      if(!plan.destination||!this.home?.available()||!this.state||this.state.sleeping||this.state.sick)return false;
+      if(!(plan.destination||plan.friend)||!this.home?.available()||!this.state||this.state.sleeping||this.state.sick)return false;
       const revision=this.revision;
-      return this.home.visit(plan.destination,()=>{
+      const land=()=>{
         if(revision!==this.revision||!this.model?.status.ready||this.home?.inRoom===false||this.state.sleeping||this.state.sick||
           plan.windowEnd<this.now()||platform.night(this.config.experience,this.now())||this.state.preferences?.quiet)return null;
         this.queue=plan.steps.map(step=>({...step,brain:plan}));
@@ -253,7 +271,10 @@
         if(acted&&item)this.notePlace(item,this.active?.action);
         this.broadcast();
         return acted;
-      });
+      };
+      if(plan.friend)return sceneMind.company(this.surroundings()).some(g=>g.breed===plan.friend)
+        &&!!this.home.visitFriend?.(plan.friend,land);
+      return this.home.visit(plan.destination,land);
     }
     saveConfig(patch) {
       if(patch?.weather) this.weather=null;
@@ -392,7 +413,8 @@
     }
     startToy(id) {
       const item=this.config.habitat.items.find(f=>f.id===id);
-      if(!item||habitat.catalog[item.type].use!=='ball'||!this.home?.inRoom)return false;
+      if(!item||(habitat.catalog[item.type].use!=='ball'&&item.type!=='basket')||!this.home?.inRoom||
+        this.state.sleeping||this.state.sick||this.state.doze||this.state.stats.energy<16)return false;
       this.revision++;
       const now=this.now(), s=this.state;
       core.mind.resolveOffer(s,now,'play');
@@ -477,7 +499,7 @@
             this.broadcast();
             return {reply,action:'walk',notice:!!reply,state:s};
           }
-          this.queue=plan.destination?[{action:'look',seconds:3}]:
+          this.queue=plan.destination||plan.friend?[{action:'look',seconds:3}]:
             plan.steps.map(step=>({...step,brain:plan}));
           if(this.queue.length)this.queue[0].say=reply;
           const acted=this.performNext(this.now(),'chat');
@@ -589,26 +611,31 @@
       if(!link?.available(kind)||platform.night(this.config.experience,now)||
         s.preferences?.quiet||this.pausedMind)return;
       const sleep=kind==='sleep';
-      if(sleep&&(!link.config.sleepAutonomyMinutes||now-s.sleepSince<link.config.sleepAutonomyMinutes*60000||
-          core.mind.senses(s,now).depth>=.75))return;
+      const ticket=sleep&&memory.beginReview(s,now,link.config.sleepAutonomyMinutes,link.config.llm.contextSize);
+      if(sleep&&!ticket)return;
       const version=this.revision,generation=link.generation;
       const pending=sleep?null:core.pendingOccasion(s,now);
-      const context={phase:this.presence.phase,occasion:!!pending,home:sleep?undefined:this.surroundings()};
-      link.think(kind,s,'',sleep?'':this.takeMoment(now),context).then(plan=>{
+      const note=this.homeOpen&&!sleep&&!pending&&this.presence.surprisesReady&&keeper.letterTurn(this.keeper,s,now,this.config.experience);
+      const context={phase:this.presence.phase,occasion:!!pending,home:sleep||note?undefined:this.surroundings(),ticket,letter:note?.messages};
+      link.think(kind,s,'',sleep||note?'':this.takeMoment(now),context).then(plan=>{
         if(!plan||link!==this.model||link.generation!==generation||this.revision!==version||
            this.pausedMind||this.docked||s.sleeping!==sleep||(!sleep&&this.active?.directed)||
-           (!sleep&&sceneMind.changed(context.home,this.surroundings(),plan.destination))||
+           (!sleep&&!note&&sceneMind.changed(context.home,this.surroundings(),plan.destination))||
            platform.night(this.config.experience,this.now())||s.preferences?.quiet)return;
         const received=this.now();
+        if(note){
+          if(this.homeOpen&&s===this.state&&keeper.finishLetter(this.keeper,s,received,this.config.experience,note,plan.letter))this.persist();
+          return;
+        }
         if(pending&&plan.occasionTiming&&core.mind.day(now)===core.mind.day(received)&&
             core.pendingOccasion(s,received)?.id===pending.id)
           this.gifts.suggest(s,received,pending,plan.occasionTiming);
         if(sleep){
-          if(plan.dream)this.publish('ui',{type:'dream'});
+          if(s===this.state)memory.applyReview(s,ticket,plan,received,()=>this.persist(true));
         }else if(this.travel(plan,'llm')){
           this.queue=[];
           return;
-        }else if(plan.destination){
+        }else if(plan.destination||plan.friend){
           // The object disappeared or is now unreachable. Don't perform
           // a destination-specific routine on the spot.
           this.queue=[{action:'sit',mode:'hold',seconds:8,autoQuiet:true}];
@@ -644,6 +671,7 @@
       const visible=input.visible!==false&&!input.locked;
       const presence=this.updatePresence(input);
       const ownerActive=input.ownerActive!==false&&visible&&(docked||!presence.away);
+      this.homeOpen=!docked&&!floating&&ownerActive&&input.homeOpen!==false;
       if((docked||!visible)&&!this.suspended)this.invalidateMind();
       this.suspended=docked||!visible;
       this.pausedMind=this.suspended||busy||!ownerActive;
@@ -658,6 +686,7 @@
         this.checkBreak(now,false);
         return;
       }
+      if(this.homeOpen&&keeper.meet(this.keeper,s,now))this.persist();
       if (now-this.lastDecay>=10000 || now<this.lastDecay) {
         const sleeping=s.sleeping,sick=s.sick,mess=s.poop?.has;
         s.roomC=this.room();
@@ -708,6 +737,15 @@
       if(presence.surprisesReady&&!s.pendingOffer&&!this.queue.some(step=>step.brain&&!step.autoQuiet)&&
           (now>=this.nextAction||settled)&&!platform.night(this.config.experience,now)){
         const pending=core.pendingOccasion(s,now);
+        if(this.homeOpen&&!pending&&!s.intent&&!this.model?.status?.busy&&!core.mind.senses(s,now).quiet){
+          const souvenir=keeper.deliver(this.keeper,s,now,this.config.experience.souvenirs,()=>this.persist(true));
+          if(souvenir){
+            this.publish('progress',{progress:this.progress(),souvenir,
+              breed:s.pet.breed,season:this.keeper.album.gifts.at(-1).season});
+            this.lastNudge=now;
+            return;
+          }
+        }
         if(this.gifts.ready(s,now,pending)){
           const greeting=core.celebrate(s,now);
           if(greeting){

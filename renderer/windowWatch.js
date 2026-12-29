@@ -87,8 +87,12 @@ export function doveVisit(layer,side,pounce=true) {
       // Normalized coordinates are relative to the shorter canvas edge.
       const unit=Math.min(1,aspect);
       bird.group.localToWorld(center.set(-.072,.418-.165*peck,0));
+      const distance=center.distanceTo(camera.position)/scale;
       wing.setFromMatrixColumn(camera.matrixWorld,0).multiplyScalar(.5*scale*birdSize).add(center).project(camera);
       center.project(camera);
+      const position=this.soundPosition??={};
+      position.pan=center.x;
+      position.distance=distance;
       const bx=center.x*aspect/unit,by=center.y/unit;
       const r=clamp(Math.abs(wing.x-center.x)*aspect/unit,.16,.386);
       this.targets=phase==='watch'&&dt<-.66?[{x:bx,y:by,r}]:[];

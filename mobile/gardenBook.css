@@ -14,6 +14,31 @@
   font:inherit;text-align:left;overscroll-behavior:contain;
 }
 #gardenBook::backdrop{background:#422d2047}
+#gardenBook .gb-garden-links{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+#room #gardenBook .gb-garden-links :is(button.gb-action,button.gb-chip){min-height:46px;padding:5px;flex:1 1 24%;width:auto;margin:0;font-size:12px;gap:4px}
+#gardenBook .gb-garden-links .gb-picture{width:25px}
+#room #gardenBook .gb-garden-links.gb-stems button.gb-chip{flex-direction:column;flex:1 0 83px;hyphens:auto}
+#gardenBook .gb-uses{
+  display:flex;align-items:stretch;overflow:auto;gap:7px;max-width:100%;margin:7px auto 10px;padding:1px 1px 6px;
+  scrollbar-width:thin;scrollbar-color:#c39764 transparent;overscroll-behavior-x:contain;
+}
+#room #gardenBook .gb-uses button{
+  display:flex;flex:0 0 92px;min-height:66px;flex-direction:column;align-items:center;justify-content:center;
+  touch-action:pan-x pan-y;padding:5px;text-align:center;margin:0;font-size:12px;gap:3px;line-height:1.2;
+}
+#room #gardenBook .gb-uses button .gb-picture{width:32px}
+#room #gardenBook .gb-uses small{font-size:10px;line-height:1.25}
+#room #gardenBook .gb-uses img{width:37px;height:37px;object-fit:contain}
+#room #gardenBook .gb-friends button .gb-picture{position:absolute;top:3px;right:6px;width:18px}
+#gardenBook .gb-explain{font-size:13px;text-align:center;line-height:1.5;color:#72412a;overflow-wrap:anywhere}
+#gardenBook .gb-letter{
+  padding:12px 14px;margin-top:10px;background:linear-gradient(137deg,#fffce6,#ffebc6);
+  border:1px dashed #cd905a;border-radius:12px;box-shadow:0 2px 3px #885f3112;line-height:1.5;font-size:14px;
+}
+#gardenBook .gb-letter p{margin:6px 0;color:#79452c}
+#gardenBook .gb-letter .gb-picture{float:right;width:41px}
+#gardenBook .gb-dried .gb-picture{filter:sepia(.7) saturate(.7)}
+#room #gardenBook button.gb-seed.gb-dried{background:#f0dcb7}
 #gardenBook[open]{display:flex;flex-direction:column}
 #gardenBook:not([open]){display:none}
 #room:has(#gardenBook[open]) :is(.room-top,.room-rail,.room-games,.room-actions){visibility:hidden}
@@ -271,4 +296,11 @@
 }
 @media(prefers-reduced-motion:reduce){
   #room #gardenBook button{transition:none}
+}
+@media(min-aspect-ratio:59/50) and (max-width:940px), (max-width:445px){
+  #room #gardenBook .gb-tab,#room #gardenBook .gb-tab[aria-pressed=true]{
+    flex-direction:column;gap:0;font-size:11px;min-height:43px;padding:2px 1px;hyphens:auto;
+  }
+  #gardenBook .gb-tab .gb-picture{width:22px}
+  #room #gardenBook .gb-garden-links button.gb-action{flex-direction:column;font-size:11px;gap:1px}
 }

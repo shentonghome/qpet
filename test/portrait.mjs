@@ -5,9 +5,14 @@ import {FrameBudget,SurfaceFrames,styleFor,foregroundRate,overlayRatio,overlayCa
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
 import {PortraitLens,portraitSamples} from '../renderer/portraitLens.js';
+import {firmament,lighting} from '../mobile/daySky.js';
 import * as T from '../renderer/three.js';
 
 const upgrade=platform.preferences({quality:'fine'});
+for(const condition of ['无雨','无雪','no rain','no snow'])assert.equal(daylight(condition,12).wet,false);
+assert(daylight('sleet',12).snow&&daylight('showers',12).rain);
+assert.equal(daylight({condition:'rain',rainRate:0},12).wet,false);
+assert(daylight({condition:'clear',snowRate:1},12).snow);
 assert.equal(upgrade.worldQuality,'fine');
 assert.equal(upgrade.floatingQuality,'fine');
 const prefs=platform.preferences(upgrade,{quality:'battery',worldQuality:'ultra',floatingQuality:'auto'});
@@ -162,6 +167,53 @@ assert.equal(portraitSamples([4,2],2560,1600,false,false),0);
     }
   }
   lens.dispose();
+}
+
+// The optical centre must be projected from the moving key light even
+// after a view change. A previous sunny frame cannot leak into rain, night,
+// the back of the camera, an ordinary portrait, or an Android overlay.
+{
+  const gl={getInternalformatParameter:()=>[4,2]};
+  const size=new T.Vector2();
+  const renderer={capabilities:{isWebGL2:true},extensions:{has:()=>true},getContext:()=>gl,
+    getRenderTarget:()=>null,getDrawingBufferSize:v=>v.copy(size),setRenderTarget(){},render(){}};
+  const lens=new PortraitLens(renderer);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.05,120);
+  const house={sunlight:{capture(){}},glass:[],dome:{visible:true},scale:1,range:3};
+  const face=(day,away=false)=>{
+    camera.lookAt(new T.Vector3(day.key,day.height,-1.08).multiplyScalar(away?-1:1));
+    camera.updateMatrixWorld();
+  };
+  const draw=(day,room=house,quality='fine')=>{
+    house.day=day;
+    lens.draw(scene,camera,{room,mobile:true,quality});
+    return lens.out.material.uniforms.solar.value;
+  };
+  for(const [w,h] of [[390,844],[844,390],[1348,944]]){
+    size.set(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();
+    for(const hour of [6.3,10,12,14.75,18.25]){
+      const clear=lighting(null,{condition:'晴',cloud:8},hour,.016);
+      face(clear);
+      const p=draw(clear,house,'auto');
+      assert(Math.abs(p.x-.5)+Math.abs(p.y-.5)<1e-6&&p.z>.99&&p.w>2);
+      face(clear,true);assert.equal(draw(clear).z,0);
+      face(clear);assert(draw(clear).z>.99);
+      assert.equal(draw(clear,null).z,0);
+      for(const weather of [{cloud:98},{rainRate:3},{snowRate:.3},{isDay:false}]){
+        const cloudy=lighting(null,weather,hour,.016);
+        face(cloudy);assert.equal(draw(cloudy).z,0);
+      }
+    }
+  }
+  lens.draw(scene,camera,{room:house,quality:'battery'});assert.equal(lens.frame,null);
+  lens.draw(scene,camera,{quality:'ultra',mobile:true,floating:true});assert.equal(lens.frame,null);
+  lens.dispose();
+  const dome=firmament({}),wash=dome.material.uniforms.clouds.value;
+  assert(wash.image.data.byteLength<=128*1024);
+  let released=0;
+  wash.addEventListener('dispose',()=>released++);
+  dome.geometry.dispose();
+  assert.equal(released,1);
 }
 
 globalThis.QPetHabitat=H;

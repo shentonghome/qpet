@@ -20,4 +20,12 @@
     <string name="float_retry">お部屋で再試行</string>
     <string name="backup_done">バックアップを保存し、内容を確認しました。大切に保管してください。</string>
     <string name="backup_error">ファイルの読み書き、または確認ができません。端末内のバックアップか、別の保存先を選んでください。</string>
+    <string name="update_channel">更新をダウンロード</string>
+    <string name="update_ready">更新を検証しました。タップして表示</string>
+    <string name="update_failed">ダウンロード中断。タップして詳細を表示</string>
+    <string name="update_paused">ダウンロードを一時停止しました</string>
+    <string name="update_check">ファイルを確認中…</string>
+    <string name="update_pause">一時停止</string>
+    <string name="update_resume">再開</string>
+    <string name="update_cancel">キャンセル</string>
 </resources>

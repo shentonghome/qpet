@@ -1,4 +1,17 @@
 QPetLocale.register(`
+注册或登录|Sign in or join|登録・ログイン|가입 또는 로그인|Entrar o registrarse|Connexion ou inscription
+本机推荐|Tested here|この端末で推奨|이 기기에서 추천|Probado aquí|Testé ici
+中文纠正和动作测试通过，响应及时。|Quick response and correct Chinese name and action.|中国語の呼び名の訂正と動作にすばやく正答しました。|중국어 호칭 정정과 동작에 빠르게 응답했어요.|Nombre corregido y acción correctos en chino, con respuesta rápida.|Correction du nom et action réussies en chinois, avec une réponse rapide.
+已连接，称呼纠正或动作测试未通过。|Connected. The name or action was incorrect.|接続済み。呼び名か動作のテストに失敗しました。|연결되었지만 호칭 또는 동작이 정확하지 않았어요.|Conexión correcta. Falló el nombre o la acción.|Connexion réussie. Le nom ou le geste était incorrect.
+请先确认所在地区支持 xAI API，再登录控制台创建密钥并查看计费。|Check xAI API availability in your region before creating a key and reviewing billing in the console.|xAI API の提供地域を確認し、コンソールでキーを作成して料金をご確認ください。|해당 지역의 xAI API 지원 여부를 확인한 뒤 콘솔에서 키를 만들고 요금을 확인하세요.|Comprueba la disponibilidad de la API de xAI en tu región y revisa los precios al crear la clave en la consola.|Vérifie la disponibilité de l’API xAI dans ta région avant de créer une clé et de consulter les tarifs.
+反复提到|Mentioned often|よく出る話題|자주 언급됨|Tema frecuente|Sujet récurrent
+睡眠整理|Sleep review|睡眠中の整理|자는 동안 정리|Repaso al dormir|Bilan pendant le sommeil
+睡眠整理间隔（分钟）|Sleep review interval (min)|睡眠中の整理間隔（分）|수면 중 정리 간격(분)|Intervalo de repaso (min)|Intervalle du bilan (min)
+清醒时随互动调整频率。睡稳后有足够新经历才整理，每次睡眠至多一次。最短间隔 15 分钟，填 0 关闭。|When awake, the pace follows your interactions. New memories are reviewed at most once per sleep, at least 15 minutes apart. Set 0 to turn reviews off.|起きている間は交流に合わせて調整。十分な新しい記憶がある時だけ、睡眠ごとに最大1回整理します。最短15分、0でオフ。|깨어 있을 때는 상호작용에 맞춰요. 새 기억이 충분하면 한 번 잠들 때 최대 한 번 정리해요. 최소 15분, 0은 끄기예요.|Al despertar, el ritmo se adapta al juego. Solo se repasan recuerdos nuevos, una vez por sueño como máximo. Mínimo 15 minutos. Usa 0 para desactivar.|Le rythme suit vos interactions. Les souvenirs nouveaux sont triés une fois par sommeil au maximum, à 15 minutes d’intervalle au moins. Mets 0 pour désactiver.
+模型容量|Model capacity|モデルの容量|모델 용량|Capacidad del modelo|Capacité du modèle
+未确认|Unverified|未確認|미확인|Sin confirmar|Non confirmée
+本次输入 / 本地上限|Last input / local limit|直近の入力 / 端末の上限|최근 입력 / 설정 한도|Última entrada / límite local|Dernière entrée / limite locale
+缺少缓存数据 {0} 次|{0} without cache data|キャッシュ情報なし {0} 回|캐시 정보 없음 {0}회|{0} sin datos de caché|{0} sans données de cache
 体态|Build|体つき|체형|Complexión|Silhouette
 轻盈|Lean|すらり|날씬해요|Ligera|Fine
 匀称|Balanced|ほどよい|균형 잡혀요|Equilibrada|Équilibrée
@@ -57,6 +70,25 @@ QPetLocale.register(`
 选择模型|Choose model|モデルを選択|모델 선택|Elegir modelo|Choisir un modèle
 上一步|Back|戻る|이전|Atrás|Retour
 智谱开放平台|Zhipu AI|智譜 AI|Zhipu AI|Zhipu AI|Zhipu AI
+获取密钥|Get a key|キーを取得|키 받기|Obtener clave|Obtenir une clé
+官方指引|Official guide|公式ガイド|공식 가이드|Guía oficial|Guide officiel
+复制地址|Copy URL|URL をコピー|주소 복사|Copiar URL|Copier l’adresse
+硅基流动|SiliconFlow|SiliconFlow|SiliconFlow|SiliconFlow|SiliconFlow
+豆包 · 火山方舟|Doubao · Ark|Doubao · Ark|Doubao · Ark|Doubao · Ark|Doubao · Ark
+查看额度|View quota|利用枠を確認|한도 확인|Ver cuota|Voir le quota
+先登录火山方舟查看额度。符合条件的新用户可先开启「安心体验模式」，再创建方舟密钥。|Sign in to Volcengine Ark to check your quota. Eligible new users can enable free-only mode before creating an Ark key.|火山方舟で利用枠を確認してください。対象の新規ユーザーは無料枠限定モードを有効にしてからキーを作成できます。|Volcengine Ark에 로그인해 한도를 확인하세요. 대상 신규 사용자는 무료 체험 전용 모드를 먼저 켜고 키를 만들 수 있어요.|Consulta tu cuota en Volcengine Ark. Si cumples los requisitos, activa el modo de solo prueba gratuita antes de crear la clave.|Vérifiez votre quota sur Volcengine Ark. Si vous êtes éligible, activez le mode gratuit uniquement avant de créer la clé.
+推理额度按模型计算。安心体验模式下用完即停，已开通付费服务的账号可能产生费用。|Each model has its own quota. Free-only mode stops at the limit. Accounts with paid services may be charged.|利用枠はモデルごとに異なります。無料枠限定モードでは上限で停止し、有料サービスを利用中の場合は料金が発生することがあります。|모델마다 한도가 달라요. 무료 전용 모드에서는 한도 소진 시 중단되며 유료 계정에는 요금이 부과될 수 있어요.|Cada modelo tiene su cuota. El modo gratuito se detiene al agotarla. Las cuentas con servicios de pago pueden recibir cargos.|Chaque modèle a son quota. Le mode gratuit s’arrête quand le quota est épuisé. Des frais sont possibles avec les services payants.
+魔搭社区|ModelScope|ModelScope|ModelScope|ModelScope|ModelScope
+阿里云百炼|Alibaba Cloud Model Studio|Alibaba Cloud Model Studio|Alibaba Cloud Model Studio|Alibaba Cloud Model Studio|Alibaba Cloud Model Studio
+每日体验额度|Daily trial credits|毎日のお試し枠|일일 체험 한도|Prueba diaria|Crédits quotidiens
+新人试用|New user trial|初回お試し|신규 체험|Prueba inicial|Essai de bienvenue
+登录后创建「标准 API Key」。编程套餐的密钥不能用于此接口。|Sign in and create a standard API key. Coding Plan keys won’t work here.|ログインして標準 API キーを作成してください。Coding Plan のキーは使えません。|로그인 후 표준 API 키를 만드세요. Coding Plan 키는 사용할 수 없어요.|Inicia sesión y crea una clave API estándar. Las claves de Coding Plan no sirven aquí.|Après connexion, créez une clé API standard. Les clés Coding Plan ne fonctionnent pas ici.
+登录中国站并完成实名认证，即可使用免费模型。带 Pro/ 前缀的版本另行计费。|Verify your identity on the China site for free models. Pro/ versions are billed separately.|中国サイトで本人確認をすると無料モデルを利用できます。Pro/ 版は有料です。|중국 사이트에서 본인 확인 후 무료 모델을 이용하세요. Pro/ 버전은 유료예요.|Verifica tu identidad en la web china. Las versiones Pro/ son de pago.|Vérifiez votre identité sur le site chinois pour les modèles gratuits. Les versions Pro/ sont payantes.
+绑定已实名的阿里云账号，每日登录领取魔粒。用魔搭访问令牌试用，额度和可用模型会变动。|Link a verified Alibaba Cloud account and sign in daily for credits. Use a ModelScope access token. Models and limits may change.|本人確認済みの Alibaba Cloud アカウントと連携し、毎日ログインしてポイントを取得。ModelScope のトークンを使用します。対象モデルや上限は変動します。|인증된 Alibaba Cloud 계정을 연결하고 매일 로그인해 크레딧을 받으세요. ModelScope 토큰을 사용하며 모델과 한도는 바뀔 수 있어요.|Vincula una cuenta verificada de Alibaba Cloud e inicia sesión a diario para obtener créditos. Usa un token de ModelScope. Los modelos y límites varían.|Associez un compte Alibaba Cloud vérifié et connectez-vous chaque jour pour obtenir des crédits. Utilisez un jeton ModelScope. Modèles et plafonds variables.
+测试和自主陪伴都会消耗魔粒，请先查看今日余量。|Tests and autonomous actions use credits. Check today’s balance first.|テストと自発行動でポイントを消費します。今日の残高をご確認ください。|테스트와 자율 행동은 크레딧을 사용해요. 오늘의 잔액을 확인하세요.|Las pruebas y acciones autónomas consumen créditos. Revisa el saldo de hoy.|Les tests et actions autonomes consomment des crédits. Vérifiez le solde du jour.
+使用北京地域密钥。新用户实名开通后可查看试用额度，建议先开启「免费额度用完即停」。|Use a Beijing region key. New users can verify their identity to check trial credits. Enable “Stop when free quota runs out” first.|北京リージョンのキーを使用。新規登録と本人確認後、無料枠を確認し、使い切ったら停止する設定を有効にしてください。|베이징 리전 키를 사용하세요. 신규 사용자는 실명 인증 후 체험 한도를 확인하고 무료 한도 소진 시 중단을 켜세요.|Usa una clave de Pekín. Tras verificar tu identidad, comprueba la cuota inicial y activa la parada al agotarla.|Utilisez une clé de Pékin. Après vérification, consultez votre quota de bienvenue et activez l’arrêt à épuisement du quota.
+请先确认该模型有剩余额度。未开启「用完即停」时，超额或到期后会按量计费。|Check this model’s remaining credits. Without automatic stop, use is billed after credits run out or expire.|このモデルの残り枠を確認してください。自動停止しないと、上限到達後や期限切れ後は従量課金になります。|모델의 잔여 한도를 확인하세요. 자동 중단을 켜지 않으면 소진 또는 만료 후 요금이 부과돼요.|Revisa el saldo del modelo. Sin parada automática, se cobra el uso cuando se agota o caduca la cuota.|Vérifiez le quota du modèle. Sans arrêt automatique, l’utilisation devient payante à son épuisement ou à son expiration.
+登录 MiniMax 中国站，在「接口密钥」中创建按量付费密钥。|Sign in to MiniMax China and create a pay-as-you-go API key.|MiniMax 中国サイトで従量課金用の API キーを作成してください。|MiniMax 중국 사이트에서 사용량 기반 API 키를 만드세요.|En MiniMax China, crea una clave API de pago por uso.|Créez une clé API facturée à l’usage sur MiniMax Chine.
 有免费模型|Free options|無料モデルあり|무료 모델 제공|Modelos gratis|Modèles gratuits
 按量计费|Pay per use|従量課金|사용량별 과금|Pago por uso|À l’usage
 免费路由|Free route|無料ルート|무료 경로|Ruta gratuita|Routage gratuit

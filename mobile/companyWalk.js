@@ -239,6 +239,25 @@ export class CompanyWalk{
       const obstacle=other.airborne?other.sequence[0].to:at;
       const distance=H.gap(w.at,obstacle);
       if(distance>gap+(leap?d:1.16)||miss(w.at,step.to,obstacle,gap))continue;
+      // A group photo only asks for a place beside the host. They can
+      // settle on our approach after we planned it. Stay on this actual
+      // contact rather than repeatedly edging towards an occupied bend.
+      if(!leap&&m?.wish==='here'&&other===h.walk&&!other.moving&&!h.calls.pending&&
+          !w.perch&&!w.at.stair&&same(w.at,at)&&distance>=gap&&distance<=1.12&&
+          H.gap(m.stimulus,at)<.45&&w.space.clear(w.at,at)){
+        w.interrupt();
+        m.docked='here';m.target=null;m.stalled=0;m.due=h.age;
+        return false;
+      }
+      // The runner is deliberately in front of the chasing pet. Ease up
+      // behind it instead of detouring around its last known position.
+      const tag=this.meeting;
+      if(!leap&&tag?.kind==='tag'&&tag.it.walk===w&&tag.runner.walk===other){
+        const room=distance-gap-.046;
+        if(room<dt*2.7){w.speed=0;return false;}
+        w.speed=Math.min(w.speed,room/.41);
+        continue;
+      }
       const priority=other!==h.walk&&(!m||this.others.indexOf(m)<this.others.findIndex(v=>v.walk===other));
       if(!(w.avoidUntil>h.age)){
         w.avoidUntil=h.age+.51;

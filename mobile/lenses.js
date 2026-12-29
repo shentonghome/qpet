@@ -1,6 +1,7 @@
 import * as T from '../renderer/three.js';
-import {Airspace,Glider,clamp,wrap,distance} from './flight.js';
+import {Airspace,Glider,clamp,wrap,distance,paperNose,paperTips} from './flight.js';
 import {floorLift} from './floorContact.js';
+import {WingWake} from './wingWake.js';
 
 const H=globalThis.QPetHabitat;
 const at=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
@@ -24,10 +25,10 @@ export function fold(style='classic'){
     points.push(...a,...b,...c);
     for(let i=0;i<3;i++)colours.push(colour.r,colour.g,colour.b);
   };
-  const nose=[0,.007,.276],back=[0,-.069,-.134];
+  const nose=paperNose,back=[0,-.069,-.134];
   const along=(a,b,u)=>a.map((v,i)=>v+(b[i]-v)*u);
   for(const s of [-1,1]){
-    const edge=[s*.197,.043,-.207],crease=[s*.033,0,-.167],lip=[s*.156,.024,-.198];
+    const edge=paperTips[s<0?0:1],crease=[s*.033,0,-.167],lip=[s*.156,.024,-.198];
     face(nose,back,crease,s<0?edgeColor:ink);
     face(nose,crease,lip,s<0?left:right);
     face(nose,edge,lip,edgeColor);
@@ -70,7 +71,29 @@ export class Lenses{
     paper.setAttribute('aria-label','换张折纸');paper.title='换张折纸';
     paper.innerHTML='<svg width="26" height="26" viewBox="0 0 28 28" fill="var(--tint)" stroke="#704534" stroke-width="1.5" stroke-linejoin="round"><path d="M4 9 24 4l-6 20-5-7-4 4V13ZM9 13 24 4 13 17"/></svg>';
     paper.onclick=()=>this.switchPaper();
-    stage.append(paper);
+    const invert=this.invert=document.createElement('button');
+    invert.id='pitchSwitch';invert.type='button';invert.textContent='反转俯仰';
+    this.reverse=false;
+    try{this.reverse=localStorage.getItem('qpet.flight.reverse')==='1';}catch{}
+    invert.setAttribute('aria-pressed',String(this.reverse));
+    const reversePitch=()=>{
+      this.reverse=!this.reverse;
+      invert.setAttribute('aria-pressed',String(this.reverse));
+      try{localStorage.setItem('qpet.flight.reverse',this.reverse?'1':'0');}catch{}
+      this.hint(this.reverse?'上推爬升 · 下拉俯冲':'上推俯冲 · 下拉爬升');
+    };
+    // Chrome does not synthesize a click for a second touch while the
+    // primary thumb is flying. Honor a release inside the button once.
+    let secondary=null;
+    invert.onpointerdown=e=>{secondary=e.pointerType==='touch'&&!e.isPrimary?e.pointerId:null;};
+    invert.onpointerup=e=>{
+      if(e.pointerId===secondary&&document.elementFromPoint(e.clientX,e.clientY)===invert)reversePitch();
+    };
+    invert.onclick=e=>{if(e.pointerId!==secondary)reversePitch();};
+    const steer=this.steer=document.createElement('div');
+    steer.id='flightPad';steer.hidden=true;steer.setAttribute('aria-hidden','true');
+    steer.innerHTML='<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M44 14 50 8 56 14 M44 86 50 92 56 86 M14 44 8 50 14 56 M86 44 92 50 86 56"/></svg><i></i>';
+    stage.append(paper,invert,steer);
     stage.querySelector('#leaveView').onclick=()=>this.exit();
     this.action.onclick=()=>this.assist();
     this.eye=at();this.aim=at();this.bearing=at();this.look={};this.joy={};
@@ -84,10 +107,19 @@ export class Lenses{
     el.onpointerdown=e=>{
       if(e.target.closest('button')||e.button!==0)return;
       const mobile=e.pointerType!=='mouse';
-      const walk=this.driving&&(this.pad.contains(e.target)||mobile&&e.clientX<innerWidth*.41);
+      const walk=this.driving&&(this.pad.contains(e.target)||mobile&&e.clientX<innerWidth*.41)||
+        this.mode==='plane'&&this.pad.contains(e.target);
       const channel=walk?this.joy:this.look;
       if(channel.id!=null)return;
       Object.assign(channel,{id:e.pointerId,x:e.clientX,y:e.clientY,u:0,v:0});
+      if(!walk&&this.mode==='plane'){
+        channel.stick=this.steer.contains(e.target);
+        if(channel.stick){
+          const b=this.steer.getBoundingClientRect();
+          channel.x=b.left+b.width/2;channel.y=b.top+b.height/2;
+        }
+        this.steer.classList.add('engaged');
+      }
       if(walk){
         const b=this.pad.getBoundingClientRect();
         if(this.pad.contains(e.target)){channel.x=b.left+b.width/2;channel.y=b.top+b.height/2;}
@@ -101,9 +133,12 @@ export class Lenses{
       if(q.id!==e.pointerId)return;
       const x=e.clientX-q.x,y=e.clientY-q.y;
       if(pad||this.mode==='plane'){
-        const scale=Math.max(Math.hypot(x,y),pad?41:Math.min(innerWidth,innerHeight)*.21);
-        q.u=x/scale;q.v=-y/scale;
-        if(pad)this.pad.firstChild.style.transform='translate('+(q.u*34)+'px,'+(-q.v*34)+'px)';
+        const throttle=pad&&this.mode==='plane';
+        const radius=pad||q.stick?41:Math.min(94,Math.min(innerWidth,innerHeight)*.21);
+        const scale=Math.max(Math.hypot(throttle?0:x,y),radius);
+        q.u=throttle?0:x/scale;q.v=-y/scale;
+        const handle=pad?this.pad.firstChild:this.steer.lastChild;
+        handle.style.transform='translate('+(q.u*34)+'px,'+(-q.v*34)+'px)';
       }else{
         const r=2.6/Math.max(300,Math.min(innerWidth,innerHeight));
         this.yaw-=x*r;this.tilt=clamp(this.tilt-y*r,-1.06,1.04);
@@ -121,16 +156,17 @@ export class Lenses{
         stop(e);
         if(e.type==='keydown'&&!e.repeat){
           if(e.code==='Escape')this.exit();
-          else if(e.target.id==='leaveView'&&e.code==='Enter')this.exit();
+          else if(e.target.matches?.('button:focus-visible')&&el.contains(e.target))e.target.click();
           else if(!this.action.hidden)this.assist();
         }
-      }else if(motions.includes(e.code)){
+      }else if(motions.includes(e.code)||this.mode==='plane'&&['ShiftLeft','ShiftRight','KeyQ','KeyE'].includes(e.code)){
         if(e.type==='keydown')this.keys.add(e.code);else this.keys.delete(e.code);
         stop(e);
       }
     };
     window.addEventListener('keydown',key,true);window.addEventListener('keyup',key,true);
     window.addEventListener('blur',()=>this.resetInput());
+    window.addEventListener('resize',()=>{if(this.mode)this.resetInput();});
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.exit();});
   }
   resetInput(id){
@@ -139,6 +175,7 @@ export class Lenses{
       if(q.id!=null&&this.stage.hasPointerCapture(q.id))this.stage.releasePointerCapture(q.id);
       q.id=null;q.u=q.v=0;
       if(q===this.joy)this.pad.style.transform=this.pad.firstChild.style.transform='';
+      else{this.steer.lastChild.style.transform='';this.steer.classList.remove('engaged');}
     }
   }
   hint(text){
@@ -159,18 +196,27 @@ export class Lenses{
     this.camera=camera;this.fov=camera.fov;this.clip=camera.near;
     this.space=new Airspace(h.layout,h.world.room.trees);
     this.space.open=!!weather.windowOpen;
+    this.space.windows=h.world.windowStates||weather.windowStates;
     this.layout=h.layout;this.observing=h.observing;this.cinema=h.cinema;
     h.ui.hideHud();h.navigator.close();h.observe(false);h.fixtures.hide();
     this.stage.hidden=false;
     this.resetInput();
     h.root.classList.add('travelling');document.body.classList.add('in-travel-view');
-    this.pad.hidden=!this.driving;
+    this.pad.hidden=!this.driving&&mode!=='plane';
+    this.pad.classList.toggle('throttle',mode==='plane');
+    if(mode==='plane')this.pad.setAttribute('aria-label','调节速度');
+    else this.pad.removeAttribute('aria-label');
+    this.invert.hidden=this.steer.hidden=mode!=='plane';
+    this.stage.classList.toggle('airborne',mode==='plane');
     this.yaw=this.driving?w.heading:0;this.tilt=this.driving?.026:0;
     this.speed=0;this.fresh=true;this.nearTime=0;this.action.hidden=true;this.hidden=[];
     if(mode==='plane'){
+      this.previousUp=camera.up.clone();
       this.glider=new Glider(this.space);
+      this.wake=new WingWake(h.world.group);
       this.usePaper(h.api.household()?.paper);
-      this.launch();this.hint('划动转向和升降');
+      this.launch();this.hint(h.api.desktop?'方向键操纵 · Q 减速 · E 加速':
+        this.reverse?'上推爬升 · 下拉俯冲':'上推俯冲 · 下拉爬升');
     }else{this.pattern.hidden=true;this.hint(!this.driving?'拖动环视，松开后继续看它看的地方':h.api.desktop?'方向键移动 · 拖动转头':'左侧移动 · 右侧转头');}
     return true;
   }
@@ -178,8 +224,10 @@ export class Lenses{
     if(!this.immersive)return false;
     const h=this.h;
     this.camera.fov=this.fov;this.camera.near=this.clip;this.camera.updateProjectionMatrix();
+    if(this.previousUp){this.camera.up.copy(this.previousUp);this.previousUp=null;}
     this.reveal();
     if(this.plane){this.plane.visible=false;this.plane.removeFromParent();}
+    this.wake?.dispose();this.wake=null;
     if(this.driving){
       if(!h.walk.moving)h.walk.speed=0;
       h.remember('save',true);h.delay=3.1;
@@ -231,6 +279,7 @@ export class Lenses{
   }
   launch(){
     this.finishCatch();
+    this.wake?.clear();this.resetInput();
     const w=this.h.walk;
     this.origin={...w.at};
     this.glider.launch(w.at,w.heading);
@@ -287,11 +336,13 @@ export class Lenses{
     // Restore the regular projection before computing the saved orbit.
     this.camera.fov=this.fov;
     this.space.open=!!s.weather.windowOpen;
+    this.space.windows=h.world.windowStates||s.weather.windowStates;
     const key=k=>Number(this.keys.has(k));
     const x=key('ArrowRight')+key('KeyD')-key('ArrowLeft')-key('KeyA');
     const z=key('ArrowUp')+key('KeyW')-key('ArrowDown')-key('KeyS');
     if(this.mode==='plane'){
-      const g=this.glider,hit=g.advance(dt,x+this.look.u,z+this.look.v,s.weather);
+      const throttle=this.joy.v+Number(this.keys.has('KeyE')||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight'))-key('KeyQ');
+      const g=this.glider,hit=g.advance(dt,x+this.look.u,(this.reverse?1:-1)*(z+this.look.v),s.weather,throttle);
       if(hit&&h.age>(this.thud||0)){h.ui.foley('paperTap');this.thud=h.age+.32;}
       if(this.capture)this.settleCatch();
       else if(g.stopped){
@@ -463,19 +514,45 @@ export class Lenses{
           yaw=g.yaw=wrap(direction+Math.PI);pitch=g.pitch=0;bank=g.bank=0;
         }
       }
-      this.bearing.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
       const cut=!!this.capture;
-      const target=at(p.x,p.y,p.z).addScaledVector(this.bearing,cut?-.9:wide?-1.14:-1.42);
+      // Follow the change in heading, never interpolate straight through
+      // the plane during a rebound. Account for the body's motion during
+      // the frame so the chase delay stays the same on a 24 or 120 Hz panel.
+      const k=Math.max(.0001,dt*(cut?7:10.3)),ease=1-Math.exp(-k),lag=ease/k-(1-ease);
+      if(this.fresh){
+        this.chaseYaw=yaw;this.chasePitch=pitch;this.cameraBank=0;this.arm=1;
+      }else{
+        this.chaseYaw=wrap(follow(this.chaseYaw,yaw,ease)-wrap(yaw-this.lastYaw)*lag);
+        this.chasePitch+=(pitch-this.chasePitch)*ease-(pitch-this.lastPitch)*lag;
+        this.cameraBank+=(bank*.102-this.cameraBank)*(1-Math.exp(-dt*6));
+      }
+      this.lastYaw=yaw;this.lastPitch=pitch;
+      const cy=Math.cos(this.chaseYaw),sy=Math.sin(this.chaseYaw),cp=Math.cos(this.chasePitch);
+      const lean=Math.sin(this.cameraBank);
+      camera.up.set(-cy*lean,Math.cos(this.cameraBank),sy*lean);
+      this.bearing.set(sy*cp,Math.sin(this.chasePitch),cy*cp);
+      const length=cut?.9:(wide?1.24:1.52)+g.speed*.047;
+      const target=(this.chaseTarget??=at()).copy(p).addScaledVector(this.bearing,-length);
       target.y+=cut?.19:wide?.39:.335;
-      if(this.fresh)this.eye.copy(target);else this.eye.lerp(target,1-Math.exp(-dt*10.32));
-      const cam=this.space.sweep(p,this.eye,.067);
-      this.eye.set(cam.x,cam.y,cam.z);eye.copy(this.eye);
-      this.aim.set(p.x,p.y,p.z).addScaledVector(this.bearing,cut?.14:.57);
-      this.aim.y+=cut?.21:wide?.34:.17;
+      const cam=this.space.sweep(p,target,.067,this.camProbe??={});
+      const limit=cam.block?distance(cam,p)/distance(target,p):1;
+      this.arm=Math.min(limit,this.arm+(1-this.arm)*(1-Math.exp(-dt*6.5)));
+      this.eye.copy(p).lerp(target,this.arm);
+      // Lift the view clear of the wing when the wall is immediately
+      // behind us. The lift itself must still respect ceilings and lintels.
+      if(this.arm<.56){
+        this.eye.y+=(.56-this.arm)*1.45;
+        this.space.sweep(p,this.eye,.067,cam);
+        this.eye.copy(cam);
+      }
+      eye.copy(this.eye);
+      this.aim.copy(p).addScaledVector(this.bearing,(cut?.14:.57)*this.arm);
+      this.aim.y+=(cut?.21:wide?.34:.17)*this.arm;
       const press=this.press||0;
       mesh.scale.y=1-.896*press;
       mesh.position.set(p.x,p.y+(this.contactY-p.y)*press,p.z);mesh.rotation.set(-pitch,yaw,bank,'YXZ');
       mesh.visible=distance(eye,p)>.22;
+      this.wake?.draw(mesh,g,eye,dt);
     }else{
       const guest=this.driving?null:h.navigator.subject,a=guest?.actor||actor,walk=guest?.walk||w;
       this.mask(a);

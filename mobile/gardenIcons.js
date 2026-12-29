@@ -173,6 +173,19 @@ art.plots=art.soil+'<path d="M31 44q7-16-3-26" stroke="#6f8e45" stroke-width="4"
 art.pomBall='<circle cx="32" cy="33" r="24" fill="#db8175"/><path d="M11 24Q35 19 49 49M19 14Q44 22 54 39M10 41Q26 41 36 55" stroke="#f6b88e" stroke-width="4"/><path d="M32 13L37 25L51 26L40 35L44 48L32 40L20 48L24 35L13 26L27 25Z" fill="#ffe8b6"/><circle cx="32" cy="31" r="5" fill="#f9ba4d"/>';
 art.snowMat='<path d="M8 15L56 9L60 49L12 55Z" fill="#6690bd"/><path d="M12 21L56 15M15 49L59 43M33 17L36 46M21 25L47 36M23 40L45 23" stroke="#fffbeb" stroke-width="3"/><path d="M5 18L8 18M6 26L9 26M6 34L10 34M7 42L11 42M8 50L11 50"/>';
 art.pressedFrame='<rect x="5" y="7" width="54" height="49" rx="4" fill="#c48859"/><rect x="10" y="12" width="44" height="39" fill="#fff6df"/><path d="M32 47L20 28M32 47L37 22M32 47L45 35" stroke="#82905b"/>'+bloom(20,28,.52)+bloom(37,22,.47)+bloom(45,35,.4);
+art.twinDaisy=petals('#ef6583','#e6a429',12,12,5,'#fff9cc');
+art.straw='<path d="M8 17L17 6L57 48L51 56ZM4 31L9 22L51 49L45 57ZM30 8L41 6L58 49L51 53Z" fill="#f4c76a"/><path d="M25 40L42 23L48 31L33 48Z" fill="#b96c44"/>';
+art.strawNest='<ellipse cx="32" cy="38" rx="29" ry="19" fill="#c88536"/><ellipse cx="32" cy="31" rx="28" ry="16" fill="#edb965"/><ellipse cx="32" cy="30" rx="21" ry="10" fill="#fff0bd"/><path d="M10 41Q32 56 54 41M14 46L17 41M45 51L42 44M33 53L33 47" stroke="#fff1ad"/>';
+art.berryMat='<path d="M8 12L55 16L60 53L5 49Z" fill="#d76883"/><path d="M17 13L13 49M30 14L30 50M44 15L48 51M8 23L56 27M7 37L58 41" stroke="#f9c8bf" stroke-width="5"/><g transform="translate(17 14) scale(.55)">'+art.berry+'</g>';
+art.pumpkinLamp=art.pumpkin+'<path d="M16 36L23 27L27 37ZM38 37L43 27L48 36ZM19 42Q32 48 45 42Q32 58 19 42Z" fill="#fff7a8" stroke="#ac4e23"/>';
+art.shareBasket='<path d="M13 26C13 1 51 1 51 26" stroke="#99522a" stroke-width="6"/><path d="M5 23L59 23L54 54Q32 60 10 54Z" fill="#eeb761"/><path d="M6 24Q12 37 19 26Q26 42 32 26Q40 41 46 27Q54 37 58 24Z" fill="#dc6c64"/><path d="M12 40H52M14 47H50M21 34L23 54M43 34L41 54" stroke="#97672c"/>';
+art.pawLetter='<rect x="5" y="11" width="54" height="40" rx="5" fill="#fff5ce"/><path d="M6 16L32 35L58 16" fill="none"/><circle cx="32" cy="34" r="13" fill="#e57262"/><ellipse cx="32" cy="37" rx="6" ry="4" fill="#fff4d8" stroke="none"/><path d="M26 32L26 31M32 30L32 29M38 32L38 31" stroke="#fff4d8" stroke-width="4"/>';
+for(const id of ['vase','starVase']){
+  const star=id==='starVase';
+  art[id]='<path d="M32 34L14 15M32 32L40 9M32 33L51 18" stroke="#6a954b"/>'+bloom(14,15,.52)+bloom(40,10,.5)+bloom(51,18,.44)+
+    '<path d="M22 25Q26 32 19 38Q8 51 24 59H40Q56 51 45 38Q38 32 42 25Z" fill="'+(star?'#3f537a':'#fff2c9')+'"/><path d="M22 27H42" stroke="#db9540" stroke-width="4"/>'+
+    (star?'<path d="M32 35L35 42L42 42L36 47L38 54L32 50L26 54L28 47L22 42L29 42Z" fill="#ffc848" stroke="none"/>':bloom(32,45,.58));
+}
 export function gardenIcon(id) {
   return `<svg class="garden-art" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="#90502b" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round">${art[id]||art.plots}</svg>`;
 }

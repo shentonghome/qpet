@@ -9,6 +9,7 @@ const {House}=await import('../mobile/house.js');
 const {Company}=await import('../mobile/company.js');
 const {greetDistance}=await import('../mobile/companyPlay.js');
 const {invitePeers,homePlay,interests,socialScene,endMeeting}=await import('../mobile/companyLife.js');
+const {inviteTag,playStats}=await import('../mobile/companyTag.js');
 const {Journey}=await import('../mobile/journey.js');
 const {Calls}=await import('../mobile/invitation.js');
 const {PetAnimator}=await import('../renderer/animator.js');
@@ -33,7 +34,7 @@ function testHouse(id,view=0,size=.89){
   const a=actorFor(id),w=new Journey(layout,a.avatar.dimensions().radius);
   const home=Object.assign(Object.create(House.prototype),{
     roomBreed:id,layout,enabled:true,actor:a,age:0,walk:w,calls:new Calls(),
-    ui:{stage:()=>true,ready:()=>true,free:()=>true,snapshot:()=>({state,config,llm:{busy:true}})},
+    ui:{stage:()=>true,ready:()=>true,free:()=>true,toast(){},snapshot:()=>({state,config,llm:{busy:true}})},
     game:{},book:{},tools:{tell(){},closeTray(){}},delay:999,feet:{emit(){}},
     world:{group,yaw:view,offset:{set(){}}},
     life:{stop(){home.effect=null;},choose(){},listen(){},start(){return false;}},
@@ -91,6 +92,62 @@ function testHouse(id,view=0,size=.89){
   return {h:home,c,a,w,join,frame,until,call,detail,social};
 }
 try{
+  // Both roles use real routes, including a swap after the first catch.
+  for(const mode of ['swap','tired','thirsty','called','stairs','door']){
+    const {h,c,join,w,frame,until,detail}=testHouse('siamese',0,1);
+    const a=join('husky'),b=join('golden');
+    const plan=H.blueprint.preset('cat',true);
+    H.blueprint.staircase(plan,{x:0,z:-2},{x:0,z:-2});
+    h.layout={...h.layout,items:[],plan};
+    for(const j of [w,a.walk,b.walk])j.setFloor(h.layout,.31);
+    w.at={x:3,z:7,y:0};
+    a.walk.at={x:.61,z:8,y:0};b.walk.at={x:-.58,z:8,y:0};
+    if(mode==='door'){a.walk.at={x:0,z:3.6,y:0};b.walk.at={x:0,z:4.7,y:0};}
+    if(mode==='stairs')a.walk.at={x:0,z:-2,y:1.7,stair:true};
+    const tired=mode==='tired',blocked=['door','stairs'].includes(mode);
+    for(const m of [a,b]){
+      m.wish=null;m.due=Infinity;
+      Object.assign(m.record.stats,{energy:86,fullness:79,mood:88,hydration:75});
+    }
+    if(tired)b.record.stats.energy=23;
+    assert.equal(inviteTag(c,a,b,.9,()=>.04),!blocked,mode);
+    if(blocked)continue;
+    if(tired){
+      until(()=>!c.meeting,4);
+      assert.equal(playStats(c).golden.refusal,1);
+      assert.equal(b.walk.traveled,0);
+      continue;
+    }
+    until(()=>c.meeting?.phase==='run',8);
+    if(mode==='thirsty')b.record.stats.hydration=12;
+    if(mode==='called')c.event('call',{});
+    const seen=new Set(),phases=[];
+    while(c.meeting&&h.age<38){
+      if(phases.at(-1)?.phase!==c.meeting.phase)phases.push({phase:c.meeting.phase,age:h.age,loc:[point(a.at),point(b.at)]});
+      seen.add(c.meeting.runner.breed);frame();
+    }
+    assert(!c.meeting&&!a.walk.moving&&!b.walk.moving,mode+' '+detail());
+    const stats=playStats(c);
+    assert.deepEqual(stats,c.tagStats);
+    assert.equal(stats.husky.initiation,1);
+    assert.equal(stats.golden.response,1);
+    assert.equal(stats.golden.completion,mode==='swap'?1:0,JSON.stringify(phases)+detail());
+    if(mode==='swap')assert.equal(seen.size,2);
+  }
+  for(const drop of [false,true]){
+    const {h,join,until,w}=testHouse('siamese');
+    const guest=join('golden');
+    guest.wish=null;guest.due=Infinity;guest.socialAt=Infinity;
+    guest.play('sit');
+    const start={...guest.at};
+    let greeted=false,aborted=false;
+    assert.ok(h.visitFriend('golden',()=>{greeted=true;},()=>{aborted=true;}));
+    if(drop)guest.leaving=true;
+    until(()=>!w.moving);
+    assert.equal(greeted,!drop,JSON.stringify({drop,aborted,start,position:w.at,target:guest.at,pose:guest.actor.action,move:guest.walk.moving}));
+    assert.equal(aborted,drop);
+    if(greeted)assert(H.gap(w.at,guest.at)<1.65);
+  }
   const greeting=visits=>greetDistance({record:{visits,pet:{personality:'clingy'}}});
   assert.ok(greeting(0)>greeting(3)&&greeting(3)>greeting(6)&&greeting(6)===greeting(100));
   for(const [i,id] of breeds.entries()){

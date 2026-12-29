@@ -30,6 +30,10 @@
     const copy=JSON.parse(JSON.stringify({version:1,state,companions,keeper,config:{
       experience,bedding,floatBedding,nestBackdrop,nestFrost,nestOrnaments,littleWorld,worldClock,habitat,otherHabitat,household,garden,roomMode,roomTemp,tool,hintGestureSeen
     }}));
+    if(!privateCopy&&copy.keeper?.album){
+      const {pending=[],gifts=[]}=copy.keeper.album;
+      for(const record of [...pending,...gifts]){delete record.text;delete record.lang;}
+    }
     for (const pet of [copy.state,...Object.values(copy.companions).map(x=>x.petState)]) {
       delete pet.behavior;
       delete pet.arrival;

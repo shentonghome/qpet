@@ -7,6 +7,14 @@ const slab=(x,z,w,d,y,top,kind)=>({x,z,w,d,y,top,kind});
 const inside=(p,r)=>Math.abs(p.x)<8.43+r&&Math.abs(p.z+2)<5.65+r;
 export const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const lerp=(a,b,t)=>a+(b-a)*t;
+// These are also the fold vertices and the two vapour trail origins.
+export const paperNose=[0,.007,.276];
+export const paperTips=[[-.197,.043,-.207],[.197,.043,-.207]];
+// Reserve the space swept by each trailing wing as the glider turns away
+// from a narrow opening. Otherwise its back edge can get trapped across
+// the frame after the nose has already passed through.
+const corners=[paperNose,...paperTips,...paperTips.map(([x,y,z])=>[x,y,-z])];
+const curve=v=>v*(.52+.48*v*v);
 export class Airspace {
   constructor(layout,trees=[]){
     this.layout=layout;
@@ -93,8 +101,12 @@ export class Airspace {
     for(const b of list){
       if(y<b.y-r||y>b.top+r||Math.abs(x-b.x)>b.w*.5+r||Math.abs(z-b.z)>b.d*.5+r)continue;
       if(b.a&&H.gapToBox(b,x,z)>r*r)continue;
-      if(b.apertures?.length&&(this.open||!b.outer)&&y-b.y>1.115+r&&y-b.y<2.295-r&&
-         b.apertures.some(w=>Math.abs(p[b.axis]-w[b.axis])<w.w*.5-r-.088))continue;
+      if(b.apertures?.length&&y-b.y>1.115+r&&y-b.y<2.295-r&&b.apertures.some(w=>{
+        const offset=Math.abs(p[b.axis]-w[b.axis]);
+        if(!b.outer)return offset<w.w*.5-r-.088;
+        const opening=this.windows?this.windows[H.windowKey(w,b.y>0?1:0)]||0:Number(!!this.open);
+        return offset+r<H.clearGap(w.w,opening);
+      }))continue;
       return b.kind;
     }
   }
@@ -108,7 +120,17 @@ export class Airspace {
       const u=i/n;
       p.x=lerp(a.x,b.x,u);p.y=lerp(a.y,b.y,u);p.z=lerp(a.z,b.z,u);
       block=this.hit(p,r);
-      if(block)break;
+      if(block){
+        // Keep the chase camera from stepping in 6.8 cm increments when
+        // sliding past a door jamb, tree or the underside of a table.
+        let end=u;
+        for(let k=0;k<6;k++){
+          const mid=(t+end)*.5;
+          p.x=lerp(a.x,b.x,mid);p.y=lerp(a.y,b.y,mid);p.z=lerp(a.z,b.z,mid);
+          if(this.hit(p,r))end=mid;else t=mid;
+        }
+        break;
+      }
       t=u;
     }
     out.x=lerp(a.x,b.x,t);out.y=lerp(a.y,b.y,t);out.z=lerp(a.z,b.z,t);out.block=block;
@@ -116,13 +138,28 @@ export class Airspace {
   }
 }
 export class Glider {
-  constructor(space){this.space=space;this.age=0;this.p={};}
+  constructor(space){this.space=space;this.age=0;this.p={};this.probe={};this.next={};}
+  hit(p,yaw=this.yaw,pitch=this.pitch,bank=this.bank){
+    const body=this.space.hit(p,.144);
+    if(body)return body;
+    // The rolled wings and nose extend beyond the fuselage. Rotate the
+    // probes in the same YXZ order as the folded paper mesh.
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    const cb=Math.cos(bank),sb=Math.sin(bank),q=this.probe;
+    for(const corner of corners){
+      const u=corner[0]*cb-corner[1]*sb,v=corner[0]*sb+corner[1]*cb;
+      const f=corner[2]*cp-v*sp;
+      q.x=p.x+u*cy+f*sy;q.y=p.y+v*cp+corner[2]*sp;q.z=p.z+f*cy-u*sy;
+      const hit=this.space.hit(q,.031);
+      if(hit)return hit;
+    }
+  }
   launch(center,heading){
     for(const rise of [1.16,1.68,.83,2.19])for(const back of [.85,0,1.68])for(const offset of [0,.7,-.7,1.6,-1.6,Math.PI]){
       const yaw=heading+offset,s=Math.sin(yaw),c=Math.cos(yaw);
       const p={x:center.x-back*s,y:(center.y||0)+rise,z:center.z-back*c};
       const ahead={x:p.x+s*.74,y:p.y,z:p.z+c*.74};
-      if(this.space.hit(p,.2)||this.space.sweep(p,ahead,.165).block)continue;
+      if(this.hit(p,yaw,-.062,0)||this.space.sweep(p,ahead,.165).block)continue;
       this.reset(p,yaw);return;
     }
     this.reset({x:0,y:2.42,z:5.8},0);
@@ -131,40 +168,68 @@ export class Glider {
     this.p=p;this.yaw=yaw;this.pitch=-.062;this.speed=2.78;this.bank=0;
     this.turn=0;this.age=0;this.rebound=0;this.stopped=false;this.bumps=0;this.lastHit=-9;
   }
-  advance(dt,x,y,wind={}){
-    if(this.stopped)return;
-    dt=clamp(dt,0,.12);this.age+=dt;
-    const p=this.p;
-    const ease=1-Math.exp(-dt*6);
-    this.turn+=(-clamp(x,-1,1)*2.45-this.turn)*ease;
-    this.bank+=(-this.turn*.29-this.bank)*ease;
-    this.yaw=wrap(this.yaw+dt*this.turn);
+  advance(dt,x,y,wind={},throttle=0){
+    if(this.stopped||!(dt>0))return;
+    dt=Math.min(dt,.12);
+    // Even at full speed no substep can cross the diameter of a wingtip
+    // probe. Integrate over the actual frame duration without input lag.
+    const steps=Math.ceil(dt*120),h=dt/steps;
+    const roll=curve(clamp(x,-1,1))*.74,climb=curve(clamp(y,-1,1))*.88-.012;
+    const drift=Math.min(.59,(wind.windSpeed||0)*.018),bearing=(wind.windDirection||0)*Math.PI/180;
+    let impact;
+    for(let i=0;i<steps&&!this.stopped;i++){
+      const hit=this.step(h,roll,climb,clamp(throttle,-1,1),-Math.sin(bearing)*drift,Math.cos(bearing)*drift);
+      if(hit)impact=hit;
+    }
+    return impact;
+  }
+  step(dt,roll,climb,throttle,windX,windZ){
+    this.age+=dt;
+    const p=this.p,b=this.next;
+    const bank=this.bank,turn=this.turn,yaw=this.yaw,pitch=this.pitch,speed=this.speed;
+    // Roll into the turn. Keep fine corrections gentle near centre, and
+    // let a faster plane carve a wider arc at the same bank angle.
+    this.bank+=(roll-this.bank)*(1-Math.exp(-dt*10.6));
+    this.turn+=(-(bank+this.bank)*1.66*clamp(2.5/speed,.66,1.22)-turn)*(1-Math.exp(-dt*10));
+    const angle=dt*(turn+this.turn)*.5;
+    this.yaw=wrap(yaw+angle);
     this.rebound=Math.max(0,this.rebound-dt);
-    this.pitch+=((clamp(y,-1,1)*.95-.016)-this.pitch)*ease*(this.rebound?.12:1);
-    this.speed+=(2.84-.78*this.pitch-this.speed)*(1-Math.exp(-dt*2.35));
-    const s=this.speed*dt,drift=inside(p,.12)&&p.y<this.space.roof?0:dt*Math.min(.59,(wind.windSpeed||0)*.018);
-    const bearing=(wind.windDirection||0)*Math.PI/180;
-    const b={x:p.x+s*Math.sin(this.yaw)*Math.cos(this.pitch)-Math.sin(bearing)*drift,
-      y:p.y+s*Math.sin(this.pitch),z:p.z+s*Math.cos(this.yaw)*Math.cos(this.pitch)+Math.cos(bearing)*drift};
-    const next=this.space.sweep(p,b,.144);
-    const lastY=p.y;
-    if(!next.block){Object.assign(p,next);return;}
-    const side=this.space.sweep(p,{...b,y:lastY},.144).block;
-    Object.assign(p,next);
+    this.pitch+=(climb-pitch)*(1-Math.exp(-dt*(this.rebound?.72:6)));
+    const indoor=inside(p,.12)&&p.y<this.space.roof;
+    const cruise=indoor?1.94:2.6;
+    const tilt=(pitch+this.pitch)*.5;
+    const v=cruise+throttle*(throttle<0?cruise-.88:indoor?.86:2.58)-.85*tilt;
+    this.speed+=(clamp(v,.77,indoor?3.02:5.75)-this.speed)*(1-Math.exp(-dt*2.65));
+    const s=(speed+this.speed)*.5,forward=s*Math.cos(tilt),bearing=yaw+angle*.5;
+    b.x=p.x+dt*(forward*Math.sin(bearing)+(indoor?0:windX));
+    b.y=p.y+dt*s*Math.sin(tilt);
+    b.z=p.z+dt*(forward*Math.cos(bearing)+(indoor?0:windZ));
+    const impact=this.hit(b);
+    if(!impact){Object.assign(p,b);return;}
+    const side=this.hit({...b,y:p.y});
     if(this.age-this.lastHit>1.3)this.bumps=0;
     this.lastHit=this.age;
-    if(++this.bumps>=4||next.block==='water'){
-      this.stopped=true;return next.block;
+    if(++this.bumps>=4||impact==='water'){
+      this.stopped=true;this.yaw=yaw;this.pitch=pitch;this.bank=bank;
+      return impact;
     }
     if(!side){
-      this.pitch=b.y>lastY?-.43:.49;
+      this.pitch=b.y>p.y?-.43:.49;
     }else{
-      const hitX=this.space.hit({x:b.x,y:lastY,z:p.z},.144);
-      const hitZ=this.space.hit({x:p.x,y:lastY,z:b.z},.144);
+      const hitX=this.hit({...p,x:b.x});
+      const hitZ=this.hit({...p,z:b.z});
       this.yaw=wrap(hitX&&!hitZ?-this.yaw:hitZ&&!hitX?Math.PI-this.yaw:this.yaw+Math.PI);
       this.turn*=.16;this.bank*=.43;
       this.pitch=clamp(this.pitch+.052,-.4,.35);
     }
-    this.speed=1.56;this.rebound=.35;return next.block;
+    // In a narrow corner a reflection can itself embed the opposite
+    // wing. Level out, then stop at the last valid pose if still boxed in.
+    if(this.hit(p)){
+      this.bank=this.pitch=0;
+      if(this.hit(p)){
+        this.yaw=yaw;this.pitch=pitch;this.bank=bank;this.stopped=true;
+      }
+    }
+    this.speed=1.56;this.rebound=.35;return impact;
   }
 }

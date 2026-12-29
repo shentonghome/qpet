@@ -22,7 +22,11 @@
 .sling-angle svg{width:44px;height:36px;overflow:visible}
 .toy-sling .sling-cancel{
   border-style:dashed;background:#71462ede;color:#fff7df;min-height:44px;padding:4px 14px;
-  left:50%;bottom:var(--bottom,22px);transform:translateX(-50%);box-shadow:none;
+  right:max(14px,env(safe-area-inset-right));bottom:var(--bottom,22px);box-shadow:none;
+  max-width:min(38vw,172px);line-height:1.12;
+}
+.toy-sling.cancel-left .sling-cancel{
+  right:auto;left:max(14px,env(safe-area-inset-left));
 }
 .toy-sling.discard .sling-cancel{background:#bd5040}
 .toy-sling .sling-power{

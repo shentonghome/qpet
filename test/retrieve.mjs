@@ -165,8 +165,9 @@ for(const {id:breed} of core.BREEDS){
       assert.equal(scene.children.length,2);completed++;
     }
     if(world&&pet.rig.S.dog)for(const deck of [0,1]){
-      const w=h.walk,item=h.layout.items.find(f=>f.type==='fetchDisc');
-      assert.ok(item,breed+' disc at home');
+      // A player-owned legacy disc, plus a distinct copy on the same deck.
+      const w=h.walk,item={type:'fetchDisc',q:0,color:1,id:564+deck};
+      h.layout.items.push(item);
       if(deck){
         h.layout.plan=H.blueprint.preset('dog',true);
         H.blueprint.staircase(h.layout.plan,{x:0,z:-2},{x:0,z:-2},0);
@@ -174,7 +175,7 @@ for(const {id:breed} of core.BREEDS){
       }
       const x=deck?4:0,z=deck?-2:6.56,base=H.baseY(item);
       Object.assign(item,{x,z});
-      const other={...item,id:566+deck,x:x+1.21};
+      const other={...item,id:566+deck,x:x-1.21};
       h.layout.items.push(other);
       w.setFloor(h.layout,w.space.radius);
       w.restore({x,z:z-.485,heading:0,deck},'dog');

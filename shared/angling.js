@@ -5,29 +5,31 @@
   else root.QPetAngling=build(root.QPetCatalog,()=>root.QPetSeasons);
 })(globalThis,function(catalog,seasons){
 'use strict';
-const spots=[
-  {id:'rushes',name:'芦苇浅滩',x:-4.572,z:20.99},
-  {id:'bridge',name:'木桥下',x:-1.524,z:20.99},
-  {id:'pool',name:'镜潭深水',x:4.572,z:20.99}
-];
-const lures=['面包屑','闪银拟饵','莓果团'];
+const spots=[{id:'bridge',name:'小桥河岸',x:-1.727,z:20.99}];
+const previousSpots=['rushes','bridge','pool'];
+const waterNames={rushes:'芦苇浅滩',bridge:'木桥下',pool:'镜潭深水'};
+// The same bank reaches all three currents. The bridge is to the
+// angler's right (screen left); the deep channel runs along the far bank.
+const water=({across,reach})=>across>.37?'bridge':reach>.64?'pool':across<-.27||reach<.42?'rushes':'bridge';
+const lures=['面包屑','闪银拟饵','莓果团','稻米饵'];
 // cm, difficulty, tank suitability and colours also drive the model, field
 // guide and bobber motion. Fantasy varieties are observations in this game.
 const species=[
   ['silver','银线鱼',9,19,0,true,'#76bfce','#a3e5e4'],
   ['reed','芦花鲫',14,24,0,true,'#dba855','#ffcd76'],
   ['lantern','灯笼鳉',6,12,0,true,'#ec7253','#ffb053'],
-  ['bass','青纹鲈',23,39,1,false,'#578f83','#a1cc78'],
+  ['bass','青纹鲈',23,39,2,true,'#578f83','#a1cc78'],
   ['cherry','樱瓣鲤',19,37,1,true,'#f1949d','#ffe0c1'],
   ['lotus','荷叶鲂',17,34,1,true,'#61b5a7','#f3a1a7'],
-  ['maple','枫尾鳟',23,46,1,false,'#e87a42','#ffc749'],
+  ['maple','枫尾鳟',23,46,2,true,'#e87a42','#ffc749'],
   ['frost','雪晶鱼',13,36,1,true,'#9fbff9','#e4f8fe'],
-  ['raindrop','雨滴鱼',12,28,1,true,'#5b94cc','#86e4fc'],
-  ['moon','月纱鱼',14,28,2,true,'#968bd6','#fbd583'],
-  ['star','星河鳐',30,51,2,false,'#4679a7','#ffec99'],
+  ['raindrop','雨滴鱼',12,28,0,true,'#5b94cc','#86e4fc'],
+  ['moon','月纱鱼',14,28,1,true,'#968bd6','#fbd583'],
+  ['star','星河鳐',30,51,2,true,'#4679a7','#ffec99'],
   ['letter','漂流瓶',0,0,0,false,'#55acac','#f1c274'],
   ['boot','迷路的雨靴',0,0,0,false,'#f29d42','#b54d51']
-].map(([id,name,min,max,level,tank,body,fin])=>({id,name,min,max,level,tank,body,fin}));
+].map(([id,name,min,max,level,tank,body,fin])=>({id,name,min,max,level,tank,body,fin,
+  rarity:['star','moon','raindrop'].includes(id)?2:['cherry','lotus','maple','frost','letter'].includes(id)?1:0}));
 const notes=[
   '今天把窗台晒暖了，留给那只爱打盹的朋友。',
   '如果你看见萤火虫，请替我向夏天问好。',
@@ -36,11 +38,16 @@ const notes=[
 ];
 const lookup=new Map(species.map(s=>[s.id,s]));
 const fish=id=>lookup.get(id);
-const owns=(a,v)=>a.some(s=>s.id===v);
 const clamp=(v,min=0,max=1)=>Math.min(max,Math.max(min,v));
 const natural=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>0&&n<=max?n:0;
 const copy=x=>JSON.parse(JSON.stringify(x));
 function fresh(){return {serial:0,log:{},tank:[],letters:[],pending:null};}
+// Keep a legacy save byte-compatible until its first collection edit.
+// The guide's record length may belong to a completely different fish.
+function residents(r){
+  return r.tank.map((v,i)=>typeof v==='string'?
+    {uid:-(i+1),id:v,cm:null,at:null,seed:151+3571*i}:{...v});
+}
 function clean(data){
   const r=fresh();
   if(!data||typeof data!=='object')return r;
@@ -50,44 +57,55 @@ function clean(data){
     if(!natural(v?.count)||!natural(v.at,8640000000000000))continue;
     r.log[f.id]={at:v.at,count:v.count,best:clamp(natural(v.best),f.min,f.max)};
   }
-  if(Array.isArray(data.tank))for(const id of data.tank.slice(0,2)){
-    if(fish(id)?.tank&&r.log[id])r.tank.push(id);
+  const known=new Set();
+  if(Array.isArray(data.tank))for(const v of data.tank){
+    if(typeof v==='string'){
+      if(fish(v)?.tank&&r.log[v])r.tank.push(v);
+      continue;
+    }
+    const f=fish(v?.id);
+    if(!f?.tank||!r.log[v.id]||known.has(v.uid)||!natural(v.seed,1000000))continue;
+    if(!(natural(v.uid,r.serial)&&natural(v.at,8640000000000000)&&Number.isInteger(v.cm)&&v.cm>=f.min&&v.cm<=f.max)&&
+       !(natural(-v.uid)&&v.at===null&&v.cm===null))continue;
+    known.add(v.uid);
+    r.tank.push({uid:v.uid,id:f.id,cm:v.cm,at:v.at,seed:v.seed});
   }
   if(Array.isArray(data.letters))r.letters=notes.map((_,i)=>i).filter(i=>data.letters.includes(i));
   const p=data.pending,f=fish(p?.id);
   if(f&&p.serial===r.serial&&r.serial>0&&natural(p.start,8640000000000000)&&
      natural(p.seed,1000000)&&Number.isInteger(p.cm)&&p.cm>=f.min&&p.cm<=f.max&&
-     owns(spots,p.spot)&&Object.hasOwn(catalog.byId,p.breed)&&typeof p.breed==='string'&&
+     previousSpots.includes(p.spot)&&Object.hasOwn(catalog.byId,p.breed)&&typeof p.breed==='string'&&
      ['cat','dog'].includes(p.kind)){
     r.pending={serial:r.serial,id:p.id,cm:p.cm,seed:p.seed,start:p.start,
-      spot:p.spot,kind:p.kind,breed:p.breed,landed:p.landed===true&&!!r.log[p.id]};
+      spot:p.spot,kind:p.kind,breed:p.breed,landed:p.landed===true&&!!r.log[p.id],
+      ...(p.first===true?{first:true}:{}),...(p.record===true?{record:true}:{})};
   }
   return r;
 }
 function info(garden,layout){
   const {serial,log,pending,tank,letters}=garden.river||fresh();
   return {serial,log:copy(log),landed:pending?.landed?{...pending}:null,
-    tank:[...tank],letters:[...letters],hasTank:layout.items.some(i=>i.type==='aquarium')};
+    tank:residents({tank}),letters:[...letters],hasTank:layout.items.some(i=>i.type==='aquarium')};
 }
 
-// All three sites can yield an easy fish. The cast length controls water
+// All three currents can yield an easy fish. The cast length controls water
 // depth. A particular bait or time improves the chance without making a
 // rare fish mandatory to finish a recipe. The first catch is always easy.
-function pool({spot,bait,reach,across},sky,log={}){
+function pool({bait,reach,across},sky,log={}){
   const first=!Object.keys(log).length;
   const {hour,season}=sky;
   const night=hour>=19||hour<5.5,dawn=hour>=5&&hour<8||hour>=16.5&&hour<19.5;
-  const reeds=spot==='rushes',bridge=spot==='bridge',deep=spot==='pool';
+  const site=water({across,reach}),reeds=site==='rushes',bridge=site==='bridge',deep=site==='pool';
   const near=reach<.44,far=reach>.68,wet=sky.rainRate>0||sky.snowRate>0;
   const weights={
     silver:9+(bridge?8:0)+(bait===1?6:0),
-    reed:6+(reeds?10:0)+(near?4:0)+(bait===0?5:0),
+    reed:6+(reeds?10:0)+(near?4:0)+(bait===0?5:bait===3?12:0),
     lantern:3+(night?9:0)+(bridge?7:0)+(bait===2?5:0)
   };
   if(!first){
     weights.bass=3+(deep?12:0)+(far?7:0)+(bait===1?6:0);
     const seasonal={spring:'cherry',summer:'lotus',autumn:'maple',winter:'frost'}[season];
-    if(seasonal)weights[seasonal]=4+(dawn?5:0)+(bait===2?5:0)+(reeds?4:0);
+    if(seasonal)weights[seasonal]=4+(dawn?5:0)+(bait===2?5:bait===3?11:0)+(reeds?4:0);
     if(wet)weights.raindrop=9+(bridge?6:0)+(sky.rainRate>4?4:0);
     if(night||dawn)weights.moon=1+(night?4:0)+(reeds&&near?5:0);
     if(night&&far)weights.star=1+(deep?3:0)+(bait===1?2:0);
@@ -115,13 +133,24 @@ class Round{
     this.level=f.level;
     this.pulses=1+(plan.seed%2);
     this.phase='flight';this.ticks=0;this.elapsed=0;this.grip=false;
-    this.wait=68+plan.seed%82;
-    this.dipAt=37+this.wait+this.pulses*39;
-    this.until=this.dipAt+100-f.level*19;
+    this.dipAt=480+plan.seed%(plan.first?181:721);
+    this.wait=this.dipAt-37-this.pulses*62;
+    this.window=plan.first?480:300+Math.floor(plan.seed/13)%181;
+    this.until=this.dipAt+this.window;
+    this.retry=false;
+    this.turns=f.rarity===2?2:f.level?1:0;
     this.tension=.27;this.progress=0;this.pull=0;this.trace=[];
   }
   get done(){return this.phase==='caught'||this.phase==='miss';}
   miss(reason){this.reason=reason;this.phase='miss';}
+  again(reason){
+    if(this.retry){this.miss(reason);return;}
+    this.retry=reason;
+    this.phase='waiting';
+    this.dipAt=Math.max(this.dipAt,this.ticks+198+this.plan.seed%88);
+    this.wait=this.dipAt-37-104;
+    this.until=this.dipAt+this.window;
+  }
   press(value){
     if(this.done||value===this.grip||typeof value!=='boolean')return;
     if(this.trace.length>=256){this.miss('line');return;}
@@ -131,7 +160,7 @@ class Round{
     if(this.phase==='dip'){
       this.phase='reel';
       this.hooked=this.ticks;
-    }else if(this.phase!=='flight')this.miss('early');
+    }else if(this.phase!=='flight')this.again('early');
   }
   advance(seconds){
     if(this.done||!Number.isFinite(seconds)||seconds<=0)return;
@@ -144,27 +173,33 @@ class Round{
       const age=(t-this.hooked)/60,k=this.level;
       // The line loads on the fish's surges. A brief release pays out
       // slack. A novice can hold a small fish, but bigger ones need timing.
-      const pulse=Math.sin(age*(3.9+.52*k)+this.plan.seed*.001);
-      this.pull=.16+.84*Math.max(0,pulse)**2;
+      const surge=age*(3.1+.36*k+.44*this.turns)+this.plan.seed*.001;
+      const pulse=Math.sin(surge);
+      this.turn=Math.sin(surge*.5);
+      this.pull=.1+.9*Math.max(0,pulse)**2;
       this.tension=clamp(this.tension+(this.grip?
-        .136+.145*k+(.096+.161*k)*this.pull:-.632+.126*this.pull)/60);
+        .095+.102*k+(.076+.258*k)*this.pull:-.44-.085*this.pull)/60);
       this.progress=clamp(this.progress+(this.grip?
-        (.439-.057*k)*(1-.225*this.pull):-.026)/60);
+        (.367-.06*k)*(1-.3*this.pull):-.016)/60);
       if(this.tension>=1)this.miss('line');
       else if(this.tension<=0&&age>.76)this.miss('slack');
       else if(age>25)this.miss('late');
       else if(this.progress>=1)this.phase='caught';
       return;
     }
-    if(t>=this.until)this.miss('late');
-    else if(t>=this.dipAt)this.phase='dip';
+    if(t>=this.until)this.again('late');
+    else if(t>=this.dipAt){
+      if(this.grip)this.miss('early');
+      else this.phase='dip';
+    }
     else if(t>=37+this.wait)this.phase='nibble';
     else if(t>=37)this.phase='waiting';
   }
 }
 function validCatch(plan,req,now){
   const {trace,ticks}=req;
-  if(!Array.isArray(trace)||!trace.length||trace.length>256||!natural(ticks,2048)||
+  // Longest legitimate round: 20s, 8s, second approach, 8s and 25s reel.
+  if(!Array.isArray(trace)||!trace.length||trace.length>256||!natural(ticks,68*60)||
     ticks>(now-plan.start)*.06+12||now-plan.start>180000)return false;
   const round=new Round(plan);
   let i=0;
@@ -174,7 +209,7 @@ function validCatch(plan,req,now){
   }
   return i===trace.length&&round.phase==='caught'&&round.ticks===ticks;
 }
-const actions=new Set(['riverCast','riverLand','riverKeep','riverRelease','riverTank','riverFree','riverCancel']);
+const actions=new Set(['riverCast','riverLand','riverKeep','riverRelease','riverTank','riverCook','riverFree','riverCancel']);
 function act(g,layout,req,now,state,config){
   const r=g.river||(g.river=fresh()),p=r.pending;
   const no=(message='这里刚刚变了，请再看一眼')=>({ok:false,message});
@@ -182,17 +217,23 @@ function act(g,layout,req,now,state,config){
   if(req.serial!==r.serial||req.kind!==layout.kind||req.breed!==state.pet.breed)return no();
   if(req.op==='riverCast'){
     if(p?.landed)return no('先看看鱼篓里的收获吧');
-    if(!owns(spots,req.spot)||!Number.isInteger(req.bait)||!lures[req.bait]||
+    if(req.spot!==spots[0].id||!Number.isInteger(req.bait)||!lures[req.bait]||
       !Number.isFinite(req.reach)||req.reach<0||req.reach>1||
       !Number.isFinite(req.across)||Math.abs(req.across)>1)return no();
+    if(req.bait===3){
+      if(!g.stock.rice)return no('稻米用完啦，试试面包屑吧');
+      g.stock.rice--;
+    }
     const sky=seasons().scene(config,config.household?.[layout.kind],null,now);
     const choice=select(req,sky,r.log);
-    r.pending={serial:++r.serial,...choice,start:now,spot:req.spot,kind:req.kind,breed:req.breed,landed:false};
+    r.pending={serial:++r.serial,...choice,start:now,spot:req.spot,kind:req.kind,breed:req.breed,landed:false,
+      ...(!Object.keys(r.log).length?{first:true}:{})};
     return yes('鱼漂入水啦',{plan:{...r.pending}});
   }
   if(req.op==='riverFree'){
-    if(!Number.isInteger(req.index)||!r.tank[req.index]||r.tank[req.index]!==req.id||p?.landed)return no();
-    r.tank.splice(req.index,1);r.serial++;r.pending=null;
+    const tank=residents(r),index=tank.findIndex(v=>v.uid===req.uid&&v.id===req.id);
+    if(index<0||p?.landed)return no();
+    tank.splice(index,1);r.tank=tank;r.serial++;r.pending=null;
     return yes('游回小河啦');
   }
   if(!p||req.serial!==p.serial)return no();
@@ -202,6 +243,7 @@ function act(g,layout,req,now,state,config){
     if(req.op!=='riverLand'||!validCatch(p,req,now))return no();
     p.landed=true;
     const entry=r.log[p.id]||={at:now,count:0,best:0};
+    if(p.cm>entry.best&&entry.count)p.record=true;
     entry.best=Math.max(entry.best,p.cm);
     entry.count++;
     return yes('记进图鉴啦',{catch:{...p},first:entry.count===1});
@@ -210,9 +252,16 @@ function act(g,layout,req,now,state,config){
   let message;
   if(req.op==='riverRelease'&&f.min)message='游回小河啦';
   else if(req.op==='riverRelease'&&f.id==='boot')message='小河干净了一点';
-  else if(req.op==='riverTank'&&f.tank&&layout.items.some(i=>i.type==='aquarium')){
-    if(r.tank.length>=2)return no('鱼缸住满啦');
-    r.tank.push(f.id);message='鱼缸里多了一位新朋友';
+  else if(req.op==='riverTank'&&f.tank){
+    r.tank=residents(r);
+    r.tank.push({uid:p.serial,id:f.id,cm:p.cm,at:now,seed:p.seed});
+    message='鱼缸里多了一位新朋友';
+  }else if(req.op==='riverCook'&&f.min){
+    const bowls=Object.values(g.homes).reduce((n,h)=>n+(h.picnic?.id==='riverMeal'?h.picnic.qty:0)+
+      Object.values(h.bowls).reduce((m,b)=>m+(b.id==='riverMeal'?b.qty:0),0),0);
+    if(g.stock.riverMeal+bowls>=999)return no('背包装满了');
+    g.stock.riverMeal++;
+    message='溪鱼小蒸盅做好啦';
   }else if(req.op==='riverKeep'){
     if(f.id==='letter'){
       const note=p.seed%notes.length;
@@ -229,5 +278,5 @@ function act(g,layout,req,now,state,config){
   r.pending=null;
   return yes(message);
 }
-return {spots,lures,species,notes,fish,clean,fresh,info,pool,select,Round,validCatch,actions,act};
+return {spots,waterNames,water,lures,species,notes,fish,clean,fresh,info,pool,select,Round,validCatch,actions,act};
 });

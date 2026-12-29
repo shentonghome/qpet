@@ -31,6 +31,71 @@ const table=H.fresh('dog');table.items=[{id:1,type:'table',color:2,q:1,x:0,z:1}]
 const under=new Airspace(table);
 assert.ok(!under.hit(p(0,.21,1)));
 assert.ok(under.hit(p(0,H.catalog.table.h,1)));
+const trial=(at,frames,stick,throttle=0,wind={})=>{
+  const g=new Glider(field);g.reset(at,0);
+  const hits=[];
+  for(let i=0;i<frames;i++){
+    const impact=g.advance(1/60,stick[0],stick[1],wind,throttle);
+    if(impact)hits.push(impact);
+    assert(!g.hit(g.p),'banked wing in a solid surface');
+  }
+  return {g,hits};
+};
+// Clear the door, then brush the jamb with a wing while the fuselage
+// still fits. A reflection must not trap the opposite tip in the frame.
+const straight=trial(p(0,1.13,2),96,[0,0]);
+assert(!straight.hits.length&&straight.g.p.z>5.6);
+for(const x of [-1.4,-.94,.94,1.4]){
+  const {g,hits}=trial(p(x,1.13,2),96,[0,0]);
+  assert.deepEqual(hits,['wall']);
+  assert(!g.stopped&&g.p.z<1.5&&Math.abs(g.yaw)>3);
+  g.launch(p(0,0,.4),0);
+  assert(!g.bumps&&!g.rebound&&!g.hit(g.p));
+}
+const orbit=new Glider(field);orbit.reset(p(6.1,.86,13.4),0);
+let sweep=0;
+for(let i=0;i<192;i++){
+  assert(!orbit.advance(1/60,1,0));
+  const radius=Math.hypot(orbit.p.x-5,orbit.p.z-14);
+  assert(radius>.97&&radius<1.26,'circle the trunk below its canopy');
+  sweep-=orbit.turn/60;
+}
+assert(sweep>2*Math.PI);
+const outdoors=()=>p(0,3.8,10);
+const dive=trial(outdoors(),35,[0,-1]),climb=trial(outdoors(),35,[0,1]);
+const trim=trial(outdoors(),35,[0,-.15]),cruise=trial(outdoors(),35,[0,0]);
+assert(dive.g.speed>cruise.g.speed&&cruise.g.speed>climb.g.speed);
+assert(Math.abs(trim.g.pitch)<.1&&dive.g.pitch<-.84&&climb.g.pitch>.82);
+const fast=trial(outdoors(),60,[0,0],1).g,slow=trial(outdoors(),60,[0,0],-1).g;
+assert(fast.speed>4.9&&slow.speed<1.1);
+const peak=fast.speed;
+fast.advance(1/60,0,0);
+assert(fast.speed<peak&&fast.speed>peak-.15,'smooth throttle release');
+for(let i=0;i<90;i++)fast.advance(1/60,0,0);
+assert(fast.speed>2.6&&fast.speed<2.67);
+const indoors=trial(p(0,1.3,-.8),60,[0,0],1).g;
+assert(indoors.speed<3&&indoors.speed>2.75);
+const headwind={windSpeed:20,windDirection:180};
+assert(trial(outdoors(),60,[0,0],0,headwind).g.p.z<trial(outdoors(),60,[0,0]).g.p.z-.34);
+const reference=[];
+let maxDrift=0;
+for(const fps of [120,10,15,24,30,60,90,144]){
+  const g=new Glider(field);g.reset(p(0,2.9,10),0);
+  for(let i=0;i<fps*3;i++){
+    assert(!g.advance(1/fps,i<fps?1:0,i<fps?-.3:0,headwind,.46));
+    if(i===0)assert(g.bank>0&&Math.abs(g.yaw)<g.bank*.1,'bank before steering');
+    if((i+1)%fps===0){
+      const j=(i+1)/fps-1;
+      if(fps===120)reference.push({...g.p,yaw:g.yaw,bank:g.bank});
+      const target=reference[j];
+      maxDrift=Math.max(maxDrift,distance(g.p,target));
+      assert(Math.abs(g.yaw-target.yaw)<.002&&Math.abs(g.bank-target.bank)<.001);
+    }
+  }
+  assert(Math.abs(g.bank)<.001&&Math.abs(g.turn)<.001);
+}
+assert(maxDrift<.008,'turn radius must not depend on presentation rate');
+console.log('Headwind, throttle, door and tree circuits. Largest frame-rate drift (m):',maxDrift.toFixed(5));
 let trials=0,bounces=0;
 for(const kind of ['cat','dog'])for(const fps of [10,15,24,30,60,90,120]){
   const layout=H.fresh(kind);
@@ -41,6 +106,7 @@ for(const kind of ['cat','dog'])for(const fps of [10,15,24,30,60,90,120]){
     const impact=fly.advance(1/fps,.89*Math.cos(t*.74),Math.sin(.93*t)-.09,{windSpeed:32,windDirection:130});
     assert(distance(q,fly.p)<.51,'no travel discontinuity');
     assert.ok(!fly.space.hit(fly.p,.143),kind+' '+JSON.stringify(fly.p));
+    assert.ok(!fly.hit(fly.p),'nose and tips clear at '+fps+' Hz');
     assert.ok(Number.isFinite(fly.yaw+fly.bank+fly.speed));
     if(impact)bounces++;
     if(fly.stopped)fly.launch(p(0,0,6),t*.33);

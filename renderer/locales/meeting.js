@@ -1,4 +1,8 @@
 QPetLocale.register(`
+给你一片叶子，夹在日记里啦。|I tucked a leaf in your diary.|日記に葉っぱを挟んだよ。|일기장에 나뭇잎을 끼워 뒀어.|Te dejé una hoja en el diario.|J’ai glissé une feuille dans ton journal.
+给你的小石头，收在日记里啦。|A pebble for you, in your diary.|日記に小石をしまったよ。|일기장에 조약돌을 넣어 뒀어.|Te dejé una piedrita en el diario.|Un petit galet pour toi dans le journal.
+我在日记里留了张短笺。|I left you a note in your diary.|日記にお手紙を入れたよ。|일기장에 쪽지를 남겼어.|Te dejé una nota en el diario.|J’ai laissé un mot dans ton journal.
+轻点拍拍，滑动顺毛。|Tap to pat. Slide to stroke.|タップでポン、スワイプでなでて。|톡 눌러 토닥이고 쓸어서 쓰다듬어요.|Toca para dar palmaditas y desliza para acariciar.|Tapote pour faire une papouille, glisse pour caresser.
 长按我或下方头像，打开环形菜单。轻点选择道具。|Hold me or the portrait below to open the wheel, then tap a tool.|私か下のアイコンを長押しして、リングから道具を選んでね。|나나 아래 초상화를 길게 누르고 원형 메뉴에서 도구를 골라 줘.|Mantén pulsado sobre mí o mi retrato y elige un objeto en la rueda.|Maintiens le doigt sur moi ou mon portrait et choisis un objet dans la roue.
 曼谷的金塔、重檐与盛开的鸡蛋花|Golden spires, tiered roofs and plumerias in bloom in Bangkok|バンコクの金の塔、重なる屋根と満開のプルメリア|방콕의 황금빛 탑과 겹지붕, 활짝 핀 플루메리아|Agujas doradas, tejados escalonados y frangipanes en flor en Bangkok|Flèches dorées, toits étagés et frangipaniers en fleurs à Bangkok
 英式宫殿前的金门和玫瑰拱廊|Gilded gates and arches of roses at an English palace|英国の宮殿を飾る金の門とバラのアーチ|영국 궁전 앞 황금 문과 장미 아치|Puertas doradas y arcos de rosas ante un palacio inglés|Grilles dorées et arches de roses devant un palais anglais

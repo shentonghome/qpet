@@ -4,8 +4,16 @@ import {RollingBall} from '../mobile/rolling.js';
 globalThis.QPetHabitat=H;
 const {rollEnd,YarnGame}=await import('../mobile/yarn.js');
 let count=0,moved=0;
-for(const kind of ['cat','dog']){
+function priorHome(kind){
   const layout=H.fresh(kind);
+  const item=layout.items.find(f=>f.id===6);
+  if(item)Object.assign(item,{type:'wool',q:0,x:.9,z:.95});
+  else layout.items.push({type:'ball',q:0,x:.6,z:-2.9,id:6,color:1});
+  Object.assign(layout.items.find(f=>f.id===30),{type:'ball',q:0});
+  return layout;
+}
+for(const kind of ['cat','dog']){
+  const layout=priorHome(kind);
   const space=new H.Floor(layout,.31);
   for(const item of layout.items.filter(f=>H.catalog[f.type].use==='ball')){
     const at=space.approach(space.anchor({x:0,z:0}),item).at(-1);
@@ -35,8 +43,9 @@ for(const kind of ['cat','dog']){
     }
   }
 }
+assert.equal(count,72);
 assert.ok(moved>count*.68);
-const layout=H.fresh('cat'),space=new H.Floor(layout,.29),item=layout.items.find(f=>f.type==='wool');
+const layout=priorHome('cat'),space=new H.Floor(layout,.29),item=layout.items.find(f=>f.type==='wool');
 const at=space.approach(space.anchor({x:0,z:0}),item).at(-1),original={...item};
 const ball=new RollingBall(H.toyTrack(layout,item),item,at,.174);
 ball.flick(3,1);ball.advance(.11);

@@ -68,6 +68,7 @@ final class PetSession {
         photoRequest=0;
     }
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final AudioHandoff audioHandoff;
     private final SharedPreferences prefs;
     private final MutableContextWrapper context;
     private final TiltSensor tilt;
@@ -100,6 +101,7 @@ final class PetSession {
     private boolean querying, updating, checkingVersion;
     private RouterAuth pendingAuth;
     private final ReleaseClient updates;
+    final UpdateJob transfer;
 
     static PetSession get(Context context) {
         return ((CompanionApp) context.getApplicationContext()).session;
@@ -119,7 +121,9 @@ final class PetSession {
         care=new CareAlerts(context);
         admin=new AdminRoom(context,vault);
         app = context;
+        audioHandoff = new AudioHandoff(app,ui,this::refresh);
         updates=new ReleaseClient(app);
+        transfer=new UpdateJob(app,updates,this::sendUpdate);
         this.context = new MutableContextWrapper(app);
         tilt = new TiltSensor(app, new TiltSensor.Output() {
             @Override public int rotation() {
@@ -201,6 +205,11 @@ final class PetSession {
     @SuppressLint("SetJavaScriptEnabled")
     private WebView create() {
         WebView view = new WebView(context) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                if (this == web && !paused && event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)
+                    audioHandoff.touch();
+                return super.dispatchTouchEvent(event);
+            }
             @Override public void onVisibilityAggregated(boolean visible) {
                 super.onVisibilityAggregated(visible);
                 CompanionSignals.synchronize();
@@ -462,11 +471,11 @@ final class PetSession {
         if(resuming)care.foreground(snapshot);
         if(value&&!locked&&!"null".equals(snapshot))care.background(snapshot,overlay!=null||parked!=null);
         if (value || overlay != null) tilt.enable(false);
-        if (web != null && !value) web.onResume();
+        if (web != null && !value) audioHandoff.resume(web);
         refresh();
         requestFrame();
-        if (web != null && value) web.onPause();
-        if (!value) offerBackup();
+        if (web != null && value) audioHandoff.pause(web);
+        if (!value){offerBackup();offerUpdate();}
     }
 
     boolean listeningWindow(){
@@ -488,18 +497,22 @@ final class PetSession {
         Context owner = overlay != null ? overlay : activity != null ? activity : app;
         String side = overlay != null ? overlay.side() : null;
         RoomDisplay display = overlay==null && activity!=null ? activity.display : null;
+        boolean consent = CompanionSignals.enabled(app), connected = CompanionSignals.running();
         String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
                 + ",\"refreshRate\":" + (display==null?60:display.refreshRate)
                 + ",\"thermal\":" + (display==null?0:display.thermal)
                 + ",\"locales\":" + JSONObject.quote(owner.getResources().getConfiguration().getLocales().toLanguageTags())
                 + ",\"conserve\":" + (overlay != null && overlay.conserve())
                 + ",\"version\":" + JSONObject.quote(updates.installedVersion)
-                + ",\"signals\":" + (CompanionSignals.enabled(app) && CompanionSignals.running())
+                + ",\"signals\":" + (consent && connected)
+                + ",\"signalsEnabled\":" + consent + ",\"signalsConnected\":" + connected
+                + ",\"overlayGranted\":" + android.provider.Settings.canDrawOverlays(app)
                 + ",\"keepFloating\":" + (overlay != null || parked != null)
                 + ",\"large\":" + (overlay != null && overlay.large())
                 + ",\"atEdge\":" + (overlay != null && overlay.atEdge())
                 + ",\"tilt\":" + tilt.available()
                 + ",\"locked\":" + screenLocked(app)
+                + ",\"audioInterrupted\":" + audioHandoff.interrupted()
                 + ",\"focused\":" + (overlay != null || (activity != null && activity.hasWindowFocus()))
                 + ",\"floating\":" + (overlay != null) + ",\"paused\":" + paused
                 + ",\"docked\":" + (side == null ? "null" : JSONObject.quote(side)) + "}";
@@ -597,83 +610,129 @@ final class PetSession {
         },"QPet browser approval").start();
     }
 
+    private boolean showUpdate;
+    void captureUpdate(android.content.Intent intent){
+        if(intent!=null&&UpdateService.OPEN.equals(intent.getAction())){
+            intent.setAction(null);
+            showUpdate=true;
+            ui.post(this::offerUpdate);
+        }
+    }
+    private void offerUpdate(){
+        if(!inRoom()||web==null)return;
+        sendUpdate();
+        if(showUpdate)web.evaluateJavascript("!!window.QPetSurface?.openUpdate?.()",ok->{
+            if("true".equals(ok))showUpdate=false;
+        });
+    }
+    private void sendUpdate(){
+        if(web!=null&&!paused&&overlay==null)
+            web.evaluateJavascript("window.QPetSurface?.progress("+transfer.status()+")",null);
+    }
     private void requestUpdate(int id,String op) {
-        if ("cancel".equals(op)) {
-            updates.cancel();
-            hostResult(id,null);
+        if(!inRoom()||op==null){hostResult(id,null);return;}
+        if("status".equals(op)){hostResult(id,transfer.status());return;}
+        if("pause".equals(op)||"cancel".equals(op)){
+            if(!updating)hostResult(id,transfer.stop("cancel".equals(op)));
+            else hostResult(id,UpdateJob.error("BUSY"));
             return;
         }
-        if (!inRoom() || op==null) { hostResult(id,null); return; }
-        if ("probe".equals(op)) {
-            if (checkingVersion || updating) { hostResult(id,null); return; }
-            // Discovery never touches the trusted installer or the user's download.
+        if("probe".equals(op)||"check".equals(op)){
+            if(checkingVersion||updating||transfer.active()){hostResult(id,UpdateJob.error("BUSY"));return;}
             checkingVersion=true;
             WebView owner=web;
-            new Thread(() -> {
-                JSONObject info=null;
-                try { info=new ReleaseClient(app).checkRelease(); }
-                catch (Exception unavailable) { /* Retry later in the foreground. */ }
+            new Thread(()->{
+                ReleaseClient discovery=new ReleaseClient(app);
+                JSONObject info;
+                try{info=discovery.checkRelease();}
+                catch(Exception failure){
+                    String code=discovery.failed(failure);
+                    info=UpdateJob.error(code);
+                    android.util.Log.i("QPet","Update check v"+updates.installedVersion+" "+code);
+                }
                 final JSONObject result=info;
-                ui.post(() -> {
+                ui.post(()->{
                     checkingVersion=false;
-                    if (web==owner && web!=null) hostResult(id,result);
+                    if("check".equals(op)&&!result.has("error")&&!transfer.active()){
+                        JSONObject saved=transfer.status().optJSONObject("task");
+                        if(saved!=null&&(!saved.optString("version").equals(result.optString("version"))||
+                            transfer.ready()&&!updates.samePackage(discovery)))transfer.discard();
+                        else if(transfer.ready())try{result.put("downloaded",true);}catch(JSONException ignored){}
+                    }
+                    if(web==owner&&web!=null)hostResult(id,result);
                 });
             },"QPet version").start();
             return;
         }
         String path=null;
-        switch(op) {
+        switch(op){
             case "home":path="";break;
             case "contributors":path="/graphs/contributors";break;
             case "license":path="/blob/main/LICENSE";break;
             case "releases":path="/releases/latest";break;
-            case "check":case "download":case "open":break;
-            default:hostResult(id,null);return;
+            case "resume":case "open":break;
+            default:if(!op.startsWith("download:")){hostResult(id,null);return;}
         }
-        try {
-            if (path!=null) {
-                activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                    Uri.parse(ReleaseClient.REPO+path)));
+        try{
+            if(path!=null){
+                activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(ReleaseClient.REPO+path)));
                 hostResult(id,new JSONObject());
                 return;
             }
-            if (updating) { hostResult(id,null); return; }
-            if ("open".equals(op)) {
-                if (!updates.canInstall()) { hostResult(id,null); return; }
-                if (!app.getPackageManager().canRequestPackageInstalls()) {
-                    activity.startActivity(new android.content.Intent(
-                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:"+app.getPackageName())));
-                    hostResult(id,new JSONObject().put("permission",true));
-                    return;
-                }
+            if(updating||transfer.active()){hostResult(id,UpdateJob.error("BUSY"));return;}
+            if(!"open".equals(op)){
+                boolean resume="resume".equals(op);
+                JSONObject status=transfer.start(resume?null:op.substring(9),resume);
+                hostResult(id,status);
+                if(!resume&&!status.has("error")&&android.os.Build.VERSION.SDK_INT>=33&&
+                    app.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    activity.askPermission(android.Manifest.permission.POST_NOTIFICATIONS,UpdateService.PERMISSION);
+                return;
             }
-        } catch(RuntimeException | JSONException failure) { hostResult(id,null); return; }
+            if(!updates.canInstall()){
+                transfer.installResult("VERIFY");
+                hostResult(id,UpdateJob.error("VERIFY"));
+                return;
+            }
+            if(!app.getPackageManager().canRequestPackageInstalls()){
+                activity.startActivity(new android.content.Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:"+app.getPackageName())));
+                hostResult(id,new JSONObject().put("permission",true));
+                return;
+            }
+        }catch(RuntimeException|JSONException failure){
+            if(updates.canInstall())transfer.installResult("DENIED");
+            try{hostResult(id,UpdateJob.error("DENIED").put("downloaded",updates.canInstall()));}
+            catch(JSONException ignored){hostResult(id,UpdateJob.error("DENIED"));}
+            return;
+        }
         updating=true;
         updates.begin();
         WebView owner=web;
-        new Thread(() -> {
-            JSONObject answer=null;
-            try {
-                if ("check".equals(op)) answer=updates.checkRelease();
-                else if ("download".equals(op)) answer=updates.download(value -> ui.post(() -> {
-                    if (web==owner && web!=null)
-                        web.evaluateJavascript("window.QPetSurface && window.QPetSurface.progress("+value+")",null);
-                }));
-                else {
-                    String current=snapshot;
-                    if (valid(current) && prefs.edit().putString("beforeUpdate",vault.seal(current)).commit()) {
-                        updates.install();
-                        answer=new JSONObject().put("opened",true);
-                    }
-                }
-            } catch(Exception failure) { /* No unverified URL, exception or private path crosses the bridge. */ }
-            final JSONObject result=answer;
-            ui.post(() -> {
+        new Thread(()->{
+            String code="";
+            boolean saved=false;
+            try{
+                String current=snapshot;
+                saved=valid(current)&&prefs.edit().putString("beforeUpdate",vault.seal(current)).commit();
+                if(saved)updates.install();
+                else code="BACKUP";
+            }catch(Exception failure){code=saved?updates.failed(failure):"BACKUP";}
+            String finalCode=code;
+            ui.post(()->{
                 updating=false;
-                if (web==owner) hostResult(id,result);
+                JSONObject result;
+                try{
+                    if(finalCode.isEmpty())result=new JSONObject().put("opened",true);
+                    else{
+                        android.util.Log.i("QPet","Update install v"+updates.version()+" "+finalCode);
+                        transfer.installResult(finalCode);
+                        result=UpdateJob.error(finalCode).put("downloaded",transfer.ready());
+                    }
+                }catch(JSONException ignored){result=UpdateJob.error("INSTALL");}
+                if(web==owner)hostResult(id,result);
             });
-        },"QPet release").start();
+        },"QPet install").start();
     }
 
     private void requestWeather(int id) {
@@ -706,8 +765,13 @@ final class PetSession {
             web.evaluateJavascript("window.QPetSurface && window.QPetSurface.importReady()", null);
     }
 
+    void dismissFloatMenu() {
+        if (web != null) web.evaluateJavascript("window.QPetSurface?.dismissFloatMenu()", null);
+    }
+
     boolean back() {
-        if (web == null || overlay != null) return false;
+        if (overlay != null) return overlay.dismissMenu();
+        if (web == null) return false;
         web.evaluateJavascript("window.QPetSurface && window.QPetSurface.back()", null);
         return true;
     }
@@ -716,6 +780,7 @@ final class PetSession {
         if (web != view) return;
         refresh();
         offerBackup();
+        offerUpdate();
         // Report an outdated WebView or unavailable WebGL instead of showing a blank room.
         String page = view.getUrl();
         if (pageCheck!=null) ui.removeCallbacks(pageCheck);
@@ -742,9 +807,9 @@ final class PetSession {
     }
 
     private void release() {
+        audioHandoff.close();
         if(pageCheck!=null)ui.removeCallbacks(pageCheck);
         pageCheck=null;
-        updates.cancel();
         if(pendingAuth!=null)pendingAuth.cancel();
         pendingAuth=null;
         tilt.enable(false);
@@ -810,6 +875,12 @@ final class PetSession {
                 chooseBackup(true);
             } catch(JSONException invalid) { ui.post(()->transferMessage(false)); }
         }
+        @JavascriptInterface public void floatMenu(boolean open) {
+            ui.post(() -> {
+                if (overlay != null && (!open || (!paused && !locked))) overlay.menu(open);
+            });
+        }
+
         @JavascriptInterface public void windowSignals(boolean enable){
             ui.post(()->{
                 if(!inRoom())return;
@@ -857,6 +928,29 @@ final class PetSession {
         }
 
         @JavascriptInterface public String carePreferences(){return care.config().toString();}
+        @JavascriptInterface public void providerPage(int request,String text) {
+            // The settings WebView can select a page, never supply its URL.
+            final Uri target;
+            try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+                    app.getAssets().open("assets/providerPages.json"),java.nio.charset.StandardCharsets.UTF_8))) {
+                JSONObject op=new JSONObject(text);
+                JSONObject pages=new JSONObject(reader.readLine()).getJSONObject(op.getString("id"));
+                target=Uri.parse(pages.getString(op.getString("page")));
+                if(!"https".equals(target.getScheme()))throw new IllegalArgumentException();
+            }catch(Exception badPage){
+                ui.post(()->hostResult(request,null));
+                return;
+            }
+            ui.post(()->{
+                if(!inRoom()){hostResult(request,null);return;}
+                try{
+                    activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,target));
+                    hostResult(request,new JSONObject());
+                }catch(android.content.ActivityNotFoundException|SecurityException failure){
+                    hostResult(request,null);
+                }
+            });
+        }
         @JavascriptInterface public String takeCare(){return care.take(snapshot);}
         @JavascriptInterface public void careNotices(int id,String patch) {
             ui.post(()->{

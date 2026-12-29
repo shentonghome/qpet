@@ -28,4 +28,12 @@
         <item name="android:statusBarColor">#FFFBF2</item>
         <item name="android:navigationBarColor">#205949</item>
     </style>
+    <string name="update_channel">下载更新</string>
+    <string name="update_ready">更新已验证，轻点查看</string>
+    <string name="update_failed">下载中断，轻点查看原因</string>
+    <string name="update_paused">下载已暂停</string>
+    <string name="update_check">正在核对文件…</string>
+    <string name="update_pause">暂停</string>
+    <string name="update_resume">继续</string>
+    <string name="update_cancel">取消</string>
 </resources>

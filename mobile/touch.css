@@ -197,12 +197,25 @@ body:has(#settingsSheet.lab) :is(.room-top,.room-actions,#firstSteps,#hud,.poop-
   display:block !important; position:absolute; inset:0; z-index:18; touch-action:none;
 }
 .touch.floating:not(.docked) .float-controls.open {
-  display:flex !important; z-index:20; inset:0; margin:auto; padding:4px;
-  color:#245944; background:#f7fcf3f5; border-radius:16px; gap:2px;
-  width:min(100%,140px); height:min(100%,152px); flex-direction:column; box-sizing:border-box;
+  display:grid !important;z-index:20;inset:0;margin:auto;padding:2px;
+  color:#245944;box-sizing:border-box;pointer-events:none;
+  grid-template:repeat(2,min(32%,60px))/repeat(2,min(48%,83px));
+  place-content:space-between;
 }
 .touch.floating #room .float-controls button {
-  width:100%; flex:1; min-height:0; padding:0 1px; border-radius:12px; font-size:clamp(12px,10vmin,16px);
+  height:100%;width:100%;min-height:0;padding:0 1px;border-radius:14px;pointer-events:auto;
+  flex-direction:column;gap:3px;font-size:clamp(12px,8vmin,14px);line-height:1.15;
+  background:#fff8ebfa;box-shadow:inset 0 0 0 1px #ca9759ab,0 1px 2px #61301757;
+}
+.touch.floating #room .float-controls svg {width:23px;height:23px;pointer-events:none}
+.touch.floating #room #floatResize:not(.large) svg:nth-child(2),
+.touch.floating #room #floatResize.large svg:first-child {display:none}
+@media(max-width:138px),(max-height:153px){
+  .touch.floating:not(.docked) .float-controls.open {grid-template-columns:repeat(2,min(46%,46px))}
+  .touch.floating #room .float-controls button {border-radius:50%}
+  .touch.floating #room .float-controls span {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
 }
 .touch.floating #room .float-controls button:active { background:#deefde; }
 .touch.floating #room #floatClose { color:#935449; }

@@ -2,7 +2,7 @@ import * as T from '../renderer/three.js';
 import {lookingGlass} from './lookingGlass.js';
 import {makeProp} from './props.js';
 import {keepsake} from './keepsakes.js';
-import {Craft,palette,book,daisy,pot} from './craft.js';
+import {Craft,palette,book,daisy,pot,release} from './craft.js';
 const H=globalThis.QPetHabitat,cream='#fff1cf',wood='#bf7348',peach='#ff9f72',honey='#f5b644',dark='#623c35',brass='#dc9640';
 const rnd=i=>.5+.5*Math.sin(i*237.95);
 const colors=['#c36448','#e8af4c','#548485','#f2c885','#97505c','#86a897','#6382a9'];
@@ -82,6 +82,24 @@ function bud(p,x,y,z,tint){
   }
   p.surface=prev;
 }
+export function supportPlanter(root,mats,item){
+  if(!['vase','starVase','flowerpot'].includes(item.type))return;
+  const present=root.getObjectByName('windowBracket');
+  if(!H.sillPlant(item)){
+    if(present)release(present);
+    return;
+  }
+  if(present)return;
+  const ledge=new Craft(mats,'wood');
+  ledge.b(0,-.029,-.048,.49,.058,.524,'#ad6742',.019);
+  ledge.b(0,-.012,-.041,.478,.022,.505,'#e8b879',.01);
+  for(const side of [-1,1]){
+    ledge.stick([.169*side,-.235,-.337],[.169*side,-.05,.103],.019,'#955333');
+    ledge.b(.169*side,-.143,-.319,.044,.22,.042,'#a06b44',.007);
+  }
+  const bracket=ledge.group();
+  bracket.name='windowBracket';root.add(bracket);
+}
 export function makeFurniture(mats,item){
   const finish={
     sofa:'cloth',bed:'wood',nest:'cloth',cushion:'cloth',tent:'cloth',
@@ -110,7 +128,33 @@ export function makeFurniture(mats,item){
   }
   if(info.category!==5&&!H.hanging(item))p.shadow(0,0,w*1.55,d*1.66,.35,item.on?.003:.023);
   switch(item.type){
-    case 'pomBall':case 'snowMat':case 'pressedFrame':keepsake(p,item,mats,ornaments);break;
+    case 'pomBall':case 'snowMat':case 'pressedFrame':case 'pumpkinLamp':case 'strawNest':
+    case 'berryMat':case 'shareBasket':keepsake(p,item,mats,ornaments);break;
+    case 'vase':case 'starVase':{
+      const night=item.type==='starVase';
+      p.surface='glaze';
+      vessel(p,0,[[0,.004],[.096,.004],[.116,.019],[.154,.083],[.161,.149],[.14,.213],
+        [.081,.283],[.074,.326],[.092,.344],[.094,.355],[.073,.36],[.063,.341],
+        [.058,.283],[.117,.186],[.12,.105],[.075,.051],[0,.051]],night?'#34476d':pale);
+      p.ring(0,.344,0,.185,.185,.007,night?'#ffcf71':deep);
+      p.ring(0,.027,0,.241,.241,.008,night?'#db983b':main);
+      p.ring(0,.296,0,.16,.16,.007,night?'#fbbf5c':main);
+      for(let i=0;i<7;i++){
+        const a=i*Math.PI*2/7,sa=Math.sin(a),ca=Math.cos(a);
+        if(night){
+          for(const side of [-1,1]){
+            p.e(.161*sa,.143,.161*ca,.019,.101,.014,'#ffdd87',0,a,side*.81);
+          }
+          p.e(.16*sa,.143,.16*ca,.022,.128,.02,'#ffea9c',0,a);
+          p.e(.149*Math.sin(a+.35),.195,.149*Math.cos(a+.35),.018,.018,.018,'#fff1b8');
+        }else{
+          p.e(.16*sa,.137,.16*ca,.068,.087,.017,main,0,a,.24);
+          p.e(.16*sa,.155,.16*ca,.05,.065,.021,pale,0,a,.24);
+          p.e(.161*sa,.14,.161*ca,.021,.036,.017,deep,0,a,.24);
+        }
+      }
+      break;
+    }
     case 'fetchBall':{
       // Use the same resting centre as the fabric toy. Its stitched seam
       // follows a nudge, while the soft contact stays on the floor.
@@ -412,8 +456,12 @@ export function makeFurniture(mats,item){
         p.surface='cloth';
         p.e(-.147,.319,.018,.324,.311,.326,light);
         p.e(.119,.293,-.089,.296,.286,.289,'#73a7bd');
-        for(const s of sides)for(const t of sides)p.e(s*.195,.461+s*.043,.092+.054*t,.109,.107,.114,pale);
-        p.stick([-.196,.418,.094],[.196,.504,.094],.059,pale);
+        const bone=new Craft(mats,'plush');
+        for(const s of sides)for(const t of sides)bone.e(s*.195,s*.043,.054*t,.109,.107,.114,pale);
+        bone.stick([-.196,-.043,0],[.196,.043,0],.059,pale);
+        for(const s of sides)bone.stick([s*.078-.014,s*.018+.047,0],[s*.078+.014,s*.018-.047,0],.019,main);
+        addMoving(bone,'tug',0,.461,.094);
+        ornaments.at(-1).name='tug';
         p.b(0,.279,.299,.304,.139,.037,main,.016);
         daisy(p,0,.278,.32,.069,pale,brass,true);
       }else{
@@ -467,20 +515,30 @@ export function makeFurniture(mats,item){
       p.b(0,.133,.057,.641,.099,.005,'#76a693');
       for(let i=0;i<6;i++)p.e(-.203+i*.078,.168-i%2*.047,.068,.059,.007,.006,pale);
       break;
-    case 'clock':
-      p.b(0,.415,0,w-.132,.577,d,main,.036);
+    case 'clock':{
+      // A maple house with a recessed, four-digit, warm LED display.
+      p.b(0,.422,0,w,.391,d,main,.044);
+      p.b(0,.413,.083,.494,.255,.038,brass,.016);
+      p.b(0,.413,.102,.464,.218,.026,'#273e42',.011);
       for(const s of sides){
-        p.b(.119*s,.741,0,.298,.055,d,deep,.017,0,0,-.619*s);
-        p.stick([.112*s,.241,.029],[.112*s,.063,.029],.006,brass);
-        p.e(.112*s,.053,.029,.035,.093,.046,honey);
+        p.b(.133*s,.679,0,.342,.056,d+.022,deep,.018,0,0,-.504*s);
+        p.e(s*.183,.237,.034,.049,.054,.04,brass);
+        p.e(0,.413+s*.032,.121,.015,.015,.01,'#ffdd88');
       }
-      p.c(0,.421,.1,.327,.026,.327,pale,1,32,Math.PI/2);
-      p.ring(0,.421,.111,.316,.316,.012,deep,true);
-      for(let i=0;i<12;i++)p.e(.121*Math.sin(i*.524),.421+.121*Math.cos(i*.524),.127,.015,.015,.009,deep);
-      p.stick([0,.421,.133],[.039,.519,.133],.011,deep);
-      p.stick([0,.421,.133],[-.061,.446,.133],.013,deep);
-      p.e(0,.619,.088,.096,.105,.075,honey);
-      break;
+      p.stick([0,.245,.039],[0,.113,.039],.007,brass);
+      p.e(0,.106,.039,.12,.127,.054,honey);
+      p.e(0,.619,.088,.074,.067,.026,cream);
+      const display=new Craft(mats,'glaze');
+      const spans=[];
+      for(const x of [-.157,-.069,.069,.157])for(const [dx,dy] of [[0,2],[1,1],[1,-1],[0,-2],[-1,-1],[-1,1],[0,0]]){
+        const start=display.tints.length;
+        display.b(x+dx*.031,.413+dy*.036,.119,dx?.013:.056,dx?.055:.013,.005,'#ffde80');
+        spans.push([start,display.tints.length]);
+      }
+      const panel=display.group();
+      panel.userData={effect:'clocks',spans};
+      ornaments.push(panel);break;
+    }
     case 'teapot':
       p.surface='glaze';
       p.c(0,.027,0,.31,.052,.271,deep,1.13);
@@ -731,6 +789,7 @@ export function makeFurniture(mats,item){
       break;
   }
   const root=p.group();
+  supportPlanter(root,mats,item);
   if(ornaments.length)root.add(...ornaments);
   root.position.set(item.x,item.y||0,item.z);
   root.rotation.y=item.q*Math.PI/2;

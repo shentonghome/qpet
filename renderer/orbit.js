@@ -61,7 +61,13 @@ export class Orbit {
         this.multi=false;
         if(!this.single&&!this.active)return;
       }
-      if(this.points.size>1)this.multi=true;
+      if(this.points.size>1){
+        this.multi=true;
+        this.pair=this.measure();
+        this.pair.mode='';
+        this.pair.zoom=this.view.zoom||1;
+        this.pair.lastX=this.pair.x;this.pair.lastY=this.pair.y;
+      }
       stop(e);
       if (!this.active) {
         this.active = true;
@@ -74,40 +80,66 @@ export class Orbit {
     document.addEventListener('pointermove', (e) => {
       const last = this.points.get(e.pointerId);
       if (!last) return;
-      const other=this.points.size===2&&[...this.points].find(([id])=>id!==e.pointerId)?.[1];
+      const other=this.points.size===2;
       this.points.set(e.pointerId, [e.clientX, e.clientY]);
       if (!this.active) return;
       stop(e);
       if (e.pointerType === 'touch' && this.points.size < 2 && this.multi) return;
+      if(other){
+        // Pointer events arrive separately for each finger. A temporary
+        // midpoint drift while pinching must not detach the follow camera.
+        const now=this.measure(),base=this.pair;
+        const span=Math.abs(now.span-base.span);
+        const drift=Math.hypot(now.x-base.x,now.y-base.y);
+        this.travel=Math.max(this.travel,span,drift);
+        if(!base.mode){
+          if(span<6&&drift<9)return;
+          base.mode=span>=drift*1.18?'zoom':'pan';
+          this.dragged=true;takeOver?.();
+        }
+        if(base.mode==='pan'){
+          if(pan?.(now.x-base.lastX,now.y-base.lastY))this.didPan=true;
+          base.lastX=now.x;base.lastY=now.y;
+          if(!base.pinned){base.pinned=true;base.zoom=this.view.zoom||1;}
+        }
+        if(base.mode==='zoom'||span>12)this.view.zoom=clamp(base.zoom*base.span/now.span,.62,2.3);
+        return;
+      }
       // Never start moving the world underneath a tap. The origin owns
       // the whole gesture even when a drag later crosses an animal.
-      const prev=!this.dragged&&!other?this.down:last;
+      const prev=!this.dragged?this.down:last;
       const dx=(e.clientX-prev[0])/this.points.size,dy=(e.clientY-prev[1])/this.points.size;
-      if(!this.dragged&&!other&&Math.hypot(dx,dy)<this.tolerance)return;
+      if(!this.dragged&&Math.hypot(dx,dy)<this.tolerance)return;
       this.dragged=true;
       this.travel+=Math.hypot(dx,dy);
       if(!this.travel)return;
       takeOver?.();
-      // Pin a room preset before zooming so the first pinch is not lost.
-      if((other||this.panning||slide?.())&&pan?.(dx,dy))this.didPan=true;
+      if((this.panning||slide?.())&&pan?.(dx,dy))this.didPan=true;
       else this.rotate(dx,dy,Math.min(canvas.clientWidth,canvas.clientHeight));
-      if(other){
-        const dist=(x,y)=>Math.max(10,Math.hypot(x-other[0],y-other[1]));
-        const ratio=dist(last[0],last[1])/dist(e.clientX,e.clientY);
-        this.view.zoom=clamp((this.view.zoom||1)*ratio,.62,2.3);
-      }
     }, true);
+    // A touch can synthesize a click on a dialog opened by the same
+    // pointerup. Consume only that compatibility event. A new finger,
+    // mouse press or a keyboard activation always gets through.
+    let handled;
+    document.addEventListener('pointerdown',()=>{handled=null;},true);
+    document.addEventListener('click',e=>{
+      const p=handled;handled=null;
+      if(p&&e.detail&&e.timeStamp-p.at<520&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<9)stop(e);
+    },true);
     const up = (e) => {
       if (!this.points.delete(e.pointerId) || !this.active) return;
       stop(e);
       if(e.type==='pointercancel'){finish();return;}
       if (this.points.size) return;
-      const short=e.type==='pointerup'&&(this.multi?this.travel<7:!this.dragged&&
+      const short=e.type==='pointerup'&&(this.multi?!this.dragged&&this.travel<7:!this.dragged&&
         Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<this.tolerance);
       if(short&&this.multi){this.reset();center?.();}
       else if(this.didPan&&e.type==='pointerup')anchor?.(!this.multi);
       finish();
-      if(short&&this.single&&!this.multi)tap?.(e);
+      if(short&&this.single&&!this.multi){
+        if(e.pointerType==='touch')handled={x:e.clientX,y:e.clientY,at:e.timeStamp};
+        tap?.(e);
+      }
     };
     for (const name of ['pointerup', 'pointercancel']) document.addEventListener(name, up, true);
     canvas.addEventListener('wheel', (e) => {
@@ -123,5 +155,9 @@ export class Orbit {
       this.view.orbitYaw += clamp((e.deltaY || e.deltaX) * (e.deltaMode ? 0.1 : 0.0036), -0.46, 0.46);
     }, { capture: true, passive: false });
     window.addEventListener('blur', () => this.interrupt());
+  }
+  measure(){
+    const [[ax,ay],[bx,by]]=this.points.values();
+    return {x:(ax+bx)*.5,y:(ay+by)*.5,span:Math.max(10,Math.hypot(ax-bx,ay-by))};
   }
 }

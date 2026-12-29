@@ -71,7 +71,7 @@ async function test(){
   const resting=new LocalSession({now:()=>now,publish:send,random:()=>.93});
   resting.adopt({breed:'siamese'});
   resting.model=new Link({config:{...config,autonomySeconds:15},send,now:()=>now,request:async(req)=>({
-    ok:true,content:req.kind==='sleep'?'{"dream":true}':good})});
+    ok:true,content:req.kind==='sleep'?'{"groups":[]}':good})});
   resting.start({action:'sit',seconds:45,mode:'hold'},'auto',now,true);
   resting.planAhead(now,'awake');
   await new Promise(r=>setImmediate(r));
@@ -83,13 +83,15 @@ async function test(){
   resting.interact('sleep');
   resting.state.sleepSeed=0;
   now+=16*60000;
-  // The timer alone cannot start a dream in deep sleep.
+  // The timer alone cannot trigger a review. Sleep animation is local.
   resting.planAhead(now,'sleep');
   assert.equal(resting.model.status.busy,false);
+  for(const text of ['喝了一点水','依偎在窗边','看斑鸠','在门口等主人'])resting.memAdd('event',text,3);
   now=resting.state.sleepSince+(68+4*268)*1000;
   resting.planAhead(now,'sleep');
   await new Promise(r=>setImmediate(r));
-  assert.ok(events.some(e=>e.key==='ui'&&e.data.type==='dream'));
+  assert.equal(resting.state.memory.review.since,resting.state.sleepSince);
+  assert.ok(!events.some(e=>e.key==='ui'&&e.data.type==='dream'));
   const goodMood={...s,life:{...s.life,met:now-86400000},stats:{...s.stats,mood:80,energy:70}};
   const invite={capabilities:platform.capabilities('android'),llm:{enabled:false},experience:platform.preferences()};
   assert.ok(platform.inviteMind(invite,goodMood,now));

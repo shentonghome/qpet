@@ -231,6 +231,10 @@ async function check(w, app, phase, getMenu, press) {
     await ready(w);
   }
   assert.match(wc.getURL(), /index.html/);
+  // The first visible frame can follow did-finish-load by several frames
+  // while a cold GPU creates the pet. Wait for the actual hand-off.
+  for(let i=0;i<160&&!await js("window.__qpetReady");i++)await wait(50);
+  assert.equal(await js('window.__qpetReady'),true,'pet viewport should finish starting');
   const b = await api('bootstrap()');
   assert.equal(b.state.pet.breed, 'husky');
   assert.equal(b.state.pet.name, '雪糕');
@@ -241,7 +245,14 @@ async function check(w, app, phase, getMenu, press) {
   if (phase === 'adopt') {
     assert.equal(b.config.hintGestureSeen,false);
     if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
-      assert.equal(await js("document.body.dataset.parcel"),'home');
+      for(let i=0;i<120&&!await js("document.body.dataset.parcel");i++)await wait(35);
+      assert.equal(await js("document.body.dataset.parcel"),'home',
+        await js("JSON.stringify([document.visibilityState,document.body.dataset,document.querySelector('#err')?.textContent])"));
+      // A bedtime reminder that was queued before admission must not
+      // end the welcome. It may be flagged directed by the scheduler.
+      wc.send('pet:action',{actionId:'yawn',source:'local',directed:true,dur:2400});
+      await wait(130);
+      assert.equal(await js("document.body.dataset.parcel"),'home','ignore an unsolicited nighttime reminder');
       await snap(w,'unbox');
       await js("document.getElementById('skipParcel').click()");
     }

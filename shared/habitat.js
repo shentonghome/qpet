@@ -52,6 +52,15 @@ for(const sign of [-1,1]){
   for(const x of [3.26,6.53])windowAt(sign*x,3.45,0,-1,2.18);
 }
 habits.useWindows?.(windows);
+// The fixed façade survives floor-plan edits. Key openings by sill position
+// so a new bay can be added without renumbering previously saved windows.
+const windowKey=(sill,deck=0)=>(deck===1?'1:':'0:')+sill.x+':'+sill.z;
+const windowGap=(source,sill,deck=0)=>source?.windowStates?
+  clamp(Number(source.windowStates[windowKey(sill,deck)])||0,0,1):Number(source?.windowOpen===true);
+// A pair of sliding centre lights parks behind the side lights. The
+// clear gap excludes the meeting stiles at the inside edges.
+const sashTravel=w=>w*.238;
+const clearGap=(w,open)=>Math.max(0,sashTravel(w)*open-.047);
 const walls=[],doors=[];
 function wall(x,z,w,d,outer=false){
   walls.push({x,z,w,d,outer,along:w>d});
@@ -119,14 +128,14 @@ const rows=[
  ['waterBowl','水滴碗',.44,.42,.15,'drink',2],
  ['flowerpot','小陶盆',.42,.42,.34,'sniff',4],
  ['blossom','花瓣夜灯',.39,.39,.44,'listen',1],
- ['basket','寻宝玩具篮',.87,.63,.58,'sniff',3],
+ ['basket','玩具筐',.87,.63,.58,'sniff',3],
  ['kennel','小木屋',1.58,1.41,.08,'tent',3],
  ['windowseat','看鸟矮柜',1.88,.85,.64,'rest',0],
  ['rattan','藤编日光榻',1.74,.99,.31,'rest',0],
  ['print','花园挂画',.82,.08,.73,'sniff',1],
  ['shelf','浮云猫道',1.44,.66,1.07,'perch',3],
  ['teapot','下午茶',.42,.39,.33,'sniff',1],
- ['clock','布谷鸟钟',.54,.18,.86,'listen',1],
+ ['clock','小屋电子钟',.54,.18,.86,'listen',1],
  ['trellis','蔷薇花架',1.68,.62,1.76,'sniff',4],
  ['fetchBird','布艺小鸟',.29,.23,.18,'sniff',3],
  ['fetchDisc','软飞盘',.31,.31,.07,'sniff',3],
@@ -134,7 +143,13 @@ const rows=[
  ['birdBowl','小鸟碗',.66,.6,.54,'sniff',4],
  ['pomBall','星铃绒球',.32,.32,.31,'ball',3],
  ['snowMat','初雪织毯',1.62,1.19,.018,'soft',5],
- ['pressedFrame','四季压花相框',.48,.27,.45,'listen',1]
+ ['pressedFrame','四季压花相框',.48,.27,.45,'listen',1],
+ ['vase','小瓷花瓶',.38,.38,.36,'sniff',1],
+ ['starVase','星月花瓶',.38,.38,.36,'sniff',1],
+ ['pumpkinLamp','秋夜南瓜灯',.45,.45,.38,'listen',1],
+ ['strawNest','稻香窝垫',1.12,.92,.14,'rest',0],
+ ['berryMat','莓染棉麻毯',1.62,1.19,.018,'soft',5],
+ ['shareBasket','门口分享篮',.65,.5,.46,'sniff',2]
 ];
 const catalog=Object.fromEntries(rows.map(([type,name,w,d,h,use,category])=>[type,{type,name,w,d,h,use,category}]));
 const themes=['蜂蜜','玫瑰','湖蓝','青杏','薰衣草','栗棕'];
@@ -160,11 +175,54 @@ const dogHome=[
  ['bath',-5.76,7.15],['ball',1.39,6.44,0,2],['trellis',-2.42,9.85,2,1],['flower',-1.92,6.62,3,2],
  ['mirror',1.9,2.8,3,5]
 ];
-function fresh(kind='cat'){
+// Assemble the original ids first. The old single-storey import relies on
+// the order of this pack to preserve the identity of customised pieces.
+function starterPack(kind='cat'){
  const dog=kind==='dog',initial=[...(dog?dogHome:catHome),
    [dog?'fetchDisc':'fetchBird',-.68,1.51],['birdBowl',-2.9,7.05,0,2]];
-  return {version:1,moveIn:true,kind:dog?'dog':'cat',walls:dog?2:0,floor:dog?1:0,items:initial.map(([type,x,z,q=0,color=0],n)=>
+  const result={version:1,moveIn:true,kind:dog?'dog':'cat',walls:dog?2:0,floor:dog?1:0,items:initial.map(([type,x,z,q=0,color=0],n)=>
     ({id:n+1,type,x:step(x),z:step(z),q,color})),stored:[],nextId:initial.length+1,likes:{}};
+  result.items.push({id:result.nextId++,type:'clock',x:dog?-1.5:1.5,z:-7.4,q:0,y:1.45,color:dog?2:0});
+  return result;
+}
+function fresh(kind='cat'){
+  const layout=starterPack(kind);
+  // Basket positions leave the central runway and entrance clear.
+  for(const f of layout.items){
+    if(f.type==='wool')Object.assign(f,{type:'basket',x:1,z:.85,q:3});
+    if(f.type==='ball'&&f.z>4)Object.assign(f,{type:'basket',x:1.4,z:6.45,q:3});
+  }
+  layout.items=layout.items.filter(f=>!looseToy(f));
+  for(const f of layout.items)if(f.type==='basket'){
+    f.x=step(f.x);f.z=step(f.z);
+  }
+  return layout;
+}
+// Migration is applied only to existing, occupied homes, not loose object
+// drafts or the first-run chooser. Never stuff a basket into a doorway.
+function gatherToys(layout){
+  if(layout.moveIn||!layout.items.some(looseToy))return layout;
+  const previous=layout.items.filter(looseToy);
+  if(layout.stored.length+previous.length>capacity)return layout;
+  const layoutWithout={...layout,items:layout.items.filter(f=>!looseToy(f))};
+  if(!layoutWithout.items.some(f=>f.type==='basket')){
+    const sites=[...fresh(layout.kind).items.filter(f=>f.type==='basket'),...previous];
+    const id=nextId(layout);
+    for(const p of sites){
+      const item={id,type:'basket',x:p.x,z:p.z,q:p.q,color:p.color,...(p.deck?{deck:1}:{})};
+      if(!valid(layoutWithout,item))continue;
+      const space=new Floor({...layoutWithout,items:[...layoutWithout.items,item]},.36);
+      if(!space.connected()||!space.approach(world(space.nearest({x:0,z:0})),item))continue;
+      layoutWithout.items.push(item);break;
+    }
+    if(!layoutWithout.items.some(f=>f.type==='basket'))return layout;
+  }
+  layout.items=layoutWithout.items;
+  for(const item of previous){
+    const packed={...item};delete packed.deck;delete packed.y;layout.stored.push(packed);
+  }
+  layout.nextId=nextId(layout);
+  return layout;
 }
 // q remains a quarter-turn count for old saves. Fractions store any angle
 // to 1/10 degree without losing exact right angles on repeated edits.
@@ -205,8 +263,26 @@ function within(a){
   return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03;
 }
 const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf';
-const small=f=>f.type==='blossom'||f.type==='flowerpot'||f.type==='teapot'||f.type==='pressedFrame';
+const small=f=>['blossom','flowerpot','teapot','pressedFrame','vase','starVase','pumpkinLamp'].includes(f.type);
 const supports=f=>f.type==='desk'||f.type==='table'||f.type==='windowseat';
+const planter=f=>f.type==='vase'||f.type==='starVase'||f.type==='flowerpot';
+// The ledge has room for one bracket inside each window, on the side
+// opposite the visitor's landing spot. The sliding panes stay behind it.
+function sillSpot(f){
+  if(!planter(f))return;
+  for(const w of windows){
+    const dx=f.x-w.x,dz=f.z-w.z;
+    const inset=dx*w.nx+dz*w.nz,offset=dx*w.nz-dz*w.nx;
+    if(inset<-.16||inset>.41||Math.abs(offset)>.74)continue;
+    return {...f,x:step(w.x+w.nx*.275-w.nz*.472),z:step(w.z+w.nz*.275+w.nx*.472),y:w.y,
+      q:w.nx===1?1:w.nx===-1?3:w.nz===1?0:2};
+  }
+}
+function sillPlant(f){
+  if(!planter(f)||f.on||!f.y)return false;
+  const spot=sillSpot(f);
+  return !!spot&&spot.y===f.y&&spot.x===f.x&&spot.z===f.z&&spot.q===f.q;
+}
 function mount(f,wall,side){
   const a=wall.along?'x':'z',b=wall.along?'z':'x',spec=catalog[f.type];
   const span=((wall.along?wall.w:wall.d)-spec.w)*.5-.045;
@@ -257,6 +333,7 @@ function project(layout,f){
   if(small(item)){
     const parent=layout.items.find(o=>onTopOf(item,o));
     if(parent){item.on=parent.id;item.y=catalog[parent.type].h;}
+    else if(planter(item))return sillSpot(item)||item;
   }
   return item;
 }
@@ -287,7 +364,7 @@ function reason(layout,item,ignore=item.id){
   }else if(hanging(item)){
     const p=wallSpot(item,layout);
     if(!p||gap(item,p)>.001||item.q!==p.q||item.y!==p.y)return 'mount';
-  }else if(item.y)return 'support';
+  }else if(item.y&&!sillPlant(item))return 'support';
   if(!deck&&(plots.some(p=>crosses(p,b))||landmarks.some(p=>crosses(p,b))))return 'garden';
   if(level.walls.some(w=>crosses(w,b)))return 'wall';
   if(!flat&&level.doors.some(d=>crosses(d.outer===false?
@@ -335,7 +412,7 @@ function extendFirstHome(data,layout){
       return f.type===type&&f.x===x&&f.z===z&&f.q===q&&f.color===color;
     });
   if(untouched){
-    const next=fresh(layout.kind);
+    const next=starterPack(layout.kind);
     // Keep the identity of every matching piece, including the fountain
     // which changes slots in the dog house. Retired pieces go into storage.
     // A memory about a tree must never start pointing at a basket.
@@ -381,6 +458,11 @@ function clean(data,kind='cat'){
   // with the first-run chooser, including when its owner emptied every room.
   if(data.moveIn===true)layout.moveIn=true;
   const plan=blueprint.clean(data.plan);
+  // A damaged plan can strand upstairs pieces. Keep their ids in storage
+  // and let the owner choose a new shell. Older single-floor saves are valid.
+  const recover=(data.plan!=null&&(!plan||(data.plan.stairs&&!plan.stairs)))||
+    (!plan?.stairs&&data.items.some(f=>f?.deck===1));
+  if(recover)layout.moveIn=true;
   if(plan)layout.plan=plan;
   const sketch=blueprint.clean(data.sketch);
   if(sketch)layout.sketch=sketch;
@@ -403,6 +485,7 @@ function clean(data,kind='cat'){
         next.on=host.id;next.y=catalog[host.type].h;
       }
       if(hanging(next)&&next.type!=='shelf')next.y=next.type==='clock'?1.45:1.33;
+      if(!next.on&&planter(next)&&f.y===1.092)next.y=f.y;
       if(!valid(layout,next))return;
       layout.items.push(next);
     }
@@ -413,6 +496,7 @@ function clean(data,kind='cat'){
   const index=new Map(placed.map((f,i)=>[f?.id,i]));
   layout.items.sort((a,b)=>index.get(a.id)-index.get(b.id));
   for(const f of saved)unpack(f,true);
+  if(recover)for(const f of placed)if(layout.stored.length<capacity)unpack(f,true);
   for(const f of layout.stored)if(f.on&&!layout.stored.some(o=>o.id===f.on&&supports(o)))delete f.on;
   layout.nextId=nextId(layout);
   extendFirstHome(data,layout);
@@ -649,6 +733,17 @@ class Lane extends Clearance {
       }
       return null;
     }
+    // A clock or picture hangs above the skirting. Approach it from the
+    // visible face, leaving space to look up and clearing the hearth.
+    if(f.y&&hanging(f)){
+      for(const depth of [.96,1.28,1.65])for(const x of [0,-.42,.42]){
+        const aim=local(f,x,depth);
+        if(!this.free(aim))continue;
+        const path=this.route(from,aim,.12);
+        if(path)return path;
+      }
+      return null;
+    }
     const options=solid(f)?[[0,d],[-w,0],[w,0],[0,-d],[.45*w,d],[-.45*w,d]]:[[0,0]];
     let fallback=null;
     for(const [a,b] of options){
@@ -752,10 +847,11 @@ function comfort(layout,f,pet,weather={}){
       for(let i=1;i<samples;i++)if(gapToBox(b,f.x+(g.x-f.x)*i/samples,f.z+(g.z-f.z)*i/samples)<1e-7)return true;
       return false;
     }));
-  const window=!outside&&windows.some(w=>gap(f,w)<1.84);
-  const sunny=!!weather?.isDay&&!precipitation&&(weather?.cloud??40)<56&&(outside&&!roof||window);
-  const breeze=!shelter?clamp((weather?.windSpeed||0)*.148,0,6):window&&weather?.windowOpen?1.8:0;
-  const feel=(outside?normal:21+clamp(normal-21,-22,22)*(window&&weather?.windowOpen?.47:.23))+
+  const window=!outside&&windows.find(w=>gap(f,w)<1.84);
+  const opening=window?windowGap(weather,window,deckOf(f)):0;
+  const sunny=!!weather?.isDay&&!precipitation&&(weather?.cloud??40)<56&&(outside&&!roof||!!window);
+  const breeze=!shelter?clamp((weather?.windSpeed||0)*.148,0,6):opening*1.8;
+  const feel=(outside?normal:21+clamp(normal-21,-22,22)*(.23+.24*opening))+
     (fire?5.7:0)+(sunny?2.1:0)-breeze-(frost?4.5:damp?2:0);
   const hardy=['husky','samoyed'].includes(pet.breed);
   const cold=feel<(hardy?7:17),hot=feel>(hardy?25:30);
@@ -860,7 +956,7 @@ function investigate(layout,state,activity,at,random=Math.random){
 function bedtime(layout,state,walk,random=Math.random,weather){
   const {at,space,perch,ground}=walk;
   const seat=layout.items.find(f=>f.id===perch?.id);
-  const safe=['sofa','bed','nest','tent','cushion','hammock'];
+  const safe=['sofa','bed','nest','tent','cushion','hammock','strawNest'];
   if(seat&&safe.includes(seat.type)||state.sick||state.sleeping)return null;
   const {stats,pet}=state,cat=breeds.byId[pet.breed]?.species==='cat';
   const cozy=state.roomC<19;
@@ -870,7 +966,7 @@ function bedtime(layout,state,walk,random=Math.random,weather){
     const d=gap(ground||at,f);
     if(!seat&&stats.energy<6&&d>3.3)continue;
     if(f.z>3.6&&(cozy||stats.energy<14))continue;
-    let score={sofa:cat?2.9:1.95,bed:cat?3.7:2.6,nest:cat?3.5:4.6,tent:1.09,cushion:1.3,hammock:1.8}[f.type];
+    let score={sofa:cat?2.9:1.95,bed:cat?3.7:2.6,nest:cat?3.5:4.6,strawNest:cat?3.4:4.2,tent:1.09,cushion:1.3,hammock:1.8}[f.type];
     score*=appeal(layout,f,pet,weather);
     if(cozy&&f.type==='nest')score*=1.9;
     if(pet.personality==='clingy'&&f.type==='sofa')score*=1.27;
@@ -931,6 +1027,6 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
   return null;
 }
 return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,comfort,appeal,stones,pause,investigate,affordance,gap,
-  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,
-  capacity,landmarks,windows,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots};
+  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,
+  capacity,landmarks,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,sillPlant};
 });

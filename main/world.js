@@ -5,6 +5,7 @@
 const Habitat=require('../shared/habitat');
 const Garden=require('../shared/garden');
 const Homes=require('../shared/homes');
+const Keeper=require('../shared/keeper');
 const Scene=require('../shared/sceneMind');
 const Seasons=require('../shared/seasons');
 const {LocalSession}=require('../shared/localSession');
@@ -67,9 +68,11 @@ class DesktopWorld{
   }
   requestVisit(id,windowEnd,callback){
     const {state}=this.host.current();
+    const friend=typeof id==='string';
     if(!this.active||this.busy||state?.sick||state?.sleeping||!this.host.connected()||
-        !Number.isInteger(id)||!Number.isFinite(windowEnd)||windowEnd<=Date.now()||
-        !this.sense()?.items.some(item=>item.id===id))return false;
+        !Number.isFinite(windowEnd)||windowEnd<=Date.now()||
+        (friend?!Scene.company(this.sense()).some(g=>g.breed===id):
+        !Number.isInteger(id)||!this.sense()?.items.some(item=>item.id===id)))return false;
     const token=++this.sequence;
     this.arrival={id,token,callback,until:Math.min(windowEnd,Date.now()+45000),breed:state.pet.breed};
     this.host.send({type:'visit',token,id,serial:this.serial});
@@ -81,7 +84,14 @@ class DesktopWorld{
     this.arrival=null;
     const item=this.data.habitat.items.find(i=>i.id===id);
     if(!success||id!==job.id||!this.active||Date.now()>job.until||state.sleeping||state.sick||
-      state.pet.breed!==job.breed||!approach(item,state.pet)||!this.host.connected()||!this.host.present())return false;
+      state.pet.breed!==job.breed||!this.host.connected()||!this.host.present())return false;
+    if(typeof id==='string'){
+      const peer=this.scene?.guests?.find(g=>g.breed===id&&!g.leaving);
+      if(!peer||peer.pose==='sleep')return false;
+      this.occupied=false;
+      return job.callback()?{ok:true}:false;
+    }
+    if(!approach(item,state.pet))return false;
     this.occupied=false;
     const custom=job.callback();
     if(withMemory===true&&custom==null)return false;
@@ -129,6 +139,8 @@ class DesktopWorld{
     if(op==='household'){
       const life=Homes.change(this.data,args.value,keeper,Date.now(),state);
       if(!life)return false;
+      if(args.value.op==='watchFish'&&this.host.present())
+        Keeper.offer(keeper,state,'fish',Date.now(),Seasons.calendar(config).season,config.experience?.souvenirs!==false);
       this.host.changed();
       return {ok:true,life};
     }
@@ -162,6 +174,7 @@ class DesktopWorld{
     }
     if(op==='retrieve'){
       if(!Homes.retrieve(state,args.id))return false;
+      Keeper.offer(keeper,state,'retrieve',Date.now(),Seasons.calendar(config).season,config.experience?.souvenirs!==false);
       this.host.retrieved?.();
       return true;
     }
@@ -169,7 +182,7 @@ class DesktopWorld{
       if(args.mode!=='yarn')return false;
       if(args.start===true){
         const item=this.data.habitat.items.find(f=>f.id===args.id);
-        if(!item||Habitat.catalog[item.type].use!=='ball'||this.toy||state.sleeping||state.sick||
+        if(!item||(Habitat.catalog[item.type].use!=='ball'&&item.type!=='basket')||this.toy||state.sleeping||state.sick||
             state.doze||state.stats.energy<16)return false;
         this.toy=args.mode;this.host.intent();this.host.toy(true,args.mode,0);
         this.note(item,state,'sit');

@@ -5,19 +5,21 @@ const v=value=>({value});
 const vec=()=>new T.Vector3();
 const N=3;
 export function cutawayInputs(){
-  return {veilMode:v(0),veilStrength:v(0),apertures:v(Array.from({length:N},()=>new T.Vector4()))};
+  return {veilMode:v(0),veilStrength:v(0),veilFade:v(0),veilWhole:v(0),veilFollow:v(0),
+    apertures:v(Array.from({length:N},()=>new T.Vector4()))};
 }
 
 // A set of soft cones between lens and subjects in metres. The projected
 // aperture stays fixed on a companion when orbiting past a tree or jamb.
-// Clip *in front* of it only; never erase the far edge of the same sofa.
+// Architecture can span several rooms. Clip it in depth. For movable
+// objects use one silhouette instead of slicing through a closed mesh.
 export const veilShader=`
-uniform float veilMode,veilStrength;
+uniform float veilMode,veilStrength,veilFollow,veilFade,veilWhole;
 uniform vec4 apertures[3];
 float veilAt(vec3 point,vec3 lens){
-  if(veilMode<.5||veilStrength<=0.)return 0.;
+  if(veilMode<.5||veilStrength<=0.||veilFade<=0.)return 0.;
   vec3 ray=point-lens;
-  float opening=0.;
+  float opening=veilWhole*.789;
   for(int i=0;i<3;i++){
     float radius=apertures[i].w;
     if(radius<=.0)break;
@@ -29,12 +31,12 @@ float veilAt(vec3 point,vec3 lens){
     // A wall almost touching the lens occupies the whole picture. Open
     // the cone gradually there rather than painting a hard circular hole.
     float depth=(1.-t)*sqrt(dist2);
-    float rim=mix(min(.64,radius),radius,smoothstep(.26,1.46,depth));
-    float r=max(.0001,t*rim*(1.76-.76*smoothstep(.27,.88,t)));
-    float aperture=1.-smoothstep(.23,1.,dot(gap,gap)/(r*r));
-    opening=max(opening,aperture*smoothstep(.024,.48,depth));
+    float r=max(.0001,t*radius*(1.76-.76*smoothstep(.27,.88,t)));
+    float aperture=1.-smoothstep(.036,1.,dot(gap,gap)/(r*r));
+    float clarity=.789+.211*veilFollow*aperture;
+    opening=max(opening,clarity*smoothstep(.024,.38,depth));
   }
-  return opening*veilStrength;
+  return opening*veilStrength*veilFade;
 }`;
 
 // A single low-resolution RGBA view with ordinary opaque depth testing.
@@ -74,39 +76,53 @@ export class Cutaway{
     this.cut=version(1);this.veil=version(2);
     this.screen=screen();root.add(this.screen);
     this.scene=new T.Scene();this.rows=new Map();
-    this.eye=vec();this.delta=vec();this.to=vec();this.ray=vec();
+    this.records=new WeakMap();
+    // The colour and occlusion passes share a per-object transition but
+    // still use just one shader each. Unmarked transparent extras retain
+    // their normal opacity, even when a different aquarium is fading.
+    this.fade=(renderer,scene,camera,geometry,obj)=>{
+      const row=this.records.get(obj);
+      const mat=obj.material;
+      const fade=row?smooth(0,1,row.progress):0;
+      const whole=row?.whole?1:0;
+      if(mat.uniforms.veilFade.value!==fade||mat.uniforms.veilWhole.value!==whole){
+        mat.uniforms.veilFade.value=fade;mat.uniforms.veilWhole.value=whole;
+        mat.uniformsNeedUpdate=true;
+      }
+    };
+    this.cut.onBeforeRender=this.veil.onBeforeRender=this.fade;
+    this.eye=vec();this.to=vec();this.ray=vec();
     this.frame=0;
     this.clear=new T.Color();
   }
-  begin(view,anchor,heads,strength){
+  begin(view,anchor,heads,strength,tracking){
     const u=this.u;
     this.frame++;this.eye.copy(view.eye);
     this.screen.visible=false;
     u.veilStrength.value=strength;
+    this.step=this.last==null||view.t<=this.last?1:Math.min(1,(view.t-this.last)/.3);
+    this.last=view.t;
+    u.veilFollow.value+=clamp(Number(!!tracking)-u.veilFollow.value,-this.step,this.step);
     let count=0;
     const put=(p,main)=>{
       const distance=this.eye.distanceTo(p);
-      const halfSpan=distance*Math.tan(view.camera.fov*Math.PI/360);
-      // Loose room close-ups retain the edges of a shelf and the window
-      // surround. At a distance, only the part in front of the pet fades.
-      const width=Math.min(1.93,Math.max(1,view.camera.aspect));
-      const tight=clamp(halfSpan*(main?1.37*width:.87),main?.78:.57,main?2.68:1.36);
-      const wide=main?.911:.709;
-      const radius=tight+(Math.min(wide,tight)-tight)*smooth(4.32,7.38,distance);
+      const shortSide=distance*Math.tan(view.camera.fov*Math.PI/360)*Math.min(1,view.camera.aspect);
+      const radius=main?clamp(shortSide*1.04,1.03,4.85):clamp(shortSide*.72,.77,2.48);
       u.apertures.value[count++].set(p.x,p.y,p.z,radius);
     };
     if(strength>0){
       put(anchor,true);
       for(const p of heads||[]){
         if(count===N)break;
-        if(anchor.distanceToSquared(p)>.095)put(p,false);
+        const d=anchor.distanceToSquared(p);
+        if(d>.095&&(!tracking||d<10.2))put(p,false);
       }
     }
     for(;count<N;count++)u.apertures.value[count].w=0;
   }
   // Conservative intersection of a padded segment and a metre-space box.
   // The exact per-pixel cone handles a sloped view and split-level rooms.
-  intersects(box,y,h,pad=.09){
+  intersects(box,y,h,pad=.09,maxMargin=.53){
     const eye=this.eye;
     for(const p of this.u.apertures.value){
       if(!p.w)break;
@@ -115,7 +131,9 @@ export class Cutaway{
       const at=((box.x-eye.x)*dx+(y+h*.5-eye.y)*dy+(box.z-eye.z)*dz)/dist;
       const rad=((box.w*.5+pad)*Math.abs(dx)+(h*.5+pad)*Math.abs(dy)+(box.d*.5+pad)*Math.abs(dz))/dist;
       if(at-rad>=1||at+rad<=0)continue;
-      const margin=p.w*Math.min(1,at+rad)*(1.76-.76*smooth(.27,.88,at-rad))+pad;
+      // Select only real sight-line obstructions. The much wider clear
+      // region used for shading must not dissolve a neighbouring shelf.
+      const margin=Math.min(maxMargin,p.w*.39)*Math.min(1,at+rad)+pad;
       if(Math.min(p.y,eye.y)>y+h+margin||Math.max(p.y,eye.y)<y-margin)continue;
       let l=0,r=1;
       for(const dim of ['x','z','y']){
@@ -134,7 +152,7 @@ export class Cutaway{
     }
     return false;
   }
-  mark(obj){
+  mark(obj,support,whole=false){
     if(!obj?.visible)return;
     if(obj.isMesh&&(obj.material===this.material||obj.material===this.cut)){
       let row=this.rows.get(obj);
@@ -142,10 +160,12 @@ export class Cutaway{
         const copy=new T.Mesh(obj.geometry,this.veil);
         copy.matrixAutoUpdate=false;
         this.scene.add(copy);
-        this.rows.set(obj,row={copy});
+        this.rows.set(obj,row={copy,progress:0});
+        this.records.set(obj,row);this.records.set(copy,row);
         obj.material=this.cut;
       }
-      row.frame=this.frame;
+      row.frame=this.frame;row.whole=whole;
+      support=row;
     }else if(obj.isMesh&&(this.extras.has(obj.material)||obj.userData.weatherGlass||obj.userData.glass)){
       // Match the pane, aquarium and flame to their supporting furniture.
       // Otherwise a floating opaque mirror remains in front of the pet.
@@ -153,39 +173,55 @@ export class Cutaway{
       if(!material.uniforms.veilMode){
         const u=this.u;
         Object.assign(material.uniforms,{veilMode:v(1),apertures:u.apertures,veilStrength:u.veilStrength,
+          veilFade:v(0),veilWhole:v(0),veilFollow:u.veilFollow,
           veilMeter:u.meter,veilHome:u.home});
+        material.onBeforeRender=this.fade;
         material.vertexShader='varying vec3 veilPoint;\n'+material.vertexShader.replace('void main(){',
           'void main(){veilPoint=(modelMatrix*vec4(position,1.)).xyz;');
         material.fragmentShader='varying vec3 veilPoint; uniform float veilMeter; uniform vec3 veilHome;\n'+
           veilShader+material.fragmentShader.replace('#include <colorspace_fragment>',
           'float mask=veilAt(veilPoint*veilMeter+veilHome,cameraPosition*veilMeter+veilHome);'+
-          (material.transparent?'gl_FragColor.a*=1.-smoothstep(.019,.197,mask);':'if(mask>.139)discard;')+
+          (material.transparent?'gl_FragColor.a*=1.-smoothstep(.025,.72,mask);':'if(mask>.32)discard;')+
           '\n#include <colorspace_fragment>');
         material.needsUpdate=true;
       }
+      if(support)this.records.set(obj,support);
     }
-    for(const child of obj.children)this.mark(child);
+    for(const child of obj.children){
+      this.mark(child,support,whole);
+      support??=this.rows.get(child);
+    }
   }
-  finish(){
+  finish(reset=false){
     for(const [obj,row] of this.rows){
-      if(row.frame===this.frame)continue;
+      if(!reset&&row.frame===this.frame){
+        row.progress=Math.min(1,row.progress+this.step);
+        continue;
+      }
+      let connected=!reset;
+      for(let node=obj;connected&&node!==this.screen.parent;node=node.parent){
+        if(!node.parent||!node.visible)connected=false;
+      }
+      row.progress=connected?Math.max(0,row.progress-this.step):0;
+      if(row.progress>0)continue;
       if(obj.material===this.cut)obj.material=this.material;
+      this.records.delete(obj);
       this.scene.remove(row.copy);this.rows.delete(obj);
     }
   }
   // Do not accidentally pick a translucent shelf in front of a bowl.
   // WorldPoint is in the renderer's rig units here.
   through(obj,worldPoint){
-    if(obj.material!==this.cut||this.u.veilStrength.value<.5)return false;
+    const row=this.records.get(obj);
+    if(this.u.veilStrength.value<.5||!row||row.progress<.52)return false;
+    if(row.whole)return true;
     const ray=this.ray.copy(worldPoint).multiplyScalar(this.u.meter.value).add(this.u.home.value).sub(this.eye);
     for(const p of this.u.apertures.value){
       if(!p.w)break;
       const to=this.to.copy(p).sub(this.eye);
       const d=Math.max(.001,to.lengthSq()),t=to.dot(ray)/d;
       const depth=(1-t)*Math.sqrt(d);
-      const rim=Math.min(.64,p.w)+Math.max(0,p.w-.64)*smooth(.26,1.46,depth);
-      const r=rim*t*(1.76-.76*smooth(.27,.88,t));
-      if(t>0&&depth>.26&&this.delta.copy(ray).addScaledVector(to,-t).lengthSq()<.55*r*r)return true;
+      if(t>0&&depth>.26)return true;
     }
     return false;
   }
@@ -214,7 +250,7 @@ export class Cutaway{
     }
   }
   free(){
-    this.frame++;this.finish();
+    this.frame++;this.finish(true);this.last=null;
     this.screen.visible=false;
     this.u.veilStrength.value=0;
     this.screen.material.uniforms.cover.value=null;
@@ -230,12 +266,12 @@ export class Cutaway{
 
 // Manual floor changes are explicit dollhouse cutaways. Normal orbiting
 // never shrinks a wall or switches off an entire object at a distance.
-export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights}){
+export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights,tracking}){
   const H=globalThis.QPetHabitat,room=view.room;
   const {solidView,edit}=settings;
   const veil=view.cutaway;
   const amount=solidView||edit?0:1-smooth(.025,.47,outer);
-  veil.begin(view,anchor,heads,amount);
+  veil.begin(view,anchor,heads,amount,tracking);
   const level=view.deck===1;
   const upper=!!(room.loft&&(level||solidView||view.exterior));
   if(room.loft)room.loft.visible=upper;
@@ -277,7 +313,12 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
       f.id===perch||f.id===care?.id||
       settings.supports?.includes(f.id)||f.id===step?.support?.id||f.id===settings.subject?.walk?.perch?.id||
       view.company?.others?.some(peer=>peer.node?.visible&&peer.walk?.perch?.id===f.id))continue;
-    mark(obj,H.box(f),(f.y||0)+(f.deck===1?3:0),heights[f.type]||spec.h);
+    if(view.free&&view.fixed?.subject===obj)continue;
+    const throwing=settings.aimThrow||settings.fetch;
+    const y=(f.y||0)+(f.deck===1?3:0);
+    if(veil.intersects(H.box(f),y,heights[f.type]||spec.h,throwing?.012:.025,throwing?.102:.234)){
+      veil.mark(obj,null,true);
+    }
   }
-  veil.finish();
+  veil.finish(!amount);
 }

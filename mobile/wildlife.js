@@ -3,6 +3,8 @@ import {V,smooth,clamp,lerp} from '../renderer/math.js';
 import {Craft,release} from './craft.js';
 import {neighbor} from './neighbors.js';
 import {groundAt} from './traceMarks.js';
+import {readyForGuest,sawGuest} from '../renderer/guestPace.js';
+import {visibleAt} from './guestSight.js';
 
 const H=globalThis.QPetHabitat;
 const {sin,cos,PI}=Math;
@@ -48,12 +50,13 @@ export function chooseNeighbor({day,sky,flowers,bath,history={},month,now,food},
 
 function freeBed(h){
   const plots=h.gardenInfo()?.plots||[];
-  for(const [i,p] of plots.entries())if(p.ready&&!p.faded&&p.group==='flower'&&H.plots[i])return H.plots[i];
-  return h.layout.items.find(v=>v.type==='flower'&&v.z>4.35);
+  const sites=plots.flatMap((p,i)=>p.ready&&!p.faded&&p.group==='flower'&&H.plots[i]?[H.plots[i]]:[]);
+  sites.push(...h.layout.items.filter(v=>v.type==='flower'&&v.z>4.35&&!v.deck));
+  return sites.sort((a,b)=>H.gap(a,h.walk.at)-H.gap(b,h.walk.at))[0];
 }
 function siteFor(h,id,random){
   const bed=freeBed(h);
-  if(bed&&['butterfly','ladybug'].includes(id))return {x:bed.x,y:bed.type?.49:.59,z:bed.z+.11};
+  if(bed&&H.gap(h.walk.at,bed)<5.5&&['butterfly','ladybug'].includes(id))return {x:bed.x,y:bed.type?.49:.59,z:bed.z+.11,flower:true};
   const bath=h.layout.items.find(v=>v.type==='bath'&&v.z>=4.1);
   if(bath&&id==='dragonfly')return {x:bath.x,y:H.catalog.bath.h+.16,z:bath.z};
   if(id==='parrot'){
@@ -101,6 +104,20 @@ export class Wildlife{
     this.food=item;this.wait=.44;
     return true;
   }
+  offer(item){
+    this.offered=item;this.wait=Math.min(this.wait,1.6);
+  }
+  async peck(e){
+    const h=this.h,info=h.gardenInfo();
+    const bowl=info.feeders?.find(f=>f.item===e.bowl?.id&&f.full);
+    if(!bowl||!h.layout.items.includes(e.bowl))return;
+    let result;
+    try{
+      result=await h.api.gardenAct({op:'peckCorn',item:bowl.item,id:'corn',kind:info.kind,
+        breed:info.breed,farmRevision:info.farmRevision});
+    }catch{return;}
+    if(result?.ok){h.nextPlants=0;e.result='fed';}
+  }
   event(type,detail){
     if(type==='suspend'){
       this.sillStart=null;
@@ -114,7 +131,7 @@ export class Wildlife{
       this.sillStart=null;
       // A call can cancel the approach before the dove ever lands. Only a
       // visible landing or a successful shoo belongs in the visitor history.
-      if(this.h.inRoom&&Number.isFinite(started)&&(detail.shoo||this.h.age-started>=2.14))
+      if(this.h.inRoom&&Number.isFinite(started)&&(detail.shoo||(detail.seen??this.h.age-started>=2.14)))
         this.note('dove',detail.shoo?'flew':'watched');
     }else if(type==='call'&&this.current)this.current.interrupted=true;
   }
@@ -129,9 +146,12 @@ export class Wildlife{
     const eye=h.world.camera;
     this.ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},eye);
     const hit=this.ray.intersectObject(e.root,true)[0];
-    const center=e.one.root.getWorldPosition(V()).project(eye);
+    const point=hit?.point.clone()||e.one.root.getWorldPosition(V());
+    const distance=point.distanceTo(eye.position)*(h.world.scale||1);
+    const center=point.project(eye);
     if(!hit&&(center.z>1||center.z< -1||
       Math.hypot((1+center.x)*innerWidth*.5-x,(1-center.y)*innerHeight*.5-y)>19))return false;
+    if(!visibleAt(h.world,center,distance))return false;
     this.depart('flew',true);
     return true;
   }
@@ -186,7 +206,25 @@ export class Wildlife{
        h.retrieve?.active||!this.ui.free()||!h.available())return;
     const from=h.walk.at,range=H.gap(from,e.at);
     if(range>6.3||from.z<3.7&&!e.food)return;
-    if(!e.food&&this.random()>(s.pet.breed==='shiba'&&e.id==='squirrel'?.94:.65))return;
+    if(!e.invited&&!e.food&&this.random()>(s.pet.breed==='shiba'&&e.id==='squirrel'?.94:.65))return;
+    if(e.id==='butterfly'){
+      if(from.deck||h.walk.perch||s.stats.energy<34||s.stats.hydration<29||s.stats.fullness<29)return;
+      const dog=h.actor.rig.S.dog;
+      const stop=()=>{
+        if(this.current!==e||e.leave||e.interrupted||H.gap(h.walk.at,e.at)>2.19)return;
+        e.joined=e.t;e.nose=this.random()<.42;
+        h.api.homeMotion(dog?'sniff':'look',4.72);
+      };
+      if(range<1.24)return stop();
+      const yaw=Math.atan2(from.x-e.at.x,from.z-e.at.z);
+      for(const delta of [0,.42,-.42,.85,-.85]){
+        const a=yaw+delta,d=dog?1.29:1.15;
+        const p={x:e.at.x+sin(a)*d,z:e.at.z+cos(a)*d};
+        if(p.z<4.31||!h.walk.space.free(p)||!h.walk.space.clear(from,p)||h.company?.others?.some(m=>H.gap(m.at,p)<.95))continue;
+        if(h.goTo(p,{yaw:a+PI,stalk:!dog,onArrive:stop,route:[p]}))return;
+      }
+      return;
+    }
     const gap=birds.has(e.id)?1.44:1.1;
     const yaw=Math.atan2(e.at.x-from.x,e.at.z-from.z);
     const point={x:e.at.x-sin(yaw)*gap,z:Math.max(3.98,e.at.z-cos(yaw)*gap),face:e.at};
@@ -208,26 +246,38 @@ export class Wildlife{
     const natural=c.experience.visitors&&!s.preferences?.quiet&&!window.QPetPlatform.night(c.experience)&&
       !w.preview&&this.ui.present?.()!==false;
     if(!this.current){
-      if(!this.food&&!natural||h.life.story||h.game.active||!this.ui.free())return;
+      if(!this.food&&!natural&&!this.offered||h.life.story||h.guests?.current||h.guests?.pending||h.game.active||!this.ui.free())return;
       this.wait-=dt;
       if(this.wait>0)return;
-      const bowl=this.food,food=!!bowl;
+      const filled=h.gardenInfo?.()?.feeders?.filter(b=>b.full)||[];
+      const offered=filled.find(b=>b.item===this.offered)||filled[0];
+      const bowl=this.food||offered&&h.layout.items.find(f=>f.id===offered.item&&f.type==='birdBowl'),food=!!bowl;
+      this.offered=null;
+      if(!natural&&!food)return;
       this.food=0;this.wait=55+this.random()*95;
       if(bowl&&!h.layout.items.includes(bowl))return;
       const now=Date.now(),date=new Date(now),day=w.isDay??(date.getHours()>=6&&date.getHours()<19);
       const id=chooseNeighbor({day:day||food,sky:w,flowers:!!freeBed(h),bath:h.layout.items.some(f=>f.type==='bath'),
         history:h.api.household().wildlife,month:w.month||date.getMonth()+1,now,food},this.random);
-      if(!id||!this.enter(bowl&&id==='squirrel'?'pigeon':id,food,bowl||null))return;
+      if(!id||!food&&!readyForGuest(id)||!this.enter(bowl&&id==='squirrel'?'pigeon':id,food,bowl||null))return;
+      if(bowl&&filled.some(b=>b.item===bowl.id)){
+        this.current.fromGarden=true;
+        this.current.result='watched';
+        if(this.current.corn)this.current.corn.visible=false;
+      }
       this.last=h.age+48;
     }
     const e=this.current,{at,id}=e;
     const t=e.t+=dt;
+    if(e.fromGarden&&!e.leave&&t>=4.2&&!e.pecked){
+      e.pecked=true;this.peck(e);
+    }
     const flyer=skies.has(id),large=birds.has(id),tree=id==='squirrel';
     const near=Math.min(H.gap(at,h.walk.at),...(h.company?.others||[]).map(o=>o.at?H.gap(at,o.at):Infinity));
     if(!e.greeted&&t>1.84){
       e.greeted=true;
       if(large||tree||id==='cricket')this.sound(id);
-      if(!w.preview)h.emit('visitor',{id,at});
+      if(!w.preview){sawGuest(id);h.emit('visitor',{id,at});}
       h.company?.signal('visitor',at);
     }
     if(!e.saw&&t>2.61){e.saw=true;if(!w.preview)this.respond(e,s);}
@@ -238,7 +288,7 @@ export class Wildlife{
     if(t>times[id]||t>1.87&&near<(e.bowl?.36:large?.91:tree?.85:.43)||w.rainRate>=5||w.windSpeed>32)
       this.depart(near<1?'flew':e.result);
     if(e.leave&&t>e.leave+2.62){
-      if(e.t>3&&!w.preview)this.note(e.id,e.result);
+      if(e.t>3&&!w.preview&&e.witnessed)this.note(e.id,e.result);
       if(h.focus?.id==='visitor')h.recenter();
       this.clear();return;
     }
@@ -247,7 +297,7 @@ export class Wildlife{
       const arriving=1-smooth(0,1.85,a),leaving=e.leave?smooth(.02,1.82,a-e.leave):0;
       const flight=arriving+leaving,scale=smooth(0,.65,a)*(1-smooth(.26,.93,leaving));
       const side=i?-1:1;
-      let x=at.x+i*.41,z=at.z+i*.231,y=at.y,pose=0,speed=0;
+      let x=at.x+i*.41,z=at.z+i*.231,y=at.y,pose=0,speed=0,perched=0;
       if(large){
         // A short forward approach followed by a pause to peck. Reversing
         // this curve made a standing bird slide away from its food backwards.
@@ -263,11 +313,22 @@ export class Wildlife{
         speed=clamp(leap*6);
         z+=.12*leap;x+=.34*side*(arriving-leaving);pose=-1.61+sin(.63*a)*.81*(1-speed);
       }else if(flyer){
-        const land=id==='butterfly'?smooth(3.82,5.6,a)*smooth(12.1,10.13,a):0;
+        const land=id==='butterfly'?(at.flower?smooth(3.7,1.2,a):smooth(3.82,5.6,a)*smooth(12.1,10.13,a)):0;
         const hgt=id==='dragonfly'?.26:id==='firefly'?.48:.36;
-        y+=hgt*(1-land)+.12*sin(a*1.81)*(1-land)+flight*.71;
+        y+=hgt*(1-land)+.12*sin(a*1.81)*(1-land)+(at.flower?leaving:flight)*.71;
         x+=.57*sin(a*.77)*(1-land);z+=.46*sin(a*1.54)*(1-land);
         pose=Math.atan2(.77*.57*cos(.77*a),.46*1.54*cos(1.54*a));
+        if(!i&&e.joined&&!e.interrupted&&!h.walk.moving&&!h.walk.perch&&H.gap(h.walk.at,at)<2.22){
+          const elapsed=a-e.joined,r=h.actor.rig;
+          const nose=h.world.group.worldToLocal(r.head.localToWorld(r.face.noseTip.clone().add(V(.047,.066,.095))));
+          const reach=smooth(0,1.86,elapsed)*smooth(4.91,3.06,elapsed)*(1-leaving);
+          const stop=e.nose?0:.22+.059*sin(4.3*a);
+          if(e.nose)perched=reach;
+          x=lerp(x,nose.x+stop*sin(h.walk.heading),reach);
+          z=lerp(z,nose.z+stop*cos(h.walk.heading),reach);
+          y=lerp(y,nose.y+.68*stop,reach)+.276*sin(PI*reach);
+          pose=lerp(pose,h.walk.heading,reach);
+        }
       }else{
         x+=.23*(smooth(0,times[id],a)-.5);pose=PI*.5;
         if(id==='cricket')y+=Math.max(0,sin(a*2.31))**16*.103;
@@ -275,10 +336,16 @@ export class Wildlife{
       const shown=scale*(flyer?1:smooth(0,.7,1-flight));
       n.root.visible=shown>.001;
       n.root.position.set(x,y,z);
-      n.root.scale.setScalar(shown*(large?1.1:flyer?1.35:1.15));
+      n.root.scale.setScalar(shown*(large?1.1:flyer?1.35-.73*perched:1.15));
       n.root.rotation.y=pose;
       n.update(a,flyer?(large?clamp(flight*4):1):0,speed,near<1.5?1:0);
       if(!i){
+        if(!e.witnessed&&t>1.78&&!e.leave&&h.world.camera&&t>(e.nextCheck||0)){
+          const p=n.root.getWorldPosition(V()),distance=p.distanceTo(h.world.camera.position)*(h.world.scale||1);
+          p.project(h.world.camera);
+          e.witnessed=Math.abs(p.x)<.99&&Math.abs(p.y)<.99&&Math.abs(p.z)<1&&visibleAt(h.world,p,distance);
+          e.nextCheck=t+.23;
+        }
         e.mark.position.x=x;e.mark.position.z=z;
         e.mark.scale.setScalar((large||tree?1:.36)*shown*(1-clamp(y-at.y)));
       }

@@ -37,14 +37,27 @@ function baseTiles(empty){
   }
   return out;
 }
-function preset(style='cat',empty=false){
+function preset(style='cat',empty=false,loft=true){
   const lines=[];
   if(!empty)for(const sign of [-1,1]){
     lines.push({along:true,c:-.4,a:sign<0?left:2.3,b:sign<0?-2.3:right,slots:[]});
     lines.push({along:false,c:sign*2.3,a:back,b:front,slots:[[-6.06,-4.54],[-2.62,-1.1],[.83,2.36]].map(([a,b])=>({a,b,kind:'door'}))});
   }
-  return {v:1,style:style==='dog'?'dog':'cat',decks:[
+  const plan={v:1,style:style==='dog'?'dog':'cat',decks:[
     {lines,tiles:baseTiles(empty)},{lines:[],tiles:'.'.repeat(count)}]};
+  if(!empty&&loft){
+    const dog=style==='dog';
+    plan.stairs={x:dog?-4.4:4,z:-4,q:0};
+    const upstairs=plan.decks[1];
+    upstairs.lines.push({along:false,c:dog?2.4:-2.4,a:back,b:-.4,slots:[
+      {a:-5.6,b:-4,kind:'door'},{a:-2.8,b:-1.2,kind:'window'}]});
+    upstairs.tiles='';
+    for(let j=0;j<depth;j++)for(let i=0;i<width;i++){
+      const p=at(i,j);
+      upstairs.tiles+=p.z>=.8&&Math.abs(p.x)<2?'.':(dog?p.x>2.4:p.x< -2.4)?'6':dog?'2':'1';
+    }
+  }
+  return plan;
 }
 
 // A line keeps its identity through intersections, so moving a door cannot
@@ -186,16 +199,24 @@ function aperture(plan,deck,p,kind,previous){
   line.slots.push({a,b,kind});line.slots.sort((u,v)=>u.a-v.a);
   return touch(plan);
 }
-function erase(plan,deck,p){
+function target(plan,deck,p){
   const hit=pick(plan,deck,p);
-  if(!hit)return false;
+  if(!hit)return;
   const {line,t,slot}=hit;
-  if(slot){line.slots=line.slots.filter(s=>s!==slot);return touch(plan);}
+  if(slot)return {line,slot,a:slot.a,b:slot.b};
   const list=plan.decks[deck].lines;
   const coords=[line.a,...crossings(line,list),line.b];
   const i=Math.max(1,coords.findIndex(x=>x>=Math.min(t,line.b)));
+  return {line,a:coords[i-1],b:coords[i]};
+}
+function erase(plan,deck,p){
+  const hit=target(plan,deck,p);
+  if(!hit)return false;
+  const {line,slot}=hit;
+  if(slot){line.slots=line.slots.filter(s=>s!==slot);return touch(plan);}
+  const list=plan.decks[deck].lines;
   list.splice(list.indexOf(line),1);
-  for(const [a,b] of [[line.a,coords[i-1]],[coords[i],line.b]]){
+  for(const [a,b] of [[line.a,hit.a],[hit.b,line.b]]){
     if(b-a>=.18)list.push({...line,a,b,slots:line.slots.filter(s=>s.a>=a&&s.b<=b)});
   }
   return touch(plan);
@@ -352,6 +373,6 @@ function holes(plan){
   return out;
 }
 return {width,depth,count,pitch,height,left,right,back,front,materials,at,index,cell,tile,surface,paint,touch,revision,
-  deckOf,baseY,styleOf,hasUpper,validPoint,preset,clean,snapTo,draw,pick,aperture,erase,move,end,
+  deckOf,baseY,styleOf,hasUpper,validPoint,preset,clean,snapTo,draw,pick,target,aperture,erase,move,end,
   direction,landing,onFlight,staircase,stairBox,validStairs,segments,holes};
 });

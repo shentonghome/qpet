@@ -178,6 +178,8 @@ final class ModelGateway {
             if(options!=null) {
                 String effort=choice(options.optString("reasoning_effort"),"", "none","low","medium","high");
                 if(!effort.isEmpty())body.put("reasoning_effort",effort);
+                if(options.opt("enable_thinking") instanceof Boolean)
+                    body.put("enable_thinking",options.getBoolean("enable_thinking"));
                 JSONObject thinking=options.optJSONObject("thinking");
                 if(thinking!=null) {
                     String mode=choice(thinking.optString("type"),"","disabled","enabled");
@@ -244,7 +246,8 @@ final class ModelGateway {
                             limitName="max_tokens".equals(limitName)?"max_completion_tokens":"max_tokens";
                             continue;
                         }
-                        if(("reasoning_effort".equals(rejected)||"thinking".equals(rejected))&&json.has(rejected)) {
+                        if(("reasoning_effort".equals(rejected)||"thinking".equals(rejected)||
+                                "enable_thinking".equals(rejected))&&json.has(rejected)) {
                             plain=true;
                             continue;
                         }
@@ -282,10 +285,11 @@ final class ModelGateway {
             String reason=(error.optString("code")+" "+error.optString("message")).toLowerCase(java.util.Locale.ROOT);
             if(!(reason.contains("unsupported")||reason.contains("not support")||reason.contains("unknown parameter")||
                     reason.contains("unrecognized")||reason.contains("not allowed")||reason.contains("不支持")))return "";
-            for(String field:new String[]{"reasoning_effort","thinking","max_completion_tokens","max_tokens"}){
+            for(String field:new String[]{"reasoning_effort","enable_thinking","thinking","max_completion_tokens","max_tokens"}){
                 if(field.equals(param)||param.startsWith(field+"."))return field;
             }
             if(reason.contains("reasoning_effort"))return "reasoning_effort";
+            if(reason.contains("enable_thinking"))return "enable_thinking";
             if(reason.contains("thinking"))return "thinking";
             int legacy=reason.indexOf("max_tokens"), modern=reason.indexOf("max_completion_tokens");
             if(legacy>=0&&(modern<0||legacy<modern))return "max_tokens";

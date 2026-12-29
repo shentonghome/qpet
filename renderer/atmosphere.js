@@ -8,6 +8,7 @@ import { personal, rollVisitor } from './keepsakes.js';
 import { makeVisitor, visitors, sharedVisitors } from './visitors.js';
 
 import { flightAt } from './flight.js';
+import {readyForGuest,sawGuest} from './guestPace.js';
 import { places, scenery } from './scenery.js';
 import { keepsake } from './occasion.js';
 export const welcomeTint = breed => places[breed].tint;
@@ -170,6 +171,9 @@ export class Atmosphere {
   }
   invite(kind, preview=false, pounce=true, manual=false) {
     if (!visitors.includes(kind)) return false;
+    if((!preview||manual)&&!readyForGuest(kind,manual,Date.now(),'nook')){
+      this.nextVisit=this.now()+38;return false;
+    }
     this.clear();
     this.layer = group(this.scene);
     const direction = this.random()<0.5 ? 1 : -1;
@@ -270,6 +274,9 @@ export class Atmosphere {
     if(!f.obj?.world)mount(this.layer,camera,f.depth);
     if(f.obj?.tap)camera.updateMatrixWorld();
     const target=f.visitor?f.tick(t,camera.aspect,actor,camera):f.tick(t);
+    if(f.visitor&&(!f.preview||f.manual)&&!f.counted&&t>.55){
+      f.counted=true;sawGuest(f.kind,Date.now(),'nook');
+    }
     if(actor&&target?.moment)actor.moment=target.moment;
     const surprise=target?.moment?.start;
     if(actor&&!f.reacted&&surprise){

@@ -4,35 +4,87 @@ const H=globalThis.QPetHabitat,TAU=Math.PI*2;
 
 // One transparent batch per cutaway wall. Slowly moving beads and the
 // narrow trail behind them only appear on panes facing the weather.
-export function wetWindow(mats,centres,width){
-  const u=mats.china.uniforms,vertices=[],indices=[];
-  for(const x of centres){
-    const n=vertices.length/3;
-    for(const [dx,y] of [[-1,1.111],[1,1.111],[1,2.327],[-1,2.327]])
-      vertices.push(x+dx*width*.5,y,.022);
-    indices.push(n,n+1,n+2,n,n+2,n+3);
+export function wetWindow(mats,bays){
+  const u=mats.china.uniforms,vertices=[],indices=[],local=[],uv=[];
+  for(const bay of bays){
+    const width=bay.sill.w*.25;
+    for(const side of [-1,1])for(const fixed of [true,false]){
+      const a=vertices.length,n=a/3;
+      for(const [dx,dy] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        const x=bay.x+side*(fixed?1.5:.5)*width+dx*(width*.5-.01),y=1.706+dy*.587;
+        vertices.push(x,y,fixed?-.041:.035);
+        local.push(x,y);
+        uv.push(dx,dy);
+      }
+      if(!fixed)bay.ranges.push({a,b:vertices.length,side,glass:true});
+      indices.push(n,n+1,n+2,n,n+2,n+3);
+    }
   }
   const g=new T.BufferGeometry();
   g.setIndex(indices);g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.computeBoundingSphere();
+  g.setAttribute('grain',new T.Float32BufferAttribute(local,2));
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{time:u.time,fall:u.fall,wind:u.wind,sky:u.sky},
+    uniforms:{time:u.time,fall:u.fall,wind:u.wind,sky:u.sky,day:u.sun,meters:u.meter,
+      here:u.home,lamps:u.emitters,heat:u.fire,tier:u.quality,visitors:u.visitors,bodies:u.bodies,coats:u.coats},
     vertexShader:`
-      varying vec2 pos;
+      attribute vec2 grain;
+      varying vec2 pos,edges;
+      varying vec3 normalPane,look;
       varying float exposed;
       uniform vec4 wind;
       void main(){
-        pos=position.xy;
+        pos=grain; edges=uv;
+        normalPane=normalize(modelMatrix[2].xyz);
+        look=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
         exposed=.67+.33*dot(normalize(modelMatrix[2].xz),wind.xy)*wind.z;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      varying vec2 pos;
+      varying vec2 pos,edges;
+      varying vec3 normalPane,look;
       varying float exposed;
-      uniform float time;
+      uniform float time,day,meters,tier,visitors,heat;
       uniform vec4 fall;
-      uniform vec3 sky;
+      uniform vec3 sky,here,lamps[4],coats[6];
+      uniform vec4 bodies[6];
       float rand(float x){return fract(318.4931*sin(x*78.117));}
       void main(){
+        vec3 eye=normalize(look);
+        float facing=dot(eye,normalPane);
+        vec3 ray=reflect(eye,normalPane);
+        float fresnel=pow(1.-abs(facing),3.);
+        vec2 rim=vec2(1.)-abs(edges);
+        float edge=1.-smoothstep(.008,.062,min(rim.x,2.27*rim.y));
+        float streak=fract(.747*pos.x-.31*pos.y+.17*ray.y+.108*dot(ray.xz,normalPane.zx));
+        float glint=1.-smoothstep(.019,.124,abs(streak-.431))+.43*(1.-smoothstep(.0,.014,abs(streak-.265)));
+        vec3 tint=mix(vec3(.082,.267,.312),vec3(.53,.817,.944),smoothstep(-.18,.42,ray.y))*sky;
+        float glow=.0;
+        if(tier>.5&&facing<0.){
+          vec3 surface=(look+cameraPosition)*meters+here;
+          vec3 bounce=mix(vec3(.33,.141,.059),vec3(.996,.76,.429),smoothstep(-.42,.53,ray.y));
+          for(int j=0;j<4;j++){
+            vec3 v=lamps[j]-surface;
+            float d=dot(v,v),t=dot(v,ray);
+            if(t<=0.||d>79.)continue;
+            float halo=max(0.,1.-(d-t*t)/(.081+.016*d));
+            glow+=halo*halo*(j==0?heat:1.-day*.59);
+          }
+          bounce*=.44+.56*day;
+          for(int j=0;j<6;j++){
+            if(float(j)>=visitors)break;
+            vec3 v=bodies[j].xyz-surface;
+            float t=dot(v,ray);
+            if(t<=0.||t>4.)continue;
+            float r=bodies[j].w;
+            bounce=mix(bounce,coats[j],1.-smoothstep(.32*r*r,1.62*r*r,dot(v,v)-t*t));
+          }
+          tint=mix(tint,bounce,.49+.23*(1.-day))+glow*vec3(1.,.64,.23);
+        }
+        float opacity=.095+.30*fresnel+.16*glint+.24*edge+.25*glow;
+        tint+=vec3(.46,.55,.58)*(glint+edge);
+        float power=exposed*min(1.,fall.x+.22*fall.w);
+        if(power>.003){
         float col=pos.x*16.,seed=rand(floor(col));
         vec2 q=vec2(fract(col)-.12-.76*seed,
           fract(pos.y*2.+seed*7.+time*(.075+seed*.34+fall.x*.12))-.16);
@@ -40,11 +92,11 @@ export function wetWindow(mats,centres,width){
         float bead=1.-smoothstep(.009,.014,dot(q*vec2(1.,4.9),q*vec2(1.,4.9)));
         float edge=1.-smoothstep(.01,.081,abs(q.x));
         float trail=edge*step(0.,q.y)*(1.-smoothstep(.0,.63,q.y));
-        float power=exposed*min(1.,fall.x+.22*fall.w);
-        float stripe=1.-smoothstep(.007,.113,abs(fract(.73*pos.x-.319*pos.y)-.67));
-        float opacity=.032+.062*stripe+power*(.039+.173*trail+.54*bead);
+        opacity+=power*(.039+.173*trail+.54*bead);
         vec3 c=mix(vec3(.24,.414,.529),sky*(.9+.32*bead),smoothstep(-.018,.008,q.y));
-        gl_FragColor=vec4(c,opacity);
+        tint=mix(tint,c,power*(.28+.58*bead));
+        }
+        gl_FragColor=vec4(tint,min(.82,opacity));
         #include <colorspace_fragment>
       }`});
   g.addEventListener('dispose',()=>mat.dispose());

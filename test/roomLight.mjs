@@ -104,7 +104,11 @@ for(const [w,h] of [[390,844],[1080,680]]){
     assert(u.sunTexel.value>0);
   }
   assert.equal(draws,1,'orbiting should not redraw the sun atlas');
-  assert(room.exterior&&u.scaleDetail.value===0);
+  assert(!room.free&&!room.exterior,'zoom alone must not lose the followed pet');
+  assert(Math.abs(room.aim.x-host.walk.at.x)<.02);
+  options.focus=true;view.zoom=1;frame(120);
+  assert(room.exterior&&u.scaleDetail.value===0,'a deliberate overview reveals the roof');
+  options.focus=false;
   assert(coat.some(g=>g.drawRange.count<g.attributes.position.count));
   assert([...grids.keys()].some(g=>g.drawRange.count<g.index.count));
   const p=room.aim.clone();

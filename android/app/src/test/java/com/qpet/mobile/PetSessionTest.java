@@ -359,6 +359,24 @@ public final class PetSessionTest {
         catch (org.json.JSONException expected) {}
     }
 
+    @Test public void providerButtonsCanOnlyOpenBundledPages() throws Exception {
+        try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity activity=c.get();
+            WebView view=web(activity.findViewById(android.R.id.content));
+            PetSession.Host host=(PetSession.Host)shadowOf(view).getJavascriptInterface("QPetHost");
+            host.store(SAVE);
+            host.providerPage(1,"{\"id\":\"doubao\",\"page\":\"quota\"}");
+            shadowOf(Looper.getMainLooper()).idle();
+            Intent link=shadowOf(activity).getNextStartedActivity();
+            assertNotNull(link);
+            assertEquals(Intent.ACTION_VIEW,link.getAction());
+            assertEquals("https://ark.volcengine.com/region:cn-beijing/openManagement",link.getDataString());
+            host.providerPage(2,"{\"id\":\"custom\",\"page\":\"https://other.invalid\"}");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(shadowOf(activity).getNextStartedActivity());
+        }
+    }
+
     @Test public void roomIsLocalAndPhoneRequiresExplicitConsent() throws Exception {
         try (ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = c.get();

@@ -1,4 +1,7 @@
 import {loadPaws,pawBuffer,takes} from '../renderer/pawSounds.js';
+import {loadDoves,dovePosition} from '../renderer/doveSounds.js';
+import {doveBuffer} from '../renderer/ambience.js';
+import {gardenBuffer} from '../renderer/gardenSounds.js';
 import {WorldSound} from '../renderer/worldSound.js';
 import {PetSound} from '../renderer/sound.js';
 import {effectsGain,outputBus,purrBus} from '../renderer/mix.js';
@@ -28,6 +31,7 @@ if(typeof window==='undefined'){
   const {default:assert}=await import('node:assert/strict');
   const {readFile}=await import('node:fs/promises');
   assert.ok(await loadPaws(async url=>new Response(await readFile(url))));
+  assert.ok(await loadDoves(async url=>new Response(await readFile(url))));
   const node=()=>({connect(to){this.output=to;return to;},disconnect(){this.output=null;}});
   const ctx={
     currentTime:0,state:'running',
@@ -149,6 +153,53 @@ if(typeof window==='undefined'){
   // The sill visitor is a different source from the pet. Dismissing the
   // bird and triggering a reproachful glance happen on the same frame.
   const state={pet:{breed:'siamese'},stats:{mood:76,energy:71}};
+  const close=dovePosition({distance:2,open:1}),shut=dovePosition({distance:2,open:0});
+  assert.ok(shut.gain<close.gain*.5&&shut.cutoff<close.cutoff*.2);
+  assert.ok(dovePosition({distance:15}).gain<.3);
+  function loudest(data,rate){
+    let main=0,energy=0;
+    for(let hz=160;hz<900;hz+=5){
+      const coeff=2*Math.cos(2*Math.PI*hz/rate);
+      let b=0,c=0;
+      for(const sample of data){
+        const next=sample+coeff*b-c;
+        c=b;b=next;
+      }
+      const power=b*b+c*c-coeff*b*c;
+      if(energy<power){main=hz;energy=power;}
+    }
+    return main;
+  }
+  const pigeon=loudest(gardenBuffer(ctx,'pigeon').getChannelData(0),22050);
+  assert.ok(pigeon>=200&&pigeon<370);
+  const pitches=[];
+  for(const take of [0,1,2]){
+    const data=doveBuffer(ctx,'coo',take).getChannelData(0);
+    assert.equal(data.length,18880);
+    const rms=(from,to)=>meter(data.subarray(Math.round(from*16000),Math.round(to*16000))).rms;
+    assert.ok(rms(.096,.18)>.045&&rms(.26,.366)>.065&&rms(.53,.906)>.112);
+    assert.ok(rms(.01,.045)<.004&&rms(1.092,1.18)<.005);
+    const strongest=loudest(data,16000);
+    assert.ok(strongest>550&&strongest<820&&strongest>pigeon*1.7);
+    pitches.push(strongest);
+  }
+  console.log('Spotted dove peaks (Hz):',pitches,'pigeon:',pigeon);
+  const farRight={distance:13,pan:.7,open:0};
+  assert.ok(sound.foley('dove-coo',{distance:2,pan:-.64,open:1,follow:()=>farRight}));
+  const [left]=sound.cues;
+  const nearLevel=left.gain.gain.value;
+  assert.ok(left.pan.pan.value<-.6);
+  ctx.currentTime+=.09;
+  sound.sample({action:'idle'},state);
+  assert.ok(left.pan.pan.value>.6&&left.gain.gain.value<nearLevel*.15);
+  assert.ok(sound.foley('dove-coo',farRight));
+  const [right]=sound.cues;
+  assert.notEqual(right.source.buffer,left.source.buffer);
+  assert.ok(right.pan.pan.value>.6&&right.gain.gain.value<nearLevel*.15);
+  assert.equal(sound.nextAuto,0);
+  sound.configure({...prefs,autoVoice:false});
+  assert.equal(sound.cues.size,0);
+  sound.configure(prefs);
   assert.ok(sound.foley('dove-coo'));
   const [call]=sound.cues;
   assert.ok(sound.foley('dove-wings'));
@@ -163,6 +214,11 @@ if(typeof window==='undefined'){
   sound.configure({...prefs,autoVoice:false});
   assert.equal(sound.foley('dove-coo'),false);
   sound.configure(prefs);
+  sound.sample({action:'idle'},state,{night:true});
+  assert.equal(sound.foley('dove-coo'),false);
+  assert.equal(sound.foley('step'),false);
+  assert.equal(await sound.play({actionId:'meow',source:'ui'},state),false);
+  sound.sample({action:'idle'},state);
   const {touchdown}=await import('../renderer/flight.js');
   const feature={kind:'ufo',visitor:true,preview:true};
   sound.cache.set('saucer',{});
@@ -182,28 +238,34 @@ if(typeof window==='undefined'){
   const edit=Object.assign(Object.create(Decorate.prototype),{
     ui,world,open:true,areaId:0,history:[],redo:[],draft:{items:[],stored:[],floor:0,walls:0},
     home:{walk:{at:{x:0,z:.4},space:{radius:.36}}},
-    select(f){this.selection=f;},tab(){},$:()=>({hidden:true})
+    select(f){this.selection=f;this.pending=null;},syncPlacement(){},tab(){},$:()=>({hidden:true})
   });
-  edit.add('table');edit.turn();edit.paint('color',1);edit.paint('color',1);
+  edit.add('table');
+  assert.equal(heard.length,0);
+  assert.ok(edit.confirmPlace());edit.turn();edit.paint('color',1);edit.paint('color',1);
   const pad={setPointerCapture(){}};
   edit.bind(pad);
   function drag(type,x){
-    const e={pointerId:1,clientX:0,clientY:0};
+    const e={pointerId:1,clientX:edit.selection.x*10,clientY:edit.selection.z*10};
     pad.onpointerdown(e);
-    pad.onpointermove({...e,clientX:x});
-    pad.onpointermove({...e,clientX:x+2});
-    pad.onpointerup({...e,type});
+    pad.onpointermove({...e,clientX:e.clientX+x});
+    pad.onpointermove({...e,clientX:e.clientX+x+2});
+    pad.onpointerup({...e,clientX:e.clientX+x+2,type});
   }
   drag('pointercancel',6);drag('pointerup',8);
+  assert.equal(heard.length,3);
+  assert.ok(edit.confirmPlace());
   const check=edit.problem;
   edit.problem=()=> 'occupied';drag('pointerup',10);
-  edit.problem=check;
-  edit.store();edit.add('rug');edit.undo();
-  edit.add('ball');edit.add('litter');
+  assert.equal(edit.confirmPlace(),undefined);
+  edit.problem=check;edit.select(edit.draft.items[0]);
+  edit.store();edit.add('rug');edit.confirmPlace();edit.undo();
+  edit.add('ball');edit.confirmPlace();edit.add('litter');edit.confirmPlace();
   edit.freeSpot=()=>null;edit.add('bed');
   assert.deepEqual(heard.map(([kind])=>kind),['build','turn','paint','place','store','place','store','bounce','place']);
   assert.equal(heard[5][1],'fabric');
   assert.equal(heard[8][1],'sand');
+  edit.select(null);
   let saved=false;
   edit.draft=H.fresh();
   edit.api={saveLayout:async()=>saved,homeLayout:()=>edit.draft};

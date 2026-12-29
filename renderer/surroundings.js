@@ -25,11 +25,13 @@ export function listenAt(house,weather={}){
   };
   const wide=cap((world.range-5)/21);
   const outside=cap((at.z-3.18)/.86);
-  const sill=point(closest(H?.windows||windowFallback,at));
+  const nearest=closest(H?.windows||windowFallback,at);
+  const sill=point(nearest);
+  const open=H?.windowGap?H.windowGap(world.windowStates?world:weather,nearest,world.deck):Number(!!weather.windowOpen);
   const door=point(windowFallback[0]),yard=point({x:0,z:6.3});
   const mill=point(H?.landmarks?.[0]||{x:-7.45,z:10.02});
   const pane=falloff(sill.distance,2.48);
-  const gap=weather.windowOpen?.59:.09;
+  const gap=.09+.50*open;
   const spill=cap(.144+pane*gap+.59*falloff(door.distance,1.8));
   const exposure=outside+(1-outside)*spill;
   const hearth=closest(layout.items,at,f=>f.type==='hearth');
@@ -46,7 +48,7 @@ export function listenAt(house,weather={}){
       const a=w.along;
       const k=a?(w.z-at.z)/dz:(w.x-at.x)/dx;
       if(k>.015&&k<.982&&Math.abs(a?at.x+dx*k-w.x:at.z+dz*k-w.z)<(a?w.w:w.d)*.5)
-        amount*=w.outer?(weather.windowOpen?.43:.21):.37;
+        amount*=w.outer?.21+.22*open:.37;
     }
     return amount;
   }
@@ -61,7 +63,7 @@ export function listenAt(house,weather={}){
   const drip=cap(weather.ground?.drip);
   const night=weather.isDay==null?!!world.day?.night:!weather.isDay;
   const rainPower=rain>0?.21+.719*rain:0;
-  const outdoorPan=outside?yard.pan:weather.windowOpen?sill.pan:door.pan;
+  const outdoorPan=outside?yard.pan:door.pan+(sill.pan-door.pan)*open;
   const windPan=Math.sin((weather.windDirection||0)*Math.PI/180-yaw);
   const detail=(1-.66*wide)*(night?.83:1);
   const muffled=941+11980*exposure;

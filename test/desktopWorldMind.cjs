@@ -34,6 +34,24 @@ function room(breed) {
 const original = Date.now;
 try {
   Date.now = () => midday;
+  for(const friend of ['golden','calico']){
+    const {world,log,propose,arrive}=room('siamese');
+    const guests=['golden','calico'].map(breed=>({breed,pose:'sit'}));
+    world.report({scene:{guests}});
+    const first=propose('awake',null,{friend,steps:['slow_blink']});
+    assert.ok(first.turn.messages[1].content.includes(friend));
+    assert.ok(first.run().traveling);
+    assert.equal(log.sent.at(-1).id,friend);
+    assert.equal(log.acted.length,0);
+    world.report({scene:{guests:guests.filter(g=>g.breed!==friend)}});
+    assert.equal(arrive(),false);
+    assert.equal(log.acted.length,0);
+    world.report({scene:{guests}});
+    assert.ok(propose('awake',null,{friend,steps:['listen']}).run().traveling);
+    assert(arrive());
+    assert.equal(log.acted[0].plan.steps[0].action,'listen');
+    assert.equal(log.furniture.length,0);
+  }
   for (const { id } of core.BREEDS) {
     for (const kind of ['chat', 'awake']) {
       const { world, host, log, propose, arrive } = room(id);
@@ -43,7 +61,7 @@ try {
       });
       assert.doesNotMatch(JSON.stringify(first.turn.messages), /PRIVATE/);
       assert.match(first.turn.messages[1].content, /做宠物加餐/);
-      assert.match(first.turn.messages[1].content, core.getBreed(id).species==='dog'?/寻宝玩具篮/:/小鱼缸/);
+      assert.match(first.turn.messages[1].content, core.getBreed(id).species==='dog'?/玩具筐/:/小鱼缸/);
       assert.equal(first.turn.maxTokens, kind === 'chat' ? 420 : 650);
       const outcome = first.run();
       assert.equal(outcome.action, 'walk');

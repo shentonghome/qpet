@@ -1,3 +1,4 @@
+import {borrow} from './toyBasket.js';
 import {Quaternion} from '../renderer/three.js';
 import {clamp,smooth,V} from '../renderer/math.js';
 import {floorLift} from './floorContact.js';
@@ -137,13 +138,18 @@ export class YarnGame {
   start(item){
     const h=this.ui.home;
     if(this.active||h?.riverside?.active||!h?.inRoom||!h.visible||!this.ui.ready()||!this.ui.stage()||document.hidden||
-      h.walk.moving||h.walk.perch||!h.actor||!h.layout.items.includes(item)||H.catalog[item.type]?.use!=='ball')return false;
+      h.walk.moving||h.walk.perch||!h.actor||(!item?.basket&&!h.layout.items.includes(item))||H.catalog[item.type]?.use!=='ball')return false;
     const {state:s,config:c}=this.ui.snapshot();
-    const group=h.world.furniture.get(item.id),near=H.gap(h.walk.at,item);
-    if(!group||near<.54||near>.84||c.settingsOpen||s.sleeping||s.sick||s.doze||s.stats.energy<16)return false;
+    const near=H.gap(h.walk.at,item);
+    if(near<.54||near>.84||c.settingsOpen||s.sleeping||s.sick||s.doze||s.stats.energy<16)return false;
     if(this.group)this.finish(true);
+    const loan=borrow(h,item);
+    const group=loan?.model||h.world.furniture.get(item.id);
+    if(!group)return false;
     const ball=new RollingBall(H.toyTrack(h.layout,item),item,h.walk.at,h.actor.avatar.dimensions().meter);
-    if(!this.api.playYarn(true,0,'yarn',item.id))return false;
+    if(!this.api.playYarn(true,0,'yarn',item.basket||item.id)){loan?.return();return false;}
+    this.loan=loan;
+    if(h.navigator?.saveGame)h.navigator.saveGame();
     this.active=true;
     this.arc=null;
     this.ball=ball;this.group=group;this.world=h.world;
@@ -193,14 +199,17 @@ export class YarnGame {
       if(this.actor)this.actor.yarn=null;
       document.body.classList.remove('playing-yarn');
       const {hits,item}=this.ball;
-      this.api.playYarn(false,hits,'yarn',item.id);
-      this.settle();
+      this.api.playYarn(false,hits,'yarn',item.basket||item.id);
+      if(!this.loan)this.settle();
+      else immediately=true;
+      this.ui.home?.navigator?.restoreGame?.();
       if(hits&&!immediately)this.ui.toast('一起接了 '+hits+' 次球');
       this.returning=this.shell.quaternion.clone();
       this.mix=1;
     }
     if(immediately){
-      if(this.world.furniture.get(this.ball.item.id)===this.group)this.world.position(this.ball.item);
+      if(this.loan){this.loan.return();this.loan=null;}
+      else if(this.world.furniture.get(this.ball.item.id)===this.group)this.world.position(this.ball.item);
       this.group=this.ball=this.actor=this.world=this.returning=this.shell=null;
       this.mix=0;
     }
@@ -221,7 +230,7 @@ export class YarnGame {
     if(!this.group||!actor)return;
     this.actor=actor;
     const ball=this.ball;
-    if(!this.ui.home?.inRoom||!this.ui.stage()||this.world.furniture.get(ball.item.id)!==this.group)
+    if(!this.ui.home?.inRoom||!this.ui.stage()||(!this.loan&&this.world.furniture.get(ball.item.id)!==this.group))
       return this.finish(true);
     const ready=actor.action==='sit';
     if(ready)this.awaitPose=0;

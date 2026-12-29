@@ -1,8 +1,13 @@
 import {V,clamp,smooth} from '../renderer/math.js';
 import {release} from './craft.js';
 import {RiverScene,specimen} from './riversideScene.js';
+import {RiverTank,tankSize} from './riverTank.js';
 
 const t=x=>window.qpetI18n.t(x);
+const rarity=f=>t(['普通鱼','少见鱼','稀有鱼'][f.rarity]);
+const size=v=>v.cm?v.cm+' cm':t('尺寸未知');
+const date=v=>v.at?new Date(v.at).toLocaleString(document.documentElement.lang||undefined,
+  {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):t('时间未知');
 const left={early:'鱼还在试探，等浮漂沉下去',line:'线绷断了，下次试着松一松',late:'鱼溜走了',slack:'线太松，鱼跑啦'};
 const seasonHints=['木桥下','芦苇浅滩','夜晚 · 木桥下','镜潭深水','春天 · 莓果团','夏天 · 莓果团',
   '秋天 · 闪银拟饵','冬天 · 清晨','雨雪天','夜晚 · 浅滩','深夜 · 远投','靠近木桥','浅水 · 近投'];
@@ -43,24 +48,35 @@ export class Riverside{
     this.home=home;this.api=window.QPetAngling;
     this.active=false;this.shot=null;this.aim={x:0,reach:.53};
     this.bait=0;this.p=V();this.project=V();
-    const spot=this.marker=button('',t('去钓鱼'),()=>this.open(this.near),bobber);
+    this.vibrate=false;
+    try{this.vibrate=localStorage.getItem('qpet.fishing.vibration')==='1';}catch{}
+    this.watch=button('',t('看鱼'),()=>this.inspect(this.tankSite));
+    this.watch.id='watchFish';this.watch.hidden=true;
+    const spot=this.marker=button('',t('去钓鱼'),()=>this.open(),bobber);
     spot.id='riverSpot';spot.hidden=true;
     const wrap=this.wrap=el('section');
     wrap.id='riverTrip';wrap.hidden=true;wrap.translate=false;
-    root.append(spot,wrap);
+    root.append(spot,this.watch,wrap);
     this.root=root;
     this.keys=e=>{
       if(!this.active)return;
       if(e.key==='Escape'&&e.type==='keydown'){
         e.preventDefault();e.stopPropagation();this.back();return;
       }
-      if(this.guideOpen||this.landed||e.code!=='Space'||e.repeat||
+      if(this.tankView||this.guideOpen||this.landed||e.code!=='Space'||e.repeat||
          e.target.closest?.('button')&&e.target!==this.handle)return;
       e.preventDefault();e.stopPropagation();
       if(e.type==='keydown')this.take('key',0,0);
       else this.drop('key',false);
     };
     wrap.addEventListener('pointerdown',e=>{
+      if(this.tankView){
+        if(e.isPrimary&&e.button===0&&!e.target.closest('button,.tank-record,.tank-register')){
+          const uid=this.tankView.pick(e.clientX,e.clientY,innerWidth,innerHeight);
+          if(uid)this.showFish(uid);
+        }
+        return;
+      }
       if(!this.active||!e.isPrimary||e.button!==0||e.target.closest('button')!==this.handle&&
         e.target.closest('button,.river-notes,.river-decision,.river-switch'))return;
       if(this.take(e.pointerId,e.clientX,e.clientY)){
@@ -73,11 +89,21 @@ export class Riverside{
       const k=Math.max(82,Math.min(167,Math.min(innerWidth,innerHeight)*.344));
       this.aim.x=clamp(p.aim.x-(e.clientX-p.x)/k,-1,1);
       this.aim.reach=clamp(p.aim.reach-(e.clientY-p.y)/(k*1.36));
+      this.showWater();
     });
     for(const type of ['pointerup','pointercancel','lostpointercapture']){
       wrap.addEventListener(type,e=>this.drop(e.pointerId,type!=='pointerup'));
     }
-    this.hide=()=>{if(document.hidden)this.close();};
+    this.hide=()=>{
+      if(!this.active)return;
+      if(document.hidden){
+        if(this.drag)this.drop(this.drag.id,true);
+        this.awaySince=Date.now();
+      }else{
+        if(this.round&&Date.now()-this.round.plan.start>=108000)this.close();
+        this.awaySince=null;
+      }
+    };
     this.blur=()=>{if(this.drag)this.drop(this.drag.id,true);};
     this.leave=()=>this.close();
     document.addEventListener('visibilitychange',this.hide);
@@ -99,12 +125,9 @@ export class Riverside{
     if(!this.available)return false;
     const p=this.home.world.homePoint(x,y);
     if(!p||p.deck||p.z<21.45||p.z>25.81||Math.abs(p.x)>10.25)return false;
-    return this.open(this.nearest(p));
+    return this.open();
   }
-  nearest(p){
-    return this.api.spots.reduce((a,b)=>gap(p,a)<=gap(p,b)?a:b);
-  }
-  open(spot){
+  open(){
     if(this.active||!this.available)return false;
     const h=this.home;
     this.info=h.gardenInfo();
@@ -112,7 +135,7 @@ export class Riverside{
     this.dog=this.info.species==='dog';
     this.session={breed:this.info.breed,kind:this.info.kind};
     this.landed=this.info.river.landed;
-    this.first=false;
+    this.first=!!this.landed&&this.info.river.log[this.landed.id]?.count===1;
     this.catchAt=h.world.t-1;
     this.busy=null;this.guideOpen=false;this.noticeTime=0;
     this.active=true;this.round=null;this.drag=null;
@@ -121,7 +144,7 @@ export class Riverside{
     h.calls.cancel();h.api.homeIntent();
     h.ui.hideHud?.();
     this.build();
-    this.select(this.api.spots.find(s=>s.id===this.landed?.spot)||spot||this.api.spots[0]);
+    this.select(this.api.spots[0]);
     this.refresh();
     window.addEventListener('keydown',this.keys,true);
     window.addEventListener('keyup',this.keys,true);
@@ -130,19 +153,19 @@ export class Riverside{
   }
   select(spot){
     this.spot=spot;
-    this.aim.x=spot.id==='bridge'?-.31:0;
+    this.aim.x=-.31;
     this.aim.reach=.54;
     this.approachAt=0;this.arrived=false;this.coming=false;
     this.start=this.home.world.t;this.reactAt=-10;
     this.shot={target:V(spot.x,.25,22.87),yaw:Math.PI+.17,pitch:.769,distance:14};
-    this.site.textContent=t(spot.name);
+    this.showWater();
     this.inform('');
     this.invite();
   }
-  stepSite(dir){
-    if(this.round||this.landed||this.busy||this.guideOpen)return;
-    const sites=this.api.spots;
-    this.select(sites[(sites.indexOf(this.spot)+dir+sites.length)%sites.length]);
+  showWater(){
+    const water=this.api.water({reach:this.aim.reach,across:this.aim.x});
+    this.site.textContent=t(this.api.waterNames[water]);
+    this.site.title=t(this.spot.name);
   }
   invite(){
     const h=this.home,spot=this.spot,session=this.session;
@@ -162,6 +185,7 @@ export class Riverside{
       onArrive:done,onCancel:()=>{if(this.spot===spot&&this.session===session)this.coming=false;}});
   }
   companion(){
+    if(this.tankView)return;
     const h=this.home,{state}=h.ui.snapshot();
     if(state.sleeping||state.sick||state.waking||!h.actor)return;
     if(!this.arrived||gap(h.walk.at,this.spot)>1.13){
@@ -187,12 +211,18 @@ export class Riverside{
     const exit=button('river-exit',t('收竿'),()=>this.back(),icon('<path d="M14 7 5 16l9 9M5 16h22"/>'));
     exit.append(el('span','',t('收竿')));
     const sw=el('div','river-switch');
-    const sides=[-1,1].map(dir=>button('',t(dir<0?'上一个钓点':'下一个钓点'),()=>this.stepSite(dir),
-      icon(dir<0?'<path d="m20 8-8 8 8 8"/>':'<path d="m12 8 8 8-8 8"/>')));
     this.site=el('b');
-    sw.append(sides[0],this.site,sides[1]);
+    sw.append(this.site);
+    if(navigator.vibrate){
+      const vibration=button('river-vibrate',t('咬钩时轻震'),()=>{
+        this.vibrate=!this.vibrate;
+        vibration.setAttribute('aria-pressed',String(this.vibrate));
+        try{localStorage.setItem('qpet.fishing.vibration',this.vibrate?'1':'0');}catch{}
+      },icon('<rect x="10" y="5" width="12" height="22" rx="4"/><path d="M6 10v12M2 13v6m24-9v12m4-9v6"/>'));
+      vibration.setAttribute('aria-pressed',String(this.vibrate));sw.append(vibration);
+    }
     this.guide=button('river-guide',t('河畔图鉴'),()=>this.notebook(true),journal);
-    this.switches=[...sides,this.guide];
+    this.switches=[this.guide];
     top.append(exit,sw,this.guide);
     this.pin=el('div','river-pin');this.pin.hidden=true;
     const dock=this.dock=el('div','river-dock');
@@ -238,15 +268,16 @@ export class Riverside{
     if(this.drag?.id!==id)return;
     const drag=this.drag;this.drag=null;
     if(drag.aim){
-      if(canceled){this.aim=drag.aim;this.refresh();}
+      if(canceled){this.aim=drag.aim;this.showWater();this.refresh();}
       else this.cast();
     }else this.press(false);
   }
   press(value){
     const r=this.round;
     if(!r||r.done)return;
-    const before=r.phase;
+    const before=r.phase,retry=r.retry;
     r.press(value);
+    if(r.retry&&!retry)this.inform('小鱼还在，松手再等一等',2.2);
     if(r.grip&&r.phase==='reel')this.sfx('riverReel');
     if(r.phase!==before)this.changed();
     this.refresh();
@@ -289,8 +320,14 @@ export class Riverside{
       this.sfx('riverSplash');
     }
     if(r.phase==='dip'){
-      if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)navigator.vibrate?.(18);
+      this.noticeTime=0;this.notice='';
+      if(this.vibrate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)navigator.vibrate?.(18);
       if(this.arrived)h.api.homeMotion('listen',2.1);
+      this.reactAt=h.world.t;
+    }else if(r.phase==='nibble'){
+      this.scene?.ripple(h.world.t,.61);
+    }else if(r.phase==='waiting'&&r.retry){
+      this.inform('小鱼还在，松手再等一等',2.2);
     }
     if(r.done){
       this.drag=null;
@@ -313,26 +350,20 @@ export class Riverside{
     }
     this.round=null;this.refresh();
   }
-  async decide(op,cook=false){
+  async decide(op){
     if(this.busy||!this.landed)return;
     const result=await this.request(op,{serial:this.landed.serial});
     if(!result)return;
     this.landed=null;this.first=false;this.refresh();
     if(op==='riverRelease'){this.scene?.ripple(this.home.world.t);this.sfx('riverSplash');}
-    if(cook){
+    if(op==='riverCook'){
       this.close();
       const b=this.home.book;
-      b.show('kitchen');b.selection.kitchen='riverMeal';b.render();
+      b.show('bag');b.selection.bag='riverMeal';b.render();
+      b.note('溪鱼小蒸盅做好啦');
       return;
     }
     this.inform(result.message,3);
-  }
-  async free(id,index){
-    const result=await this.request('riverFree',{id,index});
-    if(!result)return;
-    this.sfx('riverSplash');
-    if(this.guideOpen)this.notebook(true);
-    this.refresh();
   }
   inform(message,seconds=2.8){
     this.notice=message;this.noticeTime=message?this.home.world.t+seconds:0;
@@ -349,19 +380,19 @@ export class Riverside{
     title.append(picture,el('strong','',t(f.name)));
     if(p.cm)title.append(el('span','',p.cm+' cm'));
     if(this.first)title.append(el('small','',t('首次钓获')));
+    if(p.record)title.append(el('small','',t('新尺寸纪录')));
+    if(f.min)title.append(el('small','',rarity(f)));
     box.append(title);
     const actions=el('div','river-choices');
-    const choose=(label,op,cook=false)=>button('',t(label),()=>this.decide(op,cook));
+    const choose=(label,op)=>button('',t(label),()=>this.decide(op));
     if(p.id==='letter'){
       box.append(el('p','',t(this.api.notes[p.seed%this.api.notes.length])));
       actions.append(choose('收好信笺','riverKeep'));
     }else if(p.id==='boot'){
       actions.append(choose('清理掉','riverRelease'),choose('换一束亚麻','riverKeep'));
     }else{
-      const river=this.info.river;
-      actions.append(choose('放生','riverRelease'));
-      if(f.tank&&river.hasTank&&river.tank.length<2)actions.append(choose('放进鱼缸','riverTank'));
-      actions.append(choose('收进背包','riverKeep'),choose('做加餐','riverKeep',true));
+      actions.append(choose('放生','riverRelease'),choose('收进背包','riverKeep'),
+        choose('做加餐','riverCook'),choose('放进鱼缸','riverTank'));
     }
     if(this.notice&&this.noticeTime>this.home.world.t)box.append(el('p','',t(this.notice)));
     box.append(actions);
@@ -384,28 +415,29 @@ export class Riverside{
         const picture=el('i');
         picture.innerHTML=specimenIcon(f,!!log);
         const title=el('strong','',log?t(f.name):'???');
-        row.append(picture,title,el('span','',t(seasonHints[i])));
+        row.append(picture,title,el('span','',(f.min?rarity(f)+' · ':'')+t(seasonHints[i])));
         if(log){
           const date=new Date(log.at).toLocaleDateString(document.documentElement.lang||undefined);
           row.append(el('small','',date+' · ×'+log.count+(log.best?' · '+log.best+' cm':'')));
         }
+        const fish=river.tank.filter(v=>v.id===f.id);
+        if(fish.length){
+          const view=button('river-locate',t('看鱼')+' ×'+fish.length,()=>this.inspect(null,fish[0].uid));
+          row.append(view);
+        }
         list.append(row);
       }
       sheet.append(heading);
-      if(river.tank.length){
-        const tank=el('div','river-tank');
-        tank.append(el('b','',t('鱼缸')));
-        for(const [index,id] of river.tank.entries()){
-          tank.append(button('',t(this.api.fish(id).name)+' · '+t('放生'),()=>this.free(id,index)));
-        }
-        sheet.append(tank);
-      }
+      const tank=el('div','river-tank');
+      tank.append(button('',t('看鱼')+' · '+river.tank.length,()=>this.inspect(null,river.tank[0]?.uid)));
+      sheet.append(tank);
       sheet.append(list);
       for(const i of river.letters)sheet.append(el('p','',t(this.api.notes[i])));
     }
     this.refresh();
   }
   refresh(){
+    if(this.tankView)return;
     const r=this.round,phase=r?.phase||'idle',p=this.landed;
     const idle=!this.busy&&!r&&!p;
     this.wrap.dataset.phase=p?'landed':phase;
@@ -421,7 +453,17 @@ export class Riverside{
       return;
     }
     this.lures.hidden=!idle||!!this.drag;
-    for(const [i,b] of Array.from(this.lures.children).entries())b.setAttribute('aria-pressed',String(i===this.bait));
+    if(idle&&this.bait===3&&!this.info.stock.rice)this.bait=0;
+    for(const [i,b] of Array.from(this.lures.children).entries()){
+      b.setAttribute('aria-pressed',String(i===this.bait));
+      if(i===3){
+        b.disabled=!this.info.stock.rice;
+        const text=t(this.api.lures[i])+' ×'+(this.info.stock.rice||0);
+        b.lastChild.textContent=text;
+        b.title=t('每次抛竿用一份稻米，更容易钓到芦花鲫和季节鱼。');
+        b.setAttribute('aria-label',text+' · '+b.title);
+      }
+    }
     this.meter.hidden=phase!=='reel';
     this.handle.disabled=!!this.busy||r?.done===true;
     const label=this.drag?.aim?'松手抛竿':phase==='idle'?'抛竿':phase==='reel'?(r.grip?'收线':'按住收线'):
@@ -443,7 +485,13 @@ export class Riverside{
       });
     }
     if(!this.active)return;
+    if(document.hidden||this.awaySince)return;
     if(!this.available){this.close();return;}
+    if(this.tankView){
+      this.tankView.update(dt,innerWidth,innerHeight);
+      this.movePointer();
+      return;
+    }
     const ratio=innerWidth/innerHeight;
     const half=Math.tan((w.camera?.fov||24)*Math.PI/360);
     const wide=ratio>1.26&&innerHeight<550;
@@ -467,34 +515,168 @@ export class Riverside{
       const danger=r.tension>.68,weak=r.tension<.25;
       this.rodLoad.style.left=(r.tension*100)+'%';
       this.gain.style.transform='scaleX('+r.progress+')';
-      const cue=danger?'松松手，别绷断了':weak||!r.grip?'按住收线':'快到红色时松手';
+      const cue=danger?'松松手，别绷断了':weak?'按住收线':r.pull>.68&&r.level?'鱼在发力，松一点':
+        !r.grip?'按住收线':'快到红色时松手';
       const label=t(cue);
       if(this.hint.textContent!==label)this.hint.textContent=label;
       this.meter.classList.toggle('river-danger',danger||weak);
     }
   }
+  inspect(site,uid){
+    if(this.tankView||this.busy||this.round||this.landed||!this.available)return false;
+    const h=this.home,w=this.wrap;
+    this.returnGuide=!!(this.active&&this.guideOpen);
+    this.guideOffset=this.returnGuide?this.notes.scrollTop:0;
+    if(!this.returnGuide){
+      this.info=h.gardenInfo();
+      if(!this.info.world||!this.info.river)return false;
+      this.session={breed:this.info.breed,kind:this.info.kind};
+      this.active=true;this.noticeTime=0;
+      this.watch.hidden=this.marker.hidden=true;
+      document.body.classList.add('river-time');
+      h.ui.hideHud?.();
+      window.addEventListener('keydown',this.keys,true);
+      window.addEventListener('keyup',this.keys,true);
+    }
+    this.guideOpen=false;
+    this.tankSite=site;
+    this.tankView=new RiverTank(this.api);
+    w.classList.add('river-underwater');
+    w.classList.remove('river-reading','river-aiming');w.hidden=false;w.tabIndex=-1;
+    w.setAttribute('aria-label',t('看鱼'));w.replaceChildren();
+    const top=el('div','river-top');
+    const exit=button('river-exit',t('返回'),()=>this.back(),icon('<path d="M14 7 5 16l9 9M5 16h22"/>'));
+    exit.append(el('span','',t('返回')));
+    this.pageButtons=el('div','tank-pages');
+    this.tankIndex=button('tank-index',t('鱼群记录'),()=>this.indexFish(),journal);
+    top.append(exit,this.pageButtons,this.tankIndex);
+    this.cursor=el('div','tank-pointer');
+    this.cursor.setAttribute('aria-hidden','true');
+    this.record=el('div','tank-record');
+    this.record.setAttribute('aria-live','polite');
+    this.register=el('div','tank-register');this.register.hidden=true;
+    w.append(top,this.cursor,this.record,this.register);
+    this.showFish(uid||this.info.river.tank.at(-1)?.uid);
+    this.tankView.update(0,innerWidth,innerHeight);this.movePointer();
+    w.focus({preventScroll:true});return true;
+  }
+  showFish(uid,confirm=false){
+    if(!this.tankView||this.busy)return;
+    this.register.hidden=true;this.record.hidden=false;
+    const tank=this.info.river.tank;
+    const index=Math.max(0,tank.findIndex(v=>v.uid===uid)),entry=tank[index];
+    const page=Math.floor(index/tankSize),count=Math.ceil(tank.length/tankSize);
+    const offset=page*tankSize;
+    const next=amount=>this.showFish(tank[((page+amount+count)%count)*tankSize].uid);
+    const pages=this.pageButtons;pages.replaceChildren();
+    if(count>1)pages.append(button('',t('上一缸'),()=>next(-1),icon('<path d="m20 8-8 8 8 8"/>')));
+    pages.append(el('strong','',t('鱼缸')+(count>1?' '+(page+1)+' / '+count:'')));
+    if(count>1)pages.append(button('',t('下一缸'),()=>next(1),icon('<path d="m12 8 8 8-8 8"/>')));
+    if(this.tankPage!==page){
+      this.tankView.fill(tank.slice(offset,offset+tankSize),entry?.uid);
+      this.tankPage=page;
+    }
+    this.tankView.selected=entry?.uid;
+    this.record.replaceChildren();
+    this.tankIndex.disabled=!entry;
+    if(!entry){
+      this.record.append(el('strong','',t('鱼缸里还没有鱼')));
+      this.record.append(button('',t('去钓鱼'),()=>{this.close();this.open();}));
+      return;
+    }
+    const f=this.api.fish(entry.id),data=el('div','tank-data');
+    data.append(el('strong','',t(f.name)+' · '+size(entry)),
+      el('span','',rarity(f)+' · '+t('入缸')+' '+date(entry)));
+    this.record.append(data);
+    if(!confirm){
+      if(this.info.river.landed){
+        this.record.append(button('',t('先看看鱼篓里的收获吧'),()=>{this.close();this.open();}));
+      }else this.record.append(button('',t('放生'),()=>this.showFish(entry.uid,true)));
+      if(this.tankSite)this.record.append(button('tank-call',t('一起看鱼'),()=>{
+        const item=this.tankSite;this.close();this.home.invite(item);
+      }));
+    }else{
+      this.record.append(button('',t('取消'),()=>this.showFish(entry.uid)),
+        button('tank-free',t('确认放生'),()=>this.freeFish(entry)));
+    }
+  }
+  async freeFish(entry){
+    if(this.busy||!this.tankView)return;
+    const old=this.tankView;
+    const result=await this.request('riverFree',{uid:entry.uid,id:entry.id});
+    if(!this.tankView||this.tankView!==old)return;
+    this.tankPage=null;
+    const backup=this.info.river.tank.at(-1)?.uid;
+    this.showFish(result?backup:entry.uid);
+    if(result)this.sfx('riverSplash');
+    else this.record.append(el('span','',t(this.notice)));
+  }
+  movePointer(){
+    const at=this.tankView.position(this.tankView.selected);
+    this.cursor.hidden=!at||!this.register.hidden;
+    if(this.cursor.hidden)return;
+    this.cursor.style.transform='translate3d('+(innerWidth*(1+at.x)/2-6)+'px,'+
+      (innerHeight*(1-at.y)/2-Math.min(68,innerHeight*.078))+'px,0)';
+  }
+  indexFish(){
+    if(this.busy)return;
+    const list=this.register;
+    list.hidden=!list.hidden;this.record.hidden=!list.hidden;
+    if(list.hidden)return;
+    list.replaceChildren();
+    const tank=this.info.river.tank;
+    const head=el('header');
+    head.append(el('strong','',t('鱼群记录')+' · '+tank.length),
+      button('',t('关闭'),()=>this.indexFish(),icon('<path d="m9 9 14 14M9 23 23 9"/>')));
+    list.append(head);
+    for(const [i,v] of tank.entries()){
+      const f=this.api.fish(v.id);
+      const b=button('tank-find',t(f.name)+' · '+size(v),()=>this.showFish(v.uid),specimenIcon(f,true));
+      b.setAttribute('aria-pressed',String(v.uid===this.tankView.selected));
+      const record=el('div','tank-data');
+      record.append(el('strong','',t(f.name)+' · '+size(v)),el('span','',date(v)));
+      b.append(record,el('small','',t('鱼缸')+' '+(1+Math.floor(i/tankSize))));
+      list.append(b);
+    }
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+  }
+  leaveTank(){
+    this.tankView?.dispose();this.tankView=null;
+    this.tankPage=null;this.tankSite=null;
+    this.wrap.classList.remove('river-underwater');
+  }
   aquarium(w){
     const tank=w.crops?.info?.river?.tank;
     if(!tank)return;
-    const key=tank.join(',');
-    if(this.tankKey===key&&this.tankGroup===w.fish[0])return;
-    this.tankKey=key;this.tankGroup=w.fish[0];
+    if(this.tankList===tank&&this.tankGroup===w.fish)return;
+    this.tankList=tank;this.tankGroup=w.fish;
     for(const [i,c] of w.fish.entries()){
-      const f=this.api.fish(tank[i]);
-      if(c.riverFish===f)continue;
+      const record=tank.at(-1-i%2);
+      const f=this.api.fish(record?.id);
+      if(c.riverFish===(record?.uid||null))continue;
       if(c.specimen){release(c.specimen);c.specimen=null;}
-      for(const mesh of c.children)mesh.visible=!f;
-      c.riverFish=f;
+      for(const mesh of c.children)mesh.visible=false;
+      c.riverFish=record?.uid||null;
       if(f){
-        c.specimen=specimen(w.mats,f);
-        c.specimen.scale.setScalar(.755);c.add(c.specimen);
+        c.specimen=specimen(w.mats,f,record.seed);
+        c.specimen.scale.multiplyScalar(.457+.01*(record.cm||17));c.add(c.specimen);
       }
     }
   }
   frame(camera){
     const h=this.home,w=h.world;
-    if(!this.scene)return;
+    if(!this.scene||this.tankView)return;
     this.aquarium(w);
+    this.watch.hidden=true;
+    if(!this.active&&this.available&&h.ui.free()&&!h.navigator?.openPanel&&!h.navigator?.lapsing&&!w.exterior){
+      const at=w.aim||h.walk.at;
+      const site=h.layout.items.filter(f=>f.type==='aquarium'&&(f.deck||0)===(w.deck||0)&&gap(f,at)<3.63)
+        .sort((a,b)=>gap(a,at)-gap(b,at))[0];
+      if(site){
+        this.tankSite=site;
+        this.watch.hidden=!this.place(this.watch,this.p.set(site.x,(site.deck?3:0)+1.53,site.z),camera);
+      }
+    }
     this.scene.animate(w.t,w,this);
     if(this.active){
       const p=this.project.copy(this.scene.rod.float.position);
@@ -508,32 +690,40 @@ export class Riverside{
       this.marker.hidden=true;return;
     }
     const p=h.walk.at.z>=17.82?h.walk.at:w.aim;
-    const spot=this.nearest(p);
-    this.near=spot;
+    const spot=this.api.spots[0];
     this.marker.hidden=gap(spot,p)>3.92||!this.place(this.marker,this.p.set(spot.x,.59,21.924),camera);
   }
   place(node,p,camera){
     this.home.world.group.localToWorld(p).project(camera);
     if(Math.abs(p.z)>1)return false;
     const x=Math.round((1+p.x)*innerWidth*.5),y=Math.round((1-p.y)*innerHeight*.5);
-    if(node===this.marker&&(x<32||x>innerWidth-32||y<105||y>innerHeight-92))return false;
+    if((node===this.marker||node===this.watch)&&(x<44||x>innerWidth-44||y<105||y>innerHeight-92))return false;
     node.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%)';
     return true;
   }
   back(){
     if(!this.active)return false;
+    if(this.tankView){
+      if(!this.register.hidden){this.indexFish();return true;}
+      if(this.returnGuide){
+        this.leaveTank();this.build();this.showWater();this.notebook(true);
+        this.notes.scrollTop=this.guideOffset;
+      }else this.close();
+      return true;
+    }
     if(this.guideOpen)this.notebook(false);else this.close();
     return true;
   }
   close(){
-    this.marker.hidden=true;
+    this.watch.hidden=this.marker.hidden=true;
     if(!this.active)return;
     const h=this.home;
     if(this.round&&!this.round.done&&!this.busy){
       const req={...this.session,op:'riverCancel',serial:this.round.plan.serial};
       Promise.resolve(h.api.gardenAct(req)).catch(()=>{});
     }
-    this.session=null;this.busy=null;this.guideOpen=false;
+    if(this.tankView)this.leaveTank();
+    this.session=null;this.busy=null;this.guideOpen=false;this.awaySince=null;
     this.active=false;this.shot=this.round=this.landed=this.drag=null;
     this.wrap.hidden=true;this.wrap.replaceChildren();
     document.body.classList.remove('river-time');
@@ -549,6 +739,6 @@ export class Riverside{
     document.removeEventListener('visibilitychange',this.hide);
     window.removeEventListener('pagehide',this.leave);
     window.removeEventListener('blur',this.blur);
-    this.marker.remove();this.wrap.remove();
+    this.watch.remove();this.marker.remove();this.wrap.remove();
   }
 }

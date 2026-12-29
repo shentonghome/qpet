@@ -3,6 +3,8 @@ import {PetGallery} from './gallery.js';
 import {disposePet} from './petModel.js';
 
 window.QPetLocale.register(`
+切换并回猫宅|Switch to cat cottage|猫の家へ切替|고양이 집으로 전환|Ir a la casa felina|Aller chez les chats
+切换并回狗宅|Switch to dog cottage|犬の家へ切替|강아지 집으로 전환|Ir a la casa canina|Aller chez les chiens
 切换伙伴|Switch pet|パートナー切替|반려동물 전환|Cambiar compañero|Changer de compagnon
 猫咪的家|Cat cottage|猫のおうち|고양이 집|Casa de gatos|Maison des chats
 狗狗的家|Dog cottage|犬のおうち|강아지 집|Casa de perros|Maison des chiens
@@ -113,6 +115,28 @@ export class Shortcuts{
     if(this.pending)disposePet(this.pending);
     this.pending=null;
   }
+  async switchTo(breed,outfit){
+    const {state,home}=this.snapshot();
+    if(this.switching||!state?.pet||breed===state.pet.breed||!this.allowed(true))return false;
+    this.switching=true;
+    const token=++this.ticket;
+    try{
+      if(home?.inRoom){
+        home.calls.cancel();home.api.homeIntent();
+        await Promise.all([home.navigator?.prepareSwitch(breed),home.company?.checkpoint(),
+          this.prepare(breed,outfit,home.api.desktop?.342:.213)]);
+        if(token!==this.ticket||!home.inRoom||this.snapshot().state.pet.breed!==state.pet.breed){
+          this.discard();return false;
+        }
+        home.remember('pause',true);
+      }
+      if(await this.api.updatePet({breed}))return true;
+    }catch{}
+    finally{this.switching=false;}
+    this.discard();
+    if(home?.inRoom)home.recenter();
+    this.toast('暂时无法切换伙伴');return false;
+  }
   async choose(){
     if(this.open||!this.allowed(true))return;
     this.hide();
@@ -135,21 +159,12 @@ export class Shortcuts{
         b.innerHTML='<img alt=""><span translate="no"></span><small></small>';
         b.querySelector('img').src='./portraits/'+breed+'.webp';
         b.querySelector('span').textContent=companions?.[breed]?.name||def.name;
-        b.querySelector('small').textContent=current?'正在陪你':def.species==='dog'?'狗狗的家':'猫咪的家';
+        b.querySelector('small').textContent=current?'正在陪你':def.species==='dog'?'切换并回狗宅':'切换并回猫宅';
         b.onclick=async()=>{
           if(n!==this.ticket||current)return;
-          const change=++this.ticket;
           options.inert=true;b.setAttribute('aria-busy','true');
           try{
-            if(home?.inRoom){
-              home.calls.cancel();home.api.homeIntent();
-              await Promise.all([home.navigator?.prepareSwitch(breed),
-                this.prepare(breed,companions?.[breed]?.outfit,home.api.desktop?.342:.213)]);
-              if(change!==this.ticket||!home.inRoom){this.discard();return;}
-              home.remember('pause',true);
-            }
-            const ok=await this.api.updatePet({breed});
-            if(!ok)this.toast('暂时无法切换伙伴');
+            await this.switchTo(breed,companions?.[breed]?.outfit);
           }catch{this.toast('暂时无法切换伙伴');}
           finally{options.inert=false;b.removeAttribute('aria-busy');this.close();}
         };

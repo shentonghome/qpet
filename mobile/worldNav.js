@@ -1,7 +1,9 @@
+import {basketMenu} from './toyBasket.js';
 import {glyph} from './roomIcons.js';
 import {icon} from '../renderer/icons.js';
 import {contactAt} from '../renderer/contact.js';
 import './worldLabels.js';
+import {Atlas,snapshot,restore} from './atlas.js';
 
 const label=(b,text)=>{
   b.title=text;b.setAttribute('aria-label',text);
@@ -13,10 +15,8 @@ const make=(id,text,art)=>{
 };
 const fmt=h=>[Math.floor(h),Math.floor((h*60)%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const help={
-  roomProfile:'长按头像也能选择道具',places:'布置房间、种植和邀请朋友',
-  watchWorld:'清屏看伙伴生活，点空白处唤回按钮',cineMode:'自动运镜，拖动画面就能接管',
-  findPet:'回到伙伴身边并恢复跟随',overview:'看一看整个家',viewModes:'视角与伙伴',
-  worldClock:'等一会儿'
+  roomProfile:'长按头像也能选择道具',quickSwitch:'我的伙伴',
+  findPet:'回到伙伴身边并恢复跟随',overview:'看整座家',viewModes:'视角'
 };
 const symbols={
   view:'<circle cx="12" cy="12" r="9.5" fill="#d4efea"/><path d="m14.4 2.8-5.2 9m11.9-3.2H10.8M19 19l-5.3-9.1M9.6 21.2l5.2-9M2.9 15.4h10.3M5 5l5.3 9.1" stroke-width="1.4"/><circle cx="12" cy="12" r="2.8" fill="#ffcb7e"/>',
@@ -32,8 +32,8 @@ export class WorldNav{
     const root=this.root=h.root,$=s=>root.querySelector(s);
     this.h=h;
     const profile=$('#roomProfile'),mobile=this.mobile=!h.api.desktop;
-    const swap=this.swap=make('quickSwitch','切换伙伴',art('swap'));
-    swap.onclick=()=>{h.ui.hideHud();h.ui.choose();};
+    const swap=this.swap=make('quickSwitch','伙伴','<img alt=""><img alt=""><i aria-hidden="true">+</i>');
+    swap.onclick=()=>{h.ui.hideHud();if(h.inRoom)h.company.open('mine');else h.ui.choose();};
     if(mobile){
       $('.room-actions').after(swap);
       profile.addEventListener('contextmenu',e=>e.preventDefault());
@@ -51,18 +51,24 @@ export class WorldNav{
         }
         tools.append(b);
       }
-    }else profile.after(swap);
-    const menu=this.views=make('viewModes','视角与伙伴',art('view'));
+    }else{
+      profile.after(swap);
+      // Desktop has room for direct tools. Keep room navigation and
+      // editing together, with a single, unambiguous label for each.
+      const places=$('#places');
+      places.before($('#furnish'));
+      $('.room-games')?.remove();
+      places.setAttribute('aria-label','地点');places.querySelector('span').textContent='地点';
+      $('#placeSheet header strong').textContent='地点';
+    }
+    this.atlas=new Atlas(h);
+    const menu=this.views=make('viewModes','视角',art('eyes'));
     menu.onclick=()=>this.open('views');
-    const clock=this.clock=make('worldClock','小小时光',icon('wake')+'<time translate="no"></time>');
-    clock.onclick=()=>this.open('clock');
-    const rail=$('.room-rail');
-    rail.append(clock);
     const touch=this.touch=make('worldMove','平移镜头',glyph('move'));
     touch.onclick=()=>this.toggleTurn(!this.turning,true);
     $('#findPet').before(menu);
     if(mobile)menu.after(touch);
-    $('#findPet').onclick=()=>{const id=this.guest;h.recenter();this.guest=id;};
+    $('#findPet').onclick=()=>this.focus(this.guest);
     const hint=this.hint=document.createElement('aside');
     hint.id='worldTip';hint.hidden=true;hint.setAttribute('role','status');
     const pivot=this.pivot=document.createElement('i');
@@ -76,19 +82,34 @@ export class WorldNav{
     lapse.hidden=true;lapse.onclick=()=>this.endSkip();
     root.append(sheet,pivot,hint,lapse);
     this.bindTips();
+    this.bindIdle();
     this.mode(h.enabled);
     h.api.onConfig(c=>{
-      if(c.paused||c.floating||c.settingsOpen||c.docked){this.close();this.endSkip();this.clearHold?.();}
+      if(c.paused||c.floating||c.settingsOpen||c.docked){this.cancelRest();this.atlas.close(true);this.close();this.endSkip();this.clearHold?.();}
     });
-    const count=()=>{swap.hidden=(h.ui.snapshot().keeper?.used||0)<2;};
+    const count=()=>{
+      const {state,keeper}=h.ui.snapshot(),breed=state?.pet?.breed;
+      const others=(keeper?.slots||[]).filter(id=>id&&id!==breed);
+      const photos=others.slice(0,2);
+      for(const fallback of ['golden','siamese','ragdoll'])
+        if(photos.length<2&&fallback!==breed&&!photos.includes(fallback))photos.push(fallback);
+      const key=photos.join();
+      if(key!==this.roster){
+        this.roster=key;
+        swap.querySelectorAll('img').forEach((img,i)=>{img.src='./portraits/'+photos[i]+'.webp';});
+      }
+      swap.hidden=!h.enabled&&!others.length;
+    };
+    this.refreshRoster=count;
     h.api.onReset(()=>{count();this.follow();this.endSkip();this.close();});
     h.api.onState(count);count();
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.endSkip();this.close();this.clearHold?.();}
+      if(document.hidden){this.cancelRest();this.endSkip();this.close();this.clearHold?.();}
     });
   }
   mode(on){
-    this.close();
+    this.refreshRoster?.();
+    this.cancelRest();this.atlas.close();this.close();this.wake();
     if(this.mobile){
       if(on){
         this.houseTools.prepend(this.h.pouch);
@@ -102,19 +123,21 @@ export class WorldNav{
   }
   holdProfile(b){
     let touch,delay,suppress=0;
-    this.clearHold=()=>{clearTimeout(delay);touch=null;};
+    this.clearHold=()=>{clearTimeout(delay);touch=null;b.classList.remove('holding');};
     b.onpointerdown=e=>{
       if(e.button||touch)return;
-      suppress=0;touch={x:e.clientX,y:e.clientY,id:e.pointerId};
+      b.classList.add('holding');suppress=0;touch={x:e.clientX,y:e.clientY,id:e.pointerId};
       b.setPointerCapture?.(e.pointerId);
       delay=setTimeout(()=>{
         if(!touch)return;
         suppress=performance.now()+800;
+        b.classList.remove('holding');
+        navigator.vibrate?.(16);
         this.h.ui.hideHud();this.h.ui.menu(true);
-      },480);
+      },365);
     };
     b.onpointermove=e=>{
-      if(e.pointerId===touch?.id&&Math.hypot(touch.x-e.clientX,touch.y-e.clientY)>11){
+      if(e.pointerId===touch?.id&&Math.hypot(touch.x-e.clientX,touch.y-e.clientY)>25){
         suppress=performance.now()+800;this.clearHold();
       }
     };
@@ -179,12 +202,54 @@ export class WorldNav{
     clearTimeout(this.fadePivot);
     this.fadePivot=setTimeout(()=>this.pivot.classList.remove('active'),500);
   }
-  showObserve(){
-    const root=this.root;
-    clearTimeout(this.dim);
-    root.classList.add('show-controls');
-    this.dim=setTimeout(()=>root.classList.remove('show-controls'),4200);
+  // Keep an uninterrupted view after the user settles in. Never hide an
+  // active mode, a modal, or a tool the user is currently manipulating.
+  bindIdle(){
+    const passive={capture:true,passive:true};
+    this.hands=new Set();
+    this.wake();
+    window.addEventListener('pointerdown',e=>{
+      this.hands.add(e.pointerId);this.justWoke=false;
+      if(this.asleep&&e.target.id==='stage')this.firstContact=e.pointerId;
+      this.wake();
+    },passive);
+    for(const type of ['pointerup','pointercancel']){
+      window.addEventListener(type,e=>{
+        this.hands.delete(e.pointerId);this.idleFrom=this.h.age;
+        if(e.pointerId===this.firstContact){
+          this.firstContact=null;
+          // floorTap runs synchronously later in this same pointerup.
+          this.justWoke=e.type==='pointerup';
+        }
+      },passive);
+    }
+    window.addEventListener('blur',()=>{this.hands.clear();this.firstContact=null;this.wake();});
+    for(const type of ['wheel','keydown','resize','focus'])window.addEventListener(type,()=>this.wake(),passive);
+    window.addEventListener('pointermove',e=>{
+      if(!this.mobile&&e.pointerType==='mouse')this.wake();
+    },passive);
   }
+  wake(){
+    this.idleFrom=this.h.age;
+    if(!this.asleep)return;
+    this.asleep=false;
+    this.root.classList.remove('quiet-controls');
+  }
+  ambient(){
+    const h=this.h;
+    const browsing=!!(h.world.free||h.focus||this.turning);
+    if(this.browsing!==browsing){
+      this.browsing=browsing;
+      this.root.classList.toggle('free-camera',browsing);
+    }
+    if(this.asleep||h.age-this.idleFrom<(h.cinema?4:10)||this.hands.size)return;
+    if(h.redirectable&&h.visible&&!h.layout.moveIn&&!this.atlas.active&&!this.nap&&
+      !h.retrieve?.active&&!h.photo?.active&&h.ui.ready()&&h.ui.free()&&
+      !this.root.querySelector('button:focus-visible')){
+      this.asleep=true;this.hint.hidden=true;this.root.classList.add('quiet-controls');
+    }else this.idleFrom=h.age;
+  }
+  showObserve(){this.wake();}
   get openPanel(){return !this.sheet.hidden;}
   close(){
     this.sheet.hidden=true;
@@ -192,17 +257,31 @@ export class WorldNav{
   }
   back(){
     if(this.lapsing){this.endSkip();return true;}
-    if(!this.openPanel)return false;
+    if(!this.openPanel)return this.atlas.back();
     this.close();return true;
   }
-  open(menu){
+  saveGame(){
+    const h=this.h;
+    this.wake();this.beforeGame=snapshot(h);
+    h.cinema=false;h.focus=false;h.world.reset();
+  }
+  restoreGame(){
+    if(!this.beforeGame)return;
+    const state=this.beforeGame;this.beforeGame=null;
+    const h=this.h;
+    if(h.inRoom&&!h.tools.open&&state.layout===h.layout)restore(h,state);
+    this.wake();
+  }
+  saveFilm(){this.beforeFilm=snapshot(this.h);}
+  restoreFilm(){restore(this.h,this.beforeFilm);this.beforeFilm=null;}
+  open(menu,item){
     const h=this.h;
     if(!h.inRoom||!h.ui.ready()||h.game.active||h.retrieve?.active||h.riverside?.active||h.tools.open||h.tools.tray||h.book.open||h.lenses?.immersive)return;
     h.ui.hideHud();this.hint.hidden=true;
-    const clock=menu==='clock';
+    const clock=menu==='rest'&&item,toys=menu==='toys'&&item;
     const root=this.sheet;
     root.hidden=false;this.root.classList.add('choosing-view');
-    const text=clock?'等一会儿':'视角与伙伴';
+    const text=toys?'挑玩具':clock?globalThis.QPetHabitat.catalog[item.type].name:'视角';
     root.querySelector('strong').textContent=text;root.firstChild.setAttribute('aria-label',text);
     const list=root.querySelector('#viewOptions'),notes=root.querySelector('small'),pets=root.querySelector('#focusRow');
     list.replaceChildren();pets.replaceChildren();
@@ -213,22 +292,23 @@ export class WorldNav{
       b.onclick=()=>{this.close();fn();};
       dest.append(b);return b;
     };
-    if(clock){
-      const {weather}=h.ui.snapshot();
-      notes.textContent=weather.realTime?'跟随当地时间时不能快进':'快进只改变小小世界的时间';
-      if(!weather.realTime){
-        for(const k of [2,4,8,12,'dawn','dusk']){
-          add('wait-'+k,typeof k==='number'?glyph('timer'):icon(k==='dawn'?'wake':'sleep'),
-            typeof k==='number'?'+'+k+' h':k==='dawn'?'等到天亮':'等到黄昏',()=>this.skip(k));
-        }
-      }
+    if(toys)basketMenu(h,item,add);
+    else if(clock){
+      add('bedRest',icon('sleep'),'睡一觉 · 6 小时',()=>this.rest(item));
+      add('bedSit',art('paw'),'趴一会儿',()=>h.invite(item));
     }else{
+      add('everyday',art('view'),'日常视角',()=>{
+        if(h.cinema)h.setCinema(false);
+        else this.focus(this.guest);
+      });
       add('seeEyes',art('eyes'),'跟着我看',()=>h.lenses.enter('eyes'));
       add('controlPaws',art('paw'),'带我散步',()=>h.lenses.enter('pilot'));
       add('flyPlane',art('plane'),'飞一架纸飞机',()=>h.lenses.enter('plane'));
+      if(this.mobile){
+        add('touchMode',glyph(this.turning?'move':'rotate-3d'),this.turning?'平移镜头':'旋转镜头',()=>this.toggleTurn(!this.turning,true));
+      }
       const film=add('autoFilm',glyph('clapperboard'),'电影模式',()=>{
-        if(h.cinema)h.setCinema(false,true);
-        else{h.observe(true);h.setCinema(true);}
+        h.setCinema(!h.cinema);
       });
       film.setAttribute('aria-pressed',String(!!h.cinema));
       if(h.company.others.length){
@@ -260,10 +340,15 @@ export class WorldNav{
     return result;
   }
   focus(id){
-    const h=this.h;
+    const h=this.h,w=h.world;
+    const zoom=(this.atlas.prior?.view.zoom??(!h.focus&&!w.free?w.view.zoom:this.followZoom))||1;
     h.recenter();
-    const member=h.company.peer(id);
-    if(member&&!member.leaving)this.guest=id;
+    w.view.zoom=Math.min(2.3,Math.max(.62,zoom));
+    const member=id&&h.company.peer(id);
+    if(member&&!member.leaving){
+      this.guest=id;
+      this.tip((globalThis.qpetI18n?.format('正在看{0}',member.record.pet.name))||'正在看'+member.record.pet.name);
+    }
     this.showPivot();
   }
   get subject(){
@@ -286,9 +371,56 @@ export class WorldNav{
       return h.world.prefetch(other?.kind===next?other:globalThis.QPetHabitat.fresh(next));
     }
   }
-  async skip(value){
-    const h=this.h,{config}=h.ui.snapshot();
-    if(!h.inRoom||this.lapsing||config.experience.realTime)return;
+  time(){return fmt(this.h.ui.snapshot().weather?.hour||0);}
+  rest(item){
+    const h=this.h,{state,config}=h.ui.snapshot();
+    if(!h.inRoom||this.nap||this.lapsing||config.experience.realTime||
+       !['bed','nest','strawNest','kennel'].includes(item?.type)||!h.layout.items.includes(item))return;
+    if(h.company.supports?.includes(item.id))return this.tip('有伙伴在这里休息');
+    if(state.sick||h.walk.inTray||h.walk.airborne||h.supper?.swallowing)return this.tip('等我站稳再出发吧');
+    const atBed=h.walk.perch?.id===item.id&&!h.walk.moving;
+    if(!atBed&&state.sleeping)return this.tip('等我醒来再散步吧');
+    if(!atBed){h.ui.releaseRest?.();h.interrupt();}
+    const nap=this.nap={item,breed:state.pet.breed,layout:h.layout};
+    const settle=()=>{
+      if(this.nap!==nap||h.walk.perch?.id!==item.id){this.cancelRest();return;}
+      if(!h.ui.snapshot().state.sleeping&&!h.api.visitPlace(item.id,'lie',10)){
+        this.cancelRest();return;
+      }
+      nap.since=h.age;h.delay=15;
+    };
+    if(atBed){h.calls.cancel();h.api.homeIntent();settle();return;}
+        if(!h.move(item,null,settle,true,{onCancel:()=>{if(this.nap===nap)this.nap=null;}})){
+      this.nap=null;this.tip('路被挡住了，挪开家具后我再过来');
+    }
+  }
+  cancelRest(){
+    const nap=this.nap;
+    if(!nap)return false;
+    this.nap=null;
+    if(nap.since==null&&this.h.trip?.item===nap.item.id&&!this.h.walk.airborne)this.h.stopRoute('cancel');
+    return true;
+  }
+  settle(){
+    const nap=this.nap,h=this.h;
+    if(!nap)return;
+    const {state,config}=h.ui.snapshot();
+    if(!h.inRoom||nap.layout!==h.layout||!h.layout.items.includes(nap.item)||nap.breed!==state.pet.breed||
+       state.sick||config.experience.realTime||document.hidden||h.tools.open||h.book.open||h.calls.pending||
+       h.company.supports?.includes(nap.item.id)){this.cancelRest();return;}
+    if(nap.since==null)return;
+    if(h.walk.moving||h.walk.perch?.id!==nap.item.id){this.cancelRest();return;}
+    const elapsed=h.age-nap.since;
+    if(elapsed<1.25)return;
+    if(!state.sleeping&&h.actor.action!=='lie'){
+      if(elapsed>3.5)this.cancelRest();
+      return;
+    }
+    this.nap=null;this.skip(nap);
+  }
+  async skip(nap){
+    const h=this.h,{config}=h.ui.snapshot(),value=6;
+    if(!h.inRoom||this.lapsing||config.experience.realTime||h.walk.perch?.id!==nap?.item?.id)return;
     const S=window.QPetSeasons,now=Date.now();
     const hours=S.skipHours(value,S.calendar(config,now));
     if(!hours)return;
@@ -316,12 +448,13 @@ export class WorldNav{
   tick(weather){
     const h=this.h;
     if(!h.inRoom||!weather)return;
-    const time=fmt(weather.hour);
-    if(time!==this.shown||weather.isDay!==this.day||this.wasWaiting!==!!this.lapsing){
-      if(this.day!==weather.isDay)this.clock.querySelector('svg').outerHTML=icon(weather.isDay?'wake':'sleep');
-      this.day=weather.isDay;this.shown=time;this.wasWaiting=!!this.lapsing;
-      this.clock.querySelector('time').textContent=time;
-      if(this.lapsing){
+    this.settle();
+    this.ambient();
+    if(!h.world.free&&!h.focus&&!h.cinema)this.followZoom=h.world.view.zoom;
+    if(this.lapsing){
+      const time=fmt(weather.hour);
+      if(this.shown!==time){
+        this.shown=time;
         this.lapse.querySelector('time').textContent=time;
         this.lapse.querySelector('span').innerHTML=icon(weather.isDay?'wake':'sleep');
       }
@@ -331,7 +464,7 @@ export class WorldNav{
       try{
         const key='qpet.world.gesture.14';
         if(!localStorage.getItem(key)){
-          this.tip(this.mobile?'拉动空地平移，点四向箭头切换旋转':'左键旋转 · 右键平移 · 滚轮缩放',4000);
+          this.tip(this.mobile?'拖动空地平移，再点四向箭头旋转':'左键旋转 · 右键平移 · 滚轮缩放',4000);
           localStorage.setItem(key,'1');
         }
       }catch{}

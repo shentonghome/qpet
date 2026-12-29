@@ -199,7 +199,7 @@ export function createDove() {
       p.y -= .75*p.x;
     }, 14);
   }
-  function update(t, phase = 'watch', flap = 0, peck = 0) {
+  function update(t, phase = 'watch', flap = 0, peck = 0, preen = 0) {
     const flying = clamp(flap), dip = clamp(peck)*(1-flying), rest = (1-dip)*(1-flying);
     const cycle = TAU*5.75*t, breath = rest*sin(t*4.1);
     const pitch = lerp(-.142 - .009*breath, .62, dip) + flying*(.13 + .046*sin(cycle-.4));
@@ -218,6 +218,15 @@ export function createDove() {
       - height - .102*flying;
     head.position.set(x*cos(pitch) + y*sin(pitch), y*cos(pitch) - x*sin(pitch), 0);
     head.rotation.set(.105*glance, .29*glance, dip - pitch - .043*breath + .047*rest, 'ZYX');
+    if(preen){
+      const clean=rest*preen,wave=sin(t*15);
+      head.position.x+=.136*clean;
+      head.position.y-=.079*clean;
+      head.position.z-=.072*clean;
+      head.rotation.y-=clean*(2.08+.105*wave);
+      head.rotation.x-=clean*(.67+.064*wave);
+      tail.rotation.z+=.12*clean*wave;
+    }
     const blink = smooth(.989,1,cos(2.42*t + .37))*(1-flying);
     for (const eye of eyes) eye.scale.y = 1 - .94*blink;
     for (const flapWing of wings) flapWing(flying, cycle);

@@ -239,7 +239,8 @@ function banks(mats,spots){
     }
   }
   // Clumps of floating lily leaves stay out of the casting lanes.
-  for(const [x,z] of [[-6.71,22.66],[-3.05,24.97],[2.05,22.54],[6.72,24.8],[8.33,22.46]]){
+  reed(p,-2.974,22.18,11);reed(p,-3.155,22.49,12);
+  for(const [x,z] of [[-6.71,22.66],[-3.53,24.97],[2.05,22.54],[6.72,24.8],[8.33,22.46]]){
     p.surface='leaf';
     for(let i=0;i<6;i++){
       const r=.293+.122*cos(i),dx=x+cos(i*2.4)*i*.127,dz=z+sin(i*2.4)*i*.09;
@@ -283,8 +284,12 @@ function shoal(){
   geometry.addEventListener('dispose',()=>group.dispose());
   return group;
 }
-export function specimen(mats,f){
+export function specimen(mats,f,seed=1){
   const p=new Craft(mats,'glaze');
+  if(f.min){
+    const body=new T.Color(f.body).offsetHSL(.034*sin(seed*3.12),.035*cos(seed*.33),.042*sin(seed*.52));
+    f={...f,body:'#'+body.getHexString()};
+  }
   if(f.id==='letter'){
     p.c(0,.014,0,.139,.221,.139,f.body,1.03);
     p.e(0,.111,0,.142,.083,.142,f.body);
@@ -303,29 +308,49 @@ export function specimen(mats,f){
     return p.group();
   }
   if(f.id==='star'){
-    p.e(0,0,0,.321,.103,.379,f.body,0,.31,0,true);
+    p.e(0,0,0,.321,.103,.379,f.body,0,0,0,true);
+    p.e(.012,-.017,0,.29,.081,.326,'#b5def0',0,0,0,true);
     p.cord([[-.069,0,0],[-.189,0,0],[-.271,-.016,.062],[-.363,-.023,.013]],.009,f.fin);
     for(const s of [-1,1]){
       p.e(.062,.047,.047*s,.039,.04,.041,ink);
       p.e(.062,.059,.047*s,.023,.02,.013,'#fff5ea');
       p.e(-.035,.002,.169*s,.216,.066,.171,f.body,0,-.497*s);
-      for(let i=0;i<5;i++)p.e(.075-i*.037,.038,.071*s,.018,.017,.017,f.fin);
+      p.blade([-.016,.003,s*.104],[-.091,.007,s*.296],[0,1,0],.196,f.body,'fan');
+      for(let i=0;i<6;i++){
+        const x=.076-i*.037,z=(.101+.019*sin(seed+2.41*i))*s;
+        p.e(x,.044,z,.018,.016,.018,i%2?f.fin:'#c1f5ff');
+      }
+      p.e(-.045,.053,.046*s,.019,.012,.019,f.fin);
+      p.e(-.079,.032,.166*s,.018,.015,.018,'#abf1fe');
     }
     return p.group();
   }
-  const stocky=f.id==='reed'||f.id==='lotus';
+  const stocky=f.id==='reed'||f.id==='lotus',veil=f.id==='moon'||f.id==='cherry',sleek=f.id==='silver'||f.id==='maple';
   p.e(.027,0,0,.293,stocky?.179:.137,.116,f.body,0,0,0,true);
   p.e(.037,stocky?-.04:-.026,0,.241,stocky?.111:.094,.099,'#fff0d3',0,0,0,true);
   p.e(-.017,.057,0,.145,.101,.027,f.fin,0,0,.3);
   for(const s of [-1,1]){
-    p.e(-.133,s*.029,0,.129,.064,.029,f.fin,0,0,-s*.428);
+    p.e(-.133,s*.029,0,veil?.185:.129,veil?.086:.064,.029,f.fin,0,0,-s*.428);
+    if(veil){
+      p.cord([[-.082,s*.012,0],[-.154,s*.055,.012],[-.246,s*.077,.008],[-.276,s*.065,.019]],.0058,'#fff1dc');
+      p.blade([.023,-.044,.039*s],[-.115,-.127,.088*s],[0,0,s],.053,f.fin,'petal');
+    }
     p.e(.106,.019,.046*s,.056,.056,.023,'#ffedc4');
     p.e(.112,.021,.055*s,.039,.041,.018,'#493b36');
     p.e(.119,.029,.064*s,.012,.012,.005,'#fffcf0');
     p.e(.018,-.024,.058*s,.103,.047,.032,f.fin,0,.49*s,.395);
-    for(let i=0;i<4;i++)p.e(.051-i*.033,.033,.051*s,.029,.018,.009,i%2?f.fin:'#fff1bd',0,0,.08);
+    if(sleek)p.e(.003,.006,.057*s,.182,.013,.007,'#fef6cd',0,0,.079);
+    for(let i=0;i<4;i++){
+      const x=.051-i*.033,y=.03+.009*sin(i*3.07+seed),z=.057*Math.sqrt(Math.max(.22,1-((x-.027)/.147)**2-(y/.085)**2));
+      p.e(x,y,z*s,.026,.013+.015*cos(seed+i)**2,.011,i%2?f.fin:'#fff1bd',0,0,.26*sin(seed+i));
+    }
+    if(f.id==='bass')for(let i=0;i<4;i++)
+      p.e(.052-i*.033,.019,.053*s,.015,.072,.011,'#305954',0,.06,.224);
+    if(f.id==='lantern')p.e(-.09,.001,.032*s,.028,.034,.013,'#fff3b2');
   }
-  return p.group();
+  const o=p.group();
+  if(sleek)o.scale.y=.82;
+  return o;
 }
 
 function tackle(mats){
@@ -425,17 +450,20 @@ export class RiverScene{
     const following=active&&round&&['waiting','nibble','dip','reel'].includes(phase);
     const mover=this.fishPose,school=this.school;
     for(let i=0;i<12;i++){
-      const site=this.api.spots[i%3];
+      const site=this.api.spots[0];
       const a=t*(.391+.153*cos(i*5.13))+i;
-      const x=site.x+(site.id==='bridge'?-.333:0)+sin(a)*1.086;
+      const x=(i<4?site.x:i<7?-4.78:3.03+(i%3)*1.51)+sin(a)*1.086;
       let z=23.85+.883*sin(.631*a+i*2.63);
       if(following&&i===this.api.spots.indexOf(spot)){
         const p=this.rod.float.position;
-        const approach=smooth(37,37+round.wait,round.ticks);
-        mover.position.set(lerp(x,p.x+.071*sin(t*7.2),approach),.019,lerp(z,p.z+.097*cos(t*5.2),approach));
+        const approach=smooth(37,37+round.wait*.75,round.ticks);
+        const orbit=phase==='waiting'?.46-.19*approach:.06,b=t*(phase==='waiting'?1.95:4.1);
+        mover.position.set(lerp(x,p.x+orbit*sin(b),approach),.019,lerp(z,p.z+.81*orbit*cos(b),approach));
+        mover.rotation.y=Math.atan2(.81*sin(b),cos(b));
       }else mover.position.set(x,.019,z);
-      mover.rotation.y=Math.atan2(-.55*cos(.631*a+i*2.63),1.086*cos(a))+.139*sin(t*5.1+i);
+      if(!following||i!==0)mover.rotation.y=Math.atan2(-.55*cos(.631*a+i*2.63),1.086*cos(a))+.139*sin(t*5.1+i);
       mover.scale.setScalar(.59+.21*sin(i*4.3)+.16*(i%4));
+      if(following&&i===0)mover.scale.setScalar(.68+(round.plan.cm||0)/69+.061*sin(5.21*t));
       mover.updateMatrix();school.setMatrixAt(i,mover.matrix);
     }
     school.instanceMatrix.needsUpdate=true;
@@ -454,7 +482,7 @@ export class RiverScene{
     grip.position.set(spot.x-.519,.563+.03*sin(t*2.33),21.148);
     grip.rotation.set(-throwAngle-.141*force-.387*lift,aim.x*.245+.055*sin(t*.74),.013,'YXZ');
     crank.rotation.x=-progress*41;
-    const dx=(.116+.07*(round?.level||0))*sin(t*(7.61+1.71*(round?.level||0)))*pull+.049*sin(t*3.47)+aim.x*.721;
+    const dx=(.154+.07*(round?.level||0))*(round?.turn||0)*pull+.036*sin(t*3.47)+aim.x*.798;
     zFloat(float.position,spot,dx,aim.reach,progress,flying,lift);
     float.position.y+=.117*sin(PI*progress)*pull-.078*nibble+.011*sin(t*4.7);
     if(phase==='dip')float.position.y-=.238;
@@ -462,10 +490,10 @@ export class RiverScene{
     float.visible=!game.guideOpen&&phase!=='miss';
     tackle.thread.visible=float.visible;
     tackle.bend(force,Math.max(.035,.198-.128*force));
-    if(landed&&this.catchId!==landed.id){
+    if(landed&&this.catchId!==landed.id+':'+landed.seed){
       if(this.catch)release(this.catch);
-      this.catch=specimen(this.mats,this.api.fish(landed.id));
-      this.root.add(this.catch);this.catchId=landed.id;
+      this.catch=specimen(this.mats,this.api.fish(landed.id),landed.seed);
+      this.root.add(this.catch);this.catchId=landed.id+':'+landed.seed;
     }
     if(this.catch){
       this.catch.visible=!!landed&&!game.guideOpen;
@@ -482,7 +510,7 @@ export class RiverScene{
   }
 }
 function zFloat(p,spot,dx,reach,progress,flying,lift){
-  const x=spot.x+lerp(-.26,spot.id==='bridge'?Math.min(.603,dx):dx,flying);
+  const x=spot.x+lerp(-.26,Math.min(.837,dx),flying);
   const z=lerp(21.67,lerp(22.46+2.37*reach,22.417,progress),flying);
   const y=waterLevel+1.066*(1-flying)+.91*sin(flying*PI)+lift*1.13;
   p.set(lerp(x,spot.x-.161,lift),y,lerp(z,21.935,lift));

@@ -1,8 +1,10 @@
 import {V} from '../renderer/math.js';
+import {basketIcon} from './toyBasket.js';
 import {glyph} from './roomIcons.js';
 
 const H=globalThis.QPetHabitat;
-const kinds=new Set(['birdBowl','hearth','bed','nest']);
+export const beds=new Set(['bed','nest','strawNest','kennel']);
+const kinds=new Set(['birdBowl','hearth','basket',...beds]);
 
 export function nearby(h){
   const {at}=h.walk,room=H.roomAt(at.x,at.z);
@@ -10,7 +12,7 @@ export function nearby(h){
   for(const item of h.layout.items){
     if(!kinds.has(item.type)||H.deckOf(item)!==H.deckOf(at)||H.roomAt(item.x,item.z)!==room)continue;
     if(item.type==='birdBowl'&&h.api.household()?.dropIns===false)continue;
-    if((item.type==='bed'||item.type==='nest')&&h.ui?.snapshot?.()?.config?.experience?.realTime)continue;
+    if(beds.has(item.type)&&h.ui?.snapshot?.()?.config?.experience?.realTime)continue;
     const distance=H.gapToBox(H.box(item),at.x,at.z);
     if(distance>1.72**2||!h.world.furniture.get(item.id)?.visible)continue;
     items.push({item,distance});
@@ -60,24 +62,24 @@ export class Fixtures{
     const minY=wide?100:139,maxY=innerHeight-(wide?39:118);
     const maxX=innerWidth-(wide?118:29);
     for(const {item} of this.candidates){
-      const bird=item.type==='birdBowl',heat=item.type==='hearth',rest=item.type==='bed'||item.type==='nest';
+      const toys=item.type==='basket',bird=item.type==='birdBowl',heat=item.type==='hearth',rest=beds.has(item.type);
       if(bird&&(h.wildlife?.food||h.wildlife?.current||h.wildlife?.last>h.age))continue;
       if(this.deck&&!h.world.deck)continue;
-      p.set(item.x,this.deck*H.blueprint.height+(bird?.73:heat?.94:rest?H.catalog[item.type].h+.37:1.37),item.z);
+      p.set(item.x,this.deck*H.blueprint.height+(toys?.86:bird?.73:heat?.94:rest?H.catalog[item.type].h+.37:1.37),item.z);
       h.world.group.localToWorld(p).project(camera);
       if(Math.abs(p.z)>1)continue;
       const x=Math.round((1+p.x)*innerWidth/2),y=Math.round((1-p.y)*innerHeight/2);
       if(x<29||x>maxX||y<minY||y>maxY||x>innerWidth-87&&y>innerHeight-236)continue;
       const life=h.api.household();
-      const active=heat?life?.fireLit!==false:life?.windowOpen===true;
-      const op=rest?'wait':bird?'feed':heat?'fireLit':'windowOpen';
-      const label=rest?'等一会儿':bird?'喂小鸟':heat?active?'熄灭炉火':'生起炉火':active?'关上窗户':'打开窗户';
+      const active=heat?life?.fireLit!==false:H.windowGap(life,item,this.deck)>.5;
+      const op=toys?'toys':rest?'wait':bird?'feed':heat?'fireLit':'windowOpen';
+      const label=toys?'挑玩具':rest?'睡一觉 · 6 小时':bird?'喂小鸟':heat?active?'熄灭炉火':'生起炉火':active?'关上窗户':'打开窗户';
       if(this.label!==label){
         this.label=button.title=label;
         button.setAttribute('aria-label',label);
         button.dataset.op=op;
         button.dataset.lit=String(heat&&active);
-        button.innerHTML=glyph(rest?'timer':bird?'wheat':heat?active?'flame':'flame-kindling':active?'panel-top-close':'wind');
+        button.innerHTML=toys?basketIcon:glyph(rest?'timer':bird?'wheat':heat?active?'flame':'flame-kindling':active?'panel-top-close':'wind');
       }
       if(this.x!==x||this.y!==y){
         this.x=x;this.y=y;
@@ -90,21 +92,43 @@ export class Fixtures{
     if(!button.hidden)button.hidden=true;
     this.item=null;
   }
+  async toggleWindow(window,deck=0){
+    const h=this.h;
+    if(!H.windows.includes(window)||deck===1&&!h.layout.plan?.stairs)return false;
+    const kind=h.layout.kind,id=H.windowKey(window,deck);
+    const pending=this.pendingWindows??=new Map(),tag=kind+':'+id;
+    const prior=pending.get(tag);
+    const value=prior?!prior.value:H.windowGap(h.api.household(),window,deck)<.5;
+    const record={value};
+    const send=()=>{
+      if(!h.inRoom||kind!==h.layout.kind)return false;
+      return h.api.homeChange({kind,op:'windowOpen',id,value});
+    };
+    record.saved=(prior?.saved||Promise.resolve()).then(send,send);
+    pending.set(tag,record);
+    try{
+      if(await record.saved)return true;
+    }catch{}
+    finally{if(pending.get(tag)===record)pending.delete(tag);}
+    h.ui.toast('没有保存成功，请再试一次');
+    return false;
+  }
   async activate(){
     const {h,item,button}=this;
     if(button.disabled||button.hidden||!item||!this.enabled||
        !nearby(h).some(entry=>entry.item===item))return;
-    if(item.type==='bed'||item.type==='nest'){this.hide();h.navigator?.open('clock');return;}
+    if(item.type==='basket'){this.hide();h.navigator?.open('toys',item);return;}
+    if(beds.has(item.type)){this.hide();h.navigator?.open('rest',item);return;}
     if(item.type==='birdBowl'){
       if(h.wildlife?.feed(item)){this.hide();h.ui.toast('邻居会闻到香味的。');}
       else h.ui.toast('这会儿先休息一下吧');
       return;
     }
-    const op=item.type==='hearth'?'fireLit':'windowOpen';
+    if(H.windows.includes(item))return this.toggleWindow(item,this.deck);
     const life=h.api.household();
     button.disabled=true;
     try{
-      const ok=await h.api.homeChange({kind:h.layout.kind,op,value:op==='fireLit'?life?.fireLit===false:!life?.windowOpen});
+      const ok=await h.api.homeChange({kind:h.layout.kind,op:'fireLit',value:life?.fireLit===false});
       if(!ok)h.ui.toast('没有保存成功，请再试一次');
     }catch{h.ui.toast('没有保存成功，请再试一次');}
     finally{button.disabled=false;}

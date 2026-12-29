@@ -5,21 +5,23 @@ import river from '../shared/angling.js';
 import garden from '../shared/garden.js';
 import locale from '../shared/locale.js';
 import local from '../shared/localSession.js';
+import sync from '../shared/saveSync.js';
 import {RiverScene,specimen} from '../mobile/riversideScene.js';
 import {finishMaterial} from '../mobile/surfaces.js';
 import {release} from '../mobile/craft.js';
 
 const now=Date.now()-3*86400000;
-const cast={spot:'pool',bait:1,across:.27,reach:.92};
+const cast={spot:'bridge',bait:1,across:.27,reach:.92};
 const copy=item=>JSON.parse(JSON.stringify(item));
 function play(plan,hz=60,how='normal'){
   const round=new river.Round(plan);
   let frames=0;
-  while(!round.done&&frames++<hz*35){
+  while(!round.done&&frames++<hz*68){
+    if(round.phase==='nibble'&&how==='retry'&&!round.retry){round.press(true);round.press(false);}
     if(round.phase==='nibble'&&how==='early')round.press(true);
-    if(round.phase==='dip'&&how!=='late')round.press(true);
+    if(round.phase==='dip'&&how!=='late'&&(how!=='second'||round.retry))round.press(true);
     if(round.phase==='reel'){
-      if(how==='normal'){
+      if(['normal','retry','second'].includes(how)){
         if(round.tension>.75)round.press(false);
         else if(round.tension<.27)round.press(true);
       }else if(how==='slack')round.press(false);
@@ -49,6 +51,11 @@ for(const f of river.species){
     assert.equal(play(plan,30,'early').reason,'early');
     assert.equal(play(plan,30,'late').reason,'late');
     assert.equal(play(plan,30,'slack').reason,'slack');
+    for(const how of ['retry','second']){
+      const retry=play(plan,9,how);
+      assert.equal(retry.phase,'caught',f.id+' '+seed+' '+how);
+      assert(river.validCatch(plan,ticksBack(retry),now+elapsed(retry)));
+    }
     const held=play(plan,30,'hold');
     if(!f.level)assert.equal(held.phase,'caught');
     else assert.equal(held.reason,'line');
@@ -64,8 +71,9 @@ for(const f of river.species){
   assert(night.star&&night.moon&&night.raindrop&&night.lotus&&night.boot&&night.letter);
   const day=river.pool(cast,{hour:11,season:'winter'},log);
   assert(day.frost&&!day.moon&&!day.raindrop&&!day.star&&!day.lotus);
-  assert(river.pool({...cast,spot:'rushes',reach:.16,bait:0},sky,log).reed>night.reed);
-  assert(river.pool({...cast,spot:'bridge'},sky,log).letter>night.letter);
+  assert.equal(river.spots.length,1);
+  assert(river.pool({...cast,across:-.5,reach:.16,bait:0},sky,log).reed>night.reed);
+  assert(river.pool({...cast,across:.67},sky,log).letter>night.letter);
   assert(!river.pool({...cast,reach:.21},sky,log).star);
   const all=new Set();
   for(const season of ['winter','spring','summer','autumn']){
@@ -170,10 +178,13 @@ for(const breed of ['siamese','samoyed']){
   const {s,info,ok,no,land}=fixture();
   const caught=land();
   ok('riverTank');
-  assert.deepEqual(info().river.tank,[caught.catch.id]);
-  no('riverFree',{id:'bogus',index:0});
-  ok('riverFree',{id:caught.catch.id,index:0});
-  no('riverFree',{id:caught.catch.id,index:0});
+  const fish=info().river.tank[0];
+  assert.equal(fish.uid,caught.catch.serial);
+  assert.equal(fish.id,caught.catch.id);
+  assert.equal(fish.cm,caught.catch.cm);
+  no('riverFree',{id:'bogus',uid:fish.uid});
+  ok('riverFree',{id:caught.catch.id,uid:fish.uid});
+  no('riverFree',{id:caught.catch.id,uid:fish.uid});
   assert.equal(info().river.tank.length,0);
   const prize=id=>{
     const p=ok('riverCast',cast).plan;
@@ -186,14 +197,74 @@ for(const breed of ['siamese','samoyed']){
   prize('moon');ok('riverRelease');
   assert.equal(info().stock.riverFish,0);
   prize('moon');ok('riverTank');prize('cherry');ok('riverTank');
-  prize('lotus');no('riverTank');ok('riverRelease');
-  assert.deepEqual(info().river.tank,['moon','cherry']);
+  prize('lotus');ok('riverTank');no('riverRelease');
+  assert.deepEqual(info().river.tank.map(v=>v.id),['moon','cherry','lotus']);
   assert.equal(info().river.log.moon.count,2);
   const expired=ok('riverCast',cast).plan;
   no('riverLand',{ticks:1,trace:[expired.seed]});
   ok('riverCancel');
   const bad=river.clean({tank:['unknown','boot'],log:{moon:{at:-80,count:4}},letters:[NaN,1,1,4]});
   assert.deepEqual(bad,{...river.fresh(),letters:[1]});
+}
+{
+  const {s,ok,no,info,land,fail,time,inc}=fixture();
+  const legacy=river.clean({serial:2,log:{moon:{count:2,best:28,at:time()}},tank:['moon','moon']});
+  s.config.garden.river=legacy;
+  const [a,b]=info().river.tank;
+  assert.notEqual(a.uid,b.uid);
+  assert.equal(a.cm,null);assert.equal(b.at,null);
+  const store=()=>{
+    let data;
+    s.write=doc=>{data=copy(doc);return true;};
+    assert(s.persist(true));
+    const normalized=local.decodeBackup(JSON.stringify(data));
+    assert.deepEqual(normalized.config.garden,data.config.garden);
+    assert.deepEqual(normalized.config.habitat,data.config.habitat);
+    assert.deepEqual(normalized.config.otherHabitat,data.config.otherHabitat);
+    assert.deepEqual(sync.portable(data).config.garden.river,data.config.garden.river);
+    const other=new local.LocalSession({data,now:time});
+    assert.deepEqual(other.gardenInfo().river,info().river);
+  };
+  fail(true);no('riverFree',{uid:a.uid,id:a.id});fail(false);
+  store();
+  ok('riverFree',{uid:a.uid,id:a.id});
+  no('riverFree',{uid:a.uid,id:a.id});
+  assert.deepEqual(info().river.tank,[b]);
+  store();
+  const original=copy(s.config.habitat),empty=copy(original);
+  empty.stored.push(...empty.items.splice(0));
+  assert(s.furnish(empty));assert(!info().river.hasTank);
+  const award=(id,cm,seed)=>{
+    const plan=ok('riverCast',cast).plan;
+    Object.assign(s.config.garden.river.pending,{id,cm,seed});
+    return land({...plan,id,cm,seed});
+  };
+  award('silver',10,23);ok('riverTank');
+  const record=award('silver',19,7331);
+  assert(record.catch.record);
+  store();
+  ok('riverTank');no('riverCook');no('riverRelease');no('riverKeep');
+  assert.deepEqual(info().river.tank.slice(1).map(f=>[f.id,f.cm,f.seed]),[['silver',10,23],['silver',19,7331]]);
+  const large=info().river.tank.at(-1);
+  const oldMeal=info().stock.riverMeal;
+  award('star',51,232);ok('riverCook');no('riverCook');no('riverKeep');
+  assert.equal(info().stock.riverMeal,oldMeal+1);
+  assert.equal(info().stock.riverFish,0);
+  assert(s.adoptSlot({breed:'samoyed',confirmed:true,slot:1}));
+  assert.equal(info().kind,'dog');assert.deepEqual(info().river.tank.at(-1),large);
+  ok('riverFree',{id:large.id,uid:large.uid});
+  assert.equal(info().river.log.silver.best,19);
+  assert(s.updatePet({breed:'siamese'}));assert(s.furnish(original));
+  assert.equal(info().river.tank.at(-1).cm,10);store();
+  // A long round can finish on the second bite, including an interruption.
+  const plan=ok('riverCast',cast).plan;
+  Object.assign(plan,{id:'star',seed:9372,cm:51});
+  Object.assign(s.config.garden.river.pending,plan);
+  const round=play(plan,12,'second');
+  assert(round.ticks>2048);
+  inc(elapsed(round)+55000);
+  ok('riverLand',ticksBack(round));ok('riverRelease');
+  assert.equal(info().river.log.star.count,2);
 }
 // All geometry is finite, the line bends in world metres, and a room
 // teardown releases the shader and the single instanced shoal.
@@ -216,7 +287,7 @@ for(const breed of ['siamese','samoyed']){
     for(const spot of river.spots){
       const round=new river.Round({id:f.id,seed:783,cm:f.min});
       const game={active:true,spot,along:0,round,aim:{x:1,reach:.92},catchAt:t};
-      for(let k=0;k<70&&!round.done;k++){
+      for(let k=0;k<350&&!round.done;k++){
         round.advance(.1);t+=.1;
         if(round.phase==='dip')round.press(true);
         if(round.phase==='reel')round.press(round.tension<.69);
@@ -225,6 +296,7 @@ for(const breed of ['siamese','samoyed']){
         assert(scene.rod.thread.geometry.attributes.position.array.every(Number.isFinite));
         assert(Math.abs(scene.rod.float.position.x)>.75);
       }
+      assert.equal(round.phase,'caught');
       scene.animate(t+1,view,{...game,round:null,landed:round.plan});
       assert(scene.catch.visible);
       valid(scene.catch);

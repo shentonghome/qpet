@@ -41,6 +41,137 @@
   }
   const unsigned=n=>Number.isSafeInteger(n)&&n>=0;
   const record=v=>!!v && typeof v==='object'&&!Array.isArray(v);
+  // The album uses the owner's local civil day. The room's clock only chooses
+  // the colour of a leaf, never a payment date or a delivery deadline.
+  const badges=['retrieve','fish','month'];
+  const events=['retrieve','fish','feed','play','touch','together','handshake','water'];
+  const items=['leaf','stone','letter'];
+  const seasons=['spring','summer','autumn','winter'];
+  const voices=['clingy','tsundere','glutton','mischievous','goofy','lively','lazy'];
+  const languages=['zh-CN','en-US','ja-JP','ko-KR','es-ES','fr-FR'];
+  const validDay=d=>unsigned(d)&&d>0&&d<1000000;
+  const list=a=>Array.isArray(a)?a:[];
+  const letterText=v=>typeof v==='string'&&v.length<=160&&v.trim().length>=2&&
+    !/[\u0000-\u001f<>\u202a-\u202e\u2066-\u2069{}]|https?:|www\.|@|\d{5}/iu.test(v)?v.trim():'';
+  function album(raw,slots){
+    const good=r=>known(r?.breed)&&slots.includes(r.breed);
+    const book={stamps:[],badges:[],gifts:[],pending:[]};
+    for(const r of list(raw?.stamps).slice(-36500)){
+      if(good(r)&&validDay(r.day)&&r.day>(book.stamps.at(-1)?.day||0))
+        book.stamps.push({day:r.day,breed:r.breed});
+    }
+    for(const r of list(raw?.badges).slice(0,total*badges.length)){
+      if(good(r)&&badges.includes(r.id)&&validDay(r.day)&&!hasBadge(book,r.breed,r.id))
+        book.badges.push({day:r.day,breed:r.breed,id:r.id});
+    }
+    function entry(r){
+      if(!good(r)||!events.includes(r.event)||!items.includes(r.item)||!seasons.includes(r.season)||
+          !voices.includes(r.voice)||!unsigned(r.at)||r.at>8640000000000000)return null;
+      const {breed,event,item,season,voice,at}=r;
+      const text=item==='letter'&&languages.includes(r.lang)&&letterText(r.text);
+      return {breed,event,item,season,voice,at,...text?{text,lang:r.lang}:{}};
+    }
+    for(const r of list(raw?.gifts).slice(-1000)){
+      const clean=entry(r);
+      if(clean&&validDay(r.day)&&r.day>(book.gifts.at(-1)?.day||0))
+        book.gifts.push({...clean,day:r.day,kept:r.kept===true});
+    }
+    for(const r of list(raw?.pending).slice(0,total)){
+      const clean=entry(r);
+      if(clean&&!book.pending.some(g=>g.breed===r.breed))book.pending.push(clean);
+    }
+    return book;
+  }
+  const hasBadge=(book,breed,id)=>book.badges.some(b=>b.breed===breed&&b.id===id);
+  function badge(h,s,id,now){
+    const breed=s?.pet?.breed,day=dayKey(now);
+    if(!known(breed)||!h?.slots.includes(breed)||!badges.includes(id)||!validDay(day)||
+       hasBadge(h.album,breed,id))return false;
+    h.album.badges.push({breed,id,day});
+    return true;
+  }
+  function meet(h,s,now=Date.now()){
+    const breed=s?.pet?.breed,day=dayKey(now);
+    if(!known(breed)||!h?.slots.includes(breed)||!validDay(day))return false;
+    const stamps=h.album.stamps;
+    let changed=s.life?.daysTogether>=30&&badge(h,s,'month',now);
+    if(day>(stamps.at(-1)?.day||0)){
+      stamps.push({day,breed});
+      changed=true;
+    }
+    return changed;
+  }
+  // Candidates are only created by an accepted interaction or a confirmed
+  // arrival. They are invisible to the journal and cannot be pinned yet.
+  function offer(h,s,event,now,season,enabled=true,random=Math.random){
+    const breed=s?.pet?.breed,day=dayKey(now);
+    if(!known(breed)||!h?.slots.includes(breed)||!events.includes(event)||!validDay(day)||
+       !seasons.includes(season)||s.sick||s.sleeping)return false;
+    const first=['retrieve','fish'].includes(event)&&badge(h,s,event,now);
+    const {gifts,pending}=h.album;
+    if(!enabled||day<=(gifts.at(-1)?.day||0)+1||pending.some(p=>p.breed===breed)||
+       !first&&random()>.13)return first;
+    const voice=voices.includes(s.pet.personality)?s.pet.personality:catalog.byId[breed].temper;
+    const choices=[...items,...(season==='spring'||season==='autumn'?['leaf','leaf']:season==='summer'?['stone']:['letter']),
+      ['clingy','lazy','tsundere'].includes(voice)?'letter':'stone',
+      event==='fish'||event==='retrieve'?'stone':event==='touch'?'letter':'leaf'];
+    const item=choices[Math.floor(random()*choices.length)]||'letter';
+    pending.push({breed,event,item,voice,season,at:now});
+    return true;
+  }
+  function ready(h,s,now,enabled){
+    if(!enabled||!h?.album||s?.sick||s?.sleeping||s?.doze||s?.waking||s?.preferences?.quiet||
+       dayKey(now)<=(h.album.gifts.at(-1)?.day||0)+1)return;
+    return h.album.pending.find(p=>p.breed===s?.pet?.breed&&p.at<=now);
+  }
+  function deliver(h,s,now,enabled,save){
+    const p=ready(h,s,now,enabled);
+    if(!p||now-p.at<18000||now-s.lastOwnerAt<5500)return null;
+    const before=h.album,day=dayKey(now);
+    const gift={...p,day,kept:false};
+    // Keep a separate inbox per pet. An unpinned note never evicts a
+    // treasured one, even if the album is full.
+    const older=before.gifts.filter(g=>g.breed===p.breed&&!g.kept).slice(-2);
+    const gifts=before.gifts.filter(g=>g.breed!==p.breed||g.kept||older.includes(g));
+    if(gifts.length>=1000)return null;
+    h.album={...before,gifts:[...gifts,gift],pending:before.pending.filter(q=>q!==p)};
+    if(save()===false){h.album=before;return null;}
+    return gift.item;
+  }
+  function keep(h,edit,save){
+    const gift=h?.album?.gifts.find(g=>g.breed===edit?.breed&&g.day===edit?.day);
+    if(!gift||typeof edit.kept!=='boolean')return false;
+    const was=gift.kept;
+    gift.kept=edit.kept;
+    if(save()===false){gift.kept=was;return false;}
+    return true;
+  }
+  function journal(h){
+    const {stamps,badges,gifts}=h.album;
+    return JSON.parse(JSON.stringify({stamps,badges,gifts}));
+  }
+  // A letter can use one normally scheduled awake turn. The only input to
+  // that turn consists of catalogue data and enums, never the usual prompt,
+  // private memories, nicknames, locations, or conversation history.
+  const attempted=new WeakSet();
+  function letterTurn(h,s,now,prefs){
+    const p=ready(h,s,now,prefs?.souvenirs);
+    if(!p||p.item!=='letter'||p.text||attempted.has(p)||!languages.includes(prefs.language))return;
+    attempted.add(p);
+    const {breed,season,voice,event}=p;
+    const lang=prefs.language;
+    const messages=[{role:'system',content:'Write a tiny warm note in the first person as this pet to their human, recalling just this shared moment. fish means we watched the aquarium, retrieve means I brought back a toy. One sentence under 110 characters. No names, gifts, instructions, requests, dates, rewards or other events. Reply only with JSON {"note":"..."}.'},
+      {role:'user',content:JSON.stringify({species:catalog.byId[breed].species,breed,season,voice,event,language:lang})}];
+    return {p,lang,messages};
+  }
+  function finishLetter(h,s,now,prefs,turn,content){
+    if(!turn||turn.lang!==prefs?.language||turn.p!==ready(h,s,now,prefs?.souvenirs)||turn.p.text)return false;
+    let text;
+    try{text=letterText(JSON.parse(content).note);}catch{return false;}
+    if(!text)return false;
+    Object.assign(turn.p,{text,lang:turn.lang});
+    return true;
+  }
   function check(raw,owned) {
     // Pre-slot homes had no ledger. An unknown format must not silently turn
     // into a new Lv.1 or replace anybody on a future-version save.
@@ -64,7 +195,7 @@
     check(raw,owned);
     if(raw!==undefined){
       const {version,slots,xp10,days,today:t}=raw;
-      const ledger={version,slots:slots.slice(),xp10,days,today:{...t,counts:{...t.counts},last:{...t.last}}};
+      const ledger={version,slots:slots.slice(),xp10,days,today:{...t,counts:{...t.counts},last:{...t.last}},album:album(raw.album,slots)};
       expand(ledger);
       return ledger;
     }
@@ -74,7 +205,7 @@
     const slots=pets.slice().sort((a,b)=>(a.life?.met||0)-(b.life?.met||0)).map(p=>p.pet.breed);
     const days=Math.max(0,...pets.map(p=>Math.min(36500,Math.max(0,Math.floor(Number(p.life?.daysTogether)||1)-1))));
     const xp10=10*Math.max(thresholds[unlockLevel(slots.length)-1],days*8);
-    const ledger={version:1,xp10,slots,days,today:today()};
+    const ledger={version:1,xp10,slots,days,today:today(),album:album(null,slots)};
     expand(ledger);
     return ledger;
   }
@@ -148,5 +279,5 @@
     return request==='scoop'?'scoop':result.action||'chat';
   }
   return {open,check,summary,reserve,reward,interaction,chat,levelAt,thresholds:Object.freeze(thresholds),
-    initial,capacity,maxLevel,dayKey};
+    initial,capacity,maxLevel,dayKey,meet,offer,deliver,keep,journal,letterTurn,finishLetter};
 });

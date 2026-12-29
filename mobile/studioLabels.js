@@ -2,14 +2,14 @@ window.QPetLocale.register(`
 水滴碗|Dewdrop bowl|しずくボウル|물방울 그릇|Cuenco de agua|Bol goutte d’eau
 小陶盆|Clay pot|小さな植木鉢|작은 화분|Maceta de barro|Pot en terre
 花瓣夜灯|Petal light|花びらランプ|꽃잎 조명|Luz floral|Veilleuse fleur
-寻宝玩具篮|Toy basket|おもちゃかご|장난감 바구니|Cesta de juguetes|Panier à jouets
+玩具筐|Toy basket|おもちゃかご|장난감 바구니|Cesta de juguetes|Panier à jouets
 小木屋|Doghouse|木の犬小屋|강아지 집|Caseta|Niche en bois
 看鸟矮柜|Window seat|窓辺のベンチ|창가 벤치|Banco mirador|Banc de fenêtre
 藤编日光榻|Rattan daybed|籐の長椅子|라탄 소파|Diván de ratán|Méridienne en rotin
 花园挂画|Garden print|庭の絵|정원 그림|Cuadro del jardín|Tableau du jardin
 浮云猫道|Cloud perch|雲のステップ|구름 캣워크|Repisa nube|Perchoir nuage
 下午茶|Tea set|ティーセット|다기 세트|Juego de té|Service à thé
-布谷鸟钟|Cuckoo clock|鳩時計|뻐꾸기시계|Reloj de cuco|Coucou
+小屋电子钟|Wall clock|デジタル時計|벽시계|Reloj de pared|Horloge murale
 蔷薇花架|Rose trellis|バラの棚|장미 덩굴|Enrejado de rosas|Treillage de roses
 看整座家|See the house|家の外観|집 전체 보기|Ver la casa|Voir la maison
 点家具，看看它想怎么玩|Pick a piece to explore|家具を選んで遊ぼう|함께 살펴볼 가구를 골라요|Elige un mueble|Choisis un meuble à explorer

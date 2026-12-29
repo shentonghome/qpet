@@ -66,6 +66,12 @@ function observe(data,state,home,raw,sky,now=Date.now()){
       snow:climate.snowRate,ground:water&&sky.ground.snow>.12,wet:water&&sky.ground.wet>.12}:undefined};
   return {...home,items,scene};
 }
+function company(home){
+  const scene=home?.scene;
+  if(!scene||scene.activity||scene.game||scene.goal||scene.destination)return [];
+  return sample(scene.guests,2).filter(g=>breed(g?.breed)&&!g.leaving&&!g.moving&&
+    !['sleep','paws_sleep','nod_off','eat','drink','dig'].includes(g.pose));
+}
 function describe(scene){
   if(!scene||typeof scene!=='object')return;
   const {visitor,game,action,inside,sky}=scene;
@@ -124,5 +130,5 @@ function changed(before,after,target){
   }
   return false;
 }
-return {observe,describe,signature,live,changed};
+return {observe,describe,signature,live,changed,company};
 });

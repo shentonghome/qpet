@@ -1,4 +1,6 @@
+import {maker} from './maker.js';
 import { Nook } from './nook.js';
+import {giftNotice} from './keepsakeAlbum.js';
 import { bubblePages } from './petSpeech.js';
 import { footContacts } from './pawTiming.js';
 import { PetGallery } from './gallery.js';
@@ -18,7 +20,7 @@ import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
 import {Shortcuts} from './shortcuts.js';
 import { Handoff, greetingKind } from './handoff.js';
-import {stroke} from './strokes.js';
+import {stroke,contactPreview} from './strokes.js';
 import { contactAt } from './contact.js';
 import { Accessories, lightProps } from './accessories.js';
 import { icon, handCursor } from './icons.js';
@@ -87,8 +89,7 @@ nook.visit=async(id)=>{
       typingTarget.active=false;
       invitation.end();
       hideToolFx();
-      clearTimeout(clickTimer);
-      clickTimer=null;
+      cancelTap();
       playdate=new Playdate(scene,animator,guest,record,qpet.visit);
       nook.friend=id;
       document.body.dataset.guest=id;
@@ -215,7 +216,7 @@ function configureExperience() {
   if(window.qpetI18n.lang!==prefs.language)window.qpetI18n.apply(prefs.language,true);
   document.body.classList.toggle('no-effects', !prefs.scenery);
   const meeting=state && core.mind.meeting(state,Date.now());
-  sound.configure(prefs,!!(config?.paused||document.hidden||state?.preferences?.quiet||meeting),!!config?.docked,!!config?.floating);
+  sound.configure(prefs,!!(config?.paused||config?.audioInterrupted||document.hidden||state?.preferences?.quiet||meeting),!!config?.docked,!!config?.floating);
   listening.surface(!!(config?.floating&&prefs.systemEvents&&prefs.listenAlong&&!config.paused&&!config.docked&&!document.hidden));
   weather?.configure(config);
   const wasDocked = edge.side;
@@ -296,11 +297,12 @@ function worldSky(){
   const now=Date.now();
   const lapse=!!h?.navigator?.lapsing;
   if(skySample?.cfg===config&&skySample.lapse===lapse&&skySample.view===view&&skySample.fire===home?.fireLit&&
-      skySample.open===home?.windowOpen&&now-skySample.time>=0&&now-skySample.time<(lapse?32:h?.enabled?300:1250))return skySample.data;
+      skySample.open===home?.windowOpen&&skySample.panes===home?.windowStates&&
+      now-skySample.time>=0&&now-skySample.time<(lapse?32:h?.enabled?300:1250))return skySample.data;
   const presented=lapse?h.navigator.timeFrame(config,now):null;
   const data=window.QPetSeasons.scene(presented||config,home,view,now);
   if(h?.layout&&!h.layout.items.some(item=>item.type==='hearth'))data.fireLit=false;
-  skySample={cfg:config,view,lapse,fire:home?.fireLit,open:home?.windowOpen,time:now,data};
+  skySample={cfg:config,view,lapse,fire:home?.fireLit,open:home?.windowOpen,panes:home?.windowStates,time:now,data};
   return data;
 }
 // The normal desktop pet never pays to build or render a house. The
@@ -347,7 +349,7 @@ let animator = null;
 let clock = null;
 let bubbleTimer = null;
 let toastTimer = null;
-let keeper,slotNotice;
+let keeper,slotNotice,souvenirNotice;
 let hudTimer = null;
 let hudExternalMode = false;
 let sendBusy = false;
@@ -356,6 +358,12 @@ let ignoreMouseAllowed = false;
 let chatOpen = false;
 let dragState = null;
 let clickTimer = null;
+let lastTapPoint=null,handExplained=false;
+function cancelTap(){
+  clearTimeout(clickTimer);
+  clickTimer=null;
+  lastTapPoint=null;
+}
 let emoteTimer = null;
 let llmStatus = null;
 let tools = [];
@@ -732,11 +740,16 @@ function loop(timestamp = 0) {
     yarn?.retrieve?.before(animator,dt);
     const prevStride=animator.phase;
     const delta=lab.advance(animator,dt);
-    animator.flight=atmosphere.flight(animator);
+    animator.flight=yarn?.guests?.flight||atmosphere.flight(animator);
     if(delta<0)endPreview();
     if(playdate){
       if(!playdate.update(dt))finishVisit();
-    }else if(delta>0)animator.update(delta);
+    }else if(delta>0){
+      const event=yarn?.guests?.moment;
+      if(event)animator.moment=event;
+      animator.update(delta);
+      if(event)animator.moment=null;
+    }
     lab.draw(animator.rig);
     const night=platform.night(prefs);
     const busy=!!(chatOpen||radialOpen||typingTarget.active||nook.opened);
@@ -751,7 +764,10 @@ function loop(timestamp = 0) {
     const along=listening.tick(animator,prefs.systemEvents&&prefs.listenAlong&&!config.paused&&!config.docked,
       busy||night||parcel||state.sleeping||state.sick||state.preferences?.quiet||animator.vitals?.quiet||
       previewTimer||dragState||cursorVisit.current||feature||config.settingsOpen||guide.open||playdate||nook.friend);
+    const sky=world?worldSky():null;
+    const house=world?(yarn?.layout?.kind||desktopRoom?.house?.layout?.kind||config?.habitat?.kind||state.pet.species):undefined;
     sound.sample(animator,state,{...place,busy,night,purr:nook.check(),feature,listening:along,playbackPending:listening.pending,
+      house,floating:config.floating,hour:sky?.hour,scoreWeather:sky?(sky.rainRate>0?'rain':sky.snowRate>0?'snow':''):undefined,
       elapsed:feature?atmosphere.now()-feature.start:0});
   }
   if (props && animator?.lastPose)
@@ -764,6 +780,7 @@ function loop(timestamp = 0) {
   yarn?.nookWalk?.frame(camera);
   yarn?.retrieve?.frame(camera);
   yarn?.wildlife?.tick(dt);
+  yarn?.guests?.tick(dt);
   sound.surroundings?.(yarn?.inRoom&&yarn.visible?yarn:null,worldSky(),dt);
   if (handoff) handoff.frame(camera);
   playdate?.frame(camera,camCur);
@@ -781,6 +798,7 @@ function loop(timestamp = 0) {
   }
   updateDebug(dt);
   if(slotNotice)revealSlot();
+  if(souvenirNotice)revealSouvenir();
   weather?.draw(camera);
   const busyScene = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || dragState || handoff ||
     rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
@@ -801,7 +819,9 @@ function loop(timestamp = 0) {
   const flight=atmosphere.feature?.flight;
   const draw=()=>lens.draw(scene,camera,{quality,mobile,floating,room:yarn?.visible?yarn.world:null,
     weather:mobile&&!floating?worldSky():outsideLight(config,weather?.outside)});
-  if(flight)renderFlight(animator.rig,camera,flight,draw);
+  if(yarn?.riverside?.tankView&&yarn.visible)yarn.riverside.tankView.draw(renderer);
+  else if(flight)renderFlight(animator.rig,camera,flight,draw);
+  else if(yarn?.guests?.flight)yarn.guests.draw(draw);
   else draw();
   if(yarn?.photo?.job)yarn.photo.afterDraw(renderer.domElement);
   if (pet && firstFrame) {
@@ -865,10 +885,7 @@ function loadPet(breedId, changed = false) {
       qpet.dragEnd(true);
     }
     latestAction = null;
-    if (clickTimer) {
-      clearTimeout(clickTimer);
-      clickTimer = null;
-    }
+    cancelTap();
     cancelRightPress();
     hideToolFx();
     props?.dispose();
@@ -959,6 +976,9 @@ function previewAction(input) {
 }
 function receiveAction(payload) {
   if (!payload || config?.docked) return;
+  // A queued reminder can be marked directed even though the player did
+  // not ask to skip the box. Only an explicit action may end a greeting.
+  if((parcel||arrival||guide?.meeting)&&!['ui','command','chat'].includes(payload.source))return;
   if(payload.actionId)stirSurface(payload.directed?800:320);
   // Imitating keystrokes is optional. Let a visiting animal finish first.
   if (payload.source==='system' && payload.actionId==='keyboard' && atmosphere?.feature?.visitor) return;
@@ -987,10 +1007,7 @@ function receiveAction(payload) {
   if (animator && payload.actionId) {
     if(nook.purr && !['pat','pet','loaf','loaf_paws','lie','sleep','company','gaze','slow_blink','blanket'].includes(payload.actionId))
       nook.end();
-    if(parcel){
-      if(!payload.directed&&!['ui','command','chat'].includes(payload.source))return;
-      meet(true);
-    }
+    if(parcel)meet();
     if (core.isAffection(payload.actionId) && !payload.say) {
       if ($('#bubble').translate) $('#bubble').classList.remove('show');
       $('#emote').classList.remove('show');
@@ -1068,6 +1085,24 @@ function modelLamp(){
   }[mode];
   lamp.textContent=label;lamp.title=hint;lamp.setAttribute('aria-label',hint);
 }
+function revealSouvenir(){
+  const now=Date.now(),n=souvenirNotice;
+  if(now>n.until||config?.debug?.admin||!prefs.souvenirs||state.pet.breed!==n.breed){
+    souvenirNotice=null;
+    return;
+  }
+  if(document.hidden||config.settingsOpen||config.floating||config.paused||config.docked||chatOpen||
+      state.sleeping||state.sick||state.preferences?.quiet||radialOpen||dragState||guide.open||
+      handoff||previewTimer||nook.opened||yarn?.active||core.mind.meeting(state,now)||platform.night(prefs)||
+      $('#hud:not(.hidden),#toast.show,#bubble.show,#slotUnlock:not([hidden]),dialog[open]'))return;
+  const notice=giftNotice(n.item,n.season);
+  if(notice){
+    showToast(notice.text,true,3600);
+    $('#toast').prepend(notice.icon);
+  }
+  souvenirNotice=null;
+}
+
 function revealSlot() {
   const now=Date.now();
   if(now>slotNotice.until||config?.debug?.admin){slotNotice=null;return;}
@@ -1288,13 +1323,13 @@ function showEmote(text) {
   emoteTimer = setTimeout(() => el.classList.remove('show'), 1700);
 }
 
-function showToast(text,verbatim=false) {
+function showToast(text,verbatim=false,duration=1800) {
   const el = $('#toast');
   el.translate=verbatim!==true;
   el.textContent = text;
   el.classList.add('show');
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  toastTimer = setTimeout(() => el.classList.remove('show'), duration);
 }
 
 function showHud() {
@@ -1516,6 +1551,22 @@ function fingerContact(x,y){
   }
   return null;
 }
+function floatContact(x,y){
+  if(!animator||!state||state.sleeping||!config.floating||handoff||chatOpen)return;
+  const hit=fingerContact(x,y);
+  if(!hit?.parent)return;
+  contactPreview(animator,hit);
+  return {hit,actor:animator,x,y};
+}
+function floatTap(contact){
+  if(!contact||!state||state.sleeping||!config.floating||handoff||chatOpen||contact.actor!==animator)return;
+  const {hit,x,y}=contact;
+  if(hit.part==='paw'&&hit.parent===offeredPaw(animator))return requestInteraction('pet','offered');
+  const pat=['body','back','rump','belly'].includes(hit.part);
+  stroke(animator,hit,x,y,pat);
+  if(props)props.pending=hit;
+  return requestInteraction(pat?'pat':'pet',hit.part);
+}
 function performToolAction(side, hit) {
   if(side==='left' && answerGame(hit))return;
   if(hit?.part==='toy')return;
@@ -1551,7 +1602,14 @@ async function selectTool(id) {
   currentTool = id;
   updateToolUi();
   const t = activeTool();
-  showToast('道具：' + t.name + (t.desc ? ' · ' + t.desc : ''));
+  if(id==='hand'&&config.capabilities.touch){
+    try{handExplained ||= localStorage.getItem('qpet.hand.learned')==='yes';}catch{}
+    if(!handExplained){
+      showToast('轻点拍拍，滑动顺毛。');
+      handExplained=true;
+      try{localStorage.setItem('qpet.hand.learned','yes');}catch{}
+    }else showToast('手');
+  }else showToast('道具：' + t.name + (t.desc ? ' · ' + t.desc : ''));
   if (lastMouse.x > 5) showToolAt(lastMouse.x, lastMouse.y);
   playToolAnim('switch');
   let saved;
@@ -1650,7 +1708,7 @@ async function openRadialMenu(press) {
     hasPoop() ? ['scoop', '打扫'] : ['play', '陪玩'],
     ...tools.filter((t,i)=>!state.sleeping||i<2).map((t) => state.sleeping && t.id !== 'hand'
       ? ['blanket', state.blanket ? '收毯' : '盖毯']
-      : [t.id, t.id === 'hand' ? '摸摸' : t.name, 'tool']),
+      : [t.id, t.id === 'hand' ? '手' : t.name, 'tool']),
     ['nook', '小窝', 'link'],
     ...config.capabilities.touch ? [] : [
       ...(config.worldActive?[]:[['world','小小世界','link']]),
@@ -1784,6 +1842,10 @@ async function sendChat(spoken) {
     sent();
     closeChat(byVoice);
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
+    else if(yarn?.inRoom&&yarn.guests){
+      if(yarn.guests.invite(visitor))sound.music.activity('visitor',true);
+      else showToast('等它歇下来，再叫小伙伴来玩吧');
+    }
     else if(tales[visitor] && (state.sick||!atmosphere.canFly(animator)))
       showToast('等它歇下来，再叫小伙伴来玩吧');
     else if(visitor==='ufo' && !atmosphere.canFly(animator)) showToast('等它歇下来再叫飞碟吧');
@@ -1884,7 +1946,8 @@ function bindUi() {
   },true);
   document.addEventListener('keydown', () => sound.unlock(), true);
   document.addEventListener('visibilitychange', configureExperience);
-  window.addEventListener('pagehide', () => { sound.stop(); sound.music.stop(); });
+  window.addEventListener('pagehide', () => sound.configure(prefs,true,false,!!config?.floating));
+  window.addEventListener('pageshow', configureExperience);
   orbit.bind(canvas, {
     desktopWorld:()=>!!config.worldActive,
     allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open && !yarn?.navigator?.openPanel && !yarn?.navigator?.lapsing && !yarn?.lenses?.immersive && !yarn?.riverside?.active &&
@@ -1907,8 +1970,7 @@ function bindUi() {
       if (dragState) qpet.dragEnd(true);
       dragState = null;
       dragFacing.active = false;
-      clearTimeout(clickTimer);
-      clickTimer = null;
+      cancelTap();
       hideToolFx();
       pointer.x = pointer.y = 0;
       setHover(true);
@@ -1985,6 +2047,14 @@ function bindUi() {
         prevX: e.clientX,
         prevY: e.clientY
       });
+      // Count the gap to the second touchdown. Its release can fall past
+      // the single-tap timer, and a drag or a long press must still win.
+      if(touch&&!outside&&!press.partner&&clickTimer&&lastTapPoint?.actor===animator&&
+         activeTool().id==='hand'&&Math.hypot(lastTapPoint.x-press.x,lastTapPoint.y-press.y)<36){
+        press.secondTap=lastTapPoint;
+        cancelTap();
+      }
+      if(touch&&!press.partner&&activeTool().id==='hand'&&!state.sleeping)contactPreview(animator,hit);
       showToolAt(e.clientX, e.clientY);
       setHover(true);
       try {
@@ -2017,6 +2087,7 @@ function bindUi() {
     dragFacing.active = false;
     dragFacing.tx = 0;
     dragFacing.ty = 0;
+    if(!dragState.partner&&activeTool().id==='hand'&&!state.sleeping)contactPreview(animator,dragState.hit);
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch (err) {}
@@ -2032,7 +2103,7 @@ function bindUi() {
       const packets = e.getCoalescedEvents?.();
       for (const point of packets?.length ? packets : [e]) {
         const delta = Math.hypot(point.clientX - p.prevX, point.clientY - p.prevY);
-        if (delta >= 1) {
+        if (delta >= (p.touch?2.5:1)) {
           p.travel += delta;
           p.prevX = point.clientX;
           p.prevY = point.clientY;
@@ -2044,6 +2115,7 @@ function bindUi() {
           p.cancelled = true;
       }
       if (!p.cancelled) return;
+      if(clickTimer)cancelTap();
       if(p.partner){
         clearTimeout(p.timer);
         $('#holdRing').classList.add('hidden');
@@ -2090,7 +2162,10 @@ function bindUi() {
     if (rightPress) {
       const rp = rightPress;
       if (rp.id !== e.pointerId) return;
-      if (e.type !== 'pointerup' || e.button !== (rp.touch ? 0 : 2)) return cancelRightPress();
+      if (e.type !== 'pointerup' || e.button !== (rp.touch ? 0 : 2)) {
+        cancelTap();
+        return cancelRightPress();
+      }
       const selected = aimRadial(rp, e);
       if (rp.touch && rp.fired && !rp.sliding) {
         rp.persistent = true;
@@ -2099,11 +2174,24 @@ function bindUi() {
       }
       cancelRightPress();
       if(rp.toss)return throwBall(e.clientX-rp.x,e.clientY-rp.y);
+      // A short swipe can arrive as down/up with no intermediate move,
+      // especially just after the WebView restores a high-detail scene.
+      const travel=Math.hypot(e.clientX-rp.x,e.clientY-rp.y);
+      if(rp.touch&&!rp.partner&&!rp.stroking&&!rp.fired&&travel>=rp.threshold&&activeTool().id==='hand'){
+        cancelTap();
+        const hit=fingerContact(e.clientX,e.clientY)||
+          (travel<innerWidth*.6&&(fingerContact((rp.x+e.clientX)/2,(rp.y+e.clientY)/2)||rp.hit));
+        if(!hit?.parent)return;
+        if(rp.hit?.parent)stroke(animator,rp.hit,rp.x,rp.y);
+        lastMouse.x=e.clientX;lastMouse.y=e.clientY;
+        if(props)props.contact=hit;
+        return performToolAction('right',hit);
+      }
       if (selected?.dataset.tool) selectTool(selected.dataset.tool);
       else if (selected?.dataset.func) radialAction(selected.dataset.func);
-      else if (!rp.outside && !rp.fired && !rp.cancelled && Math.hypot(e.clientX - rp.x, e.clientY - rp.y) < rp.threshold) {
+      else if (!rp.outside && !rp.fired && !rp.cancelled && travel < rp.threshold) {
         if(rp.partner)playdate?.touch(rp.partner);
-        else if (rp.touch) handleTap(rp.hit);
+        else if (rp.touch) handleTap(rp.hit,rp.x,rp.y,rp.secondTap);
         else performToolAction('right', rp.hit);
       }
       return;
@@ -2200,6 +2288,7 @@ function bindUi() {
 }
 
 function dismissFromBlur() {
+  cancelTap();
   nook.close();
   cancelRightPress();
   if (radialOpen) closeRadialMenu();
@@ -2213,17 +2302,31 @@ function dismissFromBlur() {
   }
 }
 
-function handleTap(hit) {
-  if (chatOpen||answerGame(hit)) return;
+function handleTap(hit,x=lastMouse.x,y=lastMouse.y,secondTap) {
+  if (!animator||chatOpen||answerGame(hit)) return;
+  if(secondTap&&(secondTap.actor!==animator||secondTap.sleeping!==state.sleeping||handoff||
+      config.floating||config.paused||config.settingsOpen||document.hidden))return;
   // On desktop a second pat must never open an input field and steal focus.
-  if(config.capabilities.desktop)return performToolAction('left',hit);
-  if (clickTimer) {
-    clearTimeout(clickTimer);
-    clickTimer = null;
+  const offered=hit?.parent&&hit.parent===offeredPaw(animator);
+  if(config.capabilities.desktop||offered||hit?.part==='offer'||activeTool().id!=='hand'){
+    cancelTap();
+    return performToolAction('left',hit);
+  }
+  if (secondTap) {
+    cancelTap();
     openChat();
   } else {
+    if(clickTimer){
+      const previous=lastTapPoint;
+      cancelTap();
+      if(previous?.actor===animator)performToolAction('left',previous.hit);
+    }
+    const tap=lastTapPoint={x,y,hit,actor:animator,sleeping:state.sleeping};
     clickTimer = setTimeout(() => {
       clickTimer = null;
+      lastTapPoint=null;
+      if(animator!==tap.actor||handoff||chatOpen||radialOpen||rightPress||config.floating||config.paused||
+         state.sleeping!==tap.sleeping||activeTool().id!=='hand'||document.hidden)return;
       performToolAction('left', hit);
     }, 250);
   }
@@ -2248,10 +2351,11 @@ function bindIpc() {
     }
   });
   qpet.onPreview(previewAction);
-  // Never turn routine XP or level changes into a notification. Only a new
-  // slot receives a brief visual acknowledgement, after the interaction.
-  qpet.onProgress?.(({progress,unlocked})=>{
+  // Routine XP and levels stay silent. Briefly acknowledge a new slot or
+  // a delivered keepsake once other messages have cleared.
+  qpet.onProgress?.(({progress,unlocked,souvenir,season,breed})=>{
     keeper=progress;
+    if(souvenir)souvenirNotice={item:souvenir,season,breed,until:Date.now()+90000};
     if(unlocked&&!config.debug.admin) {
       const now=Date.now();
       slotNotice={count:keeper.slots.length,after:now+600,until:now+90000};
@@ -2262,6 +2366,7 @@ function bindIpc() {
     if (c.paused || c.floating || (config?.experience.voiceCaptions && !c.experience.voiceCaptions)) cancelDictation?.();
     const worldChanged=!!config.worldActive!==!!c.worldActive;
     const surfaceChanged=!!config.floating!==!!c.floating||!!config.conserve!==!!c.conserve;
+    if(c.paused||worldChanged||config.floating!==c.floating||c.settingsOpen)cancelTap();
     config = c;
     configureExperience();
     if(surfaceChanged&&renderer){
@@ -2325,6 +2430,7 @@ function bindIpc() {
     }
     if(what?.type==='audition'){
       sound.music.audition=what.on;
+      if(what.on)sound.music.stop(.14,true);
       sound.music.nextCheck=0;
       return;
     }
@@ -2392,6 +2498,7 @@ async function boot() {
   lastCare=careSample(state);
   keeper=b.keeper;
   config = b.config;
+  maker({config,state});
   configureExperience();
   breeds = b.breeds;
   tools = Array.isArray(b.tools) ? b.tools : [];
@@ -2427,6 +2534,7 @@ async function boot() {
   });
   roomUi={
       choose:()=>shortcuts.choose(),
+      switchCompanion:(breed,outfit)=>shortcuts.switchTo(breed,outfit),
       enterRoom(){
         nook.end();
         if(joining||playdate)finishVisit();
@@ -2444,7 +2552,7 @@ async function boot() {
         if(config?.floating||config?.docked||config?.paused)lens.free();
       },
       menu:mobileMenu,chat:openChat,hud:showHud,hideHud,interact:requestInteraction,toast:showToast,scene,
-      view:homeView,carryMotion,guide,
+      view:homeView,carryMotion,guide,floatContact,floatTap,
       present:()=>presenceCtx.surprisesReady!==false&&!presenceCtx.away&&!document.hidden&&!config.paused&&!config.docked,
       snapshot:()=>({state,config,weather:worldSky(),llm:llmStatus,keeper,simple:budget.simple,actor:animator,camera}),
       stage:(renderOnly=false)=>!!animator&&!parcel&&!guide.meeting&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&

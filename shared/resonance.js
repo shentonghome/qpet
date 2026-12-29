@@ -15,8 +15,27 @@ function profile(llm){
 function effort(llm){
   return ['default','none','low','medium','high'].includes(llm?.effort)?llm.effort:'auto';
 }
+// Match the actual service as well as the model. Routers and private
+// deployments with the same model name may use entirely different options.
+function tuning(llm){
+  if(!llm||llm.protocol==='anthropic')return '';
+  const base=String(llm.baseUrl||'').replace(/\/+$/,'').replace(/\/chat\/completions$/,'');
+  const model=llm.model;
+  if(base==='https://api.minimax.cn/v1'&&/^MiniMax-M(?:3\.1-Flash|4(?:-Highspeed)?)$/.test(model))return 'minimax';
+  if(base==='https://api.moonshot.cn/v1'&&/^kimi-k3\.(?:2-flash|1-pro)$/.test(model))return 'kimi';
+  if(base==='https://ark.cn-beijing.volces.com/api/v3'&&/^doubao-seed-2-0-(mini|lite)-260428$/.test(model))return 'doubao';
+  if(base==='https://open.bigmodel.cn/api/paas/v4'){
+    if(model==='glm-4.7-flash')return 'glm';
+    if(['glm-5.3-flash','glm-5.4'].includes(model))return 'always';
+  }
+  if(base==='https://api.siliconflow.cn/v1'&&['Qwen/Qwen3-8B','Qwen/Qwen3.5-4B'].includes(model)||
+     base==='https://dashscope.aliyuncs.com/compatible-mode/v1'&&['qwen-flash','qwen-plus'].includes(model))return 'qwen';
+  if(base==='https://api-inference.modelscope.cn/v1')return 'modelscope';
+  return '';
+}
 function modern(llm){
-  return /^https:\/\/api\.openai\.com(?:\/|$)/i.test(llm?.baseUrl)&&/^(?:o[134](?:-|$)|gpt-[56](?:[.-]|$))/i.test(llm.model);
+  return ['minimax','kimi'].includes(tuning(llm))||
+    /^https:\/\/api\.openai\.com(?:\/|$)/i.test(llm?.baseUrl)&&/^(?:o[134](?:-|$)|gpt-[56](?:[.-]|$))/i.test(llm.model);
 }
 function complex(text) {
   return /记不记得|还记得|上(?:次|周|个星期|个月)|前几天|之前说|约定|面试|失落|焦虑|很难过|孤独|伤心|不知怎么办|一言难尽|纠结|有点遗憾|怎么安慰/.test(text);
@@ -24,6 +43,16 @@ function complex(text) {
 function options(llm,kind,text='',slow=false){
   const manual=effort(llm);
   if(manual==='default')return {};
+  const mode=tuning(llm);
+  if(mode==='minimax'||mode==='kimi'){
+    // These models default to maximum effort and cannot turn thinking off.
+    if(manual==='auto'||manual==='none')return {reasoning_effort:'low'};
+    return {reasoning_effort:llm.model==='kimi-k3.1-pro'&&manual==='medium'?'high':manual};
+  }
+  if(mode==='always'||mode==='modelscope')return {};
+  const think=manual!=='auto'&&manual!=='none';
+  if(mode==='glm'||mode==='doubao')return {thinking:{type:think?'enabled':'disabled'}};
+  if(mode==='qwen')return {enable_thinking:think};
   const ds=/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(llm?.baseUrl)&&/^deepseek-(?:flash|v4-)/i.test(llm.model);
   const open=modern(llm);
   if(!ds&&!open&&manual==='auto')return {};
@@ -39,10 +68,13 @@ function options(llm,kind,text='',slow=false){
   return {reasoning_effort:manual!=='auto'?manual:deliberate?'medium':'low'};
 }
 function outputLimit(llm,kind,normalLimit,opts){
-  if(!opts?.reasoning_effort||opts.reasoning_effort==='none')return normalLimit;
+  // Reasoning can consume a short connection test before the first word.
+  const mode=tuning(llm);
+  if(!(opts?.reasoning_effort&&opts.reasoning_effort!=='none')&&
+    (!mode||opts?.thinking?.type==='disabled'||opts?.enable_thinking===false))return normalLimit;
   const size=Number(llm.contextSize)||8192;
   const reserve=Math.min(Math.floor(size*(size <= 2500 ? .23 : .36)),
-    ['medium','high'].includes(opts.reasoning_effort)?1900:800);
+    ['medium','high'].includes(opts?.reasoning_effort)?1900:800);
   return Math.max(normalLimit, reserve);
 }
 function interval(config,{latencyMs=0,quiet=false,engaged=false,unchanged=false,requested=0}={}){
@@ -56,7 +88,7 @@ function interval(config,{latencyMs=0,quiet=false,engaged=false,unchanged=false,
   const time=Math.max(quiet?base:base*.5,proposed);
   // Free routing is shared and may be rate limited. Keep ordinary idle
   // behaviour local between observations. Direct chats bypass this clock.
-  if(config?.llm?.freeOnly){
+  if(config?.llm?.freeOnly||tuning(config?.llm)==='modelscope'){
     const rest=quiet||unchanged&&!engaged?600:engaged?90:300;
     return Math.round(Math.max(rest,Math.min(900,time)));
   }
@@ -83,5 +115,16 @@ function hint(llm){
     p.id==='light'?'安静优先，关注重要变化。':'按最近回应调整陪伴节奏。';
   return focus+'一次最多'+p.maxSteps+'步，可选零步。不要为凑步数表演。等待回应时先停下，onReply 和 onTimeout 可分别填一个回应后、无人回应后的小动作 ID。';
 }
-return {profile,effort,modern,complex,options,outputLimit,interval,staleAfter,recall,hint};
+// A single short, synthetic check. Never send the real pet, household or
+// conversation, never execute diagnostic actions or store the generated text.
+function probeMessages(){
+  return [{role:'user',content:'只返回 JSON {"name":"最新称呼","action":"动作编号"}。主人先说叫我星星，后来纠正说改叫我小夏。她正在开会，想要你安静眨眼。可选 bark（叫）、invite（邀玩）、slow_blink（慢眨眼）。'}];
+}
+function probeResult(text,elapsed){
+  let data;
+  try{data=JSON.parse(String(text).trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''));}catch{}
+  const understood=data?.name==='小夏'&&data?.action==='slow_blink';
+  return {ok:true,understood,elapsed:Math.max(0,Math.round(elapsed))};
+}
+return {profile,effort,modern,tuning,complex,options,outputLimit,interval,staleAfter,recall,hint,probeMessages,probeResult};
 });

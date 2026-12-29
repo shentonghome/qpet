@@ -157,6 +157,9 @@ export class Sling{
       p.moved=true;
       this.root.classList.add('pulled');
       document.body.classList.add('sling-drawing');
+      // Leave the full backward pull clear, especially on short screens.
+      // Pin the cancel zone to the opposite corner for this gesture.
+      this.root.classList.toggle('cancel-left',p.x>innerWidth*.5);
       p.bin=this.cancelEl.getBoundingClientRect();
     }
     const b=p.bin,x=e.clientX,y=e.clientY;

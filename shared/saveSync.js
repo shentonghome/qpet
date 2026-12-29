@@ -70,7 +70,7 @@
       }
       const k=valid.keeper;
       return {version:1,config:pick(valid.config,['habitat','otherHabitat','household','garden']),
-        keeper:{...pick(k,['version','slots','xp10','days']),today:pick(k.today,['day','earned','counts','last','gift'])},
+        keeper:{...pick(k,['version','slots','xp10','days','album']),today:pick(k.today,['day','earned','counts','last','gift'])},
         state:portablePet(valid.state),companions:Object.fromEntries(Object.entries(valid.companions)
           .map(([id,v])=>[id,{pausedAt:v.pausedAt,petState:portablePet(v.petState)}]))};
     });
@@ -84,6 +84,13 @@
       if(next.keeper.slots[slot]!==id)reject('BINDING');
     }
     if(next.keeper.xp10<previous.keeper.xp10||next.keeper.days<previous.keeper.days)reject('ROLLBACK');
+    const album=previous.keeper.album,newBook=next.keeper.album;
+    if(album){
+      const stamps=new Map(newBook?.stamps.map(v=>[v.day,v.breed]));
+      if(album.stamps.some(v=>stamps.get(v.day)!==v.breed)||
+         album.badges.some(b=>!newBook?.badges.some(v=>v.breed===b.breed&&v.id===b.id&&v.day===b.day))||
+         (album.gifts.at(-1)?.day||0)>(newBook?.gifts.at(-1)?.day||0))reject('ROLLBACK');
+    }
     for(const s of pets(previous)){
       const p=current.get(s.pet.breed);
       if(s.life.met!==p.life.met)reject('BINDING');
@@ -92,8 +99,21 @@
     }
     // Crafted wearables and furniture are permanent. Food and raw material
     // counts legitimately decrease when used.
-    for(const key of ['wreath','hammock','blossom','pomBall','snowMat','pressedFrame'])
-      if(next.config.garden.stock[key]<previous.config.garden.stock[key])reject('ROLLBACK');
+    for(const key of ['wreath','hammock','blossom','pomBall','snowMat','pressedFrame','pumpkinLamp','berryMat','strawNest','starVase'])
+      if((next.config.garden.stock[key]||0)<(previous.config.garden.stock[key]||0))reject('ROLLBACK');
+    for(const [id,record] of Object.entries(previous.config.garden.sharing?.contacts||{})){
+      const nextRecord=next.config.garden.sharing?.contacts?.[id];
+      if(!nextRecord||nextRecord.n<record.n||record.liked&&!nextRecord.liked||record.guest&&!nextRecord.guest)reject('ROLLBACK');
+    }
+    // Releasing a resident is a valid change. The separate field guide
+    // always retains every sighting and the player's best length.
+    const oldRiver=previous.config.garden.river,river=next.config.garden.river;
+    if((river?.serial||0)<(oldRiver?.serial||0))reject('ROLLBACK');
+    for(const [id,record] of Object.entries(oldRiver?.log||{})){
+      const current=river?.log?.[id];
+      if(!current||current.count<record.count||current.best<record.best)reject('ROLLBACK');
+    }
+    if(oldRiver?.letters.some(i=>!river?.letters.includes(i)))reject('ROLLBACK');
   }
 
   // Attach private data by breed, even when another pet is now active. Leave
@@ -102,6 +122,16 @@
     const result=checked(()=>decode(portion));
     if(!doc)return result;
     result.config={...copy(doc.config),...copy(portion.config)};
+    // The transfer only carries the item. Reattach a locally written letter
+    // when it still belongs to the same pet and the very same event.
+    if(doc.keeper?.album){
+      const letters=new Map([...doc.keeper.album.pending,...doc.keeper.album.gifts].filter(g=>g.text)
+        .map(g=>[g.breed+'/'+g.at,g]));
+      for(const g of [...result.keeper.album.pending,...result.keeper.album.gifts]){
+        const localNote=letters.get(g.breed+'/'+g.at);
+        if(g.item==='letter'&&localNote?.event===g.event)Object.assign(g,pick(localNote,['lang','text']));
+      }
+    }
     if(doc.state.ownerDay)result.state.ownerDay=copy(doc.state.ownerDay);
     const old=byBreed(doc);
     for(const p of pets(result)){

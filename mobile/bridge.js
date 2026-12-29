@@ -9,7 +9,7 @@
     // continue receiving ticks from the live companion.
     const off = [];
     window.qpet = { ...api };
-    for (const name of ['onConfig','onState','onProgress','onUpdate','onReleaseNotice','onLlm','onPresence'])
+    for (const name of ['onConfig','onState','onProgress','onUpdate','onOpenUpdate','onReleaseNotice','onLlm','onPresence'])
       window.qpet[name] = cb => off.push(api[name](cb));
     window.detachPetSheet = () => { for (const fn of off.splice(0)) fn(); };
     window.addEventListener('pagehide',window.detachPetSheet,{once:true});
@@ -51,9 +51,12 @@
     ...clone(session.config), capabilities:caps(), platform:surface.platform,
     tool:session.config.tool==='pom'?'hand':session.config.tool,
     signals:!!surface.signals, floating:!!surface.floating, keepFloating:!!surface.keepFloating, floatLarge:!!surface.large, docked:surface.docked||null,
+    overlayGranted:!!surface.overlayGranted, signalsEnabled:!!(surface.signalsEnabled??surface.signals),
+    signalsConnected:!!(surface.signalsConnected??surface.signals),
     // During screen-on the Activity may resume before the keyguard goes away.
     // Keep audio and the render loop asleep throughout that gap.
     paused:!!(surface.paused||surface.locked),conserve:!!surface.conserve,settingsOpen:settingsVisible(),
+    audioInterrupted:!!surface.audioInterrupted,
     refreshRate:surface.refreshRate||60,thermal:surface.thermal||0,
     clickThrough:false,shortcuts:false,keys:[],debug:{enabled:false,admin:!!parked,unlocked:session.config.debugUnlocked},...clone(link?.config||{llm:{enabled:false}}),weatherStatus:weatherStatus,
     petSize:'medium',bedding:session.config.bedding,version:surface.version
@@ -69,13 +72,13 @@
     if (!native[key] || surface.paused || (surface.floating&&key!=='modelRequest') || !session.state) return Promise.resolve(null);
     const id=++requestId;
     return new Promise(resolve=>{
-      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},op==='download'?600000:key==='authorizeRouter'?252000:45000);
+      const timer=setTimeout(()=>{callbacks.delete(id);resolve(null);},key==='update'?125000:key==='authorizeRouter'?252000:45000);
       callbacks.set(id,raw=>{
         clearTimeout(timer);
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto'].includes(key))native[key](id,op);
+      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto','providerPage'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -231,6 +234,7 @@
     const now=Date.now();
     return {
       visible:!surface.paused&&!document.hidden,locked:!!surface.locked,docked:!!surface.docked,floating:!!surface.floating,
+      homeOpen:!parked&&!changingHome&&!guestVisit&&surface.focused!==false,
       idleSec:Math.max(0,(now-lastContact)/1000),
       typing:chatOpen,engaged:contacts.size>0||settingsVisible()||playing,
       moving:contacts.size>0||now-lastMovement<300,
@@ -289,6 +293,8 @@
       surface.focused!==data.focused;
     const previous=surface;
     surface=data;
+    if(window.intro&&(!session.state||document.body.classList.contains('welcome')))
+      window.dispatchEvent(new Event('qpet-audio-surface'));
     const languageChange=data.locales!==previous.locales&&session.config.experience.followSystem;
     if(languageChange)session.config.experience.language=platform.systemLanguage(data.locales?.split(','));
     document.body.classList.toggle('floating',!!surface.floating);
@@ -297,7 +303,10 @@
     // Edge hover only changes the CSS cue. Native drag events can arrive
     // much faster than a redraw and should never clone the save or run AI.
     if(previous!==data&&!changed&&!languageChange&&surface.keepFloating===previous.keepFloating&&
+      surface.audioInterrupted===previous.audioInterrupted&&
       surface.conserve===previous.conserve&&surface.signals===previous.signals&&
+      surface.overlayGranted===previous.overlayGranted&&surface.signalsEnabled===previous.signalsEnabled&&
+      surface.signalsConnected===previous.signalsConnected&&
       surface.refreshRate===previous.refreshRate&&surface.thermal===previous.thermal&&
       surface.tilt===previous.tilt&&surface.tablet===previous.tablet&&!pending)return;
     // onPause can precede both onStop and the first tiny viewport. Hide
@@ -349,8 +358,6 @@
     if (!sheet) return;
     if(lab)send('preview',{op:'close'});
     lab=false;
-    downloadTicket++;downloading=false;
-    if(native.update)native.update(++requestId,'cancel');
     if(native.authorizeRouter)native.authorizeRouter(0,'cancel');
     sheet.contentWindow?.flushPreferences?.();
     sheet.contentWindow?.detachPetSheet?.();
@@ -362,18 +369,18 @@
   }
   function openSettings(tab) {
     inApp(()=>{
-      if (sheet) return;
+      if (sheet){if(tab==='update')send('openUpdate');return;}
       send('ui','dismiss');
       sheet=document.createElement('iframe');
       sheet.id='settingsSheet';
       sheet.title='陪伴手册';
-      sheet.src='./settings.html'+(tab==='brain'?'#brain':'');
+      sheet.src='./settings.html'+(tab==='brain'?'#brain':tab==='update'?'#update':'');
       document.body.appendChild(sheet);
       contact();
       send('config');
     });
   }
-  let nextPlayback=0,tickTimer,notices,nextProbe=0,downloading=false,downloadTicket=0;
+  let nextPlayback=0,tickTimer,notices,nextProbe=0,downloading=false;
   function releaseWatch(){
     if(!notices&&window.QPetReleaseNotice){
       notices=new window.QPetReleaseNotice.ReleaseNotice({
@@ -450,6 +457,7 @@
   }
   window.QPetSurface = {
     set:showSurface,
+    dismissFloatMenu:()=>send('dismissFloatMenu'),
     requestFrame,
     noticeMotion(code){
       const s=session.state;
@@ -461,7 +469,12 @@
         lastScroll=setTimeout(settle,320);
       }
     },
-    progress(value){send('update',value);},
+    openUpdate(){if(!session.state||surface.locked||surface.paused)return false;openSettings('update');return true;},
+    progress(value){
+      if(value&&typeof value==='object'&&'task' in value)
+        downloading=['checking','downloading','verifying','merging'].includes(value.task?.phase);
+      send('update',value);
+    },
     result(id,data){callbacks.get(id)?.(data);},
     tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
     error(message) { send('ui',{type:'notice',text:message}); },
@@ -482,6 +495,7 @@
       window.dispatchEvent(new CustomEvent('qpet-restore',{detail}));
     },
     back() {
+      if(surface.floating)return send('dismissFloatMenu');
       const dismiss=doc=>{
         const dialog=doc?.querySelector('#confirmAdoption[open]')||doc?.querySelector('dialog[open]');
         if(!dialog)return false;
@@ -503,6 +517,7 @@
   };
   if (document.body.classList.contains('welcome')) {
     window.intro = {
+      audioPaused:()=>!!(surface.paused||surface.locked||surface.audioInterrupted),
       chooseBackup: !session.state && native.chooseBackup ? ()=>native.chooseBackup(false) : null,
       cancelRestore: ()=>{ incoming=sealed=null; },
       async unlockBackup(secret) {
@@ -565,7 +580,10 @@
       session.broadcast();return true;
     },
     homeChange:async value=>{
+      if(value?.op==='watchFish'&&(!dwelling?.inRoom||surface.paused||surface.locked||surface.floating||sheet))return null;
       const life=window.QPetHomes.change(session.config,value,session.keeper,Date.now(),session.state);
+      if(life&&value.op==='watchFish')window.QPetKeeper.offer(session.keeper,session.state,'fish',Date.now(),
+        window.QPetSeasons.calendar(session.config).season,session.config.experience.souvenirs);
       if(life)session.persist();
       return life?clone(life):null;
     },
@@ -587,6 +605,8 @@
     },
     retrieveDone:id=>{
       if(surface.floating||surface.paused||!window.QPetHomes.retrieve(session.state,id))return false;
+      window.QPetKeeper.offer(session.keeper,session.state,'retrieve',Date.now(),
+        window.QPetSeasons.calendar(session.config).season,session.config.experience.souvenirs);
       session.credit('play');session.broadcast();session.persist();return true;
     },
     saveHomePosition:record=>{
@@ -599,26 +619,21 @@
     },
     homeMind:()=>!!(link?.status.ready&&!link?.failures),
     onReleaseNotice:listen('releaseNotice'),
+    onOpenUpdate:listen('openUpdate'),
     update:async op=>{
       if(!sheet)return null;
       const watch=releaseWatch();
-      if(op==='status')return watch?.status();
+      if(op==='status'){
+        const data=await askHost('update','status');
+        return {...watch?.status(),task:data?.task};
+      }
       if(op==='autoOn'||op==='autoOff')return watch?.setAuto(op==='autoOn');
-      if(op==='check')return watch?.check();
-      if(op==='cancel'){downloadTicket++;downloading=false;}
-      if(op==='open')session.persist();
+      if(op==='check')return watch?.record(await askHost('update','check'));
+      if(op==='open'&&!session.persist(true))return {error:'BACKUP',code:'BACKUP',downloaded:true};
       if(op==='download'){
-        const offer=watch?.available,page=sheet;
+        const offer=watch?.available;
         if(!offer||downloading)return null;
-        const ticket=++downloadTicket;
-        downloading=true;
-        try{
-          const info=await askHost('update','check');
-          if(ticket!==downloadTicket||!info||sheet!==page||!settingsVisible())return null;
-          watch.record(info);
-          if(info.version!==offer.version||info.file!==offer.file)return {error:'版本有变化，请重新检查。'};
-          return await askHost('update','download');
-        }finally{if(downloadTicket===ticket)downloading=false;}
+        return askHost('update','download:'+offer.version);
       }
       return askHost('update',op);
     },
@@ -629,17 +644,23 @@
     careNotices:patch=>sheet?askHost('careNotices',JSON.stringify(patch)):null,
     takeCare:()=>surface.floating||surface.paused||parked?'':native.takeCare?.(),
     weatherCredit:target=>{if(sheet)native.weatherCredit(target==='license');},
+    openProviderPage:async(id,page)=>!!(sheet&&await askHost('providerPage',JSON.stringify({id,page}))),
     locateWeather:()=>sheet?askHost('locateWeather'):null,
     weatherRefresh:async()=>({status:await refreshWeather(),config:config()}),
-    testLlm:async()=>{
+    testLlm:async(probe=false)=>{
       if(!sheet||!link)return {ok:false};
       if(!link.available('test'))return {ok:false,error:'请启用模型或稍后重试'};
-      return await link.think('test',session.state)||{ok:false,error:link.status.lastError};
+      return await link.think('test',session.state,'','',{probe:probe===true})||{ok:false,error:link.status.lastError};
     },
     usage:async()=>{
       const report=await askHost('modelHistory');
       if(!report)throw Error('读取失败');
       return {...window.QPetUsage.aggregate(report.rows,Date.now(),link?.config.llm.model),unsaved:!!report.unsaved};
+    },
+    album:async edit=>{
+      if(!settingsVisible()||!session.state||surface.locked||surface.floating||surface.paused)return null;
+      if(edit&&!window.QPetKeeper.keep(session.keeper,edit,()=>session.persist(true)))return null;
+      return window.QPetKeeper.journal(session.keeper);
     },
     notebook:async edit=>{
       if(!settingsVisible()||!session.state||surface.locked||surface.floating||surface.paused)return null;
@@ -788,6 +809,8 @@
     returnToApp:()=>native.openApp(),
     closeFloat:()=>native.closePet(),
     resizeFloat:()=>native.resizePet(),
+    onDismissFloatMenu:listen('dismissFloatMenu'),
+    floatMenu(open){if(surface.floating)native.floatMenu?.(!!open);},
     compose:()=>inApp(()=>send('ui','chat')),
     undock:()=>native.undock(),
     expandWheel:async()=>({

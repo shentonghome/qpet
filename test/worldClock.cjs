@@ -18,7 +18,7 @@ for(const [n,season] of ['spring','summer','autumn','winter','spring'].entries()
   const a=at(n*7*day);
   assert.equal(a.season,season);assert.equal(a.seasonDay,1);
 }
-for(const [value,hour] of [[2,11],[4,13],[8,17],[12,21],['dawn',6],['dusk',18.5],[Infinity,9],[-1,9],[12345,9]]){
+for(const [value,hour] of [[6,15],[2,9],[4,9],[8,9],[12,9],['dawn',9],['dusk',9],[Infinity,9],[-1,9],[12345,9]]){
   near(sky.calendar({worldClock:sky.changeTime(c,value,base)},base).hour,hour);
 }
 const aged=sky.checkpoint(clock,base+750000);
@@ -26,7 +26,7 @@ near(sky.calendar({worldClock:aged},base).hour,21);
 const legacy=sky.checkpoint(null,base,true);
 near(sky.calendar({worldClock:legacy},base).hour,((base-Date.UTC(2026,0,5))/day*365/28%1)*24);
 const real={...c,experience:{realTime:true}};
-assert.deepEqual(sky.changeTime(real,12,base),clock);
+assert.deepEqual(sky.changeTime(real,6,base),clock);
 assert.equal(sky.calendar(real,base).hour,new Date(base).getHours());
 const springSnow=sky.scene({...c,weather:{enabled:true,mode:'open-meteo',openMeteo:{city:'Test'}},
  weatherStatus:{hasData:true,fetchedAt:base,data:{condition:'雪',isDay:false}}},{},null,base);
@@ -36,7 +36,7 @@ const room=new LocalSession({now:()=>now,write:d=>{save=structuredClone(d);retur
 room.adopt({breed:'siamese',confirmed:true});
 room.saveConfig({littleWorld:true});
 const pet=structuredClone(room.state),garden=structuredClone(room.config.garden),keeper=structuredClone(room.keeper);
-for(let i=0;i<2;i++)room.saveConfig({restUntil:12});
+for(let i=0;i<4;i++)room.saveConfig({restUntil:6});
 assert.deepEqual(room.state,pet);
 assert.deepEqual(room.keeper,keeper);
 assert.deepEqual(room.config.garden,garden);
@@ -47,7 +47,7 @@ const reloaded=new LocalSession({data:save,now:()=>now});
 near(sky.calendar(reloaded.config,now).hour,15);
 reloaded.saveConfig({experience:{realTime:true}});
 const before=structuredClone(reloaded.config.worldClock);
-reloaded.saveConfig({restUntil:8});
+reloaded.saveConfig({restUntil:6});
 assert.deepEqual(reloaded.config.worldClock,before);
 reloaded.saveConfig({experience:{realTime:false}});
 near(sky.calendar(reloaded.config,now).hour,15);

@@ -112,7 +112,9 @@ export class DesktopRoom {
         }
         return true;
       };
-      if(!this.house?.visit(id,()=>confirm(true)))confirm(false);
+      if(typeof id==='string'){
+        if(!this.house?.visitFriend(id,()=>confirm(true),()=>confirm(false)))confirm(false);
+      }else if(!this.house?.visit(id,()=>confirm(true)))confirm(false);
     });
   }
   async refresh(payload){
@@ -177,6 +179,7 @@ export class DesktopRoom {
       homeWake:()=>this.send('wake'),
       saveHomePosition:record=>this.send('position',{record}),
       homeMotion:(action,seconds)=>this.send('motion',{action,seconds}),
+      rememberVisitor:api.rememberVisitor,
       visitPlace:(id,action,seconds)=>{
         const stamp=this.serial;
         this.send('visit',{id,action,seconds,withMemory:true}).then(result=>{

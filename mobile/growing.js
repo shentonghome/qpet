@@ -53,7 +53,7 @@ const bloomColor={
   rose:['#c94762','#ff9d9e','#ffbc78'],viola:['#9460c8','#d4adff','#ffcc51'],
   cosmos:['#ea6798','#ffabc1','#ffb035'],snapdragon:['#e85e47','#ffad64','#ffdc81'],
   zinnia:['#ed633c','#ffab52','#ffdb76'],bluebell:['#5774bc','#98baff','#f8d87e'],
-  flax:['#719fdf','#a1d4ff','#ffe390']
+  flax:['#719fdf','#a1d4ff','#ffe390'],twinDaisy:['#ef6583','#fff9cc','#e6ab26']
 };
 const soil=[0,1,0];
 const point=(x,z,h,a,r)=>[x+r*Math.sin(a),h,z+r*Math.cos(a)];
@@ -71,7 +71,7 @@ function corolla(p,x,y,z,id,r,slope,faded){
   // on roses and a dark sunflower seed head with a rim of golden pollen.
   const [warm,pale,middle]=faded?['#b58b71','#d7b589','#8f6852']:bloomColor[id];
   const layers=id==='rose'?3:id==='zinnia'?2:1;
-  const count={viola:5,sunflower:14,flax:5,daisy:9,zinnia:11,rose:8}[id]||8;
+  const count={viola:5,sunflower:14,flax:5,daisy:9,twinDaisy:12,zinnia:11,rose:8}[id]||8;
   const center=[x,y,z],vertical=Math.sin(slope),horizontal=Math.cos(slope);
   const axis=[0,vertical,horizontal];
   for(let k=0;k<layers;k++)for(let i=0;i<count-k*2;i++){
@@ -92,7 +92,7 @@ function corolla(p,x,y,z,id,r,slope,faded){
     p.e(x+.313*r*Math.sin(a),y+r*(.313*Math.cos(a)*horizontal+.26*vertical),
       z+r*(-.313*Math.cos(a)*vertical+.26*horizontal),r*.135,r*.135,r*.074,'#cb742b',-slope);
   }
-  if(id==='viola'||id==='daisy'){
+  if(id==='viola'||id==='daisy'||id==='twinDaisy'){
     for(let i=0;i<5;i++){
       const a=TAU*i/5;
       const v=.41*Math.cos(a),u=.258;
@@ -104,7 +104,7 @@ function corolla(p,x,y,z,id,r,slope,faded){
 function flowering(p,id,x,z,j,h,phase,dry){
   const faded=phase===5,tall=id==='snapdragon',bell=id==='bluebell',flax=id==='flax';
   const down=dry||faded;
-  const r=flax?.078:id==='sunflower'?.197:id==='daisy'?.123:.152;
+  const r=flax?.078:id==='sunflower'?.197:id==='daisy'||id==='twinDaisy'?.123:.152;
   const head=[x+.034*j,h,z+(down?.071:0)];
   const bud=phase===3;
   const stem=flax?'#9d9944':down?'#8b8c4e':'#5f873a';
@@ -141,7 +141,7 @@ function flowering(p,id,x,z,j,h,phase,dry){
   }else{
     const angle=down?-.31:id==='sunflower'?.33:1.02-j*.16;
     corolla(p,...head,id,r,angle,faded);
-    if(flax||id==='daisy'){
+    if(flax||id==='daisy'||id==='twinDaisy'){
       const b=[x-.11,h-.119,z+.061];
       p.stick([x,.09,z],b,.007,stem);
       corolla(p,...b,id,r*.75,angle+.28,faded);
@@ -258,7 +258,7 @@ function shoots(mats,row,phase,single=false){
   if(!id)return p.group();
   for(let j=single?0:-1;j<=(single?0:1);j++){
     const x=j*.349,z=single?0:j?.061:-.137;
-    const h=({sunflower:.69,snapdragon:.584,bluebell:.547,rose:.446,daisy:.38,flax:.591,corn:.646,
+    const h=({sunflower:.69,snapdragon:.584,bluebell:.547,rose:.446,daisy:.38,twinDaisy:.38,flax:.591,corn:.646,
       pea:.478,rice:.431,cotton:.367}[id]||.448)+.048*Math.sin(17*j);
     if(phase===0){
       p.e(x,.017,z,.092,.055,.113,'#ddb472',.13,j*1.65);
@@ -353,4 +353,34 @@ export function potted(mats,row){
   bush.position.y=.327;
   bush.scale.set(.84,(row.phase===2?.55:.87)*(row.dry?.82:1),.84);
   return bush;
+}
+
+// Anchor each stem below the rim. Lean outward from the mouth of the vase
+// so the buds stay separate as the player rotates or trims a bouquet.
+export function bouquet(mats,stems){
+  const root=new T.Group();
+  stems.forEach(({id,dried,height,turn},i)=>{
+    const p=new Craft(mats,'leaf'),a=i*2.4,front=turn*Math.PI/6;
+    const reach=stems.length===1?.01:i===0&&stems.length===5?0:.118;
+    const x=reach*Math.sin(a-front),z=reach*Math.cos(a-front),h=.21+.043*height;
+    const start=[x*.24,-.078,z*.24],bend=[x*.29,.016,z*.29];
+    const color=dried?'#b58b50':'#608039';
+    p.stick(start,bend,.006,color);
+    p.stick(bend,[x,h,z],.006,color);
+    for(const side of [-1,1]){
+      const q=side<0?.36:.61;
+      p.blade([x*(.29+.71*q),.016+(h-.016)*q,z*(.29+.71*q)],
+        [x+.079*side,h*q+.046,z+.034],soil,.047,dried?'#bf975e':'#83ac55','fan');
+    }
+    if(id==='bluebell'||id==='snapdragon'){
+      for(let k=0;k<4;k++){
+        const dx=x+.032*(k%2?-1:1),y=h-.024*k;
+        p.stick([x,y-.016,z],[dx,y,z],.004,color);
+        if(id==='bluebell')p.c(dx,y-.018,z,.055,.061,.055,dried?'#c4a578':'#7d98dc',.54,10,.28,0,.18);
+        else p.e(dx,y,z,.064,.055,.061,dried?'#d4966a':bloomColor[id][k%2]);
+      }
+    }else corolla(p,x,h,z,id,id==='sunflower'?.092:.072,.51,dried);
+    const stem=p.group();stem.rotation.y=front;stem.position.y=.356;root.add(stem);
+  });
+  return root;
 }

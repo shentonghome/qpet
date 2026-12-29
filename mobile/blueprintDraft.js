@@ -1,5 +1,4 @@
-// Keep work on paper separate from the occupied house. Every preview starts
-// from the same furniture inventory, never from an earlier re-packed preview.
+// Each style preview uses the same inventory, never an earlier re-packed preview.
 const H=globalThis.QPetHabitat||globalThis.window.QPetHabitat,B=H.blueprint;
 const copy=x=>JSON.parse(JSON.stringify(x));
 const gate=H.doors.at(-1);
@@ -17,8 +16,29 @@ const keepStored=f=>{
   delete item.y;delete item.deck;
   return item;
 };
+function starterHome(style){
+  const pack=H.fresh(style),dog=style==='dog';
+  const upper=dog?[
+    ['bed',6.7,-6.3,0,2],['desk',6.2,-3.45,0,0],['lamp',3.35,-6.8,0,3],
+    ['nest',6.35,-1.65,0,1],['plant',3.3,-1.3,0,2],
+    ['sofa',-1.05,-4.5,0,1],['rug',-1,-3,0,2],
+    ['books',-7.9,-3.7,1,2],['basket',1.6,-2.85,3,1],['piano',5,2.65,2,0]
+  ]:[
+    ['desk',-5.55,-6.95,0,0],['books',-7.9,-4.3,1,2],['lamp',-3.45,-6.85,0,4],
+    ['round',-5.65,-4.8,0,4],['cushion',-5.4,-4.3,0,1],['bed',-4.75,-1.7,0,3],
+    ['sofa',.35,-5.05,0,3],['rug',.35,-3.55,0,1],['basket',1.6,-2.85,3,1],
+    ['piano',6.75,-6.95,0,5],['plant',7.75,-4.3,0,0],['nest',6.5,1.6,0,4]
+  ];
+  // Keep the original pack's ids for collections tied to specific objects.
+  if(dog){
+    Object.assign(pack.items.find(o=>o.id===9),{x:-5.3,z:-6.8});
+    Object.assign(pack.items.find(o=>o.id===10),{x:-6.3,z:-2.2});
+  }else Object.assign(pack.items[15],{x:6.25,z:-4.6});
+  for(const [type,x,z,q,color] of upper)pack.items.push({id:pack.nextId++,type,x,z,q,color,deck:1});
+  return pack;
+}
 export function selectHouse(source,style,empty=false,first=false){
-  const starter=H.fresh(style);
+  const starter=empty?H.fresh(style):starterHome(style);
   const home={...copy(source),walls:starter.walls,floor:starter.floor,plan:B.preset(style,empty)};
   delete home.moveIn;
   if(first&&untouched(source)){

@@ -1,5 +1,27 @@
 (function(QPetLocale) {
 QPetLocale.register(`
+暂停下载|Pause download|ダウンロードを一時停止|다운로드 일시 중지|Pausar descarga|Suspendre le téléchargement
+继续下载|Resume download|ダウンロードを再開|다운로드 재개|Reanudar descarga|Reprendre le téléchargement
+取消下载|Cancel download|ダウンロードをキャンセル|다운로드 취소|Cancelar descarga|Annuler le téléchargement
+网络连接中断，请联网后重试。|Connection lost. Reconnect and try again.|接続が切れました。再接続してお試しください。|연결이 끊겼어요. 다시 연결한 후 시도해 주세요.|Se perdió la conexión. Vuelve a conectarte e inténtalo de nuevo.|Connexion interrompue. Reconnecte-toi et réessaie.
+下载不完整，请继续下载。|The file is incomplete. Resume the download.|ファイルが未完成です。ダウンロードを再開してください。|파일이 완전하지 않아요. 다운로드를 재개해 주세요.|El archivo está incompleto. Reanuda la descarga.|Fichier incomplet. Reprends le téléchargement.
+空间不足，请腾出空间后重试。|Free up some storage and try again.|空き容量を増やしてから、もう一度お試しください。|공간을 확보한 후 다시 시도해 주세요.|Libera espacio e inténtalo de nuevo.|Libère de l’espace et réessaie.
+无法写入文件，请检查下载目录和存储权限。|Can't save the file. Check the downloads folder and storage permissions.|保存できません。ダウンロード先と書き込み権限を確認してください。|저장할 수 없어요. 다운로드 폴더와 저장 권한을 확인해 주세요.|No se pudo guardar. Revisa la carpeta de descargas y los permisos de almacenamiento.|Enregistrement impossible. Vérifie le dossier des téléchargements et les autorisations de stockage.
+发行清单或签名校验失败，请重新检查更新。|Release list or signature check failed. Check for updates again.|配布リストまたは署名を確認できません。更新を再確認してください。|배포 목록 또는 서명을 확인하지 못했어요. 업데이트를 다시 확인해 주세요.|No se pudo verificar la lista o la firma. Busca actualizaciones de nuevo.|Impossible de vérifier la liste ou la signature. Recherche à nouveau les mises à jour.
+更新包校验失败，请重新下载。|The update didn't pass verification. Download it again.|更新の検証に失敗しました。もう一度ダウンロードしてください。|검증에 실패했어요. 업데이트를 다시 다운로드해 주세요.|El archivo no pasó la verificación. Descárgalo de nuevo.|Échec de la vérification. Télécharge à nouveau le fichier.
+系统未能安装更新，请检查安装权限后重试。|Installation failed. Check installation permissions and try again.|インストールできません。許可を確認してもう一度お試しください。|설치할 수 없어요. 설치 권한을 확인하고 다시 시도해 주세요.|No se pudo instalar. Revisa los permisos e inténtalo de nuevo.|Installation impossible. Vérifie les autorisations et réessaie.
+系统拒绝了安装，请检查权限后再打开更新包。|Installation blocked. Check permissions and reopen the update.|インストールが拒否されました。権限を確認してから更新を開いてください。|설치가 거부됐어요. 권한을 확인한 후 업데이트를 다시 열어 주세요.|Instalación bloqueada. Revisa los permisos y vuelve a abrir el archivo.|Installation bloquée. Vérifie les autorisations et rouvre le fichier.
+下载已暂停。|Download paused.|ダウンロードを一時停止しました。|다운로드를 일시 중지했어요.|Descarga en pausa.|Téléchargement suspendu.
+下载中断，已保留进度。|Download interrupted. Your progress is saved.|ダウンロードが中断されました。途中から再開できます。|다운로드가 중단됐어요. 진행 상황을 저장했어요.|Descarga interrumpida. Se guardó el progreso.|Téléchargement interrompu. La progression est enregistrée.
+服务器不支持续传，已从头下载。|The server can't resume downloads. Restarting from the beginning.|サーバーが再開に対応していないため、最初からダウンロードします。|서버가 이어받기를 지원하지 않아 처음부터 다운로드해요.|El servidor no admite reanudar la descarga. Se empieza de nuevo.|Le serveur ne gère pas la reprise. Le téléchargement recommence.
+文件已变化，已从头下载。|The file changed. Restarting the download.|ファイルが変更されたため、最初からダウンロードします。|파일이 바뀌어 처음부터 다운로드해요.|El archivo ha cambiado. Se reinicia la descarga.|Le fichier a changé. Le téléchargement recommence.
+无法使用差分包，已切换到完整包。|The smaller update couldn't be used. Downloading the full package.|差分を使えないため、完全版をダウンロードします。|패치를 사용할 수 없어 전체 파일을 다운로드해요.|No se pudo aplicar el parche. Se descarga el archivo completo.|Correctif inutilisable. Téléchargement du fichier complet.
+正在合成更新包…|Rebuilding the update…|更新ファイルを作成中…|업데이트 파일 생성 중…|Reconstruyendo la actualización…|Reconstitution de la mise à jour…
+正在下载差分包，合成后将验证完整文件。|Downloading changes. The complete file will be verified.|差分をダウンロード中です。復元後にファイル全体を検証します。|변경 사항을 다운로드 중이에요. 완성된 파일을 검증할게요.|Descargando cambios. Se verificará el archivo completo.|Téléchargement des modifications. Le fichier complet sera vérifié.
+关闭此页后会继续下载。|The download will continue if you close this page.|この画面を閉じてもダウンロードは続きます。|이 페이지를 닫아도 다운로드가 계속돼요.|La descarga continuará si cierras esta página.|Le téléchargement continuera si tu fermes cette page.
+关于 QPet|About QPet|QPet について|QPet 정보|Acerca de QPet|À propos
+正在下载更新 · {0}%|Downloading update · {0}%|更新をダウンロード中 · {0}%|업데이트 다운로드 중 · {0}%|Descargando actualización · {0} %|Téléchargement de la mise à jour · {0} %
+更新已下载，随时可以继续。|Update downloaded. Continue anytime.|ダウンロードが完了しました。いつでも再開できます。|다운로드가 끝났어요. 언제든 이어서 진행할 수 있어요.|Actualización descargada. Continúa cuando quieras.|Mise à jour téléchargée. Reprends quand tu veux.
 点一下地面，等我下来再玩吧。|Tap the floor so I can hop down and play.|床をタップしてね。降りたら遊ぼう。|바닥을 눌러 줘. 내려가서 놀자.|Toca el suelo para que baje a jugar.|Touche le sol pour que je descende jouer.
 在这里陪我玩点别的吧。|Let’s play something else here.|ここでは別の遊びにしよう。|여기서는 다른 놀이를 하자.|Juguemos a otra cosa aquí.|Ici, jouons à autre chose.
 嘘，小家伙还在睡呢。|Shh, those little paws are still asleep.|しーっ、まだすやすや眠ってるよ。|쉿, 아직 새근새근 자고 있어요.|Chis, sigue durmiendo.|Chut, notre petite boule de poils dort encore.

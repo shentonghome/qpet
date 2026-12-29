@@ -436,6 +436,8 @@ function saveStateNow() {
 function credit(id,now=Date.now()) {
   const receipt=keeper.reward(home,id,now);
   if(!receipt)return;
+  keeper.offer(home,state,receipt.key,now,require('../shared/seasons').calendar(config,now).season,
+    config.experience.souvenirs);
   sendToRenderer('pet:progress',receipt);
   if(settingsWin&&!settingsWin.isDestroyed())settingsWin.webContents.send('pet:progress',receipt);
   if(receipt.up)saveStateNow();
@@ -513,10 +515,16 @@ function switchTestHome(enter) {
   return true;
 }
 
-function publishCompanion(changed, reset) {
+function publishCompanion(changed, reset, previous) {
+  if(changed||reset){
+    require('../shared/homes').select(desktopWorld.data,state.pet.breed,previous?.state.pet.breed);
+    if(previous&&!saveStateNow()){
+      state=previous.state;otherPets=previous.otherPets;desktopWorld.data=previous.dwelling;
+      return false;
+    }
+  }
   if(changed||reset){companionMode='';guestVisit=null;}
   if(changed||reset){
-    require('../shared/homes').select(desktopWorld.data,state.pet.breed);
     desk.reset();desktopWorld.reset();
   }
   if (!core.toolAllowedForBreed(config.tool, state.pet.breed)) {
@@ -531,11 +539,12 @@ function publishCompanion(changed, reset) {
       compactTimer = null;
     }
   }
-  saveStateNow();
+  if(!previous)saveStateNow();
   refreshTrayMenu();
   sendToRenderer('pet:config', publicConfig());
   sendToRenderer('pet:reset', { state, keeper:keeper.summary(home), tools: core.toolsForBreed(state.pet.breed), changed, reset });
   broadcastState();
+  return true;
 }
 function companions() {
   const list = {};
@@ -1019,6 +1028,7 @@ function openSettingsWindow(tab) {
     settingsWin.focus();
     if(lab)settingsWin.webContents.send('qpet:openLab');
     if(tab==='brain')settingsWin.webContents.send('qpet:openBrain');
+    if(tab==='update')settingsWin.webContents.send('qpet:openUpdate');
     return;
   }
   const area = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea;
@@ -1046,13 +1056,12 @@ function openSettingsWindow(tab) {
   });
   if(config.alwaysOnTop&&!desktopWorld.active)applyTopLevel(settingsWin,true);
   settingsWin.setMenuBarVisibility(false);
-  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':''));
+  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':tab==='update'?'#update':''));
   settingsWin.once('ready-to-show', function () {
     if (settingsWin) settingsWin.show();
     sendToRenderer('pet:config', publicConfig());
   });
   settingsWin.on('closed', function () {
-    updater?.cancel();
     sendToRenderer('pet:ui',{type:'audition',on:false});
     routerSession?.abort();
     settingsWin = null;
@@ -1170,6 +1179,19 @@ function buildTrayMenu() {
         setClickThrough(item.checked);
       }
     });
+  }
+  const download=updater?.task;
+  if(download){
+    const waiting=['paused','error'].includes(download.phase);
+    const ready=download.phase==='ready';
+    const label=ready?'更新已下载，随时可以继续。':waiting?'继续下载':
+      '正在下载更新 · '+download.percent+'%';
+    const submenu=[{label:'关于 QPet',click:()=>openSettingsWindow('update')}];
+    if(!ready){
+      submenu.push({label:waiting?'继续下载':'暂停下载',click:()=>void updater.command(waiting?'resume':'pause')},
+        {label:'取消下载',click:()=>void updater.command('cancel')});
+    }
+    items.push({label,submenu});
   }
   if (config.debug.unlocked) items.push(debugMenu());
   items.push({ type: 'separator' });
@@ -1381,7 +1403,8 @@ function publicConfig() {
     bedding: config.bedding,
     // A flower crown earned on mobile stays available after a transfer.
     worldActive:desktopWorld.active,
-    garden:desktopWorld.data.garden.stock.wreath===1?{stock:{wreath:1}}:undefined,
+    garden:desktopWorld.data.garden.stock.wreath===1||desktopWorld.data.garden.sharing?
+      {stock:{wreath:desktopWorld.data.garden.stock.wreath},sharing:desktopWorld.data.garden.sharing}:undefined,
     petSize: config.petSize,
     autonomySeconds: config.autonomySeconds,
     sleepAutonomyMinutes: config.sleepAutonomyMinutes,
@@ -1443,7 +1466,7 @@ function maybeAutoCompact() {
   const owner = state;
   compactTimer = setTimeout(async function () {
     compactTimer = null;
-    if (owner !== state || llmBusy) return;
+    if (owner !== state || mem !== state.memory || llmBusy) return;
     if (memory.condense(mem, Date.now())) {
       stats().partial++;
       scheduleSave();
@@ -1451,14 +1474,9 @@ function maybeAutoCompact() {
       return;
     }
     if (memory.pressure(mem) !== 'full') return;
-    const job = beginLlm('compact');
-    try {
-      const r = await ensureMemoryBudget(Date.now(), true);
-      if (r && r.compacted) broadcastState();
-    } catch (e) {
-    } finally {
-      endLlm(job);
-    }
+    // Pressure relief is local. Only stable sleep can request a review.
+    const r = await ensureMemoryBudget(Date.now(), false);
+    if (r.compacted) broadcastState();
   }, 1800);
 }
 function memAdd(kind, text, importance, extra) {
@@ -1958,7 +1976,7 @@ async function llmChatRaw(messages, opts) {
   // Still use the usual provider compatibility cache, metering and cancellation.
   const profile=opts.invitation?{...config.llm,resonance:'light',effort:'auto'}:config.llm;
   const body=modelRequest.prepare(profile,messages,opts,serviceLatency);
-  if(opts.invitation)body[R.modern(config.llm)?'max_completion_tokens':'max_tokens']=opts.maxTokens;
+  if(opts.invitation&&!R.tuning(profile))body[R.modern(config.llm)?'max_completion_tokens':'max_tokens']=opts.maxTokens;
   const toolNames=(opts.tools||[]).map(t=>t.function?.name||t.name||'');
   llmLog({
     type: 'request',
@@ -1987,7 +2005,7 @@ async function llmChatRaw(messages, opts) {
     if (job?.canceled) throw new Error('superseded');
     context.usage(stats(), data?.usage);
     const took=Date.now()-startedAt;
-    if(kind!=='compact'&&kind!=='test')
+    if(kind!=='compact'&&kind!=='test'&&kind!=='sleep')
       serviceLatency=serviceLatency?serviceLatency*.62+took*.38:took;
     if(controller.signal.aborted||took>R.staleAfter(kind))throw Error('stale response');
     const msg = data && data.choices && data.choices[0] && data.choices[0].message;
@@ -2999,6 +3017,21 @@ function enactRoomPlan(room, plan, job, win, immediate = false) {
   return result;
 }
 
+async function reviewWhileSleeping(now) {
+  const owner=state,model=config.llm,minutes=config.sleepAutonomyMinutes;
+  if(envLocked||carePaused||chatOpen||typingInfo.active||night(config.experience,now))return null;
+  const ticket=memory.beginReview(owner,now,minutes,model.contextSize);
+  if(!ticket)return null;
+  const job=beginLlm('sleep');
+  try{
+    const r=await llmChatRaw(memory.reviewMessages(ticket),{kind:'sleep',maxTokens:320,temperature:.15});
+    if(job.canceled||owner!==state||model!==config.llm||!llmReady()||minutes!==config.sleepAutonomyMinutes||
+       envLocked||carePaused||chatOpen||typingInfo.active||awayFromPet()||night(config.experience,Date.now()))return null;
+    const reviewed=memory.applyReview(owner,ticket,memory.parseReview(r.content),Date.now(),saveStateNow);
+    return {kind:'sleep',reviewed};
+  }catch{return null;}
+  finally{endLlm(job);}
+}
 async function runAutonomy(kind, opts) {
   if(companionMode||awayFromPet())return null;
   kind = kind || 'awake';
@@ -3010,20 +3043,31 @@ async function runAutonomy(kind, opts) {
   if (kind === 'sleep' && !state.sleeping) return null;
   if (llmBusy) return null;
   if (!llmReady() || !llmBudgetOk()) return null;
+  if (kind==='sleep') return reviewWhileSleeping(now);
   const win = thoughtWindow(state,now);
   const owner = state;
   const lastOwnerAt = state.lastOwnerAt;
   const job = beginLlm(kind);
   state.lastAutoThink = now;
   try {
+    const note=kind==='awake'&&!opts.feedback&&!opts.trigger&&!opts.reminder&&presenceInfo.surprisesReady&&
+      !envLocked&&!typingInfo.active&&!chatOpen&&!settingsWin?.isVisible()&&!night(config.experience,now)&&
+      !core.pendingOccasion(state,now)&&keeper.letterTurn(home,state,now,config.experience);
+    if(note){
+      const service=config.llm;
+      const response=await llmChatRaw(note.messages,{kind,maxTokens:180,temperature:.84});
+      if(owner!==state||job.canceled||service!==config.llm||!llmReady()||envLocked||carePaused||
+          state.lastOwnerAt!==lastOwnerAt||awayFromPet()||
+          typingInfo.active||chatOpen||night(config.experience))return {superseded:true};
+      if(keeper.finishLetter(home,state,Date.now(),config.experience,note,response.content))scheduleSave();
+      return {kind:'awake',steps:[]};
+    }
     let trigger =
       kind === 'wake'
         ? '你刚刚睡醒。现在是你的思考时间，请为接下来约 ' +
           win +
           ' 秒安排动作时间线（plan_actions），也可以顺便说一句话。'
-        : kind === 'sleep'
-          ? '（睡眠中的一刻）'
-          : '到了思考时间：接下来约 ' +
+        : '到了思考时间：接下来约 ' +
             win +
             ' 秒由你安排。';
     if (kind === 'wake' && state.greetOnWake && !state.preferences?.quiet) {
@@ -3044,41 +3088,6 @@ async function runAutonomy(kind, opts) {
       });
     const messages = await buildLLMMessages(kind, trigger, now, { windowSec: win, room });
     if (owner !== state || job.canceled) return { superseded: true };
-    if (kind === 'sleep') {
-      const r = await llmChatRaw(messages, {
-        kind: 'sleep',
-        maxTokens: 70,
-        temperature: 0.8,
-        timeoutMs: 16000
-      });
-      if (
-        owner !== state ||
-        !state.sleeping ||
-        job.canceled ||
-        envLocked ||
-        chatOpen ||
-        typingInfo.active ||
-        state.preferences?.quiet ||
-        core.mind.senses(state, Date.now()).depth >= 0.75
-      )
-        return null;
-      const say = core.petText(dialogue.petLine(r.content, state.pet.breed), 20);
-      if (say) {
-        memAdd('dream', say, 1);
-        emitAction({
-          actionId: 'sleep',
-          dur: 2400,
-          mode: 'hold',
-          hold: true,
-          say: say,
-          source: 'llm',
-          emote: '💤'
-        });
-      }
-      state.lastAutoThink = Date.now();
-      broadcastState();
-      return { kind: 'sleep', say: say };
-    }
     const r = await llmChatRaw(messages, {
       kind: kind,
       tools: room ? undefined : modelTools(kind),
@@ -3849,6 +3858,14 @@ function presentGift(now) {
   if(active?.endsAt>now && (active.directed||active.touch||active.say||active.mode==='once'||
       ['reaction','intent','feedback'].includes(timeline.planKind)))return false;
   const due=core.pendingOccasion(state,now);
+  if(!due&&!parkedHome&&!guestVisit){
+    const souvenir=keeper.deliver(home,state,now,config.experience.souvenirs,saveStateNow);
+    if(souvenir){
+      sendToRenderer('pet:progress',{progress:keeper.summary(home,now),souvenir,
+        breed:state.pet.breed,season:home.album.gifts.at(-1).season});
+      return true;
+    }
+  }
   if(!gifts.ready(state,now,due))return false;
   const greeting=core.celebrate(state,now);
   if(!greeting)return false;
@@ -3858,12 +3875,17 @@ function presentGift(now) {
   return true;
 }
 function fastTickInner(now) {
+  // An overnight welcome must not be replaced by the first bedtime yawn.
+  // Do not consume reminders or start another plan until the greeting ends.
+  if(meetingNow(now))return;
   if(state?.pendingOffer){
     const unavailable=!!(config.dockSide||envLocked||typingInfo.active||!petWindowVisible()||settingsWin?.isVisible()||awayFromPet());
     if(unavailable)agency.observe(state,'quiet',now);
     core.mind.resolveOffer(state,now,null,unavailable);
   }
   if (!state || config.dockSide || now < handoffUntil) return;
+  if(!envLocked&&!carePaused&&!parkedHome&&!guestVisit&&petWindowVisible()&&!awayFromPet()&&
+      keeper.meet(home,state,now))scheduleSave();
   core.mind.pruneAppointments(state,now);
   if (state.sleeping) {
     if (!timeline || !timeline.active || timeline.active.action !== 'sleep')
@@ -3876,10 +3898,9 @@ function fastTickInner(now) {
       !llmBusy &&
       llmReady() &&
       llmBudgetOk() &&
-      core.mind.senses(state, now).depth < 0.75
+      config.sleepAutonomyMinutes>0
     ) {
-      const sm = Number(config.sleepAutonomyMinutes) || 0;
-      if (sm > 0 && now - (state.lastAutoThink || 0) >= sm * 60000) runAutonomy('sleep');
+      runAutonomy('sleep');
     }
     return;
   }
@@ -3939,6 +3960,7 @@ function setupIpc() {
     return result;
   });
   updater=require('./updates').installUpdater({app,shell,ipcMain,dialog,version:APP_VERSION,
+    refresh:()=>{if(!quitting)refreshTrayMenu();},
     panel:()=>settingsWin,locked:()=>envLocked||quitting,
     record:config.releaseNotice,save:entry=>{config.releaseNotice=entry;saveConfig();},
     translate:text=>translate(text,config.experience.language),
@@ -4007,6 +4029,12 @@ function setupIpc() {
     };
   });
 
+  ipcMain.handle('qpet:album',(event,edit)=>{
+    if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
+        !settingsWin.isVisible()||envLocked||!state)return null;
+    if(edit&&!keeper.keep(home,edit,saveStateNow))return null;
+    return keeper.journal(home);
+  });
   ipcMain.handle('qpet:notebook',(event,edit)=>{
     if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
         !settingsWin.isVisible()||envLocked||!state)return null;
@@ -4228,6 +4256,15 @@ function setupIpc() {
     return shell.openExternal(target==='license' ? 'https://creativecommons.org/licenses/by/4.0/'
       : 'https://open-meteo.com/');
   });
+  ipcMain.handle('qpet:providerPage',async (event,id,page)=>{
+    if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
+      !settingsWin.isVisible()||envLocked||typeof id!=='string'||!['keys','guide','quota','login'].includes(page))return false;
+    const pages=require('../shared/providerPages');
+    const url=Object.hasOwn(pages,id)&&pages[id][page];
+    if(!url)return false;
+    await shell.openExternal(url);
+    return true;
+  });
   let locating;
   ipcMain.handle('qpet:locate', async (event) => {
     if (event.sender !== settingsWin?.webContents || event.senderFrame !== event.sender.mainFrame ||
@@ -4275,13 +4312,20 @@ function setupIpc() {
     if(info.breed!==undefined&&(typeof info.breed!=='string'||!home.slots.includes(info.breed)))return false;
     const oldName = state.pet.name;
     const changed = info.breed !== state.pet.breed && core.BREEDS.some((b) => b.id === info.breed);
-    if (changed) selectCompanion(info.breed);
+    if(changed&&!Object.hasOwn(otherPets,info.breed))return false;
+    const previous=changed?{state,otherPets,dwelling:desktopWorld.data}:null;
+    if(changed){
+      state=structuredClone(state);
+      otherPets={...otherPets,[info.breed]:structuredClone(otherPets[info.breed])};
+      desktopWorld.data={...desktopWorld.data,household:structuredClone(desktopWorld.data.household)};
+      selectCompanion(info.breed);
+    }
     core.personalize(state,info);
     if (typeof info.name === 'string' && info.name.trim()) state.pet.name = info.name.trim().slice(0, 16);
     if (changed) memAdd('event', state.pet.name + '来到了桌面，和' + oldName + '打了个招呼', 3);
     else if (oldName !== state.pet.name) memAdd('event', '主人给我取名「' + state.pet.name + '」', 3);
     // In the test home a new rig is ready for scrubbing immediately.
-    publishCompanion(changed&&!adminDisk,changed&&!!adminDisk);
+    if(!publishCompanion(changed&&!adminDisk,changed&&!!adminDisk,previous))return false;
     return state;
   });
 
@@ -4381,13 +4425,14 @@ function setupIpc() {
     setClickThrough(!!enabled);
     return config.clickThrough;
   });
-  ipcMain.handle('qpet:testLlm',async event=>{
+  ipcMain.handle('qpet:testLlm',async (event,probe)=>{
     if(event.sender!==settingsWin?.webContents||!llmReady())return {ok:false,error:'请先启用并填写模型'};
     if(llmBusy||!llmBudgetOk())return {ok:false,error:'当前正在请求或已达次数限制，请稍后再试'};
     const job=beginLlm('test');
     try{
-      await llmChatRaw([{role:'user',content:'只回答 OK'}],{kind:'test',maxTokens:64,timeoutMs:15000});
-      return {ok:!job.canceled};
+      const start=Date.now();
+      const result=await llmChatRaw(probe===true?R.probeMessages():[{role:'user',content:'只回答 OK'}],{kind:'test',maxTokens:64,timeoutMs:15000});
+      return !job.canceled&&probe===true?R.probeResult(result.content,Date.now()-start):{ok:!job.canceled};
     }catch{return {ok:false,error:llmStatus.lastError||'连接已取消'};}
     finally{endLlm(job);}
   });
@@ -4874,8 +4919,8 @@ function startMockLLM() {
               role: 'assistant',
               content: '我记得主人经常喂我吃东西、喂过药，我很健康，喜欢下午晒太阳。'
             };
-          } else if (sys0.indexOf('你现在正在睡觉') !== -1) {
-            message = { role: 'assistant', content: '唔…小鱼干…' };
+          } else if (sys0.includes('归纳真实经历')) {
+            message = { role: 'assistant', content: '{"groups":[]}' };
           } else if (payload.tools?.[0]?.function?.name === 'do_action') {
             if (last.indexOf('动作测试') !== -1) {
               message = {
@@ -5316,12 +5361,16 @@ async function runBrainTests(port) {
   llmCalls = [];
   clearTimeline();
   state.sleeping = true;
-  state.sleepSince = Date.now() - 9000;
+  state.sleepSince = Date.now() - 105000;
+  for(const text of ['窗边晒太阳','喝了水','看了鱼','下午玩过球'])memAdd('event',text,3);
   state.stats.energy = 40;
   state.lastAutoThink = 0;
+  const pausedReview=await runAutonomy('sleep');
+  carePaused=false;
   const s1 = await runAutonomy('sleep');
+  carePaused=true;
   out.sleepTick = {
-    say: s1 && s1.say,
+    reviewed: !pausedReview&&!!s1?.reviewed,
     queue: timeline ? timeline.steps.length : 0,
     dream: ensureMemory().items.some(function (x) {
       return x.kind === 'dream';

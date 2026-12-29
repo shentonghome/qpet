@@ -429,19 +429,32 @@ export function createCompanion({geometry, ...S}) {
   });
   // Only surfaces that touch the collar share its transform. Its local
   // matrix remains correct during a camera move, a handoff or a visit.
-  if(wear.visible) {
-    const bandSpace={value:new T.Matrix4()},bandWorld={value:wear.matrixWorld};
+  {
     const pile=surfaceMat('HAIR');
+    const chinSpace={value:new T.Matrix4()},chinWorld={value:head.matrixWorld};
+    pile.defines.BIB=1;
+    Object.assign(pile.uniforms,{chinSpace,chinWorld});
     for(const source of [chest,ruff]){
       source.material=pile;
       for(const layer of source.children)if(layer.userData.fur)layer.material=pile;
     }
-    for(const mat of [pile,torso.material]){
+    const bandSpace={value:new T.Matrix4()},bandWorld={value:wear.matrixWorld};
+    if(wear.visible)for(const mat of [pile,torso.material]){
       mat.defines.COLLAR=1;
       Object.assign(mat.uniforms,{bandSpace,bandWorld});
     }
-    const project=()=>bandSpace.value.copy(wear.matrixWorld).invert();
-    for(const source of [chest,ruff,torso]) {
+    // The coat and its hair layers draw in several passes. Recompute an
+    // inverse only when that transform changed, including mirrored views.
+    const previousHead=new T.Matrix4(),previousBand=new T.Matrix4();
+    const project=()=>{
+      if(!previousHead.equals(head.matrixWorld)){
+        chinSpace.value.copy(previousHead.copy(head.matrixWorld)).invert();
+      }
+      if(wear.visible&&!previousBand.equals(wear.matrixWorld)){
+        bandSpace.value.copy(previousBand.copy(wear.matrixWorld)).invert();
+      }
+    };
+    for(const source of wear.visible?[chest,ruff,torso]:[chest,ruff]) {
       source.onBeforeRender=project;
       for(const layer of source.children)layer.onBeforeRender=project;
     }

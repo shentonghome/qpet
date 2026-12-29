@@ -51,9 +51,13 @@ async function checkMeterPrivacy() {
       let outbound;
       const link = new rules.Link({ config, now: () => midday, send: () => {}, request: async body => {
         outbound = body;
-        return { ok: true, content: kind === 'sleep' ? '{"dream":false}' : '{"steps":[]}' };
+        return { ok: true, content: '{"steps":[]}' };
       } });
       await link.think(kind, s.state, '', '', { home: s.surroundings() });
+      if(kind==='sleep'){
+        assert.equal(outbound,undefined,'Without an eligible sleep review no state may leave the device');
+        continue;
+      }
       assert.doesNotMatch(JSON.stringify(outbound), /PRIVATE/);
       inspect(outbound.messages, meters);
       if (kind !== 'sleep') inspect(worldMind.request(desk, s.state, kind, config, midday).messages, meters);

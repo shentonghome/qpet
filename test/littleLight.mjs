@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import H from '../shared/habitat.js';
+import Homes from '../shared/homes.js';
 import * as T from '../renderer/three.js';
 import {buildPet,disposePet} from '../renderer/petModel.js';
 import {PetAnimator} from '../renderer/animator.js';
@@ -8,6 +9,8 @@ import {mirrorCamera} from '../mobile/reflection.js';
 globalThis.QPetHabitat=H;
 const {HomeView}=await import('../mobile/homeView.js');
 const {sunlightLevel}=await import('../mobile/sunshafts.js');
+const {Airspace}=await import('../mobile/flight.js');
+const {Fixtures}=await import('../mobile/fixtures.js');
 const P=(x,y,z)=>new T.Vector3(x,y,z);
 const near=(a,b,error=1e-5)=>assert(Math.abs(a-b)<error,a+' != '+b);
 const scene=new T.Scene(),view={zoom:1},camera=new T.PerspectiveCamera(26,1.55,.1,300);
@@ -101,7 +104,15 @@ assert.ok(!home.beams.visible&&Math.abs(home.day.sun-.34)<.001);
 frame();render();assert(!home.beams.visible);
 sky.condition='';sky.isDay=false;frame();render();assert(!home.beams.visible);
 sky.isDay=true;sky.hour=16.45;frame();render();assert(home.beams.visible);
+// Sustained pressure on a high-quality mobile display reduces mirror
+// resolution and cadence. A player selecting battery mode fades out.
+options.conserve=true;
+for(let i=0;i<28;i++){frame();render();assert(u.echoInfo.value.w>.8);}
+assert(echo.rt.width<200);
+options.conserve=false;
 options.quality='battery';frame();render();
+assert(u.echoInfo.value.w>0&&u.echoInfo.value.w<.85);
+for(let i=0;i<24;i++){frame();render();}
 assert.equal(u.echoInfo.value.w,0);assert(!home.beams.visible);assert.equal(echo.rt,null);
 assert.equal(sun.local,null);assert.equal(u.lampDepth.value,null);
 options.quality='fine';frame();render();
@@ -124,6 +135,51 @@ assert.notEqual(echo.stage,stage);
 assert(home.room.loft.visible&&home.furniture.get(9876).visible);
 assert(home.beams.children.length===4&&home.beams.children.every(o=>o.visible));
 assert.equal(u.echoInfo.value.z,3);
+// Every façade and floor has independent opening, frame and glass. During
+// reversal the model and flight clearance agree at the exact same instant.
+const household=Homes.household(),data={household,habitat:upstairs};
+const fixture=Object.assign(Object.create(Fixtures.prototype),{
+  h:{layout:upstairs,inRoom:true,api:{household:()=>household.cat,
+    homeChange:async request=>Homes.change(data,request)},ui:{toast:assert.fail}}
+});
+const panel=home.room.bays.find(b=>b.deck===1&&b.sill.x===3.26);
+assert.equal(home.room.bays.length,2*H.windows.length);
+assert.equal(new Set(home.room.bays.map(b=>b.key)).size,2*H.windows.length);
+const field=new Airspace({...upstairs,items:[]});
+field.windows=home.windowStates;
+const centre={x:3.26,y:4.7,z:3.6};
+const advance=()=>{
+  sky.windowStates=household.cat.windowStates;
+  home.update(camera,actor,walk,1/60,options);
+  const open=home.windowStates[panel.key];
+  assert.equal(field.hit(centre,.144),H.clearGap(panel.sill.w,open)>.144?undefined:'wall');
+  for(const part of panel.ranges){
+    near(part.attr.array[part.a]-part.start[0],part.side*panel.travel*open);
+  }
+  return open;
+};
+assert.equal(advance(),0);
+await fixture.toggleWindow(panel.sill,1);
+for(let i=0;i<19;i++)advance();
+const midpoint=advance();
+assert(midpoint>.4&&midpoint<.72);
+await fixture.toggleWindow(panel.sill,1);
+const closing=advance();
+assert(closing<midpoint&&closing>midpoint-.06);
+await Promise.all([1,2,3].map(()=>fixture.toggleWindow(panel.sill,1)));
+for(let i=0;i<48;i++)advance();
+assert.equal(advance(),1);
+assert.equal(field.hit({...centre,y:1.7}),'wall');
+assert.equal(field.hit({...centre,x:3.75}),'wall');
+assert.equal(field.hit({...centre,x:6.53}),'wall');
+assert.equal(Object.values(home.windowStates).filter(v=>v>0).length,1);
+assert.equal(H.windowGap(Homes.household(JSON.parse(JSON.stringify(household))).cat,panel.sill,1),1);
+assert.equal(H.windowGap(household.dog,panel.sill,1),0);
+assert.equal(Homes.change(data,{kind:'cat',op:'windowOpen',id:'missing',value:true}),false);
+sky.season='autumn';frame();assert(home.petals.visible);
+sky.season='winter';frame();assert(!home.petals.visible);
+sky.season='spring';frame();assert(home.petals.visible);
+frame(0,0,7,0,.98,33);assert(!home.petals.visible&&!home.beams.visible);
 home.floorChoice=0;frame();render();
 assert(!home.room.loft.visible&&!home.furniture.get(9876).visible);
 assert(!home.beams.children.filter(o=>o.userData.upper).some(o=>o.visible));

@@ -88,7 +88,7 @@ try {
   assert.ok(res.lockedPet && res.rosterOk,'permanent slot guards');
   assert.ok(settings.hasNewControls && settings.breedBtns === 3 && settings.homeSlots>=3 && !settings.err, JSON.stringify(settings));
   assert.ok(data.cfgIsInQpet && data.hasRequest && data.hasResponse);
-  assert.ok(brain.weather.ok && brain.chatTool.hasTool && brain.sleepTick.dream && brain.compaction.usedLLM);
+  assert.ok(brain.weather.ok && brain.chatTool.hasTool && brain.sleepTick.reviewed && !brain.sleepTick.dream && brain.compaction.usedLLM);
   assert.ok(brain.pat.third && !brain.pat.first && !brain.pat.second);
   for (const name of [
     'chatInterrupt',

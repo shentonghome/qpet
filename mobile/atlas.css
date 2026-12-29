@@ -1,0 +1,57 @@
+/* The overview has its own two controls. Points, the house and the river
+   all share one perspective camera. */
+#atlas{position:fixed;inset:0;pointer-events:none;z-index:23}
+#atlas nav{display:flex;gap:9px;position:absolute;top:var(--brow);left:var(--edge);max-width:calc(100% - 2 * var(--edge))}
+.touch.index #room #atlas button{
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:6px 12px;
+  border:1px solid #b77a5477;box-shadow:var(--sticker);background:var(--enamel);color:#603928;border-radius:18px;
+  pointer-events:auto;font-weight:720;font-size:13px
+}
+#atlas button svg{height:22px;width:22px}
+.touch.index #room #atlas .atlas-pin{
+  position:absolute;left:0;top:0;width:56px;height:44px;text-shadow:none;gap:2px;
+  border:0;padding:0;background:none;box-shadow:none;color:#603928;isolation:isolate
+}
+#atlas .atlas-pin:before{
+  content:"";inset:5px 2px;border-radius:26px;position:absolute;z-index:-1;
+  border:1.5px solid #fff9e4;background:#ffefcf;box-shadow:0 2px 0 #ad8257,0 4px 10px #46231147
+}
+#atlas .atlas-pin i{position:absolute;left:50%;top:50%;transform-origin:0 0;z-index:-2;
+  height:1.6px;background:#fffcdfd9;box-shadow:0 1px 2px #4c311a5b;pointer-events:none}
+#atlas .atlas-pin i:after{position:absolute;content:"";width:6px;height:6px;background:#fff7dc;
+  box-shadow:0 0 0 1.4px #85654380;right:0;top:-2px;border-radius:50%}
+#atlas .atlas-pin:active:before{background:#ffca92}
+#atlas .atlas-pin:is(.window,.pier,.fish,.water):before{background:#d4f6fa}
+#atlas .atlas-pin.farm:before{background:#dbefbf}
+#atlas .atlas-pin b{font:750 11px/17px system-ui;letter-spacing:-.04em}
+#atlas .atlas-pin svg{width:20px;height:20px}
+.touch.index #room #atlas #atlasToggle{width:42px;height:42px;min-width:42px;padding:0;border-radius:50%}
+.touch.index #room #atlas #atlasToggle[aria-pressed=false]{background:#355f60;color:white;box-shadow:0 2px 5px #42382665}
+#atlasShade{position:fixed;inset:0;background:#23161138;pointer-events:auto}
+#atlasShade section{position:absolute;display:flex;flex-direction:column;width:min(312px,calc(100vw - 24px));max-height:min(65vh,480px);
+  padding:9px 10px 10px;overflow:hidden;border-radius:25px;background:var(--paper);border:2px solid #fffbef;
+  box-shadow:0 4px 0 #c0875a,0 10px 25px #60311242;animation:quick-rise .17s ease-out}
+#atlasShade header{padding-left:9px;display:flex;justify-content:space-between;align-items:center;font-size:16px}
+.touch.index #room #atlasShade header button{border:0;background:#f4dfbe;box-shadow:none;width:38px;min-height:38px;padding:0}
+#atlasItems{overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;touch-action:pan-y;overscroll-behavior:contain;padding:2px 4px 8px}
+#atlasItems strong{padding:6px 4px 0;grid-column:1/-1;font-size:12px;color:#915638}
+.touch.index #room #atlasItems button{font-weight:600;font-size:12px;justify-content:flex-start;text-align:left;
+  padding:6px;line-height:1.22;white-space:normal;overflow-wrap:anywhere;border-radius:14px;box-shadow:0 2px 0 #ba8a5b57}
+.touch.index #room.map-open :is(.room-actions,.room-top,.room-rail,.room-games,#quickSwitch,#worldTip,#waypoint,#nearFixture,#orbitTarget),
+.touch.index #room.map-open .room-lenses>:not(#overview),
+.touch.index #room.map-place .room-top,
+.touch.index:is(.arranging,.retrieving,.playing-yarn,.photographing,.floating,.docked,.in-travel-view,.fishing,.river-time) #room #atlas,
+.touch.index #room:is(.choosing-view,.time-lapse) #atlas,
+.touch.index #room:has(#placeSheet:not([hidden]),#studio:not([hidden])) #atlas,
+.touch.index:has(#settingsSheet:not([hidden]),#gardenBook[open],.chatbar:not(.hidden),.radial:not(.hidden),#hud:not(.hidden),#moveIn[open],#visitCards:not([hidden])) #room #atlas{display:none!important}
+.touch.index #room.map-open .room-lenses{bottom:var(--bottom)!important;right:var(--edge)!important}
+.touch.index #room #roomProfile.holding{touch-action:none;animation:profile-hold .365s cubic-bezier(.2,.54,.51,1) forwards}
+@keyframes profile-hold{
+  from{outline:2px solid #fff7e9;outline-offset:0}
+  to{outline:4px solid #ffbd64;outline-offset:4px;filter:brightness(1.06)}
+}
+@media(prefers-reduced-motion:reduce){#atlasShade section,.touch.index #room #roomProfile.holding{animation:none}}
+@media(max-height:520px){
+  #atlasShade section{max-height:calc(100vh - 64px)}
+  #atlas nav{top:calc(var(--titlebar,0px) + 8px)}
+}

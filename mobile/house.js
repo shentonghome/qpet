@@ -8,7 +8,7 @@ import {Ramble} from './ramble.js';
 import {HomeLife} from './homeLife.js';
 import {Calls} from './invitation.js';
 import {Footfalls} from './footfalls.js';
-import {Fixtures} from './fixtures.js';
+import {Fixtures,beds} from './fixtures.js';
 import {HomeView} from './homeView.js';
 import {Decorate} from './decorate.js';
 import {YarnGame} from './yarn.js';
@@ -71,10 +71,6 @@ export class House {
     this.focus=false;
     this.dt=.033;
     this.age=0;
-    this.watchButton=root.querySelector('#watchWorld');
-    this.cineButton=root.querySelector('#cineMode');
-    this.cineButton.onclick=()=>this.setCinema(!this.cinema);
-    this.watchButton.onclick=()=>this.observe(!this.observing);
     this.setMode(this.enabled);
     root.querySelector('#worldMode').onclick=()=>{
       if(this.game.active||this.book.open||this.tools.open||!this.ui.ready())return;
@@ -87,6 +83,7 @@ export class House {
     api.connectHome(this);
     api.onReset(p=>{
       if(p?.outfitOnly)return;
+      this.guests?.clear();
       this.lenses?.exit();this.contacts?.flush();
       this.company.pause(true);
       this.supper.stop(true);
@@ -143,6 +140,15 @@ export class House {
   emit(kind,detail={}){
     this.life?.event?.(kind,detail);
     this.company?.event(kind,detail);
+    // An invitation is only a request. Count it once the walk really
+    // finished, never while opening the tank, routing, or cancelling.
+    if(kind==='arrive'&&detail.source==='call'&&detail.item&&this.inRoom&&!document.hidden&&
+        this.layout.items.some(f=>f.type==='aquarium'&&f.id===detail.item)){
+      const {state}=this.ui.snapshot();
+      if(!state.sleeping&&!state.sick&&this.gardenInfo()?.river?.tank?.length)
+        Promise.resolve(this.api.homeChange?.({op:'watchFish',breed:state.pet.breed,
+          kind:this.layout.kind,id:detail.item})).catch(()=>{});
+    }
     if(!this.events)return;
     this.events(kind,{breed:this.roomBreed||this.ui.snapshot().state.pet.breed,
       kind:this.layout.kind,at:{...this.walk.at},heading:this.walk.heading,...detail});
@@ -156,19 +162,17 @@ export class House {
     if(on)this.navigator?.showObserve();
     this.root.classList.toggle('observing',on);
     document.body.classList.toggle('observing',on);
-    this.watchButton.setAttribute('aria-pressed',String(on));
-    const title=on?'退出观察':'安静观察';
-    this.watchButton.setAttribute('aria-label',title);
-    this.watchButton.title=title;
-    this.watchButton.querySelector('span').textContent=on?'退出观察':'观察';
     if(!on)this.setCinema(false);
   }
   setCinema(on,keepShot=false){
-    if(on&&!this.observing)return;
-    if(on){const id=this.navigator?.guest;this.recenter();if(id)this.navigator.guest=id;}
-    else if(this.cinema&&keepShot)this.world.pin();
+    if(on){
+      if(!this.cinema)this.navigator?.saveFilm();
+      const id=this.navigator?.guest;this.recenter();if(id)this.navigator.guest=id;
+    }else if(this.cinema){
+      if(keepShot)this.world.pin();
+      else this.navigator?.restoreFilm();
+    }
     this.cinema=on;
-    this.cineButton?.setAttribute('aria-pressed',String(on));
   }
   shedRoom(delay){
     if(!this.world.room||this.unload&&this.unloadBy<=Date.now()+delay)return;
@@ -203,8 +207,8 @@ export class House {
     this.navigator?.mode(on);
     this.ui.home=on?this:null;
     this.root.classList.toggle('little-world',on);
-    this.pouch.innerHTML=gardenIcon(on?'plots':'bag')+'<span>'+(on?'花圃':'背包')+'</span>';
-    this.pouch.setAttribute('aria-label',on?'花圃与制作':'背包');
+    this.pouch.innerHTML=gardenIcon(on?'plots':'bag')+'<span>'+(on?'小农场':'背包')+'</span>';
+    this.pouch.setAttribute('aria-label',on?'小农场':'背包');
     this.nextPlants=0;
     document.body.classList.toggle('in-world',on);
     this.root.querySelector('#worldMode span').textContent=on?this.api.desktop?'回到桌面':'回小窝':'小小世界';
@@ -226,7 +230,7 @@ export class House {
     return this.enabled&&!c.docked&&!c.paused&&!c.floating;
   }
   get active(){return !!(this.navigator?.openPanel||this.navigator?.lapsing||this.lenses?.driving||this.lenses?.capture||this.riverside?.active||this.book.open||this.game.active||this.tools.open||this.tools.tray||this.company?.busy||
-    this.inRoom&&(this.walk.moving||this.supper?.busy));}
+    this.inRoom&&(this.walk.moving||this.supper?.busy||this.guests?.current));}
   get visible(){return this.world.group.visible;}
   get redirectable(){
     return !this.navigator?.openPanel&&!this.navigator?.lapsing&&!this.lenses?.immersive&&!this.riverside?.active&&!this.book.open&&!this.tools.open&&!this.game.active&&!this.tools.tray&&!this.company?.menu.visible;
@@ -304,11 +308,12 @@ export class House {
       story:this.life.story?.id,sound:this.life.sound});
   }
   recenter(){
+    this.navigator?.atlas?.close();
     this.focus=false;this.setCinema(false);this.world.floorChoice=null;this.world.reset();
     this.navigator?.follow();
   }
   pan(dx,dy){
-    if(!this.visible||this.tools.open)return;
+    if(!this.visible||this.tools.open||this.navigator?.atlas?.wide)return;
     // Looking around never changes when a companion decides to go exploring.
     if(this.cinema)this.setCinema(false,true);
     const ok=this.world.pan(dx,dy);
@@ -319,12 +324,13 @@ export class House {
     return ok;
   }
   back(){
-    if(this.navigator?.back()||this.lenses?.exit()||this.riverside?.back())return true;
+    if(this.navigator?.cancelRest?.()||this.lenses?.exit()||this.riverside?.back())return true;
     if(this.photo?.close())return true;
     if(this.company?.menu.visible){this.company.menu.close();return true;}
     if(this.observing){this.observe(false);return true;}
     if(this.game.active){this.finish();return true;}
-    if(this.book.back()||this.tools.back())return true;
+    if(this.book.back()||this.tools.back()||this.navigator?.back())return true;
+    if(this.cinema){this.setCinema(false);return true;}
     if(this.focus||this.world.free||this.navigator?.guest||this.world.offset.lengthSq()>.001){this.recenter();return true;}
     return false;
   }
@@ -338,6 +344,8 @@ export class House {
     }
   }
   interrupt(){
+    this.guests?.clear();
+    this.navigator?.cancelRest?.();
     this.company?.finish();
     this.calls.cancel?.();
     this.supper?.stop();
@@ -354,14 +362,20 @@ export class House {
     return this.inRoom&&this.ui.ready()&&this.ui.stage()&&!this.riverside?.active&&!this.book.open&&!this.tools.open&&!this.game.active;
   }
   floorTap(x,y){
+    if(this.navigator?.justWoke){this.navigator.justWoke=false;return;}
     if(this.photo?.active)return;
+    if(this.navigator?.atlas?.wide)return;
+    if(this.cinema){this.setCinema(false);return;}
     const picked=this.navigator?.pick(x,y);
     if(picked){this.navigator.focus(picked);return;}
     if(this.observing){this.navigator?.showObserve();return;}
     if(!this.visible||(this.active&&!this.redirectable)||!this.ui.free())return;
+    this.navigator?.cancelRest?.();
     if(this.world.openRoof?.(x,y))return;
     if(this.riverside?.tap(x,y))return;
-    if(this.life.shoo(x,y)||this.wildlife?.tap(x,y))return;
+    if(this.life.shoo(x,y)||this.guests?.tap(x,y)||this.wildlife?.tap(x,y))return;
+    const opening=this.world.windowAt?.(x,y);
+    if(opening){this.fixtures.toggleWindow(opening.window,opening.deck);return;}
     this.ui.releaseRest?.();
     if(this.retrieve?.pick(x,y))return;
     const patch=this.world.plotAt(x,y);
@@ -372,10 +386,16 @@ export class House {
     }
     const toy=this.world.traces?.toyAt(x,y);
     const obj=(toy&&this.layout.items.find(f=>f.id===toy))||this.world.pick(x,y,!!this.ui.snapshot().config.capabilities?.touch);
+    if(obj?.type==='basket'){this.navigator?.open('toys',obj);return;}
     const game={fetchDisc:'disc',fetchBird:'bird',fetchBall:'ball'}[obj?.type];
     if(game){
       if(!this.retrieve?.open(game,obj))this.ui.toast('这会儿先休息一下吧');
       return;
+    }
+    if(obj?.type==='aquarium'&&this.riverside?.inspect(obj))return;
+    if(obj?.type==='clock'){this.navigator?.tip(this.navigator.time(),3200);return;}
+    if(beds.has(obj?.type)&&!this.ui.snapshot().config.experience.realTime){
+      this.navigator?.open('rest',obj);return;
     }
     if(obj&&this.supper?.tap(obj))return;
     if(obj?.type==='birdBowl'||obj?.type==='hearth'){
@@ -408,6 +428,9 @@ export class House {
     const near=!!item&&(call.kind==='near'||!use||s.sick||s.stats.energy<16||this.company?.supports?.includes(item.id)||
       ['perch','high','climb','ball'].includes(use)&&s.stats.energy<29);
     let target=item?null:reachable(walk.space,walk.ground||walk.at,call.goal);
+    if(item&&this.company?.supports?.includes(item.id)&&!call.occupied){
+      call.occupied=true;this.ui.toast('有伙伴在这里休息');
+    }
     if(!item&&!target)return false;
     const route=this.company?.callRoute?.(item,target);
     if(!item&&route)target=route.at(-1)||walk.ground||walk.at;
@@ -442,6 +465,9 @@ export class House {
     },false,{...options,external:true});
     if(ok&&options.carry)this.walk.carryHome();
     return ok;
+  }
+  visitFriend(breed,callback,cancel){
+    return this.available()&&!!this.company?.meetFriend(breed,callback,cancel);
   }
   visit(id,callback){
     const item=this.layout.items.find(f=>f.id===id);
@@ -778,24 +804,27 @@ export class House {
       this.pouch.classList.toggle('harvest',plots.some(p=>p.ready));
     }
     this.riverside?.update(this.dt,weather);
+    if(this.riverside?.tankView)return;
     this.navigator?.tick(weather);
     this.world.update(camera,this.actor,this.walk,this.dt,{
       lenses:this.lenses?.immersive?this.lenses:null,subject:this.navigator?.subject,lapse:!!this.navigator?.lapsing,
-      aimThrow:this.game?.sling?.shot||this.retrieve?.sling?.shot,
+      aimThrow:this.game?.sling?.shot||this.retrieve?.sling?.shot||this.retrieve?.stationShot,
       angling:this.riverside?.shot,otherHome:this.api.otherHome?.(),solidView:!!this.lenses?.immersive,
       edit:this.tools.open,playing:this.game.group?.position,focus:this.tools.open?this.tools.zone:this.focus,
-      tend:this.book.open&&this.book.tab==='plots'?this.book:null,care:this.book.open&&this.book.tab==='care'?this.book:null,
-      weather,quality:this.ui.snapshot().simple?'battery':c.experience.worldQuality||c.experience.quality,
+      tend:this.book.open&&this.book.tab==='plots'?this.book:null,care:this.book.open&&(this.book.tab==='care'||this.book.preview)?this.book:null,
+      weather,quality:c.experience.worldQuality||c.experience.quality,conserve:!!this.ui.snapshot().simple,
       supports:[this.game.group&&this.game.ball?.item?.id,this.walk.perch?.id,
         this.walk.sequence[0]?.support?.id,this.trip?.item,this.supper?.meal?.item?.id,
         ...(this.company?.supports||[])].filter(Boolean),
       together:this.company?.together,fetch:this.retrieve?.shot,
       perch:this.walk.sequence[0]?.landed?this.walk.sequence[0].support?.id:this.walk.perch?.id,
-      calling:this.photo?.active?null:this.calls.voice,age:this.age,observing:this.observing,cinema:!!this.cinema,config:c,story:this.life.story
+      calling:this.photo?.active?null:this.calls.voice,age:this.age,observing:this.observing,cinema:!!this.cinema,config:c,story:this.life.story||this.guests?.shot
     });
     if(!this.lenses?.immersive&&!this.navigator?.lapsing)this.fixtures.frame(camera);
     else this.fixtures.hide();
+    this.company?.sign?.frame(camera);
     this.riverside?.frame(camera);
+    this.navigator?.atlas?.frame(camera);
     if(!document.hidden){
       this.feet.sample(this.layout,this.walk,this.actor);
       this.company?.sample?.(this.dt);

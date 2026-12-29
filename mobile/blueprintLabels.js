@@ -1,4 +1,25 @@
 globalThis.QPetLocale?.register(`
+一楼|1F|1階|1층|P1|RDC
+二楼|2F|2階|2층|P2|Étage
+建造|Build|建築|건축|Construir|Construire
+墙|Wall|壁|벽|Pared|Mur
+放这里|Place here|ここに置く|여기 놓기|Colocar aquí|Poser ici
+家具|Furniture|家具一覧|가구|Muebles|Meubles
+安装|Install|取り付け|설치|Instalar|Installer
+拆除|Remove|撤去|철거|Quitar|Retirer
+擦地板|Strip|床を消す|바닥 지우기|Borrar|Effacer
+拖动擦去地材，保留楼板|Drag to remove finishes and keep the floor.|ドラッグで床材だけを消せるよ|드래그해 바닥재만 지워요|Arrastra para quitar solo el revestimiento.|Glisse pour retirer uniquement le revêtement.
+拖动房间，双指或滚轮缩放|Drag to pan. Pinch or scroll to zoom.|ドラッグで移動、ピンチかホイールで拡大縮小|끌어 이동하고 두 손가락이나 휠로 확대해요|Arrastra para mover. Usa dos dedos o la rueda para ampliar.|Glisse pour déplacer. Pince ou utilise la molette pour zoomer.
+点选家具，预览摆放位置|Choose a piece to preview it.|家具を選んで置き場所を確認|가구를 골라 배치를 미리 봐요|Elige un mueble para verlo.|Choisis un meuble pour le prévisualiser.
+请先确认或取消预览|Confirm or cancel the preview.|プレビューを確定またはキャンセル|미리보기를 확정하거나 취소하세요|Confirma o cancela la vista previa.|Confirme ou annule l’aperçu.
+清空室内|Clear interior|室内を空に|실내 비우기|Vaciar interior|Vider l’intérieur
+仅替换猫宅两层室内|Both floors of the cat home only|猫の家の両階のみを変更|고양이 집 두 층만 변경|Solo las dos plantas de la casa felina|Les deux niveaux de la maison du chat uniquement
+仅替换狗宅两层室内|Both floors of the dog home only|犬の家の両階のみを変更|강아지 집 두 층만 변경|Solo las dos plantas de la casa canina|Les deux niveaux de la maison du chien uniquement
+花园、另一栋房、伙伴、收藏和个人进度都会保留|Your garden, other home, pets, collections and progress are kept.|庭、もう一軒の家、仲間、コレクション、進行状況はそのまま|정원, 다른 집, 친구들, 수집품과 진행 상황은 그대로예요|Conservas el jardín, la otra casa, los animales, las colecciones y tu progreso.|Tu gardes le jardin, l’autre maison, les compagnons, les collections et ta progression.
+保存前可撤销|Undo until saved|保存前なら元に戻せます|저장 전까지 되돌릴 수 있어요|Puedes deshacer antes de guardar|Annulable avant l’enregistrement
+虚线内可铺设楼板，搭好楼梯后通行|Lay floor inside the grid. Add stairs for access.|枠内に床を張り、階段をつけると通れるよ|격자에 바닥을 깔고 계단을 놓아 이동해요|Pon suelo en la cuadrícula y escaleras para acceder.|Pose le plancher dans la grille et ajoute un escalier pour y accéder.
+点中要拆的墙段、门窗或楼梯|Choose a wall section, door, window or stairs.|撤去する壁、扉、窓、階段を選択|철거할 벽, 문, 창 또는 계단을 고르세요|Elige una sección de pared, puerta, ventana o escalera.|Sélectionne un mur, une porte, une fenêtre ou l’escalier.
+已收起 {0} 件家具，可撤销|Stored {0} pieces. You can undo.|家具を{0}点収納。取り消せるよ|가구 {0}개를 보관했어요. 되돌릴 수 있어요|Muebles guardados • {0}. Puedes deshacer.|Meubles rangés • {0}. Tu peux annuler.
 小屋图纸|House plans|家の設計図|집 설계도|Planos de casa|Plans de maison
 屋子中央|Center|家の中央|집 중앙|Centro|Centre
 左后区|Back left|左奥|왼쪽 뒤|Fondo izq.|Fond gauche

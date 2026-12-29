@@ -1,6 +1,7 @@
 import { touchdown } from './flight.js';
 import { hold } from './music.js';
-import { TAU, smooth } from './math.js';
+import { smooth } from './math.js';
+import {cooBuffer} from './doveSounds.js';
 
 // The mixer pre-schedules the next breath. Each source has a short overlap
 // with its predecessor, so even a slightly irregular recording can rest.
@@ -105,31 +106,12 @@ export const restful=new Set(['loaf','loaf_paws','sleep','curl','lie','company',
 
 // One small mono buffer per cue. A single source lets the mixer fade the
 // entire call immediately if the bird is startled between syllables.
-export function doveBuffer(ctx, kind) {
+export function doveBuffer(ctx, kind, take=0) {
+  if(kind==='coo')return cooBuffer(ctx,take);
   const rate = 24000;
-  const buffer = ctx.createBuffer(1, rate * (kind === 'coo' ? 1.22 : 1), rate);
+  const buffer = ctx.createBuffer(1, rate, rate);
   const out = buffer.getChannelData(0);
-  if (kind === 'coo') {
-    // Short pickup, full rolling middle coo, softer descending answer.
-    for (const [at, length, hz, dip, strength] of [
-      [0, .235, 433, 19, .69], [.27, .407, 477, 29, 1], [.74, .347, 432, 46, .75]
-    ]) {
-      let phase = 0, breath = 0;
-      const start = Math.round(at * rate);
-      for (let i = 0; i < length * rate; i++) {
-        const t = i / rate, u = t / length;
-        const attack = smooth(0, .03, t);
-        const envelope = attack * smooth(1, .47, u);
-        const roll = Math.sin(TAU * (24 * t - 8 * t * t));
-        breath += .13 * (Math.random() * 2 - 1 - breath);
-        const pitch = hz - 68 * (1 - attack) - dip * u * u + (12 - 8 * u) * roll + 15 * breath;
-        phase += TAU * pitch / rate;
-        const throat = Math.sin(phase) + (.27 - .19 * u) * Math.sin(2 * phase + .6)
-          + .19 * (1 - u) * Math.sin(.5 * phase);
-        out[start + i] = strength * envelope * ((1 + .22 * roll) * throat + .24 * breath);
-      }
-    }
-  } else {
+  {
     // A low rush of air on each downstroke and a lighter feather rustle
     // on the return. The strokes lose both brightness and level in flight.
     const strokes = [1, .76, .58, .35, .16];

@@ -21,7 +21,7 @@ vec4 floorEcho(vec3 p,vec2 distortion,float rough){
   vec2 edge=min(uv,1.-uv);
   weight*=smoothstep(.003,.071,min(edge.x,edge.y));
   if(weight<.001)return vec4(0.);
-  float level=rough*echoInfo.x;
+  float level=max(0.,echoInfo.x+(rough-.5)*3.2);
   #if __VERSION__ >= 300
     vec4 color=textureLod(echoMap,uv,level);
   #else
@@ -53,7 +53,7 @@ void main(){
   float key=.34+.1*n.y+sun*(.24+.33*max(0.,dot(n,l)));
   #ifdef PET
     vec3 pigment=clamp(tint,0.,1.);
-    paint=pigment*pigment*(.61+.62*key);
+    paint=pigment*pigment*(.39+.63*key);
   #else
     paint=color*key;
     if(finish==18.||finish==7.)paint+=vec3(.76,.36,.11);
@@ -137,6 +137,9 @@ export class FloorMirror{
     this.animal=mat(true);
     this.oldDirection=new T.Quaternion();
     this.last=-Infinity;
+    this.bounds=new T.Box3();
+    this.frustum=new T.Frustum();
+    this.viewProjection=new T.Matrix4();
   }
   forget(root,rows){
     for(const row of rows){
@@ -182,6 +185,25 @@ export class FloorMirror{
     this.scene.add(this.stage);
     this.generation=generation;
   }
+  // The clipped room yields only three possible reflective rectangles.
+  // Frustum checks stay in house metres, independent of pet pose or size.
+  visible(view,plane){
+    const {camera,eye}=view;
+    const proj=this.viewProjection.copy(camera.matrixWorldInverse);
+    const e=proj.elements;
+    e[12]=-(e[0]*eye.x+e[4]*eye.y+e[8]*eye.z);
+    e[13]=-(e[1]*eye.x+e[5]*eye.y+e[9]*eye.z);
+    e[14]=-(e[2]*eye.x+e[6]*eye.y+e[10]*eye.z);
+    this.frustum.setFromProjectionMatrix(proj.premultiply(camera.projectionMatrix));
+    const overlaps=(w,z1,z2)=>{
+      this.bounds.min.set(-w,plane-.1,z1);
+      this.bounds.max.set(w,plane+.1,z2);
+      return this.frustum.intersectsBox(this.bounds);
+    };
+    return overlaps(8.42,-7.62,3.65)||!plane&&(
+      this.u.fall.value.z>.005&&overlaps(8.55,3.55,21.53)||
+      !!view.riverBanks&&overlaps(10.3,21.35,25.91));
+  }
   capture(renderer,view,casters,generation){
     const u=this.u,level=u.quality.value,source=view.camera,info=u.echoInfo.value;
     const {x,y,z}=view.eye;
@@ -189,10 +211,22 @@ export class FloorMirror{
     const upper=view.wasSolid?inside:view.deck===1&&view.aim.z<3.6;
     const plane=upper&&view.room.loft&&y>3.04?3:0;
     const range=view.wasSolid?Math.max(y,0):view.range;
-    const factor=(1-smooth(19,46,range))*smooth(.018,.12,y-plane);
-    info.w=view.placing||!level?0:factor;
+    const economical=view.conserve;
+    const wanted=level||economical;
+    const eligible=wanted&&!view.placing&&range<46&&this.visible(view,plane);
+    const delta=view.t-this.previousTime;
+    this.previousTime=view.t;
+    const goal=!eligible?0:economical?.85:1;
+    if(!Number.isFinite(delta)||delta<0||delta>1)this.weight=goal;
+    else this.weight+=Math.max(-delta*3.2,Math.min(delta*3.2,goal-this.weight));
+    const factor=(1-smooth(19,46,range))*smooth(.018,.12,y-plane)*this.weight;
+    info.w=factor;
+    if(!eligible){
+      if(this.weight<=0){this.last=-Infinity;if(!wanted&&this.rt)this.free();}
+      return;
+    }
     if(info.w<.001){this.last=-Infinity;return;}
-    const size=level===3?512:level===2?384:256;
+    const size=economical?160:level===3?512:level===2?384:256;
     const width=Math.round(Math.min(1,source.aspect)*size);
     const height=Math.round(Math.min(1,1/source.aspect)*size);
     if(!width||!height){info.w=0;return;}
@@ -200,10 +234,10 @@ export class FloorMirror{
     const rebuilt=generation!==this.generation;
     // Allow camera movement to request an early refresh. Re-project from
     // the previous capture while walking to keep the regular pass light.
-    const hz=level===3?32:level===2?24:16;
+    const hz=(economical?9:level===3?32:level===2?24:16)*(range>14?.54:1);
     const age=view.t-this.last;
     if(!refit&&!rebuilt&&this.ground.value===plane&&age>=0&&age<1/hz&&
-       Math.abs(source.quaternion.dot(this.oldDirection))>.99935)return;
+       Math.abs(source.quaternion.dot(this.oldDirection))>(economical?.996:.99935))return;
     if(rebuilt)this.build(casters,generation);
     if(!this.rt){
       this.rt=new T.WebGLRenderTarget(width,height,{
@@ -221,7 +255,7 @@ export class FloorMirror{
       renderer.setRenderTarget(this.rt);renderer.render(this.scene,cam);
       u.echoMap.value=this.rt.texture;
       u.echoView.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-      info.set(Math.log2(size/39),1/size,plane,factor);
+      info.set(Math.log2(size/159),1/size,plane,factor);
       this.oldDirection.copy(source.quaternion);
       this.last=view.t;
     }finally{
@@ -234,6 +268,7 @@ export class FloorMirror{
     this.rt?.dispose();this.rt=null;
     this.stage?.removeFromParent();this.stage=null;
     this.generation=null;this.last=-Infinity;
+    this.previousTime=null;this.weight=0;
     for(const [root,rows] of this.pets)this.forget(root,rows);
   }
   dispose(){this.free();this.scenery.dispose();this.animal.dispose();}

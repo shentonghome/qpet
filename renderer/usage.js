@@ -1,3 +1,4 @@
+import {identifyProvider,nativeCapacity} from './settingsProviders.js';
 const t=s=>window.qpetI18n.t(s);
 const phrase=(key,...args)=>window.qpetI18n.format(key,...args);
 let language,fmt,percent;
@@ -16,7 +17,7 @@ const node=(tag,content,cls='')=>{
 const value=(row,key)=>!row.known[key]?t('服务商未返回'):(row.known[key]===row.requests?'':'≥ ')+fmt.format(row[key]);
 const ratio=(v,base)=>base>0?percent.format(v/base):t('服务商未返回');
 const requests=n=>n===1?t('1 次请求'):phrase('{0} 次请求',fmt.format(n));
-const labels={test:'测试连接',chat:'对话',compact:'记忆整理',awake:'自主陪伴',sleep:'浅睡',wake:'唤醒',reminder:'关心'};
+const labels={test:'测试连接',chat:'对话',compact:'记忆整理',awake:'自主陪伴',sleep:'睡眠整理',wake:'唤醒',reminder:'关心'};
 function meter(label,text,n){
   const row=node('div',undefined,'meter');
   row.append(node('span',label),node('b',text));
@@ -81,7 +82,7 @@ function history(w,previous){
   pane.append(heading,graph,slider,readout);
   return pane;
 }
-export function setupUsage(api,watchPanel){
+export function setupUsage(api,watchPanel,current=()=>null){
   if(!api.usage)return;
   const root=document.querySelector('#usage');
   const panel=document.querySelector('#brain');
@@ -115,7 +116,15 @@ export function setupUsage(api,watchPanel){
     const l=report.latest;
     const fraction=l?.input!=null&&l.limit?l.input/l.limit:null;
     const text=fraction===null?'服务商未返回':fmt.format(l.input)+' / '+fmt.format(l.limit)+' · '+ratio(l.input,l.limit);
-    root.append(meter('最近一次上下文',text,fraction),
+    const llm=current();
+    const cap=llm&&nativeCapacity(identifyProvider(llm,false),llm.model);
+    if(llm?.model){
+      const summary=node('div',undefined,'hint'),name=node('span',llm.model);
+      name.translate=false;
+      summary.append(name,' · ',node('span','模型容量'),' ',cap||t('未确认'));
+      root.append(summary);
+    }
+    root.append(meter('本次输入 / 本地上限',text,fraction),
       meter('输入缓存命中率',ratio(w.cached,w.base),w.base?w.cached/w.base:null));
     const desc=node('details');
     desc.open=!!open;
@@ -128,7 +137,11 @@ export function setupUsage(api,watchPanel){
       source.append(model,' · ',node('span',labels[g.kind]||g.kind));
       const tokens=value(g,'total');
       const amount=!g.known.total?tokens:tokens==='1'?phrase('1 Token'):phrase('{0} Token',tokens);
-      line.append(source,node('span',requests(g.requests)+' · '+amount));
+      const missing=g.requests-g.known.cached;
+      const amountNode=node('span',requests(g.requests)+' · '+amount);
+      const coverage=missing?' · '+phrase('缺少缓存数据 {0} 次',fmt.format(missing)):'';
+      amountNode.append(document.createElement('br'),node('small',t('输入缓存命中率')+' '+ratio(g.cached,g.base)+coverage));
+      line.append(source,amountNode);
       desc.append(line);
     }
     root.append(desc);

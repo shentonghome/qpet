@@ -1,0 +1,68 @@
+#petAlbum{
+  margin:14px 0 18px;padding:14px;border-radius:17px;color:#614531;border:1px solid #dabf95;
+  background:var(--fibers),linear-gradient(165deg,#fff9e7,#f4e5c9);
+  box-shadow:inset 0 0 0 3px #fffcf16e,0 3px 0 #d6b5844a;overflow-wrap:anywhere;
+  container-type:inline-size;
+}
+#petAlbum .albumHeading{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+#petAlbum h3{margin:0;color:#68452f;font-size:16px;text-align:left}
+#petAlbum .albumCount{display:inline-flex;align-items:center;font-size:12px;font-weight:650;gap:4px;color:#974b3b}
+#petAlbum .albumCount svg{width:23px;height:23px;transform:rotate(-12deg)}
+#petAlbum .albumBadges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+#petAlbum .albumMedal{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;font-size:13px;line-height:1.4}
+#petAlbum small{color:#735442;font-size:11px;display:block;line-height:1.4}
+#petAlbum .albumMedal small{margin-top:auto}
+#petAlbum .albumMedal svg{
+  width:48px;height:48px;margin-bottom:3px;box-sizing:border-box;border-radius:50%;
+  border:2px solid #c59453;outline:1px dashed #fffbde;outline-offset:-5px;
+  background:linear-gradient(135deg,#ffe4ad,#ffefbf 55%,#efc088);
+  box-shadow:0 2px #b07b445e,0 4px 6px #975b3221;
+}
+#petAlbum .albumFuture svg{filter:grayscale(.9);opacity:.46;box-shadow:none;border-style:dashed}
+#petAlbum .albumFuture{color:#826952}
+#petAlbum .albumPaper{
+  display:flex;align-items:center;gap:10px;padding:13px 14px;border-radius:9px;
+  background:var(--fibers),#fffdfa;border:1px solid #d5b68e;box-shadow:0 2px 2px #9d622121;
+}
+#petAlbum .albumPaper svg{width:56px;height:56px;flex:none;transform:rotate(-8deg);filter:drop-shadow(1px 3px 0 #a67a4828)}
+#petAlbum .albumNote{min-width:0;flex:1;font-size:14px;line-height:1.65}
+#petAlbum .albumNote p{font-size:14px;line-height:1.65;margin:6px 0 0;color:#614530}
+#petAlbum .albumActions{display:flex;align-items:center;gap:6px;margin:10px 0 7px;flex-wrap:wrap}
+#petAlbum .albumActions span{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#petAlbum .albumActions button{
+  min-height:42px;min-width:42px;border-radius:13px;color:#7b432f;box-shadow:none;padding:3px 7px;
+  border:1px solid #dabb92;background:#fff9e9;font-size:23px;line-height:1.2;
+}
+#petAlbum .albumActions button:disabled{opacity:.42}
+#petAlbum .albumActions .albumKeep{margin-left:auto;padding:7px 11px;font-size:13px;font-weight:700}
+#petAlbum .albumKeep[aria-pressed=true]{background:#fce8b2;border-color:#b98041}
+#petAlbum .albumHint{font-size:12px;line-height:1.5;margin:7px 0 0;color:#755743}
+@container (width < 320px){
+  #petAlbum .albumPaper{gap:6px;padding:10px}
+  #petAlbum .albumPaper svg{width:40px;height:40px}
+  #petAlbum .albumMedal{font-size:12px}
+  #petAlbum .albumBadges{gap:5px}
+  #petAlbum .albumActions{gap:4px}
+}
+@container (width < 245px){
+  #petAlbum .albumBadges{grid-template-columns:1fr;gap:8px}
+  #petAlbum .albumMedal{display:grid;text-align:left;grid-template-columns:46px auto}
+  #petAlbum .albumMedal svg{grid-row:1/3;width:40px;height:40px}
+  #petAlbum .albumActions .albumKeep{width:100%;margin-top:4px}
+}
+@media (orientation:landscape) and (max-height:510px) and (min-width:620px){
+  #petAlbum:not([hidden]){
+    display:grid;grid-template-columns:minmax(0,40%) minmax(0,1fr);
+    gap:6px 16px;align-items:center;padding:11px 14px;
+  }
+  #petAlbum .albumHeading{grid-column:1;grid-row:1;gap:2px}
+  #petAlbum .albumBadges{grid-column:1;grid-row:2/4;margin:0}
+  #petAlbum .albumPaper{grid-column:2;grid-row:1/3;padding:7px 10px}
+  #petAlbum .albumActions{grid-column:2;grid-row:3;margin:0}
+  #petAlbum .albumHint{grid-column:1/-1;grid-row:4;margin:0}
+  #petAlbum .albumMedal svg{width:38px;height:38px}
+  #petAlbum .albumMedal{font-size:12px}
+  #petAlbum .albumPaper svg{width:40px;height:40px}
+  #petAlbum .albumNote p{margin-top:3px;line-height:1.45}
+  #petAlbum:not(:has(.albumPaper)) .albumHint{grid-column:2;grid-row:1/4}
+}

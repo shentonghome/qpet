@@ -2,6 +2,7 @@ import {icon} from '../renderer/icons.js';
 import {welcomeTint} from '../renderer/atmosphere.js';
 import {House} from './house.js';
 import {Wildlife} from './wildlife.js';
+import {WorldGuests} from './worldGuests.js';
 import {Retrieve} from './retrieve.js';
 import {Lenses} from './lenses.js';
 import {WorldNav} from './worldNav.js';
@@ -70,14 +71,12 @@ export function attachRoom(api, state, ui) {
     </div>
     <div class="room-rail">
       <button type="button" id="worldMode">${charm('home')}<span>小小世界</span></button>
-      <button type="button" id="places" aria-label="房间与花园">${charm('home')}<span>暖炉客厅</span><i></i></button>
+      <button type="button" id="places" aria-label="布置">${charm('brush')}<span>布置</span><i></i></button>
       <button type="button" id="roomFriends" aria-label="约朋友来玩" title="约朋友来玩">${icon('friends')}</button>
-      <button type="button" id="cineMode" aria-label="电影模式" title="电影模式" aria-pressed="false">${glyph('clapperboard')}</button>
-      <button type="button" id="watchWorld" title="安静观察" aria-label="安静观察" aria-pressed="false">${charm('watch')}<span>观察</span></button>
     </div>
     <div class="room-lenses">
       <button type="button" id="findPet" aria-label="找回伙伴" title="找回伙伴">${glyph('crosshair')}</button>
-      <button type="button" id="overview" aria-label="俯瞰房间" title="俯瞰房间">${charm('view')}</button>
+      <button type="button" id="overview" aria-label="看整座家" title="看整座家">${charm('view')}</button>
     </div>
     <div class="room-games">
       <button type="button" id="furnish" aria-label="布置">${charm('brush')}<span>布置</span></button>
@@ -92,10 +91,10 @@ export function attachRoom(api, state, ui) {
     </nav>
     <div id="floatTouch"></div>
     <div class="float-controls" role="group" aria-label="悬浮小窗">
-      <button type="button" id="floatResize">放大</button>
-      <button type="button" id="floatChat">聊天</button>
-      <button type="button" id="floatBack">回小窝</button>
-      <button type="button" id="floatClose">关闭悬浮</button>
+      <button type="button" id="floatResize">${glyph('zoom-in')}${glyph('zoom-out')}<span>放大</span></button>
+      <button type="button" id="floatChat">${charm('chat')}<span>聊天</span></button>
+      <button type="button" id="floatBack">${charm('home')}<span>回小窝</span></button>
+      <button type="button" id="floatClose">${icon('close')}<span>关闭悬浮</span></button>
     </div>`;
   document.body.append(room);
   const $ = s => room.querySelector(s);
@@ -169,8 +168,22 @@ export function attachRoom(api, state, ui) {
   let drag, timeout;
   function dismiss() {
     clearTimeout(timeout);
+    if(!controls.classList.contains('open'))return;
     controls.classList.remove('open');
+    api.floatMenu?.(false);
   }
+  api.onDismissFloatMenu?.(dismiss);
+  controls.addEventListener('pointerdown',e=>{
+    if(!e.target.closest('button')){e.preventDefault();dismiss();}
+  });
+  function cancelGrip(){
+    clearTimeout(drag?.press);
+    if(drag?.moving){ui.carryMotion(null);api.dragEnd(true);}
+    drag=null;
+    dismiss();
+  }
+  window.addEventListener('resize',cancelGrip);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGrip();});
   for (const [id,action] of [['Chat',api.compose],['Back',api.returnToApp],['Close',api.closeFloat],['Resize',api.resizeFloat]]) {
     $('#float'+id).onclick=()=>{ dismiss(); action(); };
   }
@@ -179,7 +192,8 @@ export function attachRoom(api, state, ui) {
     const sizeLabel=c.floatLarge?'缩小':'放大';
     if($('#floatResize').dataset.label!==sizeLabel){
       $('#floatResize').dataset.label=sizeLabel;
-      $('#floatResize').textContent=sizeLabel;
+      $('#floatResize span').textContent=sizeLabel;
+      $('#floatResize').classList.toggle('large',!!c.floatLarge);
     }
     if (!c.floating || c.paused || c.docked) {
       clearTimeout(drag?.press);
@@ -195,12 +209,14 @@ export function attachRoom(api, state, ui) {
   },{passive:false});
   grip.onpointerdown = e => {
     if (drag || !e.isPrimary) return;
-    if (controls.classList.contains('open')) return dismiss();
+    if (controls.classList.contains('open')) {e.preventDefault();return dismiss();}
     drag = {id:e.pointerId,x:e.screenX,y:e.screenY,localX:e.clientX,localY:e.clientY};
+    drag.contact=ui.floatContact(e.clientX,e.clientY);
     grip.setPointerCapture(e.pointerId);
     drag.press = setTimeout(()=>{
       drag.held=true;
       controls.classList.add('open');
+      api.floatMenu?.(true);
       timeout=setTimeout(dismiss,5200);
     },520);
   };
@@ -215,7 +231,7 @@ export function attachRoom(api, state, ui) {
       dx=e.clientX-drag.localX;dy=e.clientY-drag.localY;
     }
     if (!drag.moving) {
-      if (Math.hypot(dx,dy)<6) return;
+      if (Math.hypot(dx,dy)<8) return;
       clearTimeout(drag.press);
       drag.moving=true;
       drag.dx=drag.dy=0;
@@ -235,7 +251,7 @@ export function attachRoom(api, state, ui) {
       if((drag.screenMoved||dx||dy)&&Math.hypot(dx-drag.dx,dy-drag.dy)>.25)api.dragMove(dx,dy);
     }
     if(e.type==='pointerup'&&!drag.held&&!drag.moving&&
-        Math.hypot(e.clientX-drag.localX,e.clientY-drag.localY)>=6){
+        Math.hypot(e.clientX-drag.localX,e.clientY-drag.localY)>=8){
       // A quick flick can be coalesced down to just down/up.
       const dx=e.clientX-drag.localX,dy=e.clientY-drag.localY;
       api.dragStart(drag.localX);
@@ -248,13 +264,7 @@ export function attachRoom(api, state, ui) {
       api.dragEnd(e.type!=='pointerup');
     }
     else if (!drag.held && e.type==='pointerup') {
-      // A tiny window is a single hit target. Never use a previously armed
-      // care tool here, and do not wake a sleeping pet on accidental taps.
-      const {sleeping,pendingOffer}=ui.snapshot().state;
-      if(!sleeping){
-        const highFive=pendingOffer?.kind==='offer_paw'&&pendingOffer.until>Date.now();
-        api.interact('pet',highFive?'offered':'head');
-      }
+      ui.floatTap(drag.contact);
     }
     drag=null;
   };
@@ -296,6 +306,7 @@ export function attachRoom(api, state, ui) {
   house.photo=new CameraMode(house,ui);
   house.retrieve=new Retrieve(house,ui);
   house.wildlife=new Wildlife(house,ui);
+  house.guests=new WorldGuests(house);
   let lastEvent=null;
   // Both the native and the touch planner read this same momentary view.
   // Return catalogue IDs and relative proximity, never guest saves/positions.
@@ -314,6 +325,7 @@ export function attachRoom(api, state, ui) {
       action:lastEvent&&Date.now()<lastEvent.until?lastEvent.value:null};
   };
   house.events=(kind,detail)=>{
+    if(kind==='suspend'||kind==='call')house.guests.clear();
     if(kind==='suspend'||kind==='resume')lastEvent=null;
     else if(['call','depart','arrive','cancel','story','storyEnd','visitor','fetch'].includes(kind))
       lastEvent={value:{kind,item:detail?.item,subject:detail?.id},until:Date.now()+48000};
@@ -322,7 +334,7 @@ export function attachRoom(api, state, ui) {
     const note=kind==='arrive'&&detail.source==='call'?'called':
       kind==='call'&&house.retrieve?.active&&!house.retrieve.guest&&house.retrieve.phase==='chase'?'interrupted':
       kind==='storyEnd'&&detail.story==='sill'&&Number.isFinite(house.wildlife?.sillStart)&&
-        (detail.shoo||house.age-house.wildlife.sillStart>=2.14)?'sill':null;
+        (detail.shoo||(detail.seen??house.age-house.wildlife.sillStart>=2.14))?'sill':null;
     if(note&&house.inRoom&&detail.breed===ui.snapshot().state.pet.breed&&!ui.snapshot().weather?.preview)
       void api.homeChange({op:'daybook',kind:detail.kind,breed:detail.breed,id:note});
     house.retrieve?.event(kind,detail);

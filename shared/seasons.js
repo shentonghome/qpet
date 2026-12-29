@@ -117,12 +117,7 @@ function checkpoint(saved,now=Date.now(),legacy=false){
   return {at:now,phase:fastDay*9/24,season:0};
 }
 function skipHours(value,clock){
-  if(clock.realTime)return 0;
-  if([2,4,8,12].includes(value))return value;
-  if(value!=='dawn'&&value!=='dusk')return 0;
-  const to=(value==='dawn'?[6,5,6.3,7]:[18.5,19.7,18,17.2])[clock.index];
-  const amount=mod(to-clock.hour,24);
-  return amount<1/60?amount+24:amount;
+  return !clock.realTime&&value===6?6:0;
 }
 function changeTime(config,value,now=Date.now()){
   const current=checkpoint(config.worldClock,now);
@@ -218,7 +213,8 @@ function scene(config,home,preview,now=Date.now()){
   const {hour:clockHour,month,day,year,season,date,realTime}=clock;
   return {...sky,seasonDay:clock.seasonDay,hour:clockHour,month,day,year,season,date,realTime,realWeather:!!v&&!sky.preview,
     ground:{snow,shade,roof,wet,drip},
-    fireLit:home?.fireLit!==false,windowOpen:home?.windowOpen===true};
+    fireLit:home?.fireLit!==false,windowOpen:home?.windowOpen===true,
+    ...(home?.windowStates?{windowStates:home.windowStates}:{})};
 }
 return {clean,profile,zone,observe,advance,scene,calendar,presets,checkpoint,skipHours,changeTime,fastDay};
 });

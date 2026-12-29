@@ -163,6 +163,29 @@ public final class ModelGatewayTest {
         assertTrue(client.call(req.toString()).getBoolean("ok"));
     }
 
+    @Test public void falseThinkingFlagSurvivesAndOnlyUnsupportedOptionRetries() throws Exception {
+        int[] count={0};
+        JSONObject patch=settings();
+        patch.getJSONObject("llm").put("baseUrl","https://api.siliconflow.cn/v1").put("model","Qwen/Qwen3-8B");
+        ModelGateway client=new ModelGateway(app,vault,(dest,key,data)->{
+            assertEquals("https://api.siliconflow.cn/v1/chat/completions",dest.toString());
+            JSONObject out=new JSONObject(new String(data,StandardCharsets.UTF_8));
+            assertEquals("Qwen/Qwen3-8B",out.getString("model"));
+            if(count[0]++==0){
+                assertFalse(out.getBoolean("enable_thinking"));
+                String message="{\"error\":{\"message\":\"unsupported parameter enable_thinking\"}}";
+                String field=ModelGateway.rejectedOption(new ByteArrayInputStream(message.getBytes(StandardCharsets.UTF_8)));
+                return new JSONObject().put("http",400).put("unsupported",field);
+            }
+            assertFalse(out.has("enable_thinking"));
+            return new JSONObject("{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}");
+        });
+        client.configure(patch.toString());
+        assertTrue(client.call(new JSONObject(TEST).put("options",new JSONObject()
+                .put("enable_thinking",false)).toString()).getBoolean("ok"));
+        assertEquals(2,count[0]);
+    }
+
     @Test public void unsupportedEffortRetriesOnceButAuthNeverRetries() throws Exception {
         String message="{\"error\":{\"code\":\"unsupported_parameter\",\"param\":\"reasoning_effort\",\"message\":\"private\"}}";
         String unsupported=ModelGateway.rejectedOption(new ByteArrayInputStream(message.getBytes(StandardCharsets.UTF_8)));

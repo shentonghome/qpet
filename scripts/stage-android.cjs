@@ -41,6 +41,8 @@ function stage(fixture=false) {
   subtree('mobile',/\.(js|css|webp|png)$/);
   const shared=['locale','commonLabels','platform','catalog','traces','homeHabits','scroll','blueprint','habitat','angling','garden','companionship','calendar','availability','petCore','dialogue','interaction','memory','reminders','climate','keeper','testHome','agency','usage','resonance','seasons','sceneMind','modelLink','releaseNotice','homes','localSession','archive','visits'];
   for (const name of shared) copy('shared/'+name+'.js');
+  copy('shared/providerPages.js');
+  put(path.join(web,'assets/providerPages.json'),JSON.stringify(require('../shared/providerPages')));
   copy(three);
   copy('assets/release-public.pem');
   copy('assets/admin-verifier.json');
@@ -49,7 +51,7 @@ function stage(fixture=false) {
   copy('node_modules/three/LICENSE','node_modules/three/LICENSE.txt');
   for (const page of ['welcome','index','settings']) {
     const rel='renderer/'+page+'.html';
-    const deps = page==='settings'?['locale','commonLabels','platform','calendar','resonance']:shared;
+    const deps = page==='settings'?['locale','commonLabels','platform','calendar','resonance','providerPages']:shared;
     // One game canvas moves between a 43dp tab, the overlay and the room.
     // Keep one CSS pixel per dp when Chromium changes its visual viewport.
     const scale = page==='index' ? ', minimum-scale=1, maximum-scale=1' : '';

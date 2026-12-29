@@ -3,7 +3,6 @@
 const H=globalThis.QPetHabitat||globalThis.window.QPetHabitat,B=H.blueprint;
 export const stains=['#ded8c9','#f3c58d','#bb8060','#d8e7e9','#acd5c8','#bfc3bd','#eab57b'];
 const slat=['#c9bfa8','#d0985b','#844d39','#8bb5bf','#6ba997','#959996','#cc9152'];
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const width=17.6,height=12;
 function line(c,a,b,color,w){
   c.beginPath();c.strokeStyle=color;c.lineWidth=w;c.moveTo(a.x,a.z);c.lineTo(b.x,b.z);c.stroke();
@@ -97,7 +96,7 @@ function walls(c,plan,deck){
   c.strokeStyle='#427268';c.lineWidth=.089;c.beginPath();c.moveTo(0,1.63);c.lineTo(0,-1.65);c.lineTo(-.28,-1.28);c.moveTo(0,-1.65);c.lineTo(.28,-1.28);c.stroke();
   c.restore();
 }
-function trails(c,report,deck){
+export function trails(c,report,deck){
   if(!report)return;
   const segments=new Set();
   for(const route of report.paths)for(let i=1;i<route.points.length;i++){
@@ -116,85 +115,46 @@ function trails(c,report,deck){
     line(c,{x:goal.x-.13,z:goal.z+.13},{x:goal.x+.13,z:goal.z-.13},'#fff',.075);
   }
 }
+// The floor atlas is shared by the move-in sample and the cutaway overlay.
+export function guide(c,plan,deck,preview,report){
+  const pending=deck&&!plan.stairs;
+  const w=B.right-B.left,d=B.front-B.back;
+  c.save();
+  c.translate(B.left,B.back);
+  if(pending){c.fillStyle='#c4f6ee50';c.fillRect(0,0,w,d);}
+  c.lineWidth=.022;c.strokeStyle=pending?'#ffffffa6':'#703e2966';
+  c.beginPath();
+  for(let i=0;i<=B.width;i++){const x=i*B.pitch;c.moveTo(x,0);c.lineTo(x,d);}
+  for(let i=0;i<=B.depth;i++){const z=i*B.pitch;c.moveTo(0,z);c.lineTo(w,z);}
+  c.stroke();
+  for(let n=0;n<B.count;n++){
+    const tile=plan.decks[deck].tiles[n],next=preview?.decks[deck].tiles[n];
+    const x=n%B.width*B.pitch,z=Math.floor(n/B.width)*B.pitch;
+    if(next!=null&&next!==tile)c.fillStyle=next==='.'?'#f4704eb0':'#49c9acbd';
+    else if(pending&&tile!=='.')c.fillStyle=stains[tile]+'df';
+    else if(deck&&!pending&&tile==='.')c.fillStyle='#7dbcca4d';
+    else continue;
+    c.fillRect(x,z,.395,.395);
+  }
+  c.strokeStyle=pending?'#138479':'#fff4bd';c.lineWidth=.075;
+  c.strokeRect(.04,.04,w-.08,d-.08);c.restore();
+  trails(c,report,deck);
+}
+
 export class BlueprintBoard{
-  constructor(canvas,callbacks={}){
-    this.node=canvas;this.callbacks=callbacks;
-    this.center();
-    const points=new Map();
-    const status=()=>{
-      const [a,b]=points.values();
-      return {x:(a.x+b.x)/2,z:(a.z+b.z)/2,d:Math.max(.3,Math.hypot(a.x-b.x,a.z-b.z))};
-    };
-    const spot=e=>{
-      const r=canvas.getBoundingClientRect();
-      return {x:((e.clientX-r.left)/r.width-.5)*width,z:((e.clientY-r.top)/r.height-.5)*height};
-    };
-    const project=p=>({x:clamp(this.x+p.x/this.zoom,B.left,B.right),z:clamp(this.z+p.z/this.zoom,B.back,B.front)});
-    canvas.onpointerdown=e=>{
-      if(!callbacks.active?.()||points.size>1||e.button>1)return;
-      canvas.setPointerCapture(e.pointerId);
-      const p=spot(e);
-      points.set(e.pointerId,p);
-      if(points.size===2){this.drag=null;callbacks.update(null);return;}
-      this.drag={pan:e.button===1||callbacks.isPan(),points:[project(p)],p,id:e.pointerId};
-    };
-    canvas.onpointermove=e=>{
-      if(!points.has(e.pointerId))return;
-      const p=spot(e),pair=points.size===2&&status();
-      points.set(e.pointerId,p);
-      if(pair){
-        const next=status(),before=project(pair);
-        this.zoom=clamp(this.zoom*next.d/pair.d,1,3.6);
-        this.shift(before.x-next.x/this.zoom,before.z-next.z/this.zoom);return;
-      }
-      const drag=this.drag;
-      if(!drag)return;
-      if(drag.pan){
-        this.shift(this.x+(drag.p.x-p.x)/this.zoom,this.z+(drag.p.z-p.z)/this.zoom);
-        drag.p=p;return;
-      }
-      const at=project(p);
-      if(H.gap(drag.points.at(-1),at)<.06)return;
-      drag.points.push(at);
-      callbacks.update(drag.points);
-    };
-    canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
-      if(!points.delete(e.pointerId))return;
-      const drag=this.drag;this.drag=null;
-      if(!drag||drag.pan)return;
-      if(e.type==='pointerup'){
-        drag.points.push(project(spot(e)));
-        callbacks.finish(drag.points);
-      }else callbacks.update(null);
-    };
-    canvas.onwheel=e=>{
-      e.preventDefault();
-      const p=spot(e),at=project(p);
-      this.zoom=clamp(this.zoom*Math.exp(-Math.sign(e.deltaY)*.19),1,3.6);
-      this.shift(at.x-p.x/this.zoom,at.z-p.z/this.zoom);
-    };
-    this.cancel=()=>{this.drag=null;points.clear();};
-  }
-  center(){this.zoom=1;this.x=0;this.z=-2;}
-  shift(x,z){
-    const dx=width*(1-1/this.zoom)*.5,dz=height*(1-1/this.zoom)*.5;
-    this.x=clamp(x,-dx,dx);this.z=clamp(z,-2-dz,-2+dz);
-    this.callbacks.repaint?.();
-  }
-  draw(layout,deck=0,plan=layout.plan,report=null,stroke=null){
-    const c=this.node.getContext('2d');
+  constructor(canvas){this.node=canvas;}
+  draw(layout,deck=0){
+    const c=this.node.getContext('2d'),plan=layout.plan;
     if(!c)return;
-    const scale=this.node.width/width*this.zoom;
+    const scale=this.node.width/width;
     c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,this.node.width,this.node.height);
-    c.setTransform(scale,0,0,scale,this.node.width*.5-this.x*scale,this.node.height*.5-this.z*scale);
+    c.setTransform(scale,0,0,scale,this.node.width*.5,this.node.height*.5+2*scale);
     c.lineJoin='round';
-    boards(c,plan,deck);furniture(c,layout,deck);walls(c,plan,deck);trails(c,report,deck);
-    if(stroke?.length){
-      c.strokeStyle='#ce624c';c.lineWidth=.066;c.setLineDash([.13,.09]);
-      c.beginPath();c.moveTo(stroke[0].x,stroke[0].z);
-      for(const p of stroke.slice(1))c.lineTo(p.x,p.z);
-      c.stroke();c.setLineDash([]);
-      for(const p of [stroke[0],stroke.at(-1)])dot(c,p.x,p.z,.095,'#bf4832');
-    }
+    if(deck&&!plan.stairs){
+      c.globalAlpha=.24;boards(c,plan,0);furniture(c,layout,0);walls(c,plan,0);
+      c.globalAlpha=1;
+      guide(c,plan,deck);
+    }else boards(c,plan,deck);
+    furniture(c,layout,deck);walls(c,plan,deck);
   }
 }

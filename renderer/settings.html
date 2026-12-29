@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="./home.css">
 <link rel="stylesheet" href="./adoption.css">
 <link rel="stylesheet" href="./settingsBook.css">
+<link rel="stylesheet" href="./souvenirs.css">
 </head>
 <body>
 <div class="wrap">
@@ -128,6 +129,7 @@
         </div>
         <p id="dayEntry" aria-live="polite" translate="no"></p>
       </section>
+      <section id="petAlbum" aria-labelledby="albumName" translate="no" hidden></section>
       <details id="memoryBook" hidden>
         <summary>我们记住的事</summary>
         <p class="hint">给当前伙伴留一句话，或修正称呼、日程与回忆。启用模型后，相关内容可能随对话发送。</p>
@@ -218,6 +220,7 @@
         <label>结束时间<input type="time" data-pref="quietEnd" required></label>
       </div>
       <div class="hint" id="quietHint">可以跨过午夜。开始和结束时间相同表示全天免打扰。</div>
+      <label class="check"><input type="checkbox" data-pref="souvenirs">空闲时接收小礼物和短笺</label>
     </div>
     <h3>我的提醒</h3>
     <div class="weather-box">
@@ -320,10 +323,14 @@
             <label for="inBaseUrl">服务地址</label>
             <input id="inBaseUrl" type="url" placeholder="https://api.openai.com/v1" maxlength="300" spellcheck="false" autocapitalize="none" autocomplete="off">
           </div>
-          <div id="credentialLine">
-            <label for="inApiKey">API Key</label>
-            <button id="getModelKey" type="button" hidden>复制密钥申请页地址</button>
+          <div id="modelLinks" hidden>
+            <button id="openModelLogin" type="button">注册或登录</button>
+            <button id="openModelQuota" type="button">查看额度</button>
+            <button id="openModelKey" type="button">获取密钥</button>
+            <button id="openModelGuide" type="button">官方指引</button>
+            <button id="getModelKey" type="button">复制地址</button>
           </div>
+          <label for="inApiKey">API Key</label>
           <input id="inApiKey" type="password" placeholder="API Key" spellcheck="false" autocapitalize="none" autocomplete="off">
           <div id="keyHint" class="hint"></div>
           <label class="check" id="eraseKeyRow" hidden><input type="checkbox" id="eraseModelKey">清除已保存的密钥</label>
@@ -357,10 +364,11 @@
             </div>
             <div class="row2">
               <label>清醒基准间隔（秒）<input id="inAutoSec" type="number" min="15" max="600" step="1" value="45"></label>
-              <label>浅睡思考间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
+              <label>睡眠整理间隔（分钟）<input id="inSleepAuto" type="number" min="0" max="480" step="1" value="45"></label>
             </div>
-            <div class="hint">清醒时按陪伴方式和互动情况调整间隔，缩短间隔可能增加用量。浅睡间隔设为 0 可关闭浅睡思考。</div>
+            <div class="hint">清醒时随互动调整频率。睡稳后有足够新经历才整理，每次睡眠至多一次。最短间隔 15 分钟，填 0 关闭。</div>
             <label>上下文上限（Token）<input id="inContext" type="number" min="2048" max="128000" value="8192"></label>
+            <div class="hint" id="nativeCapacity"></div>
           </details>
           <p id="modelPrivacy" class="hint">启用后会向所填服务发送伙伴状态、环境信息、记忆摘要和近期对话。关闭后仍可使用本地互动和自主行为。</p>
         </div>
@@ -469,8 +477,20 @@
     <div class="weather-box">
       <p>首次使用请允许 QPet 显示在其他应用上层。轻点打招呼，拖动移动，长按可放大、回小窝或关闭。回小窝会暂时收起，回桌面会恢复。从最近任务划掉 QPet 默认保留小窗，锁屏暂停。</p>
       <button type="button" class="mini-btn" id="startFloating">保存并切换到悬浮小窗</button>
-      <label class="check" id="signalRow" hidden><input type="checkbox" id="windowSignals">小窗一起看</label>
-      <p id="signalHint" hidden>翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。</p>
+      <dl id="signalStatus" aria-live="polite" hidden>
+        <div><dt>悬浮权限</dt><dd id="overlayGrant"></dd></div>
+        <div><dt>感知服务</dt><dd id="signalConnection"></dd></div>
+        <div><dt>小窗状态</dt><dd id="floatState"></dd></div>
+      </dl>
+      <label class="check" id="signalRow" hidden><input type="checkbox" id="windowSignals" aria-describedby="signalRule">小窗一起看</label>
+      <div id="signalOptions" hidden>
+        <p id="signalRule">勾选表示已同意且服务已连接。普通悬浮可单独使用。</p>
+        <div id="signalPending" hidden>
+          <p>你已同意，服务还未连接。点「小窗一起看」可重试。</p>
+          <button type="button" id="signalRevoke">撤回同意</button>
+        </div>
+      </div>
+      <p id="signalHint" hidden>解锁后，小窗显示且未收边时，伙伴才会偶尔跟着翻页或打字。是否连上请看「感知服务」。</p>
       <label class="check"><input type="checkbox" data-pref="floatingMusic">悬浮窗音乐</label>
       <label class="check"><input type="checkbox" data-pref="floatingSound">悬浮窗音效</label>
       <button type="button" class="mini-btn" id="stopFloating" hidden>关闭悬浮陪伴</button>
@@ -520,7 +540,7 @@
 <div id="climateWeather">
 <h3>时间与天气</h3>
   <div class="weather-box">
-    <label>小屋时间<select data-pref="realTime"><option value="false">快节奏 · 25 分钟一天</option><option value="true">跟随当地时间和四季</option></select></label>
+    <label>小屋时间<select data-pref="realTime"><option value="false">小屋节奏</option><option value="true">跟随当地时间和四季</option></select></label>
     <label class="check"><input type="checkbox" id="inWeatherEnabled">跟随当地天气</label>
     <div class="hint" id="clearLocationStatus" role="status"></div>
     <div class="hint" id="seasonHint">关闭真实时间后，四周过完一年。关闭当地天气后，天气随季节自然变化。</div>
@@ -588,9 +608,19 @@
 <dialog id="signalConsent" class="home-sheet" aria-labelledby="signalTitle">
   <form method="dialog">
     <h3 id="signalTitle" tabindex="-1" autofocus>让小窗感知你的操作？</h3>
-    <p>这项可选功能需要 Android 无障碍服务。仅在小窗可见且设备解锁时，QPet 使用其他应用的滚动方向、输入框焦点和文字变化事件，让宠物偶尔转头、扒屏或学打字。</p>
+    <div id="signalSteps">
+      <h4>小米澎湃 OS 常见路径</h4>
+      <p>无障碍 → 常规 → 已下载的应用 → QPet · 小窗一起看 → 开启服务</p>
+      <p>有些版本叫「已安装的服务」，或直接列出 QPet。只开服务主开关即可，无需开启快捷方式或 TalkBack。</p>
+      <details>
+        <summary>系统提示「受限设置」？</summary>
+        <p>仅在系统明确提示且确认安装来源可信时，长按 QPet 图标 → 应用信息 → 右上角更多 → 允许受限设置。确认后返回无障碍服务页。部分系统没有这一项。</p>
+      </details>
+    </div>
+    <p>这是可选的 Android 无障碍服务。仅当设备已解锁、小窗可见且未收边时，QPet 才会根据其他应用的滚动方向、输入框焦点和文字变化事件，让伙伴偶尔转头、扒屏或学打字。</p>
     <p>系统事件可能附带敏感信息。QPet 不读取文字或按键，不截屏，不保存或上传这些信号，也不会把它们发给大模型。</p>
     <p>你可以随时在这里或系统设置中关闭。不开启也能正常使用小窗。</p>
+    <p>回到「设置 → 小窝 → 悬浮陪伴」查看连接状态。</p>
     <div class="consent-actions">
       <button class="mini-btn" value="cancel">暂不开启</button>
       <button class="mini-btn" value="yes">同意并去系统开启</button>
@@ -605,9 +635,11 @@
   </div>
   <div class="releaseBox">
     <div role="status" id="updateText"></div>
+    <div hidden id="updateDetail"></div>
     <progress max="100" hidden id="downloadProgress" aria-label="下载进度"></progress>
     <div class="releaseActions">
       <button type="button" class="primary" id="releaseAction">检查更新</button>
+      <button type="button" id="transferAction" hidden>暂停下载</button>
       <button type="button" id="checkAgain" hidden>重新检查</button>
       <button type="button" data-link="releases">查看发布页 ↗</button>
     </div>
@@ -672,6 +704,7 @@
 <script src="../shared/platform.js"></script>
 <script src="../shared/calendar.js"></script>
 <script src="../shared/resonance.js"></script>
+<script src="../shared/providerPages.js"></script>
 <script type="module" src="./settings.js"></script>
 </body>
 </html>

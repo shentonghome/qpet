@@ -1,11 +1,29 @@
 globalThis.QPetLocale?.register(`
+挑玩具|Pick a toy|おもちゃを選ぶ|장난감 고르기|Elegir un juguete|Choisir un jouet
+滚一滚|Roll|転がす|굴리기|Rodar|Faire rouler
+小农场|Little farm|小さな農園|작은 농장|Granjita|Potager
+地点|Places|場所|장소|Lugares|Lieux
+返回地图|Back to map|地図に戻る|지도로 돌아가기|Volver al mapa|Retour à la carte
+钓鱼|Fishing|釣り|낚시|Pesca|Pêche
+日常视角|Everyday|いつもの視点|일상 시점|Vista normal|Vue habituelle
+正在看{0}|Watching {0}|{0}を見ています|{0} 보는 중|Viendo a {0}|On regarde {0}
+睡一觉 · 6 小时|Sleep · 6 hours|6時間眠る|6시간 자기|Dormir 6 horas|Dormir 6 heures
+趴一会儿|Lie down|ひと休み|잠깐 눕기|Descansar|Se reposer
+有伙伴在这里休息|A friend is resting here|ここで友達が休んでいます|친구가 쉬고 있어요|Aquí descansa un amigo|Un ami se repose ici
+反转俯仰|Invert pitch|上下反転|상하 반전|Invertir cabeceo|Inverser le tangage
+上推俯冲 · 下拉爬升|Push to dive · Pull to climb|上で下降 · 下で上昇|밀면 하강 · 당기면 상승|Sube el dedo para bajar · Baja para subir|Pousse pour plonger · Tire pour monter
+上推爬升 · 下拉俯冲|Push to climb · Pull to dive|上で上昇 · 下で下降|밀면 상승 · 당기면 하강|Sube el dedo para subir · Baja para bajar|Pousse pour monter · Tire pour plonger
+方向键操纵 · Q 减速 · E 加速|Arrows to fly · Q slows · E speeds up|矢印で操縦 · Q 減速 · E 加速|방향키 조종 · Q 감속 · E 가속|Flechas para volar · Q frena · E acelera|Flèches pour piloter · Q ralentit · E accélère
+调节速度|Throttle|速度調整|속도 조절|Velocidad|Réglage de vitesse
 自由取景|Free camera|自由な視点|자유 시점|Cámara libre|Caméra libre
 视角|Views|視点|시점|Vistas|Vues
 平移镜头|Pan camera|カメラ移動|카메라 이동|Mover cámara|Déplacer la caméra
 旋转镜头|Orbit camera|カメラ回転|카메라 회전|Girar cámara|Tourner la caméra
 拖动空白处平移 · 点这里切换旋转|Drag to pan · Tap here to orbit|ドラッグで移動 · ここをタップで回転|끌어서 이동 · 눌러서 회전|Arrastra para mover · Toca para girar|Glisse pour déplacer · Touche ici pour tourner
 拖动空白处旋转 · 点这里切换平移|Drag to orbit · Tap here to pan|ドラッグで回転 · ここをタップで移動|끌어서 회전 · 눌러서 이동|Arrastra para girar · Toca para mover|Glisse pour tourner · Touche ici pour déplacer
-拉动空地平移，点四向箭头切换旋转|Drag to pan. Tap the arrows to orbit.|余白で移動、矢印で回転に切替|빈 곳을 끌어 이동하고 화살표로 회전해요|Arrastra para mover. Toca las flechas para girar.|Glisse pour déplacer. Touche les flèches pour tourner.
+拖动空地平移，再点四向箭头旋转|Drag to pan, then tap the arrows to orbit.|余白をドラッグして移動、矢印で回転|빈 곳을 끈 뒤 화살표를 누르면 회전해요|Arrastra para mover y toca las flechas para girar.|Glisse pour déplacer, puis touche les flèches pour tourner.
+地图标记|Map pins|地図のマーク|지도 표시|Marcadores|Repères
+全部地点|All places|すべての場所|모든 장소|Todos los lugares|Tous les lieux
 清屏看伙伴生活，点空白处唤回按钮|Hide controls. Tap the scene to show them.|表示を隠す。余白をタップでボタンを表示|조작 숨기기 · 빈 곳을 누르면 다시 표시|Oculta controles. Toca el escenario para verlos.|Masquer les commandes. Touche la scène pour les revoir.
 自动运镜，拖动画面就能接管|Auto camera · Drag to take over|自動撮影 · ドラッグで解除|자동 연출 · 끌어서 직접 조작|Cámara automática · Arrastra para controlar|Caméra automatique · Glisse pour reprendre la main
 回到伙伴身边并恢复跟随|Return to following your companion|パートナーの追尾に戻る|반려동물 따라가기|Volver a seguir al compañero|Revenir au suivi du compagnon

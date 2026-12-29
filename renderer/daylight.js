@@ -25,7 +25,10 @@ export function daylight(weather,hour){
   if(!Number.isFinite(hour)){const now=new Date();hour=now.getHours()+now.getMinutes()/60;}
   const condition=typeof weather==='string'?weather:weather?.condition||'';
   const night=weather?.isDay===false||(weather?.isDay!==true&&(hour>=19.5||hour<5.7));
-  const snow=/雪|snow/i.test(condition),rain=/雨|rain|drizzle|storm/i.test(condition);
+  // Match the particle system even when the forecast text is stale.
+  const dry=/无雨|无雪|无降水|no rain|no snow/i.test(condition);
+  const snow=Number.isFinite(weather?.snowRate)?weather.snowRate>0:!dry&&/雪|snow|sleet/i.test(condition);
+  const rain=Number.isFinite(weather?.rainRate)?weather.rainRate>0:!dry&&/雨|rain|shower|drizzle|storm/i.test(condition);
   const wet=snow||rain,dusk=!night&&!wet&&(hour>=16||hour<7.5);
   const key=night?-.76:Math.max(-.84,Math.min(.84,(hour-12)*.17-.21));
   const shade=Number.isFinite(weather?.cloud)?weather.cloud*.0025:0;

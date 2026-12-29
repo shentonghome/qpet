@@ -4,6 +4,7 @@ import {borders,meadow,wetWindow,roofAir} from './orchard.js';
 import {envelope,windmill} from './eaves.js';
 import {horizon} from './horizon.js';
 import {customFloor,stairModel,rails,doorPost} from './blueprintModels.js';
+import {fitSash,bindSashes} from './sashes.js';
 
 const H=globalThis.QPetHabitat;
 const fill=['#ffe4b6','#ffdfcc','#cfe7ea','#dfeac8','#ecdded','#e5c8a1'];
@@ -23,6 +24,7 @@ function panel(mats,wall,i,style,kind,deck=0){
     Math.abs((p.x-wall.x)*cx-(p.z-wall.z)*sz)<w*.5):[];
   const size=wall.window?w-.23:panes[0]?.w||0;
   const windows=wall.window?[0]:panes.map(p=>(p.x-wall.x)*cx-(p.z-wall.z)*sz).sort((a,b)=>a-b);
+  const bays=[];
   let a=-w/2;
   p.b(0,.53,0,w,1.06,.12,base);
   for(const cx of [...windows,Infinity]){
@@ -31,12 +33,20 @@ function panel(mats,wall,i,style,kind,deck=0){
     if(cx===Infinity)break;
     for(const s of [-1,1]){
       p.b(cx+s*size*.5,1.705,0,.093,1.385,.24,white,.025);
-      p.b(cx+size*.242*s,1.71,0,.035,1.32,.12,white,.008);
+      if(!wall.outer)p.b(cx+size*.242*s,1.71,0,.035,1.32,.12,white,.008);
     }
-    p.b(cx,1.71,0,.053,1.32,.16,white);
-    p.b(cx,1.702,0,size,.049,.16,white);
+    if(wall.outer){
+      const sill=panes.find(s=>Math.abs((s.x-wall.x)*Math.cos(heading)-(s.z-wall.z)*sz-cx)<.001);
+      bays.push(fitSash(p,cx,sill,deck));
+    }else{
+      p.b(cx,1.71,0,.053,1.32,.16,white);
+      p.b(cx,1.702,0,size,.049,.16,white);
+    }
     p.surface='wood';
     timber(p,cx,1.047,.046,size+.213,.089,.362);
+    // A projecting oak lip below the outer track supports the dove's feet
+    // and the corn even while both lights slide completely shut.
+    if(wall.outer)timber(p,cx,1.047,-.242,size+.112,.089,.24);
     timber(p,cx,2.362,0,size+.168,.089,.192);
     if(wall.outer){
       p.surface='curtain';
@@ -53,7 +63,9 @@ function panel(mats,wall,i,style,kind,deck=0){
         p.b(knot,1.66,.217,.431,.096,.188,pale,.041);
         p.e(knot,1.588,.317,.093,.177,.084,'#f2be5b');
       }
-      if(i%2)pot(p,cx-.243*size,1.102,.096,.25,'#b06549');
+      const bay=bays.at(-1);
+      for(let i=bay.after;i<p.finishes.length;i++)if(p.finishes[i]===22)p.finishes[i]=32+bay.index;
+      if(i%2)pot(p,cx-.31*size,1.102,.167,.23,'#b06549');
     }
     p.surface='wall';
     // Continue after the glazing. Starting at its left edge filled the
@@ -72,7 +84,7 @@ function panel(mats,wall,i,style,kind,deck=0){
   timber(p,0,2.774,0,w+.068,.147,.208);
   for(const side of [-1,1])p.b(side*(w*.5-.048),1.35,0,.097,2.71,.162,'#be8553');
   const g=p.group();
-  if(wall.outer&&windows.length)g.add(wetWindow(mats,windows,size));
+  if(bays.length)bindSashes(g,bays,wetWindow(mats,bays));
   g.rotation.y=heading;g.position.set(wall.x,0,wall.z);
   g.userData.bounds={...wall,y:H.blueprint.height*deck,h:2.84};
   return g;
@@ -332,7 +344,8 @@ export function cottage(mats,layout,previous){
   if(!shell.smoke){shell.smoke=roofAir(mats,shell.chimney);shell.group.add(shell.smoke);}
   base.add(shell.group,mill.obj);
   if(!previous)trees.push(mill);
-  return {base,kind,grass,floor,walls,partitions,trees,frames,blades,shell,mill,surroundings,stairs,loft};
+  const bays=[...partitions,...(loft?.partitions||[])].flatMap(g=>g.bays||[]);
+  return {base,kind,grass,floor,walls,partitions,trees,frames,blades,shell,mill,surroundings,stairs,loft,bays};
 }
 
 // Test the sight line, not just which side the eye occupies. This also

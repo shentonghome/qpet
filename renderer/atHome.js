@@ -85,20 +85,22 @@ export function homeGesture(p,g,actor,anim){
   };
   switch(g.id){
     case 'sill':{
-      const time=t-(g.shooAt??8.4);
+      const time=t-(g.shooAt??g.takeoff??26.2);
       // Arrival, pecks and takeoff match the window dove's own clock.
       let dip=0;
-      for(const when of [3.26,4.12,5.814,6.625,7.59])dip+=pulse(t,when+.102,.37);
+      for(const when of g.kernels||[])dip+=pulse(t,when+.102,.37);
       const up=smooth(1.99,.09,t)+smooth(.09,1.28,time);
       const peek=smooth(.81,.24,time);
       watch(.1-.04*dip,(g.ground?.69:.11)+.79*up-.16*dip,peek);
       const alert=pulse(time,.18,.43);
-      ears(pulse(t,.53,.24)+alert,pulse(t,.72,.32)+pulse(t,5.62,.33));
+      ears(pulse(t,.53,.24)+alert+.64*pulse(t,13.5,.44),pulse(t,.72,.32)+pulse(t,2.67,.34)+.74*pulse(t,19.9,.47));
       p.pupil+=k*(.23*peek+.26*alert);
       p.tailFan+=.13*k*peek*(1+.61*sin(t*7));
+      p.wag+=.11*k*peek*sin(t*6.7)*(.36+.64*abs(sin(t*.87)));
+      p.bow+=k*peek*(.13*dip+.16*pulse(t,15.78,2.6)+.09*pulse(t,8.12,1.5));
       // The tabletop is narrow. A single hovering paw, never a jump.
-      if(!g.ground)p.swatR+=k*.41*pulse(t,7.75,.52)*peek;
-      else p.bow+=k*.31*pulse(t,7.44,.65)*peek;
+      if(!g.ground)p.swatR+=k*.41*pulse(time,-.65,.52)*peek;
+      else if(g.pounce)p.bow+=k*.31*pulse(time,-.96,.65)*peek;
       if(g.shooAt!=null){
         const pout=smooth(.32,1.1,time)*k;
         p.earBack+=.21*pout;p.eyes*=1-.21*pout;

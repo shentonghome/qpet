@@ -37,6 +37,9 @@ function home(){
   room.config.habitat.items[0].color=4;
   room.config.habitat.likes.siamese={[room.config.habitat.items[0].type]:8};
   Object.assign(room.config.garden.stock,{cotton:7,daisy:8});
+  const at=Date.now();
+  Object.assign(room.config.garden.river,{serial:1,log:{moon:{count:1,best:22,at}},
+    tank:[{id:'moon',cm:22,uid:1,at,seed:16}]});
   for(const id of ['wreath','hammock'])assert(room.gardenAct({op:'craft',id}).ok);
   assert(room.gardenAct({op:'wear',id:'wreath'}).ok);
   assert(room.gardenAct({op:'harvest',slot:0}).ok);
@@ -128,6 +131,7 @@ async function run(){
   assert(room.adoptSlot({slot:1,breed:'samoyed',confirmed:true}));
   room.saveConfig({littleWorld:true});
   room.config.habitat.floor=4;
+  assert(room.gardenAct({op:'riverFree',id:'moon',uid:1,kind:'dog',breed:'samoyed',serial:1}).ok);
   assert(room.gardenAct({op:'craft',id:'pumpkinMeal'}).ok);
   assert(room.updatePet({breed:'siamese'}));
   room.state.life.bond+=5;
@@ -142,6 +146,8 @@ async function run(){
   assert.equal(d.state.pet.breed,'siamese');
   assert.deepEqual(d.keeper.slots,['siamese','samoyed','calico']);
   assert.deepEqual(d.config.garden,latest.config.garden);
+  assert.equal(d.config.garden.river.tank.length,0);
+  assert.equal(d.config.garden.river.log.moon.best,22);
   assert.equal(d.config.habitat.kind,'cat');
   assert.equal(d.config.habitat.floor,b.config.habitat.floor);
   assert.equal(d.config.otherHabitat.kind,'dog');
@@ -166,6 +172,8 @@ async function run(){
   await deny(x=>x.state.life.met--,'BINDING');
   await deny(x=>x.state.life.bond--,'ROLLBACK');
   await deny(x=>x.config.garden.stock.wreath=0,'ROLLBACK');
+  await deny(x=>x.config.garden.river.log.moon.best--,'ROLLBACK');
+  await deny(x=>delete x.config.garden.river.log.moon,'ROLLBACK');
   await deny(x=>x.keeper.days--,'ROLLBACK');
   await deny(x=>delete x.config.garden,'INCOMPATIBLE');
   await deny(x=>x.config.habitat.version++,'INCOMPATIBLE');

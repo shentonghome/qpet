@@ -59,7 +59,7 @@ function note(layout,breed,item,action){
   // its own preferences. Never relocate or consume the owner's furniture.
   const liked=layout.likes?.[breed]||{},preferred=corners[breed]||[];
   const home=layout.traces?.[breed],returning=home?.fur?.find(f=>f.id===item.id)?.n>=2;
-  if(['ball','wool'].includes(item.type)||action==='lovie'||(!home?.toy&&returning&&preferred.includes(item.type))){
+  if(['ball','wool','pomBall','basket'].includes(item.type)||action==='lovie'||(!home?.toy&&returning&&preferred.includes(item.type))){
     let best=-Infinity,spot;
     for(const f of layout.items){
       if(!ledges.has(f.type)||!cat&&catOnly.has(f.type))continue;

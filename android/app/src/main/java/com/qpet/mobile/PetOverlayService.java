@@ -87,7 +87,7 @@ public final class PetOverlayService extends Service {
     private PetSession session;
     private WindowManager windows;
     private WindowManager.LayoutParams params;
-    private FrameLayout frame;
+    private OverlayFrame frame;
     private Button returnButton;
     private boolean registered, showingNotice, closing, parked;
 
@@ -170,12 +170,26 @@ public final class PetOverlayService extends Service {
 
     void syncScreen() {
         if (closing) return;
-        session.screenOff(this, returnButton!=null||PetSession.screenLocked(this));
+        boolean off = returnButton!=null || PetSession.screenLocked(this);
+        if (off) dismissMenu();
+        session.screenOff(this, off);
     }
+
+    void menu(boolean open) {
+        if (frame == null) return;
+        if (open && (!visible() || returnButton != null || side() != null || PetSession.screenLocked(this))) {
+            session.dismissFloatMenu();
+            return;
+        }
+        frame.menu(open);
+    }
+
+    boolean dismissMenu() { return frame != null && frame.dismiss(); }
 
     // At most one new renderer within a minute. Avoid crash loops or ever
     // stealing focus from the foreground application on an unsupported GPU.
     boolean recoverRenderer() {
+        dismissMenu();
         long now = android.os.SystemClock.elapsedRealtime();
         if (closing || parked || frame == null || !available() || returnButton != null ||
                 (lastRecovery != 0 && now - lastRecovery < 60000)) return false;
@@ -186,6 +200,7 @@ public final class PetOverlayService extends Service {
 
     void showReturnButton(){
         if(closing||parked||frame==null||returnButton!=null)return;
+        dismissMenu();
         ui.removeCallbacks(collapse);
         showingNotice=false;
         box.restore();
@@ -225,7 +240,6 @@ public final class PetOverlayService extends Service {
             window = createDisplayContext(display).createWindowContext(TYPE, null);
         }
         windows = window.getSystemService(WindowManager.class);
-        frame = new FrameLayout(window);
         params = new WindowManager.LayoutParams(TYPE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
@@ -233,6 +247,7 @@ public final class PetOverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS |
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
+        frame = new OverlayFrame(window, params, this::resize, session::dismissFloatMenu);
         // Another app's keyboard must not resize the pet's viewport.
         params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         if (Build.VERSION.SDK_INT >= 30) params.setFitInsetsTypes(0);
@@ -258,15 +273,30 @@ public final class PetOverlayService extends Service {
             WindowMetrics metrics = windows.getCurrentWindowMetrics();
             area = new Rect(metrics.getBounds());
             Insets safe = metrics.getWindowInsets().getInsetsIgnoringVisibility(
-                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() |
+                WindowInsets.Type.mandatorySystemGestures());
             area.set(area.left + safe.left, area.top + safe.top, area.right - safe.right, area.bottom - safe.bottom);
         } else {
             Point size = new Point();
             windows.getDefaultDisplay().getRealSize(size);
             area = new Rect(0, 0, size.x, size.y);
             WindowInsets safe = frame.getRootWindowInsets();
-            if (safe != null) area.set(safe.getStableInsetLeft(), safe.getStableInsetTop(),
-                size.x - safe.getStableInsetRight(), size.y - safe.getStableInsetBottom());
+            if (safe != null) {
+                area.set(safe.getStableInsetLeft(), safe.getStableInsetTop(),
+                    size.x - safe.getStableInsetRight(), size.y - safe.getStableInsetBottom());
+                if (Build.VERSION.SDK_INT >= 28 && safe.getDisplayCutout() != null) {
+                    android.view.DisplayCutout cutout = safe.getDisplayCutout();
+                    area.set(Math.max(area.left, cutout.getSafeInsetLeft()),
+                        Math.max(area.top, cutout.getSafeInsetTop()),
+                        Math.min(area.right, size.x - cutout.getSafeInsetRight()),
+                        Math.min(area.bottom, size.y - cutout.getSafeInsetBottom()));
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    Insets swipe = safe.getMandatorySystemGestureInsets();
+                    area.set(Math.max(area.left, swipe.left), Math.max(area.top, swipe.top),
+                        Math.min(area.right, size.x - swipe.right), Math.min(area.bottom, size.y - swipe.bottom));
+                }
+            }
         }
         box.fit(area.left, area.top, area.right, area.bottom,
                 frame.getResources().getDisplayMetrics().density, PetSession.tablet(frame.getContext()));
@@ -289,12 +319,14 @@ public final class PetOverlayService extends Service {
         super.onConfigurationChanged(config);
         if (!available()) { close(); return; }
         if (frame == null || closing) return;
+        dismissMenu();
         fit();
         resize();
         session.refresh();
     }
 
     void park() {
+        dismissMenu();
         cancelLayout();
         ui.removeCallbacks(collapse);
         showingNotice=false;
@@ -352,6 +384,7 @@ public final class PetOverlayService extends Service {
     boolean atEdge() { return box.pending() != null; }
     void toggleSize() {
         if (side() != null || closing) return;
+        dismissMenu();
         box.toggleSize();
         resize();
         rememberPosition();
@@ -359,6 +392,7 @@ public final class PetOverlayService extends Service {
     }
 
     void endDrag(boolean snap) {
+        dismissMenu();
         box.end(snap);
         resize();
         rememberPosition();
@@ -386,6 +420,7 @@ public final class PetOverlayService extends Service {
     void close() {
         if (closing) return;
         closing = true;
+        if (frame != null) frame.menu(false);
         preference().edit().remove("active").apply();
         cancelLayout();
         CompanionSignals.synchronize();
@@ -394,6 +429,7 @@ public final class PetOverlayService extends Service {
 
     @Override public void onDestroy() {
         closing = true;
+        if (frame != null) frame.menu(false);
         cancelLayout();
         ui.removeCallbacksAndMessages(null);
         if (stopHeat != null) {

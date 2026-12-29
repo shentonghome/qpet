@@ -12,6 +12,10 @@ const clearance=(x,z)=>Math.hypot(x-neighbourSite.x,z+centre-neighbourSite.z);
 // part in navigation, picking, the house's depth atlas or the save.
 const vertex=`
 attribute float kind;
+attribute float crown;
+varying vec2 leaf;
+uniform float time;
+uniform vec4 wind;
 varying vec3 ink,point;
 varying float surface;
 uniform vec3 sky;
@@ -19,6 +23,11 @@ uniform vec4 climate,drift;
 uniform float season,sun;
 void main(){
   vec3 p=position;
+  // A shared breeze reaches the windmill first and the outer trees
+  // later. Keep each crown attached to its own trunk.
+  float phase=dot(p.xz,wind.xy)*.51-time*2.1;
+  p.xz+=wind.xy*(.023+.054*wind.z)*crown*(sin(phase)+.38*sin(phase*.6+time));
+  leaf=vec2(crown,normal.y);
   point=p;surface=kind;
   vec3 c=color;
   float l=dot(normal,normalize(vec3(climate.xy,-1.08)));
@@ -29,17 +38,22 @@ void main(){
     if(kind<.5){
       c=mix(c,c*vec3(1.82,.89,.67),autumn);
     }else{
-      c=mix(c,c*vec3(2.42,.68,.47),autumn*smoothstep(.11,.39,c.g));
+      float gold=smoothstep(.06,.29,c.r);
+      c=mix(c,mix(vec3(.48,.105,.019),vec3(.88,.45,.041),gold),
+        autumn*smoothstep(.16,.38,c.g));
+      float light=smoothstep(-.68,.94,l);
+      c*=mix(vec3(.47,.66,.72),vec3(1.21,1.06,.88),light);
+      c+=vec3(.11,.078,.021)*light*sun*crown;
     }
-    float snow=smoothstep(.12,2.42,drift.x);
-    c=mix(c,vec3(.86,.91,1.),snow*smoothstep(.22,.74,normal.y));
+    float snow=smoothstep(.04,1.1,drift.x);
+    if(kind<.5)c=mix(c,vec3(.79,.87,.96),snow*smoothstep(.05,.63,normal.y));
   }
-  c*=.61+.14*normal.y+sun*(.21+.37*l);
+  c*=.6+.19*normal.y+sun*(.21+.37*l);
   c*=1.-night*vec3(.62,.46,.23);
   if(kind==3.)c+=vec3(1.12,.54,.093)*(.35+night);
-  float haze=smoothstep(12.,74.,d)*.64+.034;
-  haze+=max(climate.z,climate.w)*.137;
-  ink=mix(c*sky,sky*mix(vec3(.66,.797,.831),vec3(.093,.217,.299),night),haze);
+  float haze=smoothstep(20.,75.,d)*.60+.017;
+  haze+=max(climate.z,climate.w)*.073;
+  ink=mix(c*sky,sky*mix(vec3(.52,.75,.83),vec3(.093,.217,.299),night),haze);
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`;
 const fragment=`
@@ -48,6 +62,10 @@ varying float surface;
 uniform vec4 wind;
 uniform float time,sun;
 uniform sampler2D grove;
+uniform vec4 drift;
+uniform vec3 sky;
+uniform float season;
+varying vec2 leaf;
 void main(){
   vec3 c=ink;
   vec2 p=point.xz-vec2(0.,${centre});
@@ -56,11 +74,30 @@ void main(){
     c*=1.-cover.x*vec3(.66,.57,.42);
     c+=vec3(.048,.051,.026)*(cover.y-.5)*(.32+sun);
   }
+  if(surface>.5&&surface<1.5){
+    // Two scales of filtered pulp. Snow settles on the upper lobes
+    // and breaks up towards their rims, leaving dark needles underneath.
+    vec2 uv=(p+point.y*vec2(.43,.75));
+    float moss=texture2D(grove,uv/19.6+.5).g;
+    float speck=texture2D(grove,uv/4.8+.5).g;
+    float tip=smoothstep(.49,.72,.64*moss+.36*speck);
+    c*=.75+.35*speck+.23*tip;
+    c+=vec3(.065,.058,.019)*leaf.x*tip*sun;
+    float edge=leaf.y+.55*(moss-.5)+.17*(speck-.5);
+    float snow=smoothstep(.02,.98,drift.x)*smoothstep(.15,.48,edge);
+    vec3 powder=sky*vec3(.77,.865,.97)*(.52+.29*leaf.y+.22*sun+.08*speck);
+    c=mix(c,powder,snow);
+  }
   if(surface>3.5){
     // Broad ribbons of swell, with short, broken glints towards the sun.
     vec2 v=p+wind.xy*wind.z*time*.31;
-    float phase=2.65*v.y+.54*sin(v.x*.82-v.y*.73)+time*.93;
+    float broad=texture2D(grove,v/28.+.5).g;
+    float phase=3.68*v.y+1.93*broad+.61*sin(v.x*.82-v.y*.73)+time*.93;
     float wave=sin(phase)+.46*sin(phase*2.09+.77*v.x);
+    float crossLight=sin(11.5*v.x+9.03*v.y+1.7*wave-time*1.85);
+    float glitter=smoothstep(1.72,2.42,wave+crossLight);
+    c*=.86+broad*.28;
+    c+=vec3(.72,.93,.89)*glitter*sun*.28;
     float distanceFromShore=length(p*vec2(1.,${.916/stretch}));
     float foam=1.-smoothstep(.0,.28,abs(distanceFromShore-16.62+.23*wave));
     float flash=smoothstep(1.19,1.39,wave);
@@ -80,7 +117,7 @@ void main(){
 
 export function horizon(mats,kind){
   const coast=kind==='dog',u=mats.china.uniforms;
-  const geo=new T.BufferGeometry(),P=[],C=[],I=[],K=[];
+  const geo=new T.BufferGeometry(),P=[],C=[],I=[],K=[],L=[];
   let seed=coast?977:313;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const color=new T.Color();
@@ -106,7 +143,7 @@ export function horizon(mats,kind){
   function point(x,y,z,tint,k,light=1){
     color.set(tint);
     C.push(color.r*light,color.g*light,color.b*light);
-    P.push(x,y,z+centre);K.push(k);return K.length-1;
+    P.push(x,y,z+centre);K.push(k);L.push(0);return K.length-1;
   }
   // Radial bands avoid long triangles across a near silhouette. The outer
   // one reaches past the farthest corner of a portrait or landscape shot.
@@ -154,7 +191,9 @@ export function horizon(mats,kind){
       const [r,at,light=1]=profile[j];
       for(let i=0;i<sides;i++){
         const a=phase+TAU*i/sides;
-        const ix=point(x+r*width*Math.sin(a),y+h*at,z+r*depth*Math.cos(a),col,k,light);
+        const jitter=k===1?1+.082*Math.sin(a*3+x+z)+.041*Math.sin(a*5+y):1;
+        const ix=point(x+r*width*jitter*Math.sin(a),y+h*at,z+r*depth*Math.cos(a),col,k,light);
+        if(k===1)L[ix]=.16+at*.84;
         if(j){
           const next=ix+(i===sides-1?1-sides:1);
           I.push(ix-sides,next-sides,ix,ix,next-sides,next);
@@ -178,11 +217,24 @@ export function horizon(mats,kind){
     stems.push({x,z,width});
     shade(x,z,width*1.51+.41,width*1.51+.41,.96);
     shade(x+.22*width,z+.67*width,width*2.04+.47,width*2.63+.47,.66);
-    const fir=i%3===1,tint=[0x629e68,0x3e8264,0x5e9b72,0x679b54,0x819e51,0x469677][i%6];
+    const fir=i%3===1,tint=[0x629254,0x357855,0x548c57,0x6f9850,0x6f914d,0x478468][i%6];
+    const detail=r<24;
     lathe(x,y-.26,z,width*.18,h*.53+.26,0x8a6548,2,trunk,5);
-    lathe(x,y+h*.21,z,width,h*.79,tint,1,fir?cone:ball,7);
-    if(fir)lathe(x,y+h*.52,z,width*.86,h*.59,0x398361,1,cone,7);
-    else if(i%3===2)lathe(x+width*.61,y+h*.27,z-width*.18,width*.69,h*.49,0x81b26c,1,ball,7);
+    const toss=random()*TAU;
+    const dx=Math.sin(toss)*width,dz=Math.cos(toss)*width;
+    if(fir){
+      // A skirt, a smaller sunlit middle and a crooked tip.
+      lathe(x,y+h*.18,z,width*1.11,h*.56,tint,1,cone,detail?8:6);
+      if(detail)lathe(x+.08*dx,y+h*.38,z+.08*dz,width*.97,h*.49,0x477c50,1,cone,8);
+      lathe(x+.14*dx,y+h*(detail?.56:.42),z+.14*dz,width*.76,h*(detail?.48:.59),0x52865a,1,cone,7);
+    }else{
+      lathe(x-.13*dx,y+h*.25,z-.13*dz,width*.99,h*.61,tint,1,ball,detail?9:7);
+      if(detail){
+        lathe(x+.62*dx,y+.24*h,z+.62*dz,width*.69,h*.42,0x658d50,1,ball,7);
+        lathe(x-.61*dz,y+.32*h,z+.61*dx,width*.72,h*.45,tint,1,ball,7);
+        lathe(x+.13*dz,y+.46*h,z-.13*dx,width*.83,h*.52,i%5===0?0x99ad5d:0x7daa5b,1,ball,8);
+      }else if(i%3===2)lathe(x+.6*dx,y+h*.24,z+.6*dz,width*.69,h*.49,0x81b26c,1,ball,6);
+    }
     if(i%4===2){
       lathe(x-.23,y,z+.35,width*.92,width*1.04,0x8fba63,1,ball,6);
     }
@@ -238,9 +290,11 @@ export function horizon(mats,kind){
   geo.setIndex(I);
   geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(C,3));
+  geo.setAttribute('crown',new T.Float32BufferAttribute(L,1));
   geo.setAttribute('kind',new T.Uint8BufferAttribute(K,1));
   geo.computeVertexNormals();geo.computeBoundingSphere();
   const grove=new T.DataTexture(field,resolution,resolution,T.RGFormat);
+  grove.wrapS=grove.wrapT=T.RepeatWrapping;
   grove.magFilter=T.LinearFilter;grove.minFilter=T.LinearMipmapLinearFilter;
   grove.generateMipmaps=true;grove.needsUpdate=true;
   const mat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,

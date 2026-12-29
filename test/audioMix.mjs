@@ -1,4 +1,5 @@
 import {PetSound} from '../renderer/sound.js';
+import {loadDoves} from '../renderer/doveSounds.js';
 import {tracks} from '../renderer/music.js';
 import {scoreGain, effectsGain, detailGain, callGain, purrGain} from '../renderer/mix.js';
 
@@ -186,4 +187,107 @@ export async function offlineMix() {
     results.push(meter);
   }
   return results;
+}
+
+// Browser-only. Exercise the installed MP3 decoder, Web Audio clock, filter,
+// panner, limiter and the exact gain ramps used on a rapid app switch.
+export async function offlineTransitions(){
+  const output=[];
+  if(!await loadDoves())throw Error('Missing dove bank');
+  const dog={pet:{breed:'shiba'},stats:{energy:80,mood:80}};
+  const options={hour:8,house:'dog',scoreWeather:''};
+  for(const rate of [44100,48000]){
+    const create=(duration,settings=prefs)=>{
+      const ctx=new OfflineAudioContext(2,Math.ceil(rate*duration),rate);
+      const graph=new Proxy(ctx,{get(target,key){
+        if(key==='state')return 'running';
+        const value=Reflect.get(target,key,target);
+        return typeof value==='function'?value.bind(target):value;
+      }});
+      return {ctx,m:open(graph,settings)};
+    };
+    const rms=(b,start=0,end=b.duration,channel=0)=>{
+      const samples=b.getChannelData(channel).subarray(Math.round(start*rate),Math.round(end*rate));
+      let power=0;
+      for(const x of samples)power+=x*x;
+      return Math.sqrt(power/samples.length);
+    };
+    const peak=b=>{
+      let max=0;
+      for(let ch=0;ch<2;ch++)for(const x of b.getChannelData(ch))max=Math.max(max,Math.abs(x));
+      return max;
+    };
+    for(const id of ['sicily_morning','sicily_square','sicily_harbor']){
+      const {ctx,m}=create(67);
+      m.music.volume(.68);
+      if(!await m.music.start(id,.72))throw Error(id+' failed to decode');
+      const source=m.music.playing.source.buffer;
+      const mix=await ctx.startRendering();
+      const row={rate,id,seconds:source.duration,channels:source.numberOfChannels,peak:peak(mix),rms:rms(mix,0,source.duration)};
+      if(!(row.channels===2&&row.seconds>60&&row.seconds<67&&row.peak<.94&&row.rms>.012))
+        throw Error(JSON.stringify(row));
+      output.push(row);
+    }
+    const birds={};
+    for(const [id,distance,pan,open,settings] of [
+      ['left',2,-.8,1,prefs],['right',2,.8,1,prefs],['closed',2,.8,0,prefs],
+      ['far',14,.8,1,prefs],['low',2,.8,1,{...prefs,volume:12}],
+      ['off',2,.8,1,{...prefs,autoVoice:false}],['muted',2,.8,1,{...prefs,muted:true,music:true}]
+    ]){
+      const {ctx,m}=create(1.4,id==='muted'?prefs:settings);
+      if(id==='muted')m.configure(settings);
+      const played=m.foley('dove-coo',{distance,pan,open});
+      const b=await ctx.startRendering();
+      const row=birds[id]={rate,id,played,left:rms(b),right:rms(b,0,b.duration,1),peak:peak(b)};
+      output.push(row);
+    }
+    if(!(birds.left.left>4*birds.left.right&&birds.right.right>4*birds.right.left&&
+      birds.right.peak<.38&&birds.right.right>.025&&birds.closed.right<birds.right.right*.53&&
+      birds.far.right<birds.right.right*.36&&birds.low.peak>.002&&birds.low.peak<.028&&
+      !birds.off.played&&birds.off.peak===0&&!birds.muted.played&&birds.muted.peak===0))
+      throw Error(JSON.stringify(birds));
+    const {ctx,m}=create(3.6);
+    // A constant reference isolates discontinuities from note attacks.
+    const reference=ctx.createBuffer(1,rate*12,rate);
+    reference.getChannelData(0).fill(.061);
+    const music=m.music;
+    music.pet=dog.pet.breed;
+    music.house='dog';
+    music.weather='';
+    music.volume(.68);
+    if(!await music.start('sicily_morning',.15,{buffer:reference}))throw Error('No reference');
+    const events=[.55,1,1.93,1.998,2.08,2.16,2.96,3.24].map(t=>ctx.suspend(t));
+    const done=ctx.startRendering();
+    let kept,seek;
+    for(const [i,event] of events.entries()){
+      await event;
+      const mute=i%2===0;
+      if(i===2)kept=music.playing;
+      m.configure({...prefs,muted:mute});
+      m.sample(actor,dog,options);
+      if(mute)seek=music.parked.offset;
+      else{
+        await music.task;
+        if(!music.playing||music.tails.size>1)throw Error('Incomplete handoff '+i);
+        if(i===1&&Math.abs(ctx.currentTime-music.playing.started-seek)>.01)throw Error('Seek lost');
+        if((i===3||i===5)&&kept!==music.playing)throw Error('Rapid toggle duplicated the voice');
+      }
+      await ctx.resume();
+    }
+    const b=await done;
+    const values=b.getChannelData(0);
+    let jump=0,jumpAt=0;
+    for(let i=Math.floor(rate*.4);i<values.length;i++){
+      const step=Math.abs(values[i]-values[i-1]);
+      if(step>jump){jump=step;jumpAt=i/rate;}
+    }
+    const row={rate,id:'fades',normal:rms(b,.48,.54),tail:rms(b,.62,.66),quiet:rms(b,.77,.98),
+      rising:rms(b,1.07,1.15),restored:rms(b,1.83,1.89),rapid:rms(b,2.17,2.23),
+      quietAgain:rms(b,3.18,3.23),jump,jumpAt};
+    if(!(row.normal>row.tail&&row.tail>0&&row.quiet===0&&row.rising>0&&row.restored>row.rising*3&&
+      row.rapid>0&&row.rapid<row.restored*.8&&row.quietAgain===0&&jump<.00015))
+      throw Error(JSON.stringify(row));
+    output.push(row);
+  }
+  return output;
 }

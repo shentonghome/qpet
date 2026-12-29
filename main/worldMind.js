@@ -44,7 +44,7 @@ function timeline(world, turn, plan, now, seconds, arrived) {
   const s = turn.owner;
   // Don't perform an object's private choreography in mid-air if the owner
   // moved it away. Recheck even the first pose after a long climb.
-  const steps = !arrived && plan.destination ? [] : plan.steps.filter(step =>
+  const steps = !arrived && (plan.destination||plan.friend) ? [] : plan.steps.filter(step =>
     allows(world, step.action) && core.planAllowed(s, step.action, now) &&
     (!core.ACTIONS[step.action]?.cond || core.ACTIONS[step.action].cond(s)));
   if (arrived && !steps.length) return null;
@@ -69,6 +69,14 @@ function dispatch(world, turn, plan, host) {
   if (world.busy||scene.changed(turn.home,world.sense(),plan.destination))
     return { action: null, notice: !!plan.reply };
   const item = turn.home.items.find(f => f.id === plan.destination);
+  if(plan.friend&&available()&&scene.company(world.sense()).some(g=>g.breed===plan.friend)){
+    const accepted=world.requestVisit(plan.friend,plan.windowEnd,()=>{
+      if(!valid()||!available())return;
+      const next=timeline(world,turn,plan,now(),seconds,true);
+      return next&&start(next,true);
+    });
+    if(accepted)return {traveling:true,action:'walk',notice:!!plan.reply};
+  }
   if (item && available() && world.sense()?.items.some(f => f.id === item.id && f.type === item.type)) {
     const accepted = world.requestVisit(item.id, plan.windowEnd, () => {
       // Returning false explicitly opts into the object's built-in pose.

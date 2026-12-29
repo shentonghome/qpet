@@ -110,6 +110,8 @@ async function check(win, phase) {
         return [id,seconds('reply'),seconds('hungry')];
       });
       const {tracks} = await import('./music.js');
+      const {loadDoves,cooBuffer,doveTakes}=await import('./doveSounds.js');
+      const dove=await loadDoves()?Array.from({length:doveTakes},(_,i)=>cooBuffer(s.ctx,i).duration):[];
       const recordings = {};
       s.music.volume(0);
       for (const id of Object.keys(tracks)) {
@@ -127,13 +129,17 @@ async function check(win, phase) {
       s.configure(prefs,true);
       const silent = !(await s.play({actionId:'meow'},state,{preview:true}));
       await s.ctx.close();
-      return {started, clip, soothing, off, silent, recordings, signatures, files:clips.map(x=>x?.duration)};
+      return {started, clip, soothing, off, silent, recordings, signatures, dove, files:clips.map(x=>x?.duration)};
     })()`, true);
     assert.equal(out.files.length, 119);
     assert.equal(out.signatures.length,15);
     for(const [id,reply,hungry] of out.signatures)
       assert.ok(hungry>reply, id+' should ask for food longer than a reply '+[reply,hungry]);
-    assert.equal(Object.keys(out.recordings).length, 35);
+    assert.equal(Object.keys(out.recordings).length, 38);
+    for(const id of ['sicily_morning','sicily_square','sicily_harbor'])
+      assert.ok(out.recordings[id]>60&&out.recordings[id]<67,id+' must decode completely');
+    assert.equal(out.dove.length,3);
+    assert.ok(out.dove.every(seconds=>Math.abs(seconds-1.18)<.001));
     assert.ok(Object.values(out.recordings).every(x => x > 40 && x < 102), JSON.stringify(out.recordings));
     assert.ok(out.files.every(x => x > 0.1 && x < 40), JSON.stringify(out));
     assert.ok(out.started && out.clip === 'purr' && out.soothing && out.off && out.silent, JSON.stringify(out));

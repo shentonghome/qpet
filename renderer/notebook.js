@@ -24,7 +24,7 @@ export function showDaybook(breed,book){
   }
   show(active<0?pages.length-1:active);
 }
-const title={pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程'};
+const title={pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程',pattern:'反复提到'};
 const limit={pin:120,summary:1200,segment:500,chat:300,owner:12,cue:20,date:10};
 const make=(type,text,css)=>{
   const node=document.createElement(type);
@@ -61,6 +61,16 @@ export function setupNotebook(api,breed){
     const cancel=make('button','取消','paperEdit'),remove=make('button','忘记这条','paperEdit');
     const input=make(kind==='date'||kind==='owner'||kind==='cue'?'input':'textarea');
     body.translate=input.translate=false;
+    if(kind==='pattern'){
+      caption.append(' × '+row.count);
+      remove.onclick=()=>change({id:row.id,before:row.text,at:row.at,text:''});
+      header.append(caption,remove);
+      el.append(header,body);
+      for(const sample of row.examples||[]){
+        const source=make('small',sample);source.translate=false;el.append(source);
+      }
+      return el;
+    }
     input.maxLength=limit[kind];
     input.autocomplete='off';
     input.setAttribute('aria-label',window.qpetI18n.t(title[kind]));

@@ -15,11 +15,11 @@ const profiles={
   ragdoll:['喜欢陷进软床，挨着小玩偶安静地搁下巴。',{bed:14,nest:5,hammock:9,cushion:5}],
   devon:['爬高追光，两只耳朵轮流听，闹累了钻进被窝。',{tree:6,fridge:4,desk:3,bed:4}],
   husky:['爱在凉地板摊开身子，窗边听见动静会昂头长嚎。',{mat:11,bench:5,bath:4,water:5,round:3}],
-  golden:['爱把球送回来，趴在通往花园的门边等人。',{ball:6,wool:3,rug:6,bench:4}],
+  golden:['爱把球送回来，趴在通往花园的门边等人。',{ball:6,wool:3,basket:3.8,rug:6,bench:4}],
   bichon:['喜欢依偎软玩偶，会在窝边抬脸讨摸摸。',{nest:12,sofa:7,cushion:7,mat:3}],
-  collie:['盯住四散的球，压低前身，左右照应。',{ball:8,wool:4,round:4,bench:3}],
+  collie:['盯住四散的球，压低前身，左右照应。',{ball:8,wool:4,basket:4.5,round:4,bench:3}],
   samoyed:['喜欢在花园草丛里打滚，遇见雪格外兴奋。',{tent:7,flower:6,cushion:5,bench:4,bath:3}],
-  shiba:['爱在安静的角落藏玩具，转身后还会偷偷回望。',{tent:9,nest:7,bench:5,ball:3.6}],
+  shiba:['爱在安静的角落藏玩具，转身后还会偷偷回望。',{tent:9,nest:7,bench:5,ball:3.6,basket:2.45}],
   yorkie:['爱卧在温暖的高垫上，听到门口动静先竖耳。',{bench:10,sofa:9,hearth:6,lamp:3.5,bed:4}]
 };
 // Entry weights express affinities, never scripted commands. A missing piece
@@ -199,7 +199,7 @@ function likes(breed,type){
 // All numbers are relative to arrival, in seconds. A beat only owns the
 // animal's body. Navigation, contact sounds and care stay on their own clocks.
 const stories={
-  sill:[['listen',2.2],['look',3.8],['sit',2.4],['look_up',1.6],['look_back',2.6]],
+  sill:[['listen',2.2],['look',3.8],['sit',4.5],['look',3.9],['listen',4.6],['sit',4.1],['look',3.1],['look_up',1.6],['look_back',2.6]],
   fishing:[['sit',2.4],['look',4.5],['listen',2.1],['look_back',2.4]],
   patch:[['sniff',2],['loaf_paws',6.9],['slow_blink',2.7]],
   velvet:[['loaf_paws',7.2],['yawn',3.1],['stand',3.2],['loaf',5.6]],
@@ -238,11 +238,11 @@ const routines={
   ragdoll:{bed:'blanket',nest:'blanket',hammock:'blanket'},
   devon:{tree:'firefly',fridge:'firefly',bed:'burrow'},
   husky:{mat:'cool',round:'cool',bench:'north',rug:'north'},
-  golden:{ball:'fetch',wool:'fetch',rug:'doorstep'},
+  golden:{basket:'fetch',ball:'fetch',wool:'fetch',rug:'doorstep'},
   bichon:{nest:'teddy',sofa:'teddy',cushion:'teddy'},
-  collie:{ball:'roundup',wool:'roundup'},
+  collie:{basket:'roundup',ball:'roundup',wool:'roundup'},
   samoyed:{flower:'meadow',tent:'sunny',cushion:'sunny'},
-  shiba:{ball:'cache',wool:'cache',tent:'den',nest:'den'},
+  shiba:{basket:'cache',ball:'cache',wool:'cache',tent:'den',nest:'den'},
   yorkie:{bench:'footfall',sofa:'footfall',bed:'footfall',hearth:'fireside'}
 };
 function scene(breed,item){

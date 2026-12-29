@@ -73,8 +73,16 @@ function openPicker(field) {
     if (!button.disabled) buttons.push(button);
   }
   if (!buttons.length) return;
+  field.setAttribute('aria-expanded','true');
   dialog.append(top, list);
+  const refit = () => {
+    if(dialog.open&&list.contains(document.activeElement))
+      document.activeElement.scrollIntoView({block:'nearest'});
+  };
+  window.addEventListener('resize',refit);
   dialog.addEventListener('close', () => {
+    window.removeEventListener('resize',refit);
+    field.setAttribute('aria-expanded','false');
     dialog.remove();
     if (!document.querySelector('dialog[open]')) field.focus({ preventScroll:true });
   }, { once:true });

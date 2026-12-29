@@ -1,4 +1,5 @@
 QPetLocale.register(`
+空闲时接收小礼物和短笺|Receive little gifts and notes when free|手が空いたときに小さな贈り物と手紙を受け取る|한가할 때 작은 선물과 쪽지 받기|Recibir regalos y notas en ratos libres|Recevoir des cadeaux et des mots quand je suis libre
 QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de QPet
 桌宠画质|Desktop pet|デスクトップペット|데스크톱 펫|Mascota de escritorio|Compagnon de bureau
 小窝画质|Cozy nook|おうち|보금자리|Nido|Mon nid
@@ -29,7 +30,27 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 小窗一起看|Watch along in the mini window|小窓で一緒に見る|작은 창에서 함께 보기|Mirar juntos en la ventana|Regarder ensemble en miniature
 翻页时它可能扒扒屏幕，打字时也会试着跟你一起敲。|Your pet may paw at scrolling pages or type along.|ページを追ったり、一緒にキーを叩いたりします。|화면을 넘기면 앞발을 뻗고 타이핑을 따라 해요.|Al pasar página o escribir, puede que tu mascota te imite.|Ton compagnon peut suivre le défilement ou imiter ta frappe.
 让小窗感知你的操作？|Let the mini window notice activity?|小窓で操作に反応しますか？|작은 창에서 동작에 반응할까요?|¿Permitir reacciones en miniatura?|Autoriser les réactions en miniature ?
-这项可选功能需要 Android 无障碍服务。仅在小窗可见且设备解锁时，QPet 使用其他应用的滚动方向、输入框焦点和文字变化事件，让宠物偶尔转头、扒屏或学打字。|This optional feature uses Android Accessibility. Only when unlocked with the mini window visible, QPet uses scroll direction, edit focus and text change events in other apps to animate glances, taps and typing.|任意の Android ユーザー補助機能です。ロック解除中に小窓が見える時だけ、他のアプリでのスクロール方向、入力欄のフォーカス、文字の変更イベントをポーズに使います。|선택 사항인 Android 접근성 서비스입니다. 잠금이 풀리고 작은 창이 보일 때만 다른 앱의 스크롤 방향, 입력란 포커스, 텍스트 변경 이벤트로 반응합니다.|Opción con Accesibilidad de Android. Con la pantalla desbloqueada y la ventana visible, QPet usa la dirección de desplazamiento, el foco de edición y eventos de cambios de texto de otras apps para animar a la mascota.|Option utilisant l’accessibilité Android. Quand le téléphone est déverrouillé et la fenêtre visible, QPet anime le compagnon selon le sens du défilement, le focus et les événements de modification des autres applis.
+悬浮权限|Overlay permission|重ねて表示|다른 앱 위에 표시|Permiso de superposición|Autorisation de superposition
+感知服务|Activity service|連携サービス|감지 서비스|Servicio de actividad|Service de détection
+小窗状态|Mini window|小窓の状態|작은 창 상태|Ventana flotante|Fenêtre flottante
+已允许|Allowed|許可済み|허용됨|Permitido|Autorisée
+未允许|Not allowed|未許可|허용 안 됨|Sin permiso|Non autorisée
+显示中|Visible|表示中|표시 중|Visible|Visible
+已收边|Docked|端に収納|가장자리에 접힘|En el borde|Sur le bord
+暂时收起|Temporarily hidden|一時非表示|잠시 숨김|Oculta por ahora|Masquée un instant
+未开启|Off|オフ|꺼짐|Desactivada|Désactivée
+勾选表示已同意且服务已连接。普通悬浮可单独使用。|A check means you agreed and the service is connected. The floating pet works on its own.|同意とサービスの接続がそろうとチェックが付きます。通常の小窓は単独でも使えます。|동의 후 서비스가 연결되면 체크돼요. 일반 작은 창은 따로 쓸 수 있어요.|La casilla marcada indica tu consentimiento y la conexión del servicio. La ventana funciona por separado.|La case cochée indique ton accord et la connexion du service. La fenêtre fonctionne aussi seule.
+你已同意，服务还未连接。点「小窗一起看」可重试。|You agreed, but the service is disconnected. Tap “Watch along in the mini window” to retry.|同意済みですが、未接続です。「小窓で一緒に見る」をタップして再試行できます。|동의했지만 서비스가 연결되지 않았어요. ‘작은 창에서 함께 보기’를 눌러 다시 시도하세요.|Has dado tu consentimiento, pero el servicio no está conectado. Toca «Mirar juntos en la ventana» para reintentarlo.|Tu as donné ton accord, mais le service est déconnecté. Touche « Regarder ensemble en miniature » pour réessayer.
+撤回同意|Withdraw consent|同意を取り消す|동의 철회|Retirar consentimiento|Retirer mon accord
+解锁后，小窗显示且未收边时，伙伴才会偶尔跟着翻页或打字。是否连上请看「感知服务」。|Your pet may sometimes scroll or type along when the device is unlocked and the mini window is visible and undocked. Check “Activity service” for the connection.|ロック解除中で小窓が端に収納されていない時だけ、時々ページを追ったり入力をまねたりします。接続は「連携サービス」で確認できます。|잠금을 풀고 작은 창이 가장자리에 접히지 않고 보일 때만 가끔 스크롤이나 입력을 따라 해요. 연결은 ‘감지 서비스’에서 확인하세요.|La mascota a veces imita el desplazamiento o la escritura si la pantalla está desbloqueada y la ventana está visible y sin plegar. Consulta «Servicio de actividad» para comprobar la conexión.|Ton compagnon imite parfois le défilement ou la frappe si l’écran est déverrouillé et la fenêtre visible et dépliée. Vérifie la connexion sous « Service de détection ».
+小米澎湃 OS 常见路径|Usual path on Xiaomi HyperOS|Xiaomi HyperOS での一般的な手順|Xiaomi HyperOS의 일반적인 경로|Ruta habitual en Xiaomi HyperOS|Chemin habituel sur Xiaomi HyperOS
+无障碍 → 常规 → 已下载的应用 → QPet · 小窗一起看 → 开启服务|Accessibility → General → Downloaded apps → QPet · Watch together → Turn on service|ユーザー補助 → 全般 → ダウンロードしたアプリ → QPet · いっしょに見る → サービスをオン|접근성 → 일반 → 다운로드한 앱 → QPet · 함께 보기 → 서비스 켜기|Accesibilidad → General → Aplicaciones descargadas → QPet · Miramos juntos → Activar servicio|Accessibilité → Général → Applications téléchargées → QPet · Regarder ensemble → Activer le service
+有些版本叫「已安装的服务」，或直接列出 QPet。只开服务主开关即可，无需开启快捷方式或 TalkBack。|Some versions show “Installed services” or list QPet directly. Turn on only the main service switch. No shortcut or TalkBack is needed.|「インストール済みのサービス」と表示されるか、QPet が直接並ぶこともあります。サービス本体だけオンにします。ショートカットや TalkBack は不要です。|‘설치된 서비스’로 표시되거나 QPet이 바로 나올 수도 있어요. 서비스 기본 스위치만 켜세요. 바로가기나 TalkBack은 필요 없어요.|Puede llamarse «Servicios instalados» o mostrar QPet directamente. Activa solo el interruptor principal del servicio. No necesitas accesos directos ni TalkBack.|Selon la version, cherche « Services installés » ou directement QPet. Active uniquement le bouton principal du service. Aucun raccourci ni TalkBack n’est nécessaire.
+系统提示「受限设置」？|Does Android say “Restricted setting”?|「制限付き設定」と表示されたら|‘제한된 설정’이 표시되나요?|¿Aparece «Ajuste restringido»?|Le message « Paramètre restreint » apparaît ?
+仅在系统明确提示且确认安装来源可信时，长按 QPet 图标 → 应用信息 → 右上角更多 → 允许受限设置。确认后返回无障碍服务页。部分系统没有这一项。|Only if Android shows this warning and you trust the installation source, hold the QPet icon → App info → More at the top right → Allow restricted settings. Confirm, then return to Accessibility. Some devices omit this option.|この警告があり、入手元を信頼できる場合に限り、QPet を長押し → アプリ情報 → 右上のその他 → 制限付き設定を許可。確認後にユーザー補助に戻ります。項目がない機種もあります。|시스템이 이 경고를 표시하고 설치 출처를 신뢰할 수 있을 때만 QPet 아이콘 길게 누르기 → 앱 정보 → 오른쪽 위 더보기 → 제한된 설정 허용을 선택하세요. 확인 후 접근성 서비스 화면으로 돌아오세요. 없는 기기도 있어요.|Solo si Android muestra este aviso y confías en la fuente de instalación, mantén pulsado el icono de QPet → Información de la aplicación → Más, arriba a la derecha → Permitir ajustes restringidos. Confirma y vuelve a Accesibilidad. Algunos dispositivos no tienen esta opción.|Uniquement si Android affiche cet avertissement et que tu fais confiance à la source d’installation, appuie longuement sur QPet → Infos sur l’appli → Plus en haut à droite → Autoriser les paramètres restreints. Confirme, puis reviens à Accessibilité. Cette option peut être absente.
+这是可选的 Android 无障碍服务。仅当设备已解锁、小窗可见且未收边时，QPet 才会根据其他应用的滚动方向、输入框焦点和文字变化事件，让伙伴偶尔转头、扒屏或学打字。|This optional Android accessibility service uses scroll direction, text field focus and text change events in other apps only when unlocked with the mini window visible and undocked. Your pet may occasionally glance, paw at the screen or type along.|任意の Android ユーザー補助サービスです。ロック解除中に小窓を端に収納せず表示している間だけ、他のアプリのスクロール方向、入力欄のフォーカス、文字変更イベントで、時々振り向いたり入力をまねたりします。|선택 사항인 Android 접근성 서비스예요. 잠금을 풀고 작은 창이 접히지 않고 보일 때만 다른 앱의 스크롤 방향, 입력란 포커스, 텍스트 변경 이벤트에 따라 가끔 고개를 돌리거나 입력을 따라 해요.|Este servicio de accesibilidad de Android es opcional. Solo con la pantalla desbloqueada y la ventana visible y sin plegar, QPet usa la dirección del desplazamiento, el foco de edición y eventos de cambio de texto de otras apps para que la mascota a veces mire, toque la pantalla o imite la escritura.|Ce service d’accessibilité Android est facultatif. Si l’écran est déverrouillé et la fenêtre visible et dépliée, QPet utilise le sens du défilement, le focus des champs et les événements de modification des autres applis pour que ton compagnon imite parfois tes gestes.
+回到「设置 → 小窝 → 悬浮陪伴」查看连接状态。|Return to Settings → Home → Floating pet to check the connection.|設定 → おうち → フロート表示に戻って接続を確認します。|설정 → 보금자리 → 플로팅 창에서 연결을 확인하세요.|Vuelve a Ajustes → Hogar → Mascota flotante para comprobar la conexión.|Reviens à Réglages → Foyer → Mode flottant pour vérifier la connexion.
+同意并开启|Agree and enable|同意してオン|동의하고 켜기|Aceptar y activar|Accepter et activer
 系统事件可能附带敏感信息。QPet 不读取文字或按键，不截屏，不保存或上传这些信号，也不会把它们发给大模型。|System events can include sensitive data. QPet does not read text or keystrokes, take screenshots, store or upload these signals, or share them with AI.|イベントには機密情報が含まれることがあります。文字やキーを読まず、画面撮影・保存・送信や AI への共有をしません。|민감한 정보가 포함될 수 있습니다. 글이나 키를 읽거나 화면 캡처, 저장, 전송, AI 공유를 하지 않습니다.|Los eventos pueden incluir datos sensibles. QPet no lee texto ni teclas, no captura la pantalla ni guarda o envía estas señales, tampoco a la IA.|Ces événements peuvent inclure des données sensibles. QPet ne lit ni texte ni touches, ne capture pas l’écran et ne stocke ni ne transmet ces signaux, y compris à l’IA.
 你可以随时在这里或系统设置中关闭。不开启也能正常使用小窗。|Turn it off here or in system settings at any time. The mini window works without it.|ここやシステム設定でいつでもオフにできます。小窓は単独でも動きます。|여기나 시스템 설정에서 끌 수 있습니다. 사용하지 않아도 작은 창은 작동합니다.|Puedes desactivarlo aquí o en los ajustes. La ventana funciona igualmente.|Désactive cette option ici ou dans les paramètres. La fenêtre fonctionne aussi sans elle.
 暂不开启|Not now|今はしない|나중에|Ahora no|Plus tard
@@ -87,6 +108,10 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 播放背景音乐|Background music|BGMを流す|배경음악 켜기|Música de fondo|Musique de fond
 音乐|Music|音楽|음악|Música|Musique
 试听|Preview|試聴|미리 듣기|Probar|Écouter
+正在试听《{0}》|Playing “{0}”|「{0}」を試聴中|‘{0}’ 미리 듣는 중|Escuchando «{0}»|Écoute de « {0} »
+柠檬树醒了|The Lemon Tree Wakes|レモンの木の目覚め|레몬 나무가 깨어날 때|Despierta el limonero|Le citronnier s’éveille
+午后的石板广场|Afternoon in the Piazza|午後の石畳広場|돌바닥 광장의 오후|Tarde en la plaza|Après-midi sur la place
+港湾的晚风|Evening Breeze in the Harbor|港の夕風|항구의 저녁 바람|Brisa al anochecer en el puerto|Brise du soir au port
 其他应用播放时，轻轻调低背景音乐|Lower music while another app plays audio|他のアプリの再生中は音楽を下げる|다른 앱 재생 중 배경음악 줄이기|Bajar la música si suena otra aplicación|Baisser la musique quand une autre appli joue
 叫声和小动静|Voices & sounds|鳴き声と物音|울음과 소리|Voces y sonidos|Voix et sons
 开启音效|Sound effects|効果音|효과음|Efectos de sonido|Effets sonores
@@ -292,7 +317,6 @@ Open-Meteo（免 Key，需联网）|Open-Meteo (no key, online)|Open-Meteo（キ
 
 
 QPetLocale.register(`
-关于 QPet|About QPet|QPet について|QPet 정보|Acerca de QPet|À propos
 保存并关闭|Save & close|保存して閉じる|저장 후 닫기|Guardar y cerrar|Enregistrer
 图图和它的朋友们|Tutu and friends|トゥトゥと仲間たち|투투와 친구들|Tutu y sus amigos|Tutu et ses amis
 关闭关于页面|Close About|閉じる|정보 닫기|Cerrar información|Fermer
@@ -309,7 +333,6 @@ QPetLocale.register(`
 无法打开链接，请检查系统浏览器。|Couldn’t open the link. Check your default browser.|リンクを開けません。既定のブラウザを確認してください。|링크를 열 수 없어요. 기본 브라우저를 확인해 주세요.|No se pudo abrir el enlace. Revisa el navegador predeterminado.|Impossible d’ouvrir le lien. Vérifie ton navigateur par défaut.
 已取消，当前版本未变。|Cancelled. Your version is unchanged.|キャンセルしました。現在のバージョンのままです。|취소했어요. 현재 버전은 그대로예요.|Se canceló la operación. Sigues con la versión actual.|Opération annulée. Ta version reste inchangée.
 正在核对文件…|Verifying file…|ファイルを検証中…|파일 확인 중…|Verificando el archivo…|Vérification du fichier…
-正在下载更新 · {0}%|Downloading update · {0}%|更新をダウンロード中 · {0}%|업데이트 다운로드 중 · {0}%|Descargando actualización · {0} %|Téléchargement de la mise à jour · {0} %
 正在检查正式版本…|Checking for stable releases…|正式版を確認中…|정식 버전 확인 중…|Buscando versiones estables…|Recherche de versions stables…
 正在验证发行清单…|Verifying release manifest…|リリースマニフェストを検証中…|릴리스 목록 검증 중…|Verificando la lista de archivos…|Vérification du manifeste de la version…
 正在核对文件和备份进度…|Verifying the file and backing up your progress…|ファイルを検証し、セーブデータをバックアップ中…|파일을 확인하고 진행 상황을 백업하는 중…|Verificando el archivo y guardando una copia de tu progreso…|Vérification du fichier et sauvegarde de ta progression…
@@ -320,7 +343,6 @@ QPetLocale.register(`
 发现 v{0} · 约 {1} MB|v{0} available · About {1} MB|v{0} が利用可能 · 約 {1} MB|새 버전 v{0} · 약 {1} MB|v{0} disponible · Aprox. {1} MB|v{0} disponible · Environ {1} Mo
 {0} 已验证。打开前将备份存档。|{0} verified. QPet will back up your save before opening it.|{0} を検証しました。開く前にセーブデータをバックアップします。|{0} 검증 완료. 파일을 열기 전에 저장 데이터를 백업해요.|Se verificó {0}. QPet guardará una copia de tu partida antes de abrirlo.|Fichier vérifié ({0}). QPet sauvegardera ta partie avant de l’ouvrir.
 如需安装，请在系统中允许此来源，再点“打开更新包”。|To install, allow this source in system settings, then tap “Open update” again.|システム設定でこの提供元からのインストールを許可し、再度「更新ファイルを開く」をタップしてください。|시스템 설정에서 이 출처의 설치를 허용한 후 ‘업데이트 파일 열기’를 다시 눌러 주세요.|Para instalar, permite esta fuente en los ajustes del sistema y vuelve a pulsar «Abrir actualización».|Pour installer, autorise cette source dans les paramètres système, puis touche à nouveau « Ouvrir la mise à jour ».
-更新已下载，随时可以继续。|Update downloaded. Continue anytime.|ダウンロードが完了しました。いつでも再開できます。|다운로드가 끝났어요. 언제든 이어서 진행할 수 있어요.|Actualización descargada. Continúa cuando quieras.|Mise à jour téléchargée. Reprends quand tu veux.
 已打开更新包。请按系统提示操作，安装前关闭旧版。|Update opened. Follow the system prompts and close the old version before installing.|更新ファイルを開きました。画面の指示に従い、インストール前に旧版を終了してください。|업데이트 파일을 열었어요. 안내에 따라 설치 전에 이전 버전을 종료해 주세요.|Actualización abierta. Sigue las indicaciones del sistema y cierra la versión anterior antes de instalar.|Mise à jour ouverte. Suis les instructions du système et ferme l’ancienne version avant l’installation.
 当前版本未变。|Your version is unchanged.|現在のバージョンのままです。|현재 버전은 그대로예요.|Sigues con la versión actual.|Ta version reste inchangée.
 上一次操作还没结束。|The previous operation is still running.|前の操作がまだ完了していません。|이전 작업이 아직 진행 중이에요.|La operación anterior sigue en curso.|L’opération précédente est toujours en cours.
@@ -516,7 +538,7 @@ QPetLocale.register(`
 隐藏道具手，关闭时显示半透明的手|Hide hand (otherwise translucent)|手を隠す（オフで半透明）|손 숨기기 (끄면 반투명)|Ocultar mano (si no, translúcida)|Masquer la main (sinon translucide)
 悬浮窗音乐|Overlay music|小窓の音楽|플로팅 창 음악|Música en ventana flotante|Musique en fenêtre flottante
 悬浮窗音效|Overlay sounds|小窓の効果音|플로팅 창 효과음|Sonidos en ventana flotante|Sons en fenêtre flottante
-快节奏 · 25 分钟一天|Fast · 25 min per day|早送り · 25分で1日|빠르게 · 하루 25분|Rápido · 25 min al día|Rapide · 25 min par jour
+小屋节奏|Cottage time|おうち時間|우리 집 시간|Hora de casa|Heure de la maison
 小屋时间|Cottage time|おうち時間|오두막 시간|Hora de casa|Heure du chalet
 时间与天气|Time and weather|時間と天気|시간과 날씨|Hora y clima|Heure et météo
 跟随当地时间和四季|Use local time and seasons|現地の時間と季節に合わせる|현지 시각 및 계절 따르기|Usar hora y estaciones locales|Suivre l’heure et les saisons locales

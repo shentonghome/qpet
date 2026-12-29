@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
 const {spawnSync}=require('node:child_process');
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const pkg=require('../package.json');
+const H=require('../shared/habitat');
 const phase=process.env.QPET_ROOM_STEP;
 const root=process.env.QPET_ROOM_ROOT;
 function launch(){
@@ -120,6 +121,42 @@ async function check(win,errors){
   const world=await snap();
   assert.ok(!world.data.habitat.moveIn);
   assert.ok(world.active&&world.data.habitat.items.length>=25);
+  const layout=world.data.habitat;
+  const stageTap=async(x=.5,y=.5)=>{
+    const pt=await js('({x:Math.round(innerWidth*'+x+'),y:Math.round(innerHeight*'+y+')})');
+    assert.equal(await js('document.elementFromPoint('+pt.x+','+pt.y+')?.id'),'stage');
+    for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,button:'left',clickCount:1,...pt});
+    await frame();
+  };
+  const map=async()=>{
+    if(await js('!!document.querySelector("#room.map-place")'))await click('#atlasBack');
+    if(!await js('!!document.querySelector("#room.map-open")'))await click('#overview');
+    await wait('document.querySelector("#room.map-open #atlasPins .atlas-pin")');
+  };
+  const leaveMap=async()=>{
+    if(await js('!!document.querySelector("#room.map-place")'))await click('#atlasBack');
+    if(await js('!!document.querySelector("#room.map-open")'))await click('#atlasBack');
+    await wait('document.querySelector("#atlas").hidden&&!document.querySelector("#room.map-open,#room.map-place")');
+  };
+  const visit=async item=>{
+    assert.ok(item,'expected an installed piece in the starter room');
+    await map();
+    await click('#atlasIndex');
+    await wait('document.querySelector("#atlasShade:not([hidden]) #atlasItems [data-point=pier]")');
+    const keys=await js('Array.from(document.querySelectorAll("#atlasItems [data-point]"),b=>b.dataset.point)');
+    assert.equal(new Set(keys).size,keys.length,'the map must not list duplicates');
+    for(const f of layout.items.filter(f=>H.catalog[f.type].category!==5))
+      assert.ok(keys.includes('object'+f.id),'map omits '+f.type+' '+f.id);
+    assert.equal(keys.filter(k=>k.startsWith('window')).length,H.windows.length*(layout.plan?.stairs?2:1));
+    assert.equal(keys.filter(k=>k.startsWith('plot')).length,H.plots.length);
+    assert.equal(keys.filter(k=>k==='pier').length,1);
+    await click('#atlasItems [data-point="object'+item.id+'"]');
+    await wait('document.querySelector("#room.map-place #atlasShade[hidden]")');
+    await sleep(1000);
+    assert.equal(await js('!!document.querySelector("#viewSheet:not([hidden]),.river-underwater:not([hidden]),body.playing-yarn")'),false,
+      'the map should only move the camera');
+    await stageTap();
+  };
   await checkTitle();
   assert.equal(await js("qpet.world('garden',{serial:0,value:{op:'harvest',slot:0}})"),false);
   await shot('living');
@@ -190,7 +227,21 @@ async function check(win,errors){
     await click('#cameraMode');await click('#cameraPostcard');
     await checkTitle();await shot('postcard');
     await click('#cameraPostcard');await shot('rooftop');
-    await click('#cameraExit');await click('#overview');await shot('overview');await click('#overview');
+    await click('#cameraExit');await map();await shot('overview');
+    await click('#atlasToggle');
+    assert.ok(await js('document.querySelector("#atlasPins").hidden&&document.querySelector("#atlasToggle[aria-pressed=false]")!==null'));
+    await click('#atlasToggle');
+    assert.ok(await js('!document.querySelector("#atlasPins").hidden&&document.querySelector("#atlasToggle[aria-pressed=true]")!==null'));
+    await visit(layout.items.find(f=>f.type==='clock'));
+    await wait('/^[0-9]{2}:[0-9]{2}$/.test(document.querySelector("#worldTip:not([hidden])")?.textContent)');
+    await shot('clock');
+    await visit(layout.items.find(f=>f.type==='aquarium'));
+    await wait('document.querySelector(".river-underwater .tank-record")?.textContent.includes("鱼缸里还没有鱼")');
+    assert.ok(await js('document.querySelector(".river-underwater .tank-index").disabled&&document.querySelector(".tank-record button").textContent.includes("去钓鱼")'));
+    await shot('aquarium');
+    await click('.river-underwater .river-exit');
+    await wait('!document.body.classList.contains("river-time")');
+    await leaveMap();
     await click('#roomMenu');
     await wait('document.querySelector("#radialMenu [data-func=nook]")');
     await click('#radialMenu [data-func=nook]');
@@ -198,6 +249,18 @@ async function check(win,errors){
     await click('[data-choose=close]');
     await frame();
     await click('#furnish');
+    await click('#openBlueprint');
+    await wait('document.querySelector(".drawer.building #buildTools:not([hidden]) [data-pencil=wall][aria-pressed=true]")');
+    for(const pencil of ['door','window','brush','stairs']){
+      await click('#buildTools [data-pencil='+pencil+']');
+      assert.equal(await js('document.querySelector("#buildTools [data-pencil][aria-pressed=true]").dataset.pencil'),pencil);
+    }
+    await click('#testPlan');
+    await wait('document.querySelector("#testPlan[aria-pressed=true]")&&document.querySelector("#planStatus:not(.problem)")?.textContent.includes("走通")');
+    await checkTitle();await shot('blueprint');
+    await click('#planBack');
+    await wait('document.querySelector("#buildTools").hidden&&!document.querySelector(".drawer.building")');
+    assert.deepEqual((await snap()).data.habitat.items,layout.items,'previewing the plan leaves installed furniture intact');
     await click('[data-cat="6"]');await click('[data-walls="2"]');
     await checkTitle();await shot('edit');
     if(process.env.QPET_ROOM_SCREENSHOTS){
@@ -248,66 +311,78 @@ async function check(win,errors){
     assert.equal(world.data.habitat.walls,2);
     assert.equal(world.data.garden.stock.pumpkin,2);
     assert.equal(world.data.garden.homes.cat.plots[0].id,'carrot');
-    await click('#watchWorld');
-    await wait('document.getElementById("room").classList.contains("observing")');
-    assert.equal(await js('getComputedStyle(document.getElementById("toolFx")).display'),'none');
-    await checkTitle();await shot('observing');
-    await click('#watchWorld');
-    await click('#places');await shot('rooms');await click('#placesClose');
-    await frame();
-    // Neither a high random draw nor an immediate repeat may cancel a
-    // call. A visit to a ball still requires walking all the way there.
-    assert.equal(await js("!!document.querySelector('#roomWalk,#roomYarn')"),false);
-    const wool=world.data.habitat.items.find(f=>f.type==='wool');
-    const invite=async(id,play)=>{
-      await click('#places');
-      const selector=id?'#visitList [data-visit="'+id+'"]':'#goArea';
-      if(id&&!await js('!!document.querySelector('+JSON.stringify(selector)+')'))await click('[data-zone="0"]');
-      await wait('document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
-      const heard=await js(`(()=>{const original=Math.random;
-        try{Math.random=()=>.999;document.querySelector(${JSON.stringify(selector)}).click();}
-        finally{Math.random=original;}
-        return !document.getElementById("waypoint").hidden;
-      })()`);
-      assert.ok(heard,id+' was heard');
-      if(play){
-        await wait('document.body.classList.contains("playing-yarn")');
-        await frame();await sleep(420);
-        assert.equal(await js('document.body.classList.contains("playing-yarn")'),true,id+' remains active after the desktop pose arrives');
-        assert.equal(await js('getComputedStyle(document.getElementById("toolFx")).display'),'none');
-        await checkTitle();
-        await shot('together-wool');
-        const point=await js('({x:Math.floor(innerWidth/2),y:Math.floor(innerHeight*.61)})');
-        for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,button:'left',clickCount:1,...point});
-        await wait('/1/.test(document.querySelector("#yarnHits").textContent)');
-        await click('#yarnStop');await frame();
-        const saved=(await snap()).data.habitat;
-        const settled=saved.items.find(i=>i.id===wool.id);
-        assert.deepEqual([settled.id,settled.type,settled.q,settled.color],[wool.id,wool.type,wool.q,wool.color]);
-        assert.ok(Number.isFinite(settled.x)&&Number.isFinite(settled.z),'the toy settles on the floor');
-        assert.deepEqual(saved.items.filter(i=>i.id!==wool.id),world.data.habitat.items.filter(i=>i.id!==wool.id),
-          'the game only changes the piece that was rolled');
-        assert.ok(saved.likes.siamese?.wool>=1);
-      }else{
-        await wait('!document.getElementById("waypoint").hidden&&/来啦|在这里/.test(document.getElementById("waypoint").textContent)');
-        const until=Date.now()+18000;
-        let saved;
-        do{
-          saved=(await snap()).data.habitat.positions?.siamese;
-          if(saved?.reason==='arrive')break;
-          await sleep(90);
-        }while(Date.now()<until);
-        assert.equal(saved?.reason,'arrive','the call really reached its goal');
-        assert.ok(!saved.goal&&!saved.perch);
-        assert.equal(await js('document.body.classList.contains("playing-yarn")'),false);
-        await shot('answered-call');
-      }
-    };
-    const toyArgs={serial:world.serial,start:true,mode:'yarn',id:wool.id};
-    for(const args of [{...toyArgs,mode:'stroll'},{...toyArgs,id:world.data.habitat.items.find(f=>f.type==='sofa').id},
+    assert.equal(await js("!!document.querySelector('#watchWorld,#roomWalk,#roomYarn,#visitList,#visitUse,#goArea')"),false);
+    await click('#viewModes');await click('#autoFilm');
+    await wait('document.querySelector("#viewSheet").hidden');
+    await wait('document.querySelector("#room.quiet-controls")&&getComputedStyle(document.querySelector(".room-actions")).visibility==="hidden"');
+    assert.equal(await js('getComputedStyle(document.querySelector("#viewModes")).pointerEvents'),'none');
+    assert.equal(await js('getComputedStyle(document.querySelector("#toolVisual")).opacity'),'0');
+    await checkTitle();await shot('movie');
+    await stageTap(.27,.58);
+    await wait('!document.querySelector("#room.quiet-controls")&&getComputedStyle(document.querySelector(".room-actions")).visibility==="visible"');
+    await click('#viewModes');
+    await wait('document.querySelector("#autoFilm[aria-pressed=true]")');
+    await click('#everyday');await click('#viewModes');
+    await wait('document.querySelector("#autoFilm[aria-pressed=false]")');
+    await click('#viewSheet header button');
+    await click('#places');
+    await wait('document.querySelector("#zoneTiles [data-zone]")&&document.querySelector("#roomCalendar")?.textContent.trim()');
+    await shot('rooms');await click('#placesClose');
+    const basket=layout.items.find(f=>f.type==='basket'&&!f.deck&&f.z<3.6);
+    assert.ok(basket&&!layout.items.some(f=>f.type==='wool'),'starter rooms keep loose yarn in the basket');
+    const toyArgs={serial:world.serial,start:true,mode:'yarn',id:basket.id};
+    for(const args of [{...toyArgs,mode:'stroll'},{...toyArgs,id:layout.items.find(f=>f.type==='sofa').id},
       {...toyArgs,id:99999}])assert.equal(await js("qpet.world('toy',"+JSON.stringify(args)+")"),false);
-    await invite(wool.id,true);
-    await invite(null,false);
+    await visit(basket);
+    await wait('document.querySelector("#viewSheet:not([hidden]) #choose-wool")');
+    assert.deepEqual(await js('Array.from(document.querySelectorAll("#viewOptions .pick-toy"),b=>b.id)'),
+      ['choose-fetchBird','choose-fetchDisc','choose-fetchBall','choose-ball','choose-wool']);
+    assert.equal(await js('document.body.classList.contains("playing-yarn")'),false);
+    await shot('basket');
+    // Even a high random draw must not cancel an explicit invitation.
+    await js(`(()=>{const original=Math.random;
+      try{Math.random=()=>.999;document.querySelector('#choose-wool').click();}
+      finally{Math.random=original;}
+    })()`);
+    await wait('!document.getElementById("waypoint").hidden');
+    await wait('document.body.classList.contains("playing-yarn")');
+    await frame();await sleep(420);
+    assert.equal(await js('document.body.classList.contains("playing-yarn")'),true,'the game remains active after the desktop pose arrives');
+    assert.equal(await js('getComputedStyle(document.getElementById("toolFx")).display'),'none');
+    assert.deepEqual((await snap()).data.habitat.items,layout.items,'borrowing yarn does not install a loose toy');
+    await checkTitle();await shot('together-wool');
+    const point=await js('({x:Math.floor(innerWidth/2),y:Math.floor(innerHeight*.61)})');
+    for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,button:'left',clickCount:1,...point});
+    await wait('/1/.test(document.querySelector("#yarnHits").textContent)');
+    await click('#yarnStop');
+    await wait('!document.body.classList.contains("playing-yarn")');
+    await frame();
+    const saved=(await snap()).data.habitat;
+    assert.deepEqual(saved.items,layout.items,'the toy was returned without altering any furniture');
+    assert.ok(saved.likes.siamese?.basket>=1);
+    assert.ok(await js('qpet.getState().then(s=>s.life.lastCare.play>0)'));
+    // Tap the rug in front of the basket twice. A repeat should keep the
+    // same request alive until the cat actually reaches the chosen place.
+    await sleep(950);
+    await shot('call-floor');
+    await js('window.__roomRandom=Math.random;Math.random=()=>.999;true');
+    try{
+      await stageTap(.54,.76);
+      await stageTap(.54,.76);
+    }finally{await js('Math.random=window.__roomRandom;delete window.__roomRandom');}
+    await wait('!document.getElementById("waypoint").hidden&&/来啦|在这里/.test(document.getElementById("waypoint").textContent)');
+    const until=Date.now()+18000;
+    let position;
+    do{
+      position=(await snap()).data.habitat.positions?.siamese;
+      if(position?.reason==='arrive'&&!position.goal&&!position.perch)break;
+      await sleep(90);
+    }while(Date.now()<until);
+    assert.equal(position?.reason,'arrive','the floor call really reached its goal');
+    assert.ok(!position.goal&&!position.perch);
+    assert.equal(await js('document.body.classList.contains("playing-yarn")'),false);
+    await shot('answered-call');
+    await leaveMap();
   }
   await click('#worldMode');
   await wait('!document.body.classList.contains("pc-world")');
@@ -361,10 +436,11 @@ async function check(win,errors){
     await frame();
     await shot('after-introduction');
     await click('#quickSwitch');
-    await wait('document.querySelector("#changeCompanion [data-breed=golden]")?.disabled');
+    await wait('document.querySelector("#visitCards .visit-tabs [data-op=mine][aria-pressed=true]")');
+    assert.ok(await js('!!document.querySelector("#visitCards [data-guest=golden] [data-op=switch][data-breed=golden][hidden]:disabled")'));
     await shot('roster');
-    await click('#changeCompanion [data-breed=siamese]');
-    await wait('document.querySelector("#roomProfile b").innerText==="小贝"&&document.querySelector("#changeCompanion").hidden');
+    await click('#visitCards [data-guest=siamese] [data-op=switch][data-breed=siamese]:enabled');
+    await wait('document.querySelector("#roomProfile b").innerText==="小贝"&&document.querySelector("#visitCards").hidden');
     assert.equal((await snap()).data.habitat.kind,'cat');
     assert.equal((await snap()).data.habitat.walls,2);
     assert.equal((await snap()).data.garden.stock.pumpkin,2);

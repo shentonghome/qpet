@@ -18,8 +18,9 @@ export function devonCurl({x,y,z}, out) {
 // The desktop window is 240 px wide, so use fewer, slightly wider fibers than the close-up study.
 export function makeStudio(S, transfer) {
   const density = S.density ?? .34;
-  const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4()},
-    ruffle:{value:new T.Vector4()},season:{value:new T.Vector2()},
+  const brush={hackles:{value:new T.Vector2()},strokeDir:{value:new T.Vector3()},press:{value:new T.Vector4(0,0,0,0)},
+    pat:{value:new T.Vector4(0,0,0,0)},
+    ruffle:{value:new T.Vector4(0,0,0,0)},season:{value:new T.Vector2()},
     contactFrame:{value:new T.Vector4(0,0,0,1)}};
   const dark = { value: 0 },
     mouth = { value: 0 },
@@ -73,6 +74,12 @@ attribute vec3 tint;
  attribute float fibre;
  uniform vec2 season;
  uniform vec4 press,ruffle;
+ #if defined(TRUNK) || defined(BIB)
+ uniform vec4 pat;
+ #endif
+ #ifdef BIB
+ uniform mat4 chinSpace,chinWorld;
+ #endif
  uniform vec3 strokeDir;
  #if defined(TRUNK) || defined(BRUSH_TAIL)
  uniform vec2 hackles;
@@ -154,15 +161,36 @@ void main(){
    col*=1.+.12*brush*fibre;
  }
  #endif
- // Per-strand root weights keep the skin and the base of each hair fixed.
- // The same uniforms are shared by the skull, limbs, chest and tail.
+ #if defined(TRUNK) || defined(BIB)
+ // Bend the undercoat and its fibres as a single pressure patch. The
+ // outer shoulder of the patch moves out a little as the centre sinks.
+ if(abs(pat.w)>.0003){
+   vec3 d=(world-press.xyz)/max(.01,pat.x);
+   float r2=dot(d,d);
+   if(r2<1.){
+     vec3 n=normalize(norm);
+     vec3 viewDelta=mat3(viewMatrix)*d;
+     float edge=1.-r2;
+     float weight=edge*edge*(1.-4.15*r2);
+     float derivative=edge*(-6.15+12.45*r2);
+     world-=normalize(mat3(modelMatrix)*normal0)*weight*pat.w;
+     norm=n+(viewDelta-n*dot(viewDelta,n))*(2.*pat.w*derivative/pat.x);
+     col*=1.-.06*weight*pat.w/pat.x;
+   }
+ }
+ #endif
+ // The loose tips follow the hand. Head, ears, paws and tail keep their
+ // original skeleton, independently of the torso pressure patch.
  if(fibre>0. && abs(press.w)>.001){
-   vec3 d=world-press.xyz;
+   vec3 d=(world-press.xyz)/max(.01,contactFrame.w);
    float pulse=smoothstep(.6,1.15,abs(press.w));
    float area=press.w*(1.-smoothstep(.002,.194+.119*pulse,dot(d,d)))*fibre;
+   #if defined(TRUNK) || defined(BIB)
+   area*=1.-.79*smoothstep(.001,.032,abs(pat.w)/max(.01,pat.x));
+   #endif
    vec3 outward=normalize(mat3(modelMatrix)*normal0);
    vec3 tangent=strokeDir-outward*dot(outward,strokeDir);
-   world+=(tangent*.058-outward*(.055+.041*pulse))*area;
+   world+=(tangent*.058-outward*(.055+.041*pulse))*area*contactFrame.w;
    col*=1.-.069*area;
  }
  #ifdef TRUNK
@@ -174,6 +202,19 @@ void main(){
    norm+=normalMatrix*vec3(.138*v,.166,.0)*tuft;
  }
  #endif
+ #endif
+ #ifdef BIB
+ // The head can roll or turn independently of both shoulders. Fit the
+ // leading edge of the bib to a soft, head-local wedge below the jaw.
+ vec3 jaw=(chinSpace*vec4(world,1.)).xyz;
+ float under=(1.-smoothstep(.53,1.03,abs(jaw.x)))*smoothstep(-1.24,-.81,jaw.y)
+   *(1.-smoothstep(-.39,.08,jaw.y))*smoothstep(-.24,.39,jaw.z);
+ if(under>.001){
+   jaw.z-=under*(.176+.094*fibre);
+   jaw.y-=under*(.058+.056*fibre);
+   world=(chinWorld*vec4(jaw,1.)).xyz;
+   col*=1.-.054*under;
+ }
  #endif
  #ifdef COLLAR
  // Compress the pile inside the collar in its own moving frame, then

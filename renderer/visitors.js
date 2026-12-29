@@ -1,6 +1,7 @@
 import { group, bead, stem, glow, star } from './miniatures.js';
 import * as T from './three.js';
 import { personal, keepsake } from './keepsakes.js';
+import {namedGuest} from './guestNames.js';
 import {tales,makeTale,invitedTale} from './tales.js';
 import { doveVisit } from './windowWatch.js';
 import { flightAt } from './flight.js';
@@ -84,7 +85,7 @@ function ladybug(g) {
     g.rotation.z = 0.075 * sin(t * 12);
   };
 }
-function saucer(g) {
+export function saucer(g) {
   const windows = [];
   bead(g,[0x6145b0,0xd3bcff],0,-0.04,0,1.106,0.313,0.907);
   bead(g,0x82d9ca,0,0.199,0,0.612,0.618,0.58);
@@ -191,6 +192,8 @@ const definitions = {
 export const sharedVisitors=Object.keys(definitions);
 export const visitors=[...sharedVisitors,...Object.values(personal),'dove',...Object.keys(tales)];
 export function invitedVisitor(message,breed) {
+  const named=namedGuest(message);
+  if(named)return named;
   const tale=invitedTale(message,breed);
   if(tale)return tale;
   if (/^(?:图图[，, ]*)?(?:我?想看|看看|看|来一?只?|请来|叫来|邀请)?(?:窗边的|小)?(?:[珠朱]颈)?斑鸠(?:来玩|吧|呀)?[！!。]?$/u.test(message.trim())) return 'dove';

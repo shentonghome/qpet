@@ -49,14 +49,31 @@ const recipes=[
 ].map(([id,name,group,cost,species='both'])=>({
   id,name,group,cost,species,kind:group!=='craft'?'meal':id==='wreath'?'wear':'place'
 }));
-const supplies=[...crops,{id:'riverFish',name:'河鲜',group:'fish'}];
-const ids=[...supplies,...recipes].map(row=>row.id);
+const twin={...crops.find(c=>c.id==='daisy'),id:'twinDaisy',name:'双色雏菊'};
+const supplies=[...crops,{id:'riverFish',name:'河鲜',group:'fish'},twin,{id:'straw',name:'稻草',group:'fiber'}];
+// Only add new inventory keys when first used. Older portable saves compare
+// their entire garden against a validated round trip, including absent keys.
+const ids=[...crops,...recipes].map(row=>row.id).concat('riverFish');
+for(const [id,name,cost] of [
+  ['strawNest','稻香窝垫',{straw:2,flax:1}],
+  ['pumpkinLamp','秋夜南瓜灯',{pumpkin:1}],
+  ['berryMat','莓染棉麻毯',{berry:2,cotton:1,flax:1}],
+  ['starVase','星月花瓶',{twinDaisy:1,flax:1}]
+])recipes.push({id,name,group:'craft',cost,species:'both',kind:'place'});
+const additions=['straw','twinDaisy',...recipes.slice(-4).map(r=>r.id)];
 const placeables=recipes.filter(r=>r.kind==='place').map(r=>r.id);
-const byId=new Map(crops.map(c=>[c.id,c])),byRecipe=new Map(recipes.map(r=>[r.id,r]));
+const byId=new Map([...crops,twin].map(c=>[c.id,c])),byRecipe=new Map(recipes.map(r=>[r.id,r]));
 const crop=id=>byId.get(id);
 const recipe=id=>byRecipe.get(id);
 const cap=id=>recipe(id)?.group==='craft'?1:999;
 const speciesOf=breed=>catalog.byId[breed]?.species==='dog'?'dog':'cat';
+const vaseType=type=>type==='vase'||type==='starVase';
+const flower=id=>crop(id)?.group==='flower';
+const rewards=['rice','corn','cotton','flax','pumpkin','berry','carrot','pea'];
+const cleanStem=s=>flower(s?.id)&&Number.isInteger(s.height)&&s.height>=0&&s.height<=4&&
+  Number.isInteger(s.turn)&&s.turn>=0&&s.turn<12?{id:s.id,height:s.height,turn:s.turn,...(s.dried===true?{dried:true}:{})}:null;
+const validBreed=id=>typeof id==='string'&&Object.hasOwn(catalog.byId,id);
+const timestamp=n=>integer(n,8640000000000000);
 const kindOf=layout=>layout?.kind==='dog'?'dog':'cat';
 const groupOf=i=>i<4||i>=10&&i<14||i>=18&&i<22?'crop':i===8||i===9?'fiber':'flower';
 const LIMIT=10000000;
@@ -120,6 +137,16 @@ function cleanHome(raw,now,kind,legacy){
     if(plant.id&&cleanId(id))area.pots[id]=plant;
   }
   if(Array.isArray(raw.nursery))area.nursery=raw.nursery.slice(0,256).map(p=>cleanPlant(p,now,true)).filter(p=>p.id);
+  for(const [id,v] of Object.entries(raw.vases||{}).slice(0,256)){
+    if(!cleanId(id)||!Array.isArray(v?.stems))continue;
+    const stems=v.stems.slice(0,5).map(cleanStem).filter(Boolean);
+    if(stems.length)(area.vases||={})[id]={stems};
+  }
+  for(const id of Object.keys(raw.feeders||{}).slice(0,256)){
+    if(cleanId(id)&&raw.feeders[id]===1)(area.feeders||={})[id]=1;
+  }
+  const pic=raw.picnic;
+  if(recipe(pic?.id)?.kind==='meal'&&integer(pic.qty,99))area.picnic={id:pic.id,qty:pic.qty};
   for(const [id,row] of Object.entries(raw.bowls||{}).slice(0,256)){
     const spec=vessel(row?.type);
     if(!cleanId(id)||!spec||typeof row.type!=='string')continue;
@@ -131,14 +158,31 @@ function cleanHome(raw,now,kind,legacy){
 function clean(value,now=Date.now(),kind='cat'){
   if(value?.version!==1||!value.homes&&!Array.isArray(value.plots))return fresh(now);
   const g=fresh(now);
-  for(const k of ids){
+  for(const k of [...ids,...additions]){
     const n=value.stock?.[k];
-    g.stock[k]=Number.isSafeInteger(n)?Math.max(0,Math.min(cap(k),n)):0;
+    if(ids.includes(k)||integer(n,cap(k)))g.stock[k]=Number.isSafeInteger(n)?Math.max(0,Math.min(cap(k),n)):0;
     const at=integer(value.firsts?.[k],8640000000000000);
     // Keep the first-crafted timestamp even after the last unit is spent.
     // It is history, not an inventory assertion, and must survive portable
     // validation so a legitimate stock decrease reaches rollback checks.
     if(at&&(crop(k)?.group==='flower'||recipe(k)?.group==='craft'))g.firsts[k]=at;
+  }
+  if(integer(value.farmRevision,Number.MAX_SAFE_INTEGER))g.farmRevision=value.farmRevision;
+  for(const [id,n] of Object.entries(value.dried||{}))if(flower(id)&&integer(n,999))(g.dried||={})[id]=n;
+  const history=value.sharing;
+  if(history?.contacts){
+    const contacts={};
+    for(const b of catalog.breeds){
+      const c=history.contacts[b.id];
+      if(timestamp(c?.at)&&integer(c.n,LIMIT))contacts[b.id]={at:c.at,n:c.n,liked:c.liked===true,guest:c.guest===true};
+    }
+    const letters=[];
+    if(Array.isArray(history.letters))for(const l of history.letters.slice(-24)){
+      if(!timestamp(l?.at)||!validBreed(l.to)||!validBreed(l.from)||!recipe(l.id)||!edible(recipe(l.id),speciesOf(l.to))||
+        !integer(l.qty,999)||!rewards.includes(l.gift))continue;
+      letters.push({at:l.at,from:l.from,to:l.to,id:l.id,qty:l.qty,gift:l.gift,guest:l.guest===true});
+    }
+    if(Object.keys(contacts).length)g.sharing={contacts,letters};
   }
   for(const b of catalog.breeds){
     const prev=value.previous?.[b.id];
@@ -234,9 +278,11 @@ function token(state,water){return (water?state.lastDrinkAt:state.lastMealAt)||0
 function info(h){
   const {config,state}=h,g=config.garden,pet=state.pet,now=h.now();
   const layout=config.habitat,kind=kindOf(layout),home=g.homes[kind],species=speciesOf(pet.breed);
-  const bowls=[],pots=[];
+  const bowls=[],pots=[],vases=[],feeders=[];
   for(const item of layout.items){
     if(item.type==='flowerpot')pots.push({item:item.id,...progress(home.pots[item.id],now)});
+    if(vaseType(item.type))vases.push({item:item.id,type:item.type,stems:copy(home.vases?.[item.id]?.stems||[])});
+    if(item.type==='birdBowl')feeders.push({item:item.id,full:!!home.feeders?.[item.id]});
     const b=serving(home,item);
     if(!b)continue;
     const drink=b.id==='spring'||recipe(b.id)?.group==='soup';
@@ -245,19 +291,50 @@ function info(h){
       suitable:b.id==='kibble'||b.id==='spring'||edible(recipe(b.id),species)});
   }
   const all=[...layout.items,...(layout.stored||[]),...(config.otherHabitat?.items||[]),...(config.otherHabitat?.stored||[])];
+  const sharing=copy(g.sharing||{contacts:{},letters:[]});
+  const friends=Object.values(sharing.contacts);
+  const unlocked=friends.length>0;
+  const stars=friends.length>=3||friends.some(c=>c.guest||c.liked&&c.n>=2);
   return {kind,breed:pet.breed,species,plots:home.plots.map((p,i)=>({...progress(p,now),group:home.groups[i]})),
     supplies,river:river.info(g,layout),plotRevision:home.revision,
+    farmRevision:g.farmRevision||0,vases,feeders,dried:{...g.dried},picnic:home.picnic?{...home.picnic}:null,
+    sharing:{...sharing,unlocked,stars,rewards,fullGifts:rewards.filter(id=>retained(g,id)>=cap(id)),
+      neighbors:catalog.breeds.filter(b=>b.id!==pet.breed)
+      .map(b=>({id:b.id,name:b.name,species:b.species,favorite:tastes[b.id]}))},
     pots,nursery:home.nursery.map(p=>progress(p,now)),bowls,
-    stock:{...g.stock},firsts:{...g.firsts},petName:pet.name,crops,recipes:recipes.map(r=>({...r,
+    stock:{...g.stock},firsts:{...g.firsts},petName:pet.name,crops:unlocked?[...crops,twin]:crops,recipes:recipes.filter(r=>r.id!=='starVase'||stars).map(r=>({...r,
       favorite:favorite(pet.breed,r.id),suitable:r.kind!=='meal'||edible(r,species),
       claimed:r.kind==='place'&&all.some(item=>item.type===r.id)})),
     world:config.littleWorld,wearing:state.outfit?.head==='wreath',
     placed:layout.items.some(f=>f.type==='hammock')};
 }
 function retained(g,id){
-  let total=g.stock[id];
-  for(const area of Object.values(g.homes))for(const b of Object.values(area.bowls))if(b.id===id)total+=b.qty;
+  let total=g.stock[id]||0;
+  for(const area of Object.values(g.homes)){
+    for(const b of Object.values(area.bowls))if(b.id===id)total+=b.qty;
+    if(area.picnic?.id===id)total+=area.picnic.qty;
+    if(id==='corn')total+=Object.keys(area.feeders||{}).length;
+    if(flower(id))for(const v of Object.values(area.vases||{}))total+=v.stems.filter(s=>s.id===id&&!s.dried).length;
+  }
   return total;
+}
+function changeStock(g,id,delta){
+  g.stock[id]=(g.stock[id]||0)+delta;
+  if(!g.stock[id]&&additions.includes(id))delete g.stock[id];
+}
+function releaseStem(g,stem){
+  if(stem.dried){
+    if(g.dried?.[stem.id]>=999)return false;
+    (g.dried||={})[stem.id]=(g.dried[stem.id]||0)+1;
+  }else{
+    if(g.stock[stem.id]>=cap(stem.id))return false;
+    changeStock(g,stem.id,1);
+  }
+  return true;
+}
+function removeEntry(home,field,id){
+  delete home[field][id];
+  if(!Object.keys(home[field]).length)delete home[field];
 }
 function refund(g,b){
   if(b&&b.qty>0&&recipe(b.id))g.stock[b.id]+=b.qty;
@@ -277,7 +354,18 @@ function reconcile(g,layout){
     if(home.nursery.length>=256)return false;
     home.nursery.push(p);delete home.pots[id];
   }
-  return recipes.every(r=>g.stock[r.id]<=cap(r.id));
+  for(const [id,v] of Object.entries(home.vases||{})){
+    if(vaseType(present.get(+id)))continue;
+    for(const stem of v.stems)if(!releaseStem(g,stem))return false;
+    removeEntry(home,'vases',id);
+  }
+  for(const id of Object.keys(home.feeders||{})){
+    if(present.get(+id)==='birdBowl')continue;
+    if(g.stock.corn>=cap('corn'))return false;
+    changeStock(g,'corn',1);
+    removeEntry(home,'feeders',id);
+  }
+  return recipes.every(r=>(g.stock[r.id]||0)<=cap(r.id));
 }
 function arrange(home,g,item,req,state){
   const row=serving(home,item);
@@ -328,7 +416,7 @@ function handlePlants(home,g,req,now,layout){
     else delete home.pots[req.item];
   }
   if(!p?.id){
-    if(op==='plant'&&crop(id)?.group===group){
+    if(op==='plant'&&crop(id)?.group===group&&(id!==twin.id||g.sharing)){
       replace(plant(id,now));return yes('种下啦');
     }
     if(op==='transplant'&&group==='flower'){
@@ -339,7 +427,17 @@ function handlePlants(home,g,req,now,layout){
     return stale();
   }
   if(id!==undefined&&p.id!==id||req.start!==undefined&&p.start!==req.start)return stale();
-  if(op==='water'&&irrigate(p,now))return yes('喝饱水了，长得更快啦');
+  if(op==='movePot'&&flower(p.id)&&req.start===p.start&&req.id===p.id){
+    const dest=req.destination;
+    if(!key(dest)||home.pots[dest]||!layout.items.some(f=>f.id===dest&&f.type==='flowerpot'))return stale();
+    replace({id:null});home.pots[dest]=p;
+    return yes('已经带着根移到花盆了');
+  }
+  if(op==='water'){
+    const before=p.end;
+    if(!irrigate(p,now))return stale();
+    return yes(p.end<before?'喝饱水了，长得更快啦':progress(p,now).faded?'土已浇湿，修剪后才会再开花。':'土壤湿润啦');
+  }
   if(op==='lift'&&crop(p.id).group==='flower'){
     if(home.nursery.length>=256)return trayFull();
     home.nursery.push(p);replace({id:null});return yes('移到育苗盘了，长势会保留');
@@ -347,8 +445,8 @@ function handlePlants(home,g,req,now,layout){
   if(op==='prune'&&crop(p.id).group==='flower'&&p.end<=now){
     // Trim for another bloom. Picking instead collects all the flowers
     // once and makes room for a different seed.
-    if(g.stock[p.id]>=cap(p.id))return no('背包装满了');
-    g.stock[p.id]++;
+    if(retained(g,p.id)>=cap(p.id))return no('背包装满了');
+    changeStock(g,p.id,1);
     (g.firsts||={})[p.id]||=now;
     const sprout=plant(p.id,now);
     sprout.start-=Math.floor((sprout.end-sprout.start)*.46);
@@ -357,24 +455,123 @@ function handlePlants(home,g,req,now,layout){
   }
   if(op==='harvest'&&p.end<=now){
     const plus=crop(p.id).yield;
-    if(g.stock[p.id]+plus>cap(p.id))return no('背包装满了');
-    g.stock[p.id]+=plus;
+    if(retained(g,p.id)+plus>cap(p.id)||p.id==='rice'&&retained(g,'straw')>997)return no('背包装满了');
+    changeStock(g,p.id,plus);
+    if(p.id==='rice')changeStock(g,'straw',2);
     if(crop(p.id).group==='flower')(g.firsts||={})[p.id]||=now;
     replace({id:null});
     return yes('收进背包啦');
   }
   return stale();
 }
+const gardenOps=new Set(['movePot','insertStem','adjustStem','removeStem','dryStem',
+  'offerCorn','takeCorn','peckCorn','packPicnic','unpackPicnic','guestBite','shareMeal']);
+function arrangeFlowers(home,g,layout,req){
+  const {item,id,op,index}=req;
+  if(!key(item)||!layout.items.some(f=>f.id===item&&vaseType(f.type)))return stale();
+  const v=home.vases?.[item]||{stems:[]};
+  if(op==='insertStem'){
+    const stem=cleanStem(req);
+    if(!stem||v.stems.length>=5)return stale();
+    if(stem.dried){
+      if(!g.dried?.[id])return stale();
+      g.dried[id]--;
+      if(!g.dried[id])removeEntry(g,'dried',id);
+    }else{
+      if(!g.stock[id])return stale();
+      changeStock(g,id,-1);
+    }
+    v.stems.push(stem);(home.vases||={})[item]=v;
+    return yes('插好啦');
+  }
+  const stem=Number.isInteger(index)&&v.stems[index];
+  if(!stem||stem.id!==id)return stale();
+  if(op==='adjustStem'){
+    const next=cleanStem({...stem,height:req.height,turn:req.turn});
+    if(!next)return stale();
+    v.stems[index]=next;
+    return yes('花枝调整好了');
+  }
+  if(op==='dryStem'){
+    if(stem.dried)return stale();
+    const stored=(g.dried?.[id]||0)+Object.values(g.homes).reduce((n,a)=>n+
+      Object.values(a.vases||{}).reduce((sum,v)=>sum+v.stems.filter(s=>s.id===id&&s.dried).length,0),0);
+    if(stored>=999)return no('背包装满了');
+    stem.dried=true;
+    return yes('做成干花啦');
+  }
+  if(!releaseStem(g,stem))return no('背包装满了');
+  v.stems.splice(index,1);
+  if(!v.stems.length)removeEntry(home,'vases',item);
+  return yes('花枝已收回背包');
+}
+function offer(home,g,layout,req){
+  const {item,op}=req;
+  if(!key(item)||!layout.items.some(f=>f.id===item&&f.type==='birdBowl'))return stale();
+  if(op==='offerCorn'){
+    if(home.feeders?.[item]||!g.stock.corn)return stale();
+    changeStock(g,'corn',-1);(home.feeders||={})[item]=1;
+    return yes('小鸟碗里放好玉米了');
+  }
+  if(!home.feeders?.[item])return stale();
+  if(op==='takeCorn')changeStock(g,'corn',1);
+  removeEntry(home,'feeders',item);
+  return yes(op==='takeCorn'?'收进背包啦':'小鸟吃到了玉米');
+}
+function share(home,g,req,now,state){
+  const {op,id,to,quantity}=req,meal=recipe(id);
+  if(!meal||meal.kind!=='meal')return stale();
+  if(op==='unpackPicnic'){
+    if(home.picnic?.id!==id||g.stock[id]+home.picnic.qty>cap(id))return stale();
+    changeStock(g,id,home.picnic.qty);delete home.picnic;
+    return yes('余下的餐食已收回');
+  }
+  if(op==='packPicnic'){
+    if(!integer(quantity,99)||g.stock[id]<quantity||home.picnic)return stale();
+    changeStock(g,id,-quantity);home.picnic={id,qty:quantity};
+    return yes('野餐篮装好了');
+  }
+  const guest=op==='guestBite';
+  if(!validBreed(to)||state.pet.breed===to||!edible(meal,speciesOf(to)))return stale();
+  const gift=guest?rewards.find(k=>retained(g,k)<cap(k)):req.gift;
+  if(!guest&&(!integer(quantity,999)||g.stock[id]<quantity||!rewards.includes(gift)))return stale();
+  if(guest){
+    if(home.picnic?.id!==id||!home.picnic.qty)return stale();
+    home.picnic.qty--;
+    if(!home.picnic.qty)delete home.picnic;
+  }else changeStock(g,id,-quantity);
+  if(!gift||retained(g,gift)>=cap(gift))return no('背包装满了');
+  const history=g.sharing||={contacts:{},letters:[]};
+  const old=history.contacts[to];
+  history.contacts[to]={at:now,n:Math.min((old?.n||0)+1,LIMIT),
+    liked:favorite(to,id)||!!old?.liked,guest:guest||!!old?.guest};
+  const letter={at:now,from:state.pet.breed,to,id,qty:guest?1:quantity,gift,guest};
+  history.letters.push(letter);
+  if(history.letters.length>24)history.letters.shift();
+  changeStock(g,gift,1);
+  return {...yes('收到一封爪印回信'),letter:{...letter}};
+}
 function work(g,layout,req,now,state){
   const {op,id}=req;
   const home=g.homes[kindOf(layout)];
+  if(gardenOps.has(op)){
+    if(req.farmRevision!==(g.farmRevision||0)||req.kind!==kindOf(layout)||req.breed!==state.pet.breed)return stale();
+    g.farmRevision=(g.farmRevision||0)+1;
+    if(op.endsWith('Stem'))return arrangeFlowers(home,g,layout,req);
+    if(op.endsWith('Corn'))return offer(home,g,layout,req);
+    if(op!=='movePot')return share(home,g,req,now,state);
+  }
   if(op==='craft'){
     const r=recipe(id);
     if(!r)return no('没有这个配方');
+    if(id==='starVase'){
+      const friends=Object.values(g.sharing?.contacts||{});
+      if(friends.length<3&&!friends.some(c=>c.guest||c.liked&&c.n>=2))return stale();
+    }
     if(retained(g,id)>=cap(id))return no(cap(id)>1?'背包装满了':'已经做好啦');
-    for(const [k,n] of Object.entries(r.cost))if(g.stock[k]<n)return no('材料还不够');
-    for(const [k,n] of Object.entries(r.cost))g.stock[k]-=n;
-    g.stock[id]++;
+    for(const [k,n] of Object.entries(r.cost))if((g.stock[k]||0)<n)return no('材料还不够');
+    for(const [k,n] of Object.entries(r.cost))changeStock(g,k,-n);
+    changeStock(g,id,1);
     if(r.group==='craft')(g.firsts||={})[id]||=now;
     return yes(r.kind==='meal'?'做好了，去背包里尝尝吧':'手作完成，收进背包了');
   }

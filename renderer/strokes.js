@@ -1,15 +1,26 @@
 import {V,clamp,smooth,lerp} from './math.js';
 import {contactWorld} from './contact.js';
 
+// The first light contact is visual only. A drag, second tap, hold or
+// cancelled pointer must not credit care, wake a pet or start a full pat.
+export function contactPreview(a,hit){
+  if(!a?.rig?.brush||!hit?.parent||!hit.local||a.mods?.sleeping||a.carried>.04||
+     a.encounter||a.stroke&&a.ambientTime-a.stroke.at<.34)return;
+  a.previewTouch={hit,start:a.ambientTime};
+}
+
 // Keep the contact in the selected bone's coordinates so the impression
 // follows a breathing chest and a moving ear after the pointer is released.
 export function stroke(a,hit,x,y,pat=false){
   if(a?.avatar?.stroke)return a.avatar.stroke(a,hit,x,y,pat);
   if(!a?.rig.brush||!hit?.parent||a.touch?.style==='dodge')return;
+  a.previewTouch=null;
   const at=a.ambientTime;
   const s=a.stroke ||= {ear:[0,0],speed:[0,0],angle:0,turn:0,pressure:0,rough:0,travel:0};
   const fresh=s.at===undefined||at-s.at>.33;
-  if(fresh){
+  // The gap between two taps is not a swipe against the grain. Keep the
+  // rebound energy for rapid taps, but start a new path after each lift.
+  if(fresh||pat||s.pat){
     s.travel=0;
     s.angle=s.turn=0;
     s.steer=0;
@@ -61,8 +72,8 @@ export function stroke(a,hit,x,y,pat=false){
     // A tap impulses a damped patch, rather than rescaling the skeleton.
     const part=hit.part;
     const back=part==='back'||part==='body'&&hit.parent===a.rig.torso&&hit.local?.z<-.29;
-    const flank=part==='body'&&hit.parent===a.rig.torso&&!back;
-    const weight=back?1:flank?.92:part==='rump'?.83:part==='ear'?.28:part==='paw'?.32:.55;
+    const flank=(part==='body'||part==='belly')&&hit.parent===a.rig.torso&&!back;
+    const weight=back||flank?1:part==='rump'?.83:part==='ear'?.28:part==='paw'?.32:.55;
     s.elastic=back?'back':flank?'flank':part;
     s.pulse=at;s.displacement=0;
     s.amplitude=Math.min(1.16,(fresh?0:(s.amplitude||0)*.26)+weight*(a.mods?.sleeping?.45:1));
@@ -73,11 +84,11 @@ export function rebound(a,p){
   const s=a.stroke;
   if(!s?.amplitude||!s.pat)return;
   s.displacement=0;
-  if(a.carried>.04||a.stroll||a.touch?.style==='dodge'||a.touch?.style==='dislike')return;
+  if(a.carried>.04||a.stroll?.walk>.03||a.stroll?.run>.03||a.touch?.style==='dodge'||a.touch?.style==='dislike')return;
   const t=a.ambientTime-s.pulse;
   if(t<0||t>.72)return;
-  const soft=['ragdoll','british','samoyed','bichon'].includes(a.breed);
-  const wave=d=>d>0?s.amplitude*Math.sin(d*(soft?25:30))*Math.exp(-d*(soft?7.8:9.6)):0;
+  const soft=s.elastic==='flank'||['ragdoll','british','samoyed','bichon'].includes(a.breed);
+  const wave=d=>d>0?s.amplitude*Math.sin(d*(soft?24:29))*Math.exp(-d*(soft?8.5:10.2))*smooth(.43,.23,d):0;
   s.displacement=wave(t);
   if(a.mods?.sleeping)return;
   const q=wave(t-.04),tip=wave(t-.084);
@@ -116,9 +127,21 @@ export function brushShake(a,p,ctx){
 
 export function settleStroke(a,dt){
   const s=a.stroke;
-  if(!s)return;
   const {rig,ambientTime:at}=a;
   const {brush}=rig;
+  if(brush.pat)brush.pat.value.w=0;
+  if(a.previewTouch){
+    const {hit,start}=a.previewTouch;
+    const age=at-start;
+    if(age<.19&&!a.mods?.sleeping&&!(a.carried>.04)){
+      const p=contactWorld(hit,rig,hit.part);
+      brush.press.value.set(p.x,p.y,p.z,.29*smooth(0,.03,age)*smooth(.19,.065,age));
+      return;
+    }
+    brush.press.value.w=0;
+    a.previewTouch=null;
+  }
+  if(!s)return;
   const accepted=!['dodge','dislike'].includes(a.touch?.style);
   const pressing=at<=s.until&&accepted&&['pet','pat'].includes(a.action);
   const target=pressing?(s.pat?.58:.92):0;
@@ -156,6 +179,16 @@ export function settleStroke(a,dt){
       q.copy(s.hit.parent.localToWorld(s.hit.local.clone().addScaledVector(s.hit.parent.userData.bend.value,y)));
     }
     brush.press.value.set(q.x,q.y,q.z,clamp(pressure,-.5,1.38));
+    if(brush.pat&&accepted&&s.pat&&at-s.pulse<.43&&
+       ['back','body','flank','rump'].includes(s.elastic)){
+      const k=(brush.contactFrame?.value.w||1)*rig.root.scale.y;
+      const flank=s.elastic==='flank',back=s.elastic==='back';
+      const radius=(flank?.64:back?.59:.5)*k;
+      // The side of a standing waist sits farther inside the pick volume
+      // than the spine. Leave enough depth for a softer flank on thin coats.
+      const depth=clamp(s.displacement||0,-.38,.76)*(flank?.224:back?.17:.128)*k;
+      brush.pat.value.set(radius,0,0,depth);
+    }
     if(brush.strokeDir) {
       const direction=s.direction.clone().transformDirection(s.hit.parent.matrixWorld);
       brush.strokeDir.value.copy(direction).multiplyScalar(s.influence||0);

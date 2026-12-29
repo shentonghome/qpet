@@ -41,9 +41,18 @@ public final class MainActivity extends Activity {
             getWindow().setDecorFitsSystemWindows(false);
             room.setOnApplyWindowInsetsListener((v, window) -> {
                 Insets safe = window.getInsets(WindowInsets.Type.systemBars() |
-                        WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                        WindowInsets.Type.displayCutout() | WindowInsets.Type.ime() |
+                        WindowInsets.Type.mandatorySystemGestures());
                 v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
                 return WindowInsets.CONSUMED;
+            });
+        } else if (Build.VERSION.SDK_INT == 29) {
+            // Android 10 fits the bars and cutout itself. The home swipe
+            // still reserves a strip when immersive mode hides the bar.
+            room.setOnApplyWindowInsetsListener((v, window) -> {
+                Insets swipe = window.getMandatorySystemGestureInsets();
+                v.setPadding(swipe.left, swipe.top, swipe.right, swipe.bottom);
+                return window;
             });
         }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -53,6 +62,7 @@ public final class MainActivity extends Activity {
         session = PetSession.get(this);
         display = new RoomDisplay(this,session::refresh);
         session.care.capture(getIntent());
+        session.captureUpdate(getIntent());
         weather = new WeatherLocation(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
         fileRequest = saved == null ? 0 : saved.getInt("fileRequest");
@@ -145,6 +155,7 @@ public final class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         session.care.capture(intent);
+        session.captureUpdate(intent);
         if (resumed) session.enter(this, room);
     }
 

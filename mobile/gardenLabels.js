@@ -1,4 +1,90 @@
 window.QPetLocale.register(`
+小桥河岸|Riverbank|小橋の川辺|작은 다리 강변|Ribera del puente|Rive du pont
+普通鱼|Common|ふつう|흔함|Común|Commun
+少见鱼|Uncommon|めずらしい|드묾|Poco común|Peu commun
+稀有鱼|Rare|とても珍しい|희귀|Raro|Rare
+尺寸未知|Unknown length|大きさ不明|길이 미상|Longitud desconocida|Taille inconnue
+时间未知|Unknown date|日時不明|날짜 미상|Fecha desconocida|Date inconnue
+看鱼|Watch fish|魚を見る|물고기 보기|Ver peces|Voir les poissons
+咬钩时轻震|Vibrate on a bite|アタリで振動|입질 시 진동|Vibrar al picar|Vibrer à la touche
+小鱼还在，松手再等一等|Still there! Let go and wait.|まだいるよ。指を離して待とう。|아직 있어요. 손을 떼고 기다려요.|Sigue ahí. Suelta y espera.|Il est encore là. Relâche et attends.
+溪鱼小蒸盅做好啦|Steamed river fish is ready.|川魚の蒸しものができたよ。|민물고기 찜이 완성됐어요.|Ya está listo el pescado al vapor.|Le poisson vapeur est prêt.
+新尺寸纪录|New personal best|最長記録！|최장 기록|Nuevo récord|Nouveau record
+鱼在发力，松一点|It’s pulling! Ease off.|引いてるよ。少し緩めよう。|힘껏 당겨요. 살짝 풀어요.|¡Tira fuerte! Afloja.|Ça tire ! Relâche un peu.
+鱼群记录|Fish records|飼育記録|물고기 기록|Mis peces|Mes poissons
+上一缸|Previous tank|前の水槽|이전 어항|Pecera anterior|Bac précédent
+下一缸|Next tank|次の水槽|다음 어항|Pecera siguiente|Bac suivant
+鱼缸里还没有鱼|No fish in the tank yet.|まだお魚がいないよ。|어항이 비어 있어요.|Aún no hay peces.|L’aquarium est encore vide.
+入缸|Added|入居|입주|Llegada|Arrivée
+一起看鱼|Watch together|一緒に見る|같이 보기|Ver juntos|Regarder ensemble
+确认放生|Release this fish|川に返す|놓아주기 확인|Confirmar suelta|Confirmer la remise à l’eau
+看看摆在家里的样子|Preview at home|部屋で試し置き|집에서 미리 보기|Ver en casa|Aperçu chez toi
+收起预览|Close preview|プレビューを閉じる|미리 보기 닫기|Cerrar vista previa|Fermer l’aperçu
+预览不会消耗材料。|Previewing uses no materials.|試し置きで材料は減らないよ。|미리 보기에는 재료가 들지 않아요.|La vista previa no usa materiales.|L’aperçu ne consomme aucun matériau.
+分享篮|Share|おすそ分け|나눔|Compartir|Partage
+野餐篮|Picnic basket|ピクニックかご|소풍 바구니|Cesta de pícnic|Panier pique-nique
+装野餐篮|Pack a picnic|かごに詰める|바구니에 담기|Preparar pícnic|Préparer le panier
+野餐篮装好了|Your picnic is packed.|ピクニックの準備ができたよ。|소풍 바구니를 챙겼어요.|El pícnic está listo.|Le panier est prêt.
+分享或装野餐篮|Share or pack a picnic|おすそ分け・ピクニック|나누거나 소풍 준비|Compartir o preparar un pícnic|Partager ou préparer un pique-nique
+客人吃到才会用掉一份，离线不会变质。|Only a guest’s first bite uses a serving. Food keeps while you’re away.|お客さんが食べてから1食分を使うよ。留守中も傷まないよ。|손님이 먹을 때만 한 끼를 써요. 자리를 비워도 상하지 않아요.|Solo se gasta una ración al probarla. La comida se conserva si te vas.|Une portion est décomptée à la première bouchée. Rien ne se gâte en ton absence.
+余下的餐食已收回|Leftovers returned to your bag.|残った食事をバッグに戻したよ。|남은 음식을 가방에 넣었어요.|Comida sobrante recuperada.|Restes remis dans le sac.
+做好餐食就能送给附近的伙伴。|Prepare a meal to share with a neighbor.|食事を作って近所の仲間に届けよう。|요리를 만들어 이웃에게 나눠 주세요.|Prepara comida para compartir con un vecino.|Prépare un repas pour un voisin.
+附近的伙伴|Neighbors|ご近所の仲間|이웃 친구|Vecinos|Voisins
+想收到的回礼|Choose a thank-you gift|お返しを選ぶ|답례품 선택|Elige tu regalo|Choisis un cadeau en retour
+送给邻居|Send to|お届け先|보내기|Enviar a|Envoyer à
+送给邻居会收到一封回信。装野餐篮可留给来客。|Neighbors send a note back. Save a picnic for visiting friends.|近所に届けるとお返事が届くよ。かごのごはんはお客さん用だよ。|이웃에게 보내면 답장이 와요. 소풍 바구니는 손님용이에요.|Los vecinos responden con una carta. El pícnic se guarda para las visitas.|Les voisins envoient un mot en retour. Le panier est pour les invités.
+爪印回信|Paw mail|肉球だより|발자국 편지|Cartas|Courrier
+回礼收藏|Keepsakes|お返しコレクション|답례품 모음|Recuerdos|Souvenirs
+收到一封爪印回信|A paw-print letter arrived.|肉球のお手紙が届いたよ。|발자국 편지가 왔어요.|Llegó una carta con huella.|Une lettre avec une empreinte est arrivée.
+已解锁双色雏菊|Blush daisies unlocked|ツートンデイジーが咲かせられるよ|두 빛깔 데이지를 얻었어요|Margaritas bicolor desbloqueadas|Pâquerettes bicolores débloquées
+第一次分享会收到双色雏菊种子|Share once to get blush daisy seeds.|初めてのおすそ分けでツートンデイジーの種が届くよ。|처음 나누면 두 빛깔 데이지 씨앗을 받아요.|Comparte una vez para recibir semillas de margarita bicolor.|Partage une première fois pour recevoir des graines de pâquerettes bicolores.
+已解锁星月花瓶|Starlit vase unlocked|星月の花瓶を作れるよ|별빛 화병을 얻었어요|Jarrón estelar desbloqueado|Vase étoilé débloqué
+招待来客或分享给三位邻居，可解锁星月花瓶。|Host a guest or share with three neighbors to unlock the starlit vase.|おもてなしをするか、3人のご近所さんに届けると星月の花瓶を作れるよ。|손님을 대접하거나 이웃 세 명에게 나누면 별빛 화병을 얻어요.|Invita a comer o comparte con tres vecinos para desbloquear el jarrón estelar.|Sers un invité ou partage avec trois voisins pour débloquer le vase étoilé.
+野餐真开心，下次再一起吃吧！|I loved our picnic. Let’s eat together again!|ピクニック楽しかったよ。また食べようね！|소풍 즐거웠어. 다음에도 같이 먹자!|¡Me encantó el pícnic! ¡Repitamos!|Super pique-nique. On remet ça bientôt ?
+谢谢你的心意，给你留了一份小礼物。|Thank you for the meal. I saved you a little gift.|ごはんありがとう。小さなお礼を贈るね。|음식 고마워. 작은 선물을 준비했어.|Gracias por la comida. Te guardé un regalito.|Merci pour le repas. J’ai un petit cadeau pour toi.
+每次分享留一封回信，收藏会一直保留。|One letter per delivery. Keepsakes are yours to keep.|一度のお届けにお返事は1通。集めたものはずっと残るよ。|한 번 나누면 편지 한 통을 받아요. 수집한 선물은 계속 남아요.|Una carta por envío. Los recuerdos se conservan.|Une lettre par envoi. Les souvenirs restent à toi.
+双色雏菊|Blush daisies|桃色のツートンデイジー|두 빛깔 데이지|Margaritas bicolor|Pâquerettes bicolores
+稻草|Rice straw|稲わら|볏짚|Paja de arroz|Paille de riz
+稻香窝垫|Straw nest|わらの寝床|볏짚 방석|Nido de paja|Nid de paille
+秋夜南瓜灯|Pumpkin lantern|かぼちゃランタン|호박등|Farol de calabaza|Lanterne citrouille
+莓染棉麻毯|Berry-dyed rug|いちご染めのラグ|딸기빛 러그|Alfombra de fresa|Tapis teint à la fraise
+星月花瓶|Starlit vase|星月の花瓶|별빛 화병|Jarrón estelar|Vase étoilé
+小瓷花瓶|Porcelain vase|小さな磁器の花瓶|도자기 화병|Jarrón de porcelana|Vase en porcelaine
+门口分享篮|Doorstep basket|玄関のおすそ分けかご|현관 나눔 바구니|Cesta de la entrada|Panier du porche
+收获月光稻时还能得到两束稻草。|Each rice harvest also gives two bundles of straw.|月光米を収穫すると稲わらも2束もらえるよ。|달빛 벼를 거두면 볏짚 두 단도 받아요.|Cada cosecha de arroz da dos manojos de paja.|Chaque récolte de riz donne aussi deux bottes de paille.
+已经带着根移到花盆了|Planted in the pot, roots and all.|根ごと鉢に移したよ。|뿌리째 화분에 옮겼어요.|Trasplantada con sus raíces.|La plante a rejoint le pot avec ses racines.
+土已浇湿，修剪后才会再开花。|Soil watered. Prune for new blooms.|土が潤ったよ。切り戻すとまた咲くよ。|흙이 촉촉해요. 가지를 치면 다시 피어요.|La tierra ya está húmeda. Poda para que florezca.|La terre est humide. Taille pour la prochaine floraison.
+土壤湿润啦|The soil is damp again.|土が潤ったよ。|흙이 촉촉해졌어요.|La tierra está húmeda.|La terre est humide.
+花谢了，修剪后会再开花。|These flowers have faded. Prune for another bloom.|花がしおれたよ。切り戻すとまた咲くよ。|꽃이 졌어요. 가지치기하면 다시 피어요.|Las flores se marchitaron. Poda para que vuelvan a florecer.|Les fleurs ont fané. Taille pour les voir refleurir.
+移到花盆|Move to pot|鉢に移す|화분으로 옮기기|Pasar a maceta|Mettre en pot
+地面|Floor|床|바닥|Suelo|Sol
+带着根和生长进度一起搬家。|Keep the roots and all growth so far.|根も成長もそのまま移せるよ。|뿌리와 성장 상태를 그대로 옮겨요.|Se conservan las raíces y el crecimiento.|La plante garde ses racines et sa croissance.
+先摆一个空花盆，再来移栽。|Place an empty pot first, then transplant.|先に空の植木鉢を置いてね。|빈 화분을 먼저 놓아 주세요.|Coloca una maceta vacía antes de trasplantar.|Place d’abord un pot vide pour le repiquage.
+插花|Arrange flowers|花を生ける|꽃꽂이|Arreglos florales|Bouquets
+窗台|Windowsill|窓辺|창턱|Alféizar|Rebord
+把花瓶拖到窗台、桌上或地面。|Drag the vase to a windowsill, a table or the floor.|窓辺やテーブル、床に花瓶をドラッグしてね。|화병을 창턱이나 탁자, 바닥으로 끌어 놓으세요.|Arrastra el jarrón al alféizar, a la mesa o al suelo.|Glisse le vase sur le rebord de la fenêtre, une table ou le sol.
+从背包选花|Choose from your bag|バッグから花を選ぶ|가방에서 꽃 고르기|Elige flores de tu bolsa|Choisir des fleurs du sac
+插好啦|Added to the bouquet.|花を生けたよ。|꽃을 꽂았어요.|Flor añadida al ramo.|Fleur ajoutée au bouquet.
+降低|Lower|下げる|낮추기|Bajar|Baisser
+升高|Raise|上げる|높이기|Subir|Monter
+转动|Turn|回す|돌리기|Girar|Tourner
+花枝调整好了|Stem adjusted.|茎の向きを整えたよ。|꽃줄기를 조정했어요.|Tallo ajustado.|Tige ajustée.
+取回花枝|Take stem back|花を戻す|꽃 꺼내기|Recuperar flor|Reprendre la fleur
+花枝已收回背包|Stem returned to your bag.|花をバッグに戻したよ。|꽃을 가방에 넣었어요.|La flor ha vuelto a la bolsa.|La fleur est de retour dans le sac.
+做成干花|Dry flower|ドライにする|꽃 말리기|Secar flor|Faire sécher
+干花|Dried flower|ドライフラワー|말린 꽃|Flor seca|Fleur séchée
+做成干花啦|Your flower is dry.|ドライフラワーができたよ。|말린 꽃이 완성됐어요.|La flor ya está seca.|La fleur a séché.
+每瓶最多五枝。做成干花后仍能取回和插瓶。|Each vase holds five stems. Dried flowers can be stored and reused.|花瓶には5本まで。ドライにしても取り出してまた生けられるよ。|한 화병에 다섯 송이까지 가능해요. 말린 꽃도 꺼내 다시 꽂을 수 있어요.|Hasta cinco flores por jarrón. Puedes guardar y reutilizar las flores secas.|Cinq fleurs par vase. Garde les fleurs séchées pour d’autres bouquets.
+收成用途|Ways to use it|収穫物の使い道|수확물 활용|Usos|Utilisations
+喂小鸟|Feed birds|鳥のごはん|새 먹이|Dar de comer|Nourrir les oiseaux
+放入一份玉米|Add one corn|トウモロコシを入れる|옥수수 한 개 놓기|Pon un maíz|Ajouter un maïs
+取回玉米|Take corn back|トウモロコシを戻す|옥수수 회수|Recuperar maíz|Reprendre le maïs
+小鸟碗里放好玉米了|Corn is in the feeder.|餌台にトウモロコシを置いたよ。|모이통에 옥수수를 놓았어요.|El maíz está en el comedero.|Le maïs est dans la mangeoire.
+小鸟吃到了玉米|The bird ate the corn.|鳥がトウモロコシを食べたよ。|새가 옥수수를 먹었어요.|El pájaro comió el maíz.|L’oiseau a mangé le maïs.
+天气合适时，小鸟会来吃玉米。没吃完可以取回。|Birds will visit in fair weather. Take back any untouched corn.|天気がよければ鳥が来るよ。食べる前なら戻せるよ。|날씨가 좋으면 새가 놀러 와요. 남은 옥수수는 회수할 수 있어요.|Vendrán aves si hace buen tiempo. Puedes recuperar el maíz sin tocar.|Les oiseaux passent par beau temps. Reprends le maïs intact.
+稻米饵|Rice|米の餌|쌀 미끼|Arroz|Riz
+稻米用完啦，试试面包屑吧|Out of rice. Try breadcrumbs.|お米がないよ。パンくずを試そう。|쌀이 없어요. 빵가루를 써 보세요.|Se acabó el arroz. Prueba migas de pan.|Plus de riz. Essaie les miettes de pain.
+每次抛竿用一份稻米，更容易钓到芦花鲫和季节鱼。|One rice per cast improves the odds of reed carp and seasonal fish.|一投に米を1つ使うと、フナや季節の魚が釣れやすいよ。|던질 때마다 쌀 하나를 써서 붕어와 계절 물고기를 낚기 쉬워요.|Un arroz por lance atrae carpas de juncos y peces de temporada.|Un riz par lancer attire les carpes des roseaux et les poissons de saison.
 调换|Swap|入れ替え|옮기기|Cambiar|Échanger
 选择交换的位置|Choose a plot to swap|交換する場所を選ぼう|바꿀 밭을 선택해요|Elige la otra parcela|Choisis l’autre parcelle
 调换整块田，作物和生长进度一起移动。|Swap whole beds, keeping the plants and their growth.|植物の育ち具合はそのまま、畑ごと交換できるよ。|작물이 자란 상태 그대로 밭을 바꿔요.|Intercambia parcelas sin perder el progreso de los cultivos.|Permute les parcelles sans perdre la croissance des plantes.

@@ -25,7 +25,8 @@
   'theme_american','theme_calico','theme_tuxedo',
   'theme_ragdoll','theme_devon','theme_husky',
   'theme_golden','theme_bichon','theme_collie',
-  'theme_samoyed','theme_shiba','theme_yorkie']);
+  'theme_samoyed','theme_shiba','theme_yorkie',
+  'sicily_morning','sicily_square','sicily_harbor']);
   const languages=Object.freeze({'zh-CN':'中文','en-US':'英语','ja-JP':'日语','ko-KR':'韩语','es-ES':'西班牙语','fr-FR':'法语'});
   const commands=new Map();
   for(const [meaning,...phrases] of [
@@ -70,7 +71,7 @@
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
     quality:'fine',worldQuality:'fine',floatingQuality:'fine', scenery: true, visitors: true, snap: true, voiceCaptions:false,
-    remindStand: true, remindWater: true, remindCare: true
+    remindStand: true, remindWater: true, remindCare: true, souvenirs:true
   });
 
   function preferences(current, patch) {

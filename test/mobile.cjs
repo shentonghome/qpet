@@ -29,6 +29,7 @@ const errors=[];
 const dragEvents=[];
 let requestPermission=true, dictateId=0, transcript='窗边的朋友';
 const careConfig={private:true,allowed:false};
+const modelProbes=[];
 let incomingCare='';
 let link={llm:{baseUrl:'https://test.invalid',model:'mock',enabled:false,contextSize:8192},autonomySeconds:45,sleepAutonomyMinutes:45};
 ipcMain.on('test:mobile',(e,method,value,operation)=>{
@@ -65,7 +66,12 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
   }
   if(method==='modelRequest'||method==='modelHistory'){
     const sender=e.sender;
-    const data=method==='modelRequest'?{ok:true,content:'OK'}:
+    const request=method==='modelRequest'?JSON.parse(operation):null;
+    if(request?.kind==='test')modelProbes.push(request.messages);
+    // A bare OK confirms the connection but fails the correction exercise.
+    const content=request?.kind==='test'&&modelProbes.length===2?
+      JSON.stringify({name:'小夏',action:'slow_blink'}):'OK';
+    const data=method==='modelRequest'?{ok:true,content}:
         {rows:[{at:Date.now()-20,model:'mock',kind:'test',input:1024,output:8,total:1032,cached:128,limit:8192}]};
     // Opening the model tab starts a history request, even if the test
     // immediately closes the sheet and destroys its WebContents.
@@ -82,12 +88,12 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     const sender=e.sender;
     const newer=version.replace(/^\d+/,major=>String(Number(major)+1));
     const payload=['check','probe'].includes(operation)?{version:newer,latest:false,file:'qpet.apk',mb:30,notes:'<b>Hello</b>'}:
-      operation==='download'?{file:'qpet.apk',downloaded:true}:
+      operation==='download:'+newer?{file:'qpet.apk',downloaded:true}:
       operation==='open'&&requestPermission?{permission:true}:{opened:true};
     if(operation==='open')requestPermission=false;
-    if(operation==='download')setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.progress(63)'),10);
+    if(operation==='download:'+newer)setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.progress(63)'),10);
     setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
-      JSON.stringify(JSON.stringify(payload))+')'),operation==='download'?320:50);
+      JSON.stringify(JSON.stringify(payload))+')'),operation==='download:'+newer?320:50);
   }
   if(method==='queryWeather'||method==='locateWeather'){
     const payload = method==='locateWeather'? (++locateCalls===1 ? null : {lat:31.2,lon:121.5}) :
@@ -405,8 +411,7 @@ app.whenReady().then(async()=>{
   await tap('#roomWater');
   await until("window.qpet && document.querySelector('#roomProfile').getAttribute('aria-expanded')==='false'");
   assert.ok((await api('getState()')).life.lastCare.water>(stats.life.lastCare.water||0));
-  // Invite at the real ball. Seed just the animal's acceptance draw, not
-  // its route, the collision detection, the camera or the user's pass.
+  // Use the actual indoor basket, pathfinding, camera and user passes.
   assert.ok(!sensing);
   await until("document.body.classList.contains('in-world')");
   await wait(1200);
@@ -415,37 +420,63 @@ app.whenReady().then(async()=>{
   await until("document.querySelector('#visitCards:not([hidden]) .visit-list [data-id]')");
   assert.ok(await js("!document.body.dataset.guest && !document.querySelector('#nook .guest-list') && document.body.classList.contains('in-world')"),'The room must keep its own guests and scene');
   await click('#visitCards [data-op=close]');
-  const woolId=(await api('homeLayout()')).items.find(f=>f.type==='wool').id;
-  let previousInvite=0;
-  let invitedWool;
+  async function atlasPoint(item){
+    const key='object'+item.id;
+    if(await js("document.querySelector('#room.map-place')!==null"))await click('#atlasBack');
+    if(!await js("document.querySelector('#room.map-open')!==null"))await click('#overview');
+    await until("document.querySelector('#room.map-open #atlasPins .atlas-pin')");
+    await click('#atlasIndex');
+    await until("document.querySelector('#atlasShade:not([hidden]) #atlasItems [data-point=pier]')");
+    const keys=await js("Array.from(document.querySelectorAll('#atlasItems [data-point]'),b=>b.dataset.point)");
+    assert.equal(new Set(keys).size,keys.length,'map lists each place once');
+    const layout=await api('homeLayout()');
+    const H=require('../shared/habitat');
+    for(const f of layout.items.filter(f=>H.catalog[f.type].category!==5))
+      assert.ok(keys.includes('object'+f.id),'map omits '+f.type+' '+f.id);
+    assert.equal(keys.filter(k=>k.startsWith('window')).length,H.windows.length*(layout.plan?.stairs?2:1));
+    assert.equal(keys.filter(k=>k.startsWith('plot')).length,H.plots.length);
+    assert.equal(keys.filter(k=>k==='pier').length,1);
+    await click('#atlasItems [data-point="'+key+'"]');
+    await until("document.querySelector('#room.map-place #atlasShade[hidden]') && !document.querySelector('#atlasBack').hidden");
+    await wait(1000);
+    assert.ok(await js("!document.querySelector('#viewSheet:not([hidden]),.river-underwater:not([hidden])')&&!document.body.classList.contains('playing-yarn')"),
+      'choosing a place only moves the camera');
+  }
+  const touchPlace=async()=>{
+    const point=await js("[innerWidth/2,innerHeight/2]");
+    assert.equal(await js("document.elementFromPoint(innerWidth/2,innerHeight/2).id"),'stage');
+    await touch('Start',point);await touch('End');
+  };
+  async function leaveAtlas(){
+    if(await js("!!document.querySelector('#room.map-place')"))await click('#atlasBack');
+    if(await js("!!document.querySelector('#room.map-open')"))await click('#atlasBack');
+    await until("document.querySelector('#atlas').hidden&&!document.querySelector('#room.map-open,#room.map-place')");
+  }
+  const fixtures=(await api('homeLayout()')).items;
+  const basket=fixtures.find(f=>f.type==='basket'&&!f.deck&&f.z<3.6);
+  assert.ok(basket&&!fixtures.some(f=>f.type==='wool'),'new rooms store the yarn inside an indoor basket');
   let invitedFurniture;
   async function inviteBall(){
-    await wait(Math.max(0,2300-(Date.now()-previousInvite)));
-    await click('#places');
-    await until("document.querySelector('#placeSheet:not([hidden]) #zoneTiles [data-zone]')");
-    const wool=(await api('homeLayout()')).items.find(f=>f.id===woolId);
-    invitedWool=wool;
-    invitedFurniture=(await api('homeLayout()')).items.filter(f=>f.id!==woolId);
-    const selector='#visitList [data-visit="'+woolId+'"]';
-    if(!await js('!!document.querySelector('+JSON.stringify(selector)+')')) await click('[data-zone="0"]');
-    await until('document.querySelector('+JSON.stringify(selector)+')?.getClientRects().length');
-    previousInvite=Date.now();
-    await js(`(()=>{const original=Math.random;
-      try{Math.random=()=>.01;document.querySelector(${JSON.stringify(selector)}).click();}
-      finally{Math.random=original;}
-    })()`);
+    invitedFurniture=(await api('homeLayout()')).items;
+    await atlasPoint(basket);
+    await touchPlace();
+    await until("document.querySelector('#viewSheet:not([hidden]) #choose-wool')");
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('#viewOptions .pick-toy'),b=>b.id)"),
+      ['choose-fetchBird','choose-fetchDisc','choose-fetchBall','choose-ball','choose-wool']);
+    assert.ok(!sensing,'browsing toys must not start the motion sensor');
+    await snap('basket-'+(await js('innerWidth')));
+    await tap('#choose-wool');
     try {
-      await until("document.body.classList.contains('playing-yarn')",155);
+      await until("document.body.classList.contains('playing-yarn')",265);
     } catch(err) {
       await snap('ball-invite-failed');
       const {activity,stats,sleeping,sick,doze,waking,behavior}=await api('getState()');
-      console.error('Ball invitation',await js("['#waypoint','#toast','#bubble'].map(s=>document.querySelector(s).textContent)"),
+      console.error('Basket invitation',await js("['#waypoint','#worldTip','#toast','#bubble'].map(s=>document.querySelector(s).textContent)"),
         {activity,energy:stats.energy,sleeping,sick,doze:!!doze,waking:waking?.end-Date.now(),action:behavior.actionId});
       throw err;
     }
     await wait(740);
-    assert.deepEqual((await api('homeLayout()')).items.find(f=>f.id===woolId),wool,
-      'starting play cannot rewrite the placed toy');
+    assert.deepEqual((await api('homeLayout()')).items,invitedFurniture,'borrowing yarn keeps every installed piece in place');
   }
   await inviteBall();
   assert.ok(sensing);
@@ -468,6 +499,7 @@ app.whenReady().then(async()=>{
   await snap('yarn-wide');
   await js("QPetSurface.back()");
   assert.ok(!sensing);
+  await leaveAtlas();
   await change({tilt:false});
   await resize(712,340);
   await checkStrip();
@@ -485,10 +517,9 @@ app.whenReady().then(async()=>{
   await click('#yarnStop');
   await wait(180);
   const afterPlay=await api('homeLayout()');
-  const settledWool=afterPlay.items.find(f=>f.id===woolId);
-  assert.equal(settledWool.type,'wool');
-  assert.ok(Number.isFinite(settledWool.x)&&Number.isFinite(settledWool.z),'the toy settles at a valid floor position');
-  assert.deepEqual(afterPlay.items.filter(f=>f.id!==woolId),invitedFurniture,'play only moves the toy that was used');
+  assert.ok(!await js("document.body.classList.contains('playing-yarn')"));
+  assert.deepEqual(afterPlay.items,invitedFurniture,'returning the borrowed toy must not move the basket or add loose yarn');
+  await leaveAtlas();
   await resize(850,620);
   await click('#worldMode');
   await until("!document.body.classList.contains('in-world')");
@@ -649,6 +680,8 @@ app.whenReady().then(async()=>{
   await snap('resonance-advanced');
   await inside("($('#inApiKey').value='test-only', $('#inLlmEnabled').checked=true, $('#testModel').click())");
   await until(frame+".querySelector('#modelLamp').dataset.status==='online'");
+  await until(frame+".querySelector('#modelFeedback').textContent.includes('称呼纠正或动作测试未通过')");
+  assert.deepEqual(modelProbes,[require('../shared/resonance').probeMessages()]);
   assert.equal(link.llm.resonance,'deep');
   assert.equal(link.llm.effort,'low');
   assert.equal(link.hasKey,true);
@@ -657,9 +690,11 @@ app.whenReady().then(async()=>{
   // Saving a profile again must neither erase the stored key nor forward it to a new endpoint.
   await inside("($('#resonance [value=light]').click(), $('#inBaseUrl').value='https://other.invalid', $('#testModel').click())");
   assert.ok(await inside("$('#modelFeedback').textContent.includes('服务地址已更改')"));
+  assert.equal(modelProbes.length,1,'changing the endpoint must not forward the saved key');
   assert.equal(link.llm.resonance,'deep');
   await inside("($('#inBaseUrl').value='https://test.invalid', $('#inEffort').value='auto', $('#testModel').click())");
-  await until(frame+".querySelector('#modelFeedback').textContent.includes('连接成功')");
+  await until(frame+".querySelector('#modelFeedback').textContent.includes('中文纠正和动作测试通过')");
+  assert.deepEqual(modelProbes,[require('../shared/resonance').probeMessages(),require('../shared/resonance').probeMessages()]);
   assert.equal(link.llm.resonance,'light');
   assert.equal(link.llm.effort,'auto');
   assert.equal(link.hasKey,true);
@@ -827,7 +862,8 @@ app.whenReady().then(async()=>{
   await firstHome();
   await wait(580);
   await click('#places');
-  await until("document.querySelector('#placeSheet:not([hidden]) [data-visit]')");
+  await until("document.querySelector('#placeSheet:not([hidden]) #zoneTiles [data-zone]')");
+  assert.ok(await js("!!document.querySelector('#houseTools #furnish')&&!document.querySelector('#visitList,#goArea,#visitUse')"));
   await click('#placesClose');
   await click('#worldMode');
   await until("!document.body.classList.contains('in-world')");
@@ -880,7 +916,8 @@ app.whenReady().then(async()=>{
   assert.ok(await js("[...document.querySelectorAll('.float-controls button')].every(b=>b.getBoundingClientRect().bottom<=innerHeight)"));
   await click('#floatResize');
   await change({large:true});
-  assert.equal(await js("document.querySelector('#floatResize').textContent"),'缩小');
+  assert.equal(await js("document.querySelector('#floatResize.large span').textContent"),'缩小');
+  assert.deepEqual(await js("Array.from(document.querySelectorAll('#floatResize svg'),icon=>getComputedStyle(icon).display!=='none')"),[false,true]);
   await resize(43,62);
   await change({docked:'left'});
   assert.deepEqual((await api('bootstrap()')).presence,{away:true,surprisesReady:false});
@@ -1207,8 +1244,12 @@ app.whenReady().then(async()=>{
   await snap('little-world');
   await pinchToOverlay(false);
   await click('#overview');
-  await click('#overview');
+  await until("document.querySelector('#atlasPins .atlas-pin')");
+  await snap('map');
+  await leaveAtlas();
   await click('#seedBox');
+  await until("document.querySelector('#gardenBook[open][data-page=plots] [data-plot=\"0\"]')");
+  await click('#gardenBook [data-plot="0"]');
   await until("document.querySelector('#gardenBook[open] [data-op=harvest]')");
   await wait(1100);
   await snap('garden');
@@ -1226,6 +1267,16 @@ app.whenReady().then(async()=>{
   const furnishedCount=(await api('homeLayout()')).items.length;
   await click('#furnish');
   await until("document.body.classList.contains('arranging')");
+  await click('#openBlueprint');
+  await until("document.querySelector('.drawer.building #buildTools:not([hidden]) [data-pencil=wall][aria-pressed=true]')");
+  await click('#buildTools [data-pencil=brush]');
+  await until("document.querySelector('#buildTools .plan-stains:not([hidden])')");
+  await click('#testPlan');
+  await until("document.querySelector('#testPlan[aria-pressed=true]')&&document.querySelector('#planStatus:not(.problem)')?.textContent.includes('走通')");
+  await snap('blueprint');
+  await click('#planBack');
+  await until("document.querySelector('#buildTools').hidden&&!document.querySelector('.drawer.building')");
+  assert.equal(JSON.parse(save).config.habitat.items.length,furnishedCount,'testing paths keeps the room unchanged');
   await click('#catalog [data-type=cushion]');
   await click('#studioTurn');
   await click('[data-color="3"]');
@@ -1244,6 +1295,8 @@ app.whenReady().then(async()=>{
   await resize(390,825);
   await change({floating:false});
   await until("document.body.classList.contains('arranging')");
+  await until("document.querySelector('#placement:not([hidden]) #placeHere:enabled')");
+  await click('#placeHere');
   await click('#studioSave');
   await until("!document.body.classList.contains('arranging')");
   const savedHouse=JSON.parse(save).config.habitat;
@@ -1252,7 +1305,9 @@ app.whenReady().then(async()=>{
   assert.equal(savedHouse.items.at(-1).q,1);
   await click('#places');
   await click('[data-zone="1"]');
-  await until("document.querySelector('#zoneTiles button:nth-child(2)').getAttribute('aria-pressed')==='true'");
+  await until("document.querySelector('#placeSheet').hidden");
+  await click('#places');
+  await until("document.querySelector('#zoneTiles [data-zone=\"1\"]').getAttribute('aria-pressed')==='true'");
   await click('#placesClose');
   await click('#worldMode');
   assert.equal(JSON.parse(save).config.littleWorld,false);

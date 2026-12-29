@@ -35,11 +35,13 @@ uniform vec4 seatMarks[2];
 uniform vec4 climate;
 uniform vec4 wind;
 uniform vec4 drift;
+uniform float slides[28];
 void main(){
   albedo=color.rgb;
   vec3 displaced=position;
   bool sling=finish>9.5&&finish<10.5;
-  fabric=sling||finish==22.?2.:finish;
+  bool drape=finish>=32.;
+  fabric=sling||finish==22.||drape?2.:finish;
   if(sling)displaced.y-=sag*max(0.,1.-position.x*position.x*1.75);
   vec4 wm=modelMatrix*vec4(displaced,1.);
   world=wm.xyz*meter+home;
@@ -55,14 +57,17 @@ void main(){
     rise-=.027+.013*press-.027*smoothstep(.29,2.62,depth);
     world.y+=rise;wm.y+=rise/meter;
   }
-  if(finish==8.||finish==22.||finish==16.){
+  if(finish==8.||finish==22.||finish==16.||drape){
     // Bend in world coordinates so a rotated plant, curtain and grass
     // patch share the same gust. Wavelength increases on taller foliage.
     float crosswind=dot(world.xz,wind.xy);
     float gust=.66+.28*sin(time*2.37-crosswind*1.63)+.12*sin(time*4.5-crosswind*3.7);
     float outdoors=max(step(3.6,world.z),max(step(8.42,abs(world.x)),step(world.z,-7.61)));
     float flex=smoothstep(.04,1.62,position.y)*.107*mix(.11*wind.w,1.,outdoors);
-    if(finish==22.)flex=(1.-smoothstep(1.03,2.49,position.y))*.109*wind.w;
+    if(finish==22.||drape){
+      float open=drape?slides[int(clamp(finish-32.,0.,27.))]:wind.w;
+      flex=(1.-smoothstep(1.03,2.49,position.y))*.21*open;
+    }
     if(finish==16.)flex=smoothstep(-.012,.125,position.y)*.075;
     vec2 offset=flex*wind.z*(wind.xy*gust+vec2(-wind.y,wind.x)*.147*cos(world.z*3.-time*4.9));
     world.xz+=offset;wm.xz+=offset/meter;
@@ -215,7 +220,7 @@ vec3 polish(vec3 p,vec3 ray,float blur,float inside){
     opening*=1.-.73*softrect(min(pane,abs(pane-.5)),.051,blur);
     art=mix(vec3(.322,.181,.097),sky*vec3(.75,.88,1.03),smoothstep(.37,1.36,hit.y)*.29);
     art*=.56+.44*sun;
-    art+=sky*vec3(.94,1.16,1.22)*opening*(.15+.85*sun);
+    art+=sky*vec3(.66,.81,.89)*opening*(.15+.85*sun);
   }else{
     float treeline=.054+.07*sin(12.*ray.x+4.*ray.z)+.055*cos(31.*ray.z);
     art=mix(vec3(.086,.216,.153),art,smoothstep(treeline-blur,treeline+blur,ray.y));
@@ -524,13 +529,17 @@ void main(){
   if(placed>.5&&top&&n.y>.23&&(id==6.||id==19.||id==20.||puddle>.001)){
     // Distant varnish keeps its environment and Fresnel response even
     // after the projected reflection has faded below a few pixels.
-    float wax=id==19.?.094+.162*rim:id==20.?.158+.286*rim:id==6.?.265+.554*rim:puddle*(.53+.32*rim);
-    float rough=id==19.?.69:id==20.?.39:.255;
+    float wax=id==19.?.189+.175*rim:id==20.?.304+.26*rim:id==6.?.31+.5*rim:puddle*(.64+.25*rim);
+    float rough=id==19.?.69:id==20.?.361:.255;
     vec3 rn=normalize(mix(vec3(0.,1.,0.),n,id==6.?.72:puddle>.001?.09+.33*rippleEdge:.28));
     vec3 r=reflect(-eye,rn);
     vec3 reflected=polish(world,r,rough*.218,indoors);
     vec4 captured=floorEcho(world,rn.xz*(id==6.?.061:.035),rough);
-    reflected=mix(reflected,captured.rgb,captured.a*.936);
+    // Preserve the warm wood grain. A clear ceramic glaze has a sharper
+    // and less tinted reflection. Both retain a legible contact at 45°.
+    if(id==19.)reflected*=vec3(1.,.93,.84);
+    reflected=mix(reflected,captured.rgb,captured.a*.977);
+    if(id==19.||id==20.)wax*=clamp(1.+.62*data.z,.83,1.14);
     diffuse=mix(diffuse,reflected,wax*(.74+.26*scaleDetail));
     if(id==6.)diffuse+=sky*vec3(.019,.066,.082);
   }
@@ -579,7 +588,7 @@ void main(){
     vec3 horizon=mix(vec3(.075,.19,.235),vec3(.685,.751,.8),smoothstep(.1,.31,sun));
     diffuse=mix(diffuse,horizon*sky,haze);
   }
-  float opacity=smoothstep(.001,.138,cover)*(1.-smoothstep(.142,.96,cover)*.932);
+  float opacity=smoothstep(.001,.138,cover)*(1.-smoothstep(.14,.936,cover)*.956);
   gl_FragColor=vec4(diffuse,veilMode>1.5?opacity:1.);
   #include <colorspace_fragment>
 }`;
@@ -648,6 +657,7 @@ export function finishMaterial(){
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,toneMapped:false,vertexColors:true,
     uniforms:{
       ...lightVolumes(),...mirrorInputs(),...cutawayInputs(),
+      slides:value(new Float32Array(28)),
       limestone:value(maps[4]),boucle:value(maps[5]),oak:value(maps[0]),linen:value(maps[1]),glaze:value(maps[2]),grass:value(maps[3]),shade:value(base),
       quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),season:value(0),
       scaleDetail:value(1),gridPitch:value(0),seatMarks:value([new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]),

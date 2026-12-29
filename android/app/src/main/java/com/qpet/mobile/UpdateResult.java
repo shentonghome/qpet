@@ -21,6 +21,11 @@ public final class UpdateResult extends BroadcastReceiver {
                 }catch(RuntimeException ignored){ /* let the user retry */ }
             }
         }
+        String reason=code==PackageInstaller.STATUS_FAILURE_ABORTED?"CANCELLED_INSTALL":
+            code==PackageInstaller.STATUS_FAILURE_STORAGE?"SPACE":
+            code==PackageInstaller.STATUS_FAILURE_BLOCKED?"DENIED":"INSTALL";
+        PetSession.get(app).transfer.installResult(reason);
+        android.util.Log.i("QPet","Update installer status "+code);
         Toast.makeText(app,R.string.update_not_installed,Toast.LENGTH_SHORT).show();
     }
 }

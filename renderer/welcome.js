@@ -10,6 +10,9 @@ import { tracks } from './music.js';
 import { adoptionSheet } from './adoption.js';
 import { installPickers } from './picker.js';
 
+import {maker} from './maker.js';
+
+maker({welcome:true});
 installPickers();
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
@@ -49,12 +52,14 @@ let listen = true, demo;
 try{ listen=localStorage.getItem('qpet.intro.music')!=='mute'; }catch{}
 const musicButton = $('audition');
 function updateMusic() {
+  if(!demo)return;
   const id = places[demo.pet.breed].music;
-  soundtrack.configure({ sound:false, music:listen&&!document.hidden, musicVolume:window.QPetPlatform.defaults.musicVolume });
+  const paused=!!(document.hidden||window.intro?.audioPaused?.());
+  soundtrack.configure({ sound:false, music:true, muted:!listen, musicVolume:window.QPetPlatform.defaults.musicVolume },paused);
   musicButton.setAttribute('aria-pressed',String(listen));
   musicButton.title = (listen ? '停止试听' : '试听') + '《' + tracks[id] + '》';
   musicButton.setAttribute('aria-label',musicButton.title);
-  if (listen&&!document.hidden) soundtrack.unlock();
+  if (listen&&!paused) soundtrack.unlock();
 }
 musicButton.onclick=()=>{
   listen=!listen;
@@ -62,6 +67,7 @@ musicButton.onclick=()=>{
   updateMusic();
 };
 document.addEventListener('visibilitychange',updateMusic);
+window.addEventListener('qpet-audio-surface',updateMusic);
 for(const type of ['pointerdown','keydown'])document.addEventListener(type,()=>{
   if(listen)soundtrack.unlock();
 },{passive:true});

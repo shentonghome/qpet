@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import {swipePages} from '../renderer/swipe.js';
 import {radarValues} from '../renderer/settingsBook.js';
 import {providers,identifyProvider,acceptableService} from '../renderer/settingsProviders.js';
+import pages from '../shared/providerPages.js';
+import requests from '../main/modelRequest.js';
+import mobile from '../shared/modelLink.js';
+import resonance from '../shared/resonance.js';
 import {autoSave} from '../renderer/connection.js';
 import locale from '../shared/locale.js';
 import platform from '../shared/platform.js';
@@ -14,8 +18,12 @@ await import('../renderer/locales/providers.js');
 for(const [key,p] of Object.entries(providers)){
   for(const id of p.free||[])assert(p.models.includes(id));
   for(const language of Object.keys(locale.names).slice(1)){
-    for(const label of [p.title,p.note])if(/[\u3400-\u9fff]/.test(label))
+    for(const label of [p.title,p.note,p.hint,p.cost])if(/[\u3400-\u9fff]/.test(label))
       assert.notEqual(locale.translate(label,language),label,language+' '+label);
+  }
+  if(p.url?.startsWith('https:')){
+    assert.ok(pages[key]?.keys,key+' needs a key page');
+    for(const url of Object.values(pages[key]))assert.equal(new URL(url).protocol,'https:');
   }
   if(key==='custom')continue;
   const service={baseUrl:p.url+'/',protocol:p.protocol};
@@ -24,7 +32,35 @@ for(const [key,p] of Object.entries(providers)){
   assert.equal(acceptableService(p.url,true),key!=='local');
   assert.equal(acceptableService(p.url,false),true);
 }
-assert.deepEqual(providers.glm.free,['glm-4.7-flash','glm-4.5-flash']);
+// A recurring allowance and a new-user trial must never show a free badge.
+for(const id of ['modelscope','bailian','doubao','minimax','kimi'])assert(!providers[id].free?.length);
+assert(!providers.glm.models.includes('glm-4.5-flash'));
+assert(!providers.glm.free.includes('glm-5.3-flash'));
+assert(!providers.siliconflow.free.some(name=>name.startsWith('Pro/')));
+for(const id of ['glm','siliconflow','modelscope','bailian','kimi','minimax','doubao']){
+  const p=providers[id];
+  for(const model of p.models){
+    const llm={baseUrl:p.url,model,contextSize:8192,effort:'auto'};
+    const phone=mobile.requestBody('test',null,0,llm);
+    const desktop=requests.prepare(llm,phone.messages,{kind:'test',maxTokens:64});
+    assert.deepEqual(phone.messages,[{role:'user',content:'只回答 OK'}]);
+    assert.equal(phone.limit,desktop[phone.modern?'max_completion_tokens':'max_tokens']);
+    const other=new URL(p.url);
+    other.hostname+='.invalid';
+    assert(!resonance.tuning({...llm,baseUrl:other.href}));
+    if(id==='minimax'||id==='kimi'){
+      assert(!('temperature' in desktop));
+      assert.equal(desktop.reasoning_effort,'low');
+      assert.equal(phone.options.reasoning_effort,'low');
+      assert(desktop.max_completion_tokens>64);
+    }
+    if(id==='siliconflow'&&model.startsWith('Qwen/Qwen3')){
+      assert.equal(phone.options.enable_thinking,false);
+      assert.equal(desktop.enable_thinking,false);
+    }
+    if(id==='doubao'||id==='glm'&&p.free.includes(model))assert.equal(desktop.thinking.type,'disabled');
+  }
+}
 assert.equal(providers.claude.protocol,'anthropic');
 assert.equal(identifyProvider({baseUrl:providers.openai.url,protocol:'anthropic'},false),'custom');
 assert.equal(identifyProvider({baseUrl:providers.openai.url+'2'},false),'custom');

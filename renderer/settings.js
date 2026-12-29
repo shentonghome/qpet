@@ -1,5 +1,7 @@
 import {connection,autoSave,fillResonance} from './connection.js';
 import {setupNotebook,showDaybook} from './notebook.js';
+import {albumPages,showAlbum} from './keepsakeAlbum.js';
+import '../mobile/gardenLabels.js';
 let modelDraft;
 import {icon} from './icons.js';
 import {setupAbout} from './about.js';
@@ -9,18 +11,24 @@ import {catalog} from './catalog.js';
 import {setupHelp,petRadar} from './settingsBook.js';
 import {swipePages} from './swipe.js';
 import {bookTurn} from './bookTurn.js';
+import {setupWindowSignals} from './signalGuide.js';
 import { chooseTrack, tracks } from './music.js';
 import { installPickers } from './picker.js';
 import {places,placeImage} from './places.js';
 installPickers();
 let audition,soundLoading;
+function previewBlocked(prefs,c=config){
+  return document.hidden||c?.paused||c?.floating||c?.audioInterrupted||prefs.muted||
+    state?.preferences?.quiet||window.QPetPlatform.night(prefs);
+}
 async function prepareAudio(){
+  if(previewBlocked(prefsFromForm()))return false;
   if(!audition){
     const {PetSound}=await (soundLoading??=import('./sound.js'));
     audition??=new PetSound();
     audition.configure(prefsFromForm());
   }
-  return !document.hidden&&!$('#comfort').hidden&&!fittingParked;
+  return !previewBlocked(prefsFromForm())&&!$('#comfort').hidden&&!fittingParked;
 }
 const $ = (s) => document.querySelector(s);
 const qpet = window.qpet;
@@ -51,6 +59,13 @@ function toast(text) {
 
 let companions = {};
 let keeper;
+let album,albumRequest=0;
+async function keepSouvenir(edit){
+  const id=++albumRequest;
+  const updated=await qpet.album(edit).catch(()=>null);
+  if(!updated)return toast('保存失败');
+  if(id===albumRequest){album=updated;updatePage();}
+}
 const drafts=new Map();
 const family=setupHome({select:choosePet,adopt:newCompanion});
 function diaryDate(date,options){
@@ -140,7 +155,9 @@ function updatePage() {
     t('保存选择后，就从今天开始记吧。');
   $('#memoryBook').hidden=!qpet.notebook||selectedBreed!==state.pet.breed;
   $('#diaryBody').hidden = !info.days;
-  showDaybook(b.id,info.daybook);
+  showDaybook(b.id,albumPages(album,b.id,info.daybook));
+  showAlbum(album,b.id,keepSouvenir);
+  showGardenLetters(config.garden?.sharing,b.id);
   if (!info.days) return;
   const form=info.physique;
   $('#physique').hidden=!form;
@@ -181,6 +198,34 @@ function updatePage() {
     list.append(item);
   }
   if (!info.journal.length) list.textContent = '第一次一起吃饭、玩耍、聊天，都值得记下来。';
+}
+function showGardenLetters(history,breed){
+  let page=$('#gardenLetters');
+  if(!history?.contacts){
+    page?.remove();return;
+  }
+  if(!page){
+    page=document.createElement('details');
+    page.id='gardenLetters';
+    page.className='weather-box';
+    page.translate=false;
+    $('#journal').before(page);
+  }
+  const {t}=window.qpetI18n;
+  const people=Object.values(history.contacts);
+  const stars=people.length>=3||people.some(c=>c.guest||c.liked&&c.n>=2);
+  const label=document.createElement('summary'),unlocks=document.createElement('p');
+  label.textContent=t('爪印回信')+' · '+t('附近的伙伴')+' '+people.length;
+  unlocks.textContent=t('已解锁双色雏菊')+' · '+t(stars?'已解锁星月花瓶':'招待来客或分享给三位邻居，可解锁星月花瓶。');
+  page.replaceChildren(label,unlocks);
+  for(const letter of history.letters.slice().reverse()){
+    if(letter.from!==breed)continue;
+    const entry=document.createElement('p'),who=breeds.find(b=>b.id===letter.to)?.name;
+    const date=diaryDate(new Date(letter.at),{month:'short',day:'numeric'});
+    entry.textContent=date+' · '+t(who||'附近的伙伴')+' ×'+letter.qty+' · '+
+      t(letter.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。');
+    page.append(entry);
+  }
 }
 // Reformat existing entries in place. This must never reset an unsaved
 // name, birthday, outfit or a selection in the language picker.
@@ -381,11 +426,12 @@ const preferenceFields = [...document.querySelectorAll('[data-pref]')];
 const prefsFromForm = () => window.QPetPlatform.preferences(config?.experience,
   Object.fromEntries(preferenceFields.map(el=>[el.dataset.pref,el.type==='checkbox'?el.checked:el.dataset.pref==='realTime'?el.value==='true':
     ['number','range'].includes(el.type)?Number(el.value):el.value])));
-let previewEnd;
+let previewEnd,musicTicket=0;
 function endMusic() {
+  musicTicket++;
   clearTimeout(previewEnd);
   if(!audition||$('#hearMusic').getAttribute('aria-pressed')!=='true')return;
-  audition.music.stop();
+  audition.music.stop(.14);
   qpet.auditioning(false);
   $('#hearMusic').textContent = '试听';
   $('#hearMusic').setAttribute('aria-pressed','false');
@@ -394,17 +440,24 @@ async function listenMusic() {
   if(!await prepareAudio())return;
   if ($('#hearMusic').getAttribute('aria-pressed') === 'true') return endMusic();
   const prefs = prefsFromForm();
-  const id = chooseTrack({...state,pet:{...state.pet,breed:selectedBreed}},state.activity);
+  const dog=catalog.byId[selectedBreed]?.species==='dog';
+  const id = chooseTrack({...state,pet:{...state.pet,breed:selectedBreed}},state.activity,
+    dog?{house:'dog',hour:window.QPetSeasons?.calendar(config).hour}:{});
   audition?.stop();
   audition.unlock();
   if (!audition.ctx) return toast('当前设备没有可用的声音输出');
   $('#hearMusic').textContent = '停止';
   $('#hearMusic').setAttribute('aria-pressed','true');
   qpet.auditioning(true);
-  await audition.ctx.resume();
+  const ticket=++musicTicket;
+  try{await audition.ctx.resume();}catch{if(ticket===musicTicket)endMusic();return;}
+  if(ticket!==musicTicket)return;
+  if(previewBlocked(prefsFromForm()))return endMusic();
   audition.music.volume(Math.pow(prefs.musicVolume/100,1.12));
-  if (await audition.music.start(id,1.7)) {
-    toast('正在试听《' + tracks[id] + '》');
+  const started=await audition.music.start(id,.52);
+  if(ticket!==musicTicket)return;
+  if (started) {
+    toast(window.qpetI18n.format('正在试听《{0}》',window.qpetI18n.t(tracks[id])));
     previewEnd = setTimeout(endMusic,17000);
   } else if ($('#hearMusic').getAttribute('aria-pressed') === 'true') {
     endMusic();
@@ -416,7 +469,7 @@ function updateSoundControls() {
   for(const slider of document.querySelectorAll('#comfort input[type=range]'))
     slider.style.setProperty('--level',slider.value+'%');
   $('#levelText').textContent = prefs.volume + '%';
-  $('#hearVoice').disabled = !prefs.sound || !prefs.voice || !prefs.volume || !prefs.voiceVolume;
+  $('#hearVoice').disabled = prefs.muted || !prefs.sound || !prefs.voice || !prefs.volume || !prefs.voiceVolume;
   $('#quietHours').hidden=$('#quietHint').hidden=!prefs.quietNight;
   for(const [toggle,input] of [['remindStand','standMinutes'],['remindWater','waterMinutes']])
     document.querySelector('[data-pref='+input+']').disabled=!prefs[toggle];
@@ -428,7 +481,7 @@ function updateSoundControls() {
     input.disabled=!prefs.sound||(['purrVolume','voiceVolume'].includes(key)?!prefs.voice:key==='ambianceVolume'&&!prefs.ambiance);
   }
   $('#scoreLevelText').textContent = prefs.musicVolume + '%';
-  $('#hearMusic').disabled = !prefs.music || !prefs.musicVolume;
+  $('#hearMusic').disabled = prefs.muted || !prefs.music || !prefs.musicVolume;
   if ($('#hearMusic').disabled) endMusic();
   else if (audition?.music.ctx) audition.music.volume(Math.pow(prefs.musicVolume / 100,1.12));
 }
@@ -748,7 +801,7 @@ function setupLab(){
       el.classList.remove('active');
       el.removeAttribute('aria-current');
     }
-    for(const page of document.querySelectorAll('main section'))page.hidden=page.id!=='debug';
+    for(const page of document.querySelectorAll('main > section'))page.hidden=page.id!=='debug';
     $('main').scrollTop=0;
     list.replaceChildren();
     $('#clipFilter').value='';
@@ -871,17 +924,7 @@ async function boot() {
         if(checked&&!el.checked)$('#careHint').textContent='未能开启。请在系统设置中允许 QPet 发送通知。';
       };
     }
-    if(qpet.windowSignals) {
-      const check=$('#windowSignals'), consent=$('#signalConsent');
-      $('#signalRow').hidden=$('#signalHint').hidden=false;
-      check.checked=!!config.signals;
-      check.onchange=()=>{
-        if(!check.checked)return qpet.windowSignals(false);
-        check.checked=false;
-        consent.returnValue='cancel'; consent.showModal();
-      };
-      consent.onclose=()=>{if(consent.returnValue==='yes')qpet.windowSignals(true);};
-    }
+    if(qpet.windowSignals)setupWindowSignals(qpet,config);
     $('#tiltRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
@@ -915,7 +958,7 @@ async function boot() {
   $('#voiceMood').onchange=()=>{ $('#hearVoice').textContent='听叫声'; };
   $('#hearMusic').onclick = listenMusic;
   setupLab();
-  setupUsage(qpet,watchPanel);
+  setupUsage(qpet,watchPanel,()=>config?.llm);
   window.addEventListener('pagehide', () => { audition?.stop(); endMusic(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { audition?.stop(); endMusic(); }
@@ -923,7 +966,10 @@ async function boot() {
   });
   $('#inName').oninput = updatePage;
   qpet.onConfig((c) => {
-    if(qpet.windowSignals)$('#windowSignals').checked=!!c.signals;
+    if(audition&&previewBlocked(prefsFromForm(),c)){
+      audition.stop(true);
+      endMusic();
+    }
     if (c.floating && !config.floating) {
       audition?.stop();
       endMusic();
@@ -940,14 +986,16 @@ async function boot() {
   const diaryOpen=watchPanel($('#diary'),refreshDiary);
   async function refreshDiary(){
     if(!diaryOpen())return;
-    const id=++diaryRequest;
-    let data;
-    try{data=await qpet.bootstrap();}
+    const id=++diaryRequest,request=albumRequest;
+    let data,book;
+    try{[data,book]=await Promise.all([qpet.bootstrap(),qpet.album?.()]);}
     catch(error){
       if(id===diaryRequest&&diaryOpen())showErr(error);
       return;
     }
     if(id!==diaryRequest||!diaryOpen())return;
+    if(request===albumRequest)album=book;
+    if(data.config)config.garden=data.config.garden;
     companions=data.companions;
     state=data.state;
     updatePage();
@@ -967,9 +1015,9 @@ async function boot() {
         if(el===button)el.setAttribute('aria-current','page');
         else el.removeAttribute('aria-current');
       }
-      const panel=$('main'),prior=panel.querySelector('section:not([hidden])');
+      const panel=$('main'),prior=panel.querySelector(':scope > section:not([hidden])');
       if(prior&&config.capabilities.touch)scrollPositions.set(prior.id,panel.scrollTop);
-      for (const page of panel.querySelectorAll('section'))
+      for (const page of panel.querySelectorAll(':scope > section'))
         page.hidden = page.id !== button.dataset.tab;
       panel.scrollTop = scrollPositions.get(button.dataset.tab)||0;
       if(button.dataset.tab==='family')previewLook();

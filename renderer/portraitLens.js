@@ -6,8 +6,29 @@ const v=value=>({value});
 const plane=`
 varying vec2 uv0;
 void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`;
-function pass(shader,uniforms){
-  const m=new T.ShaderMaterial({vertexShader:plane,fragmentShader:shader,uniforms,depthWrite:false,depthTest:false,toneMapped:false});
+// Read the depth of the solar disc at the four vertices of the existing
+// resolve quad. A twig obscures only part of it. No readback, extra target
+// or additional full-scene render is needed.
+const solarPlane=`
+varying vec2 uv0;
+varying float openSky;
+uniform vec4 solar;
+uniform vec2 pixel;
+uniform sampler2D depthMap;
+void main(){
+  uv0=uv;
+  gl_Position=vec4(position.xy,0.,1.);
+  openSky=0.;
+  if(solar.z>.001){
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      vec2 t=solar.xy+vec2(float(x),float(y))*solar.w*pixel*.61;
+      openSky+=step(.999998,textureLod(depthMap,t,0.).x);
+    }
+    openSky*=solar.z/9.;
+  }
+}`;
+function pass(shader,uniforms,vertexShader=plane){
+  const m=new T.ShaderMaterial({vertexShader,fragmentShader:shader,uniforms,depthWrite:false,depthTest:false,toneMapped:false});
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),m);
   quad.frustumCulled=false;return quad;
 }
@@ -55,6 +76,13 @@ uniform vec2 pixel,planes,resolveOffset;
 uniform vec4 style;
 uniform float bloom;
 uniform vec2 samples;
+uniform vec4 solar;
+varying float openSky;
+float iris(vec2 offset,float radius){
+  vec2 p=abs(offset);
+  float aperture=max(p.y,dot(p,vec2(.866,.5)))/radius;
+  return (1.-smoothstep(.81,1.07,aperture))*(.52+.48*smoothstep(.5,.91,aperture));
+}
 float depthAt(vec2 p){
   float z=textureLod(depthMap,p,0.).r;
   return planes.x*planes.y/max(.0001,planes.y*(1.-z)+z*planes.x);
@@ -104,6 +132,18 @@ void main(){
   }
   vec3 halo=texture2D(light,tap).rgb;
   rgb+=halo*bloom*(1.-min(1.,dot(rgb,vec3(.135))));
+  if(openSky>.001){
+    vec2 d=(uv0-solar.xy)*vec2(pixel.y/pixel.x,1.);
+    vec2 axis=(solar.xy-.5)*vec2(pixel.y/pixel.x,1.);
+    float halo=1./(1.+dot(d,d)*61.);
+    // Hexagonal reflections move along the optical axis, opposite the sun.
+    vec3 flare=vec3(.29,.16,.052)*halo;
+    flare+=vec3(.13,.092,.018)*iris(d+.58*axis,.019);
+    flare+=vec3(.033,.104,.083)*iris(d+1.38*axis,.052);
+    flare+=vec3(.15,.052,.018)*iris(d+1.79*axis,.029);
+    flare+=vec3(.085,.031,.012)*iris(d+2.21*axis,.116);
+    rgb+=openSky*flare;
+  }
   // Soft shoulder and a small amount of warmth in bright light.
   vec3 excess=max(vec3(0.),rgb-.76);
   rgb=min(rgb,vec3(.76))+excess/(1.+3.48*excess);
@@ -124,7 +164,8 @@ export class PortraitLens{
     this.camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
     this.blur=pass(filter,{source:v(null),stepUV:v(new T.Vector2()),extract:v(0)});
     this.out=pass(compose,{source:v(null),depthMap:v(null),light:v(null),pixel:v(new T.Vector2()),
-      planes:v(new T.Vector2()),resolveOffset:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11),samples:v(new T.Vector2(10,5))});
+      planes:v(new T.Vector2()),resolveOffset:v(new T.Vector2()),style:v(new T.Vector4()),bloom:v(.11),samples:v(new T.Vector2(10,5)),solar:v(new T.Vector4())},solarPlane);
+    this.sunPosition=new T.Vector3();
     this.supported=renderer.capabilities.isWebGL2;
     this.hdr=this.supported&&renderer.extensions.has('EXT_color_buffer_float');
     this.samples=new Map();
@@ -201,6 +242,18 @@ export class PortraitLens{
       c.light.value=this.b.texture;
       c.bloom.value=effect?(room?(day.night?.097:day.dusk?.112:.087):.058):0;
       c.pixel.value.set(1/w,1/h);c.planes.value.set(camera.near,camera.far);
+      const solar=c.solar.value;
+      solar.z=0;
+      if(room?.dome?.visible&&day.clear>.18&&day.dark<.99&&day.damp<.99){
+        const sun=this.sunPosition.copy(windowKey.value).transformDirection(camera.matrixWorldInverse);
+        if(sun.z<-.01){
+          sun.applyMatrix4(camera.projectionMatrix);
+          const edge=Math.max(Math.abs(sun.x),Math.abs(sun.y));
+          const visible=1-T.MathUtils.smoothstep(edge,.78,1.023);
+          const strength=visible*(1-day.dark)*(1-day.damp)*T.MathUtils.smoothstep(day.clear,.18,.73);
+          solar.set(.5+.5*sun.x,.5+.5*sun.y,strength,h*.012*camera.projectionMatrix.elements[5]);
+        }
+      }
       const distance=room?room.range/room.scale:camera.position.length();
       c.style.value.set(distance,room?.aperture&&effect?Math.min(mobile?10:14,h*(rich?.009:.005))*room.aperture:0,
         room?(rich?1:mobile?0:.75):rich?.39:0,room?.16:0);

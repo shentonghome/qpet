@@ -155,8 +155,13 @@ export function connection(api,boot,watchPanel) {
     try{
       config=await api.saveConfig(draft(true));
       resetCredential();
-      const result=await api.testLlm().catch(()=>null);
-      feedback.textContent=result?.ok?'连接成功，伙伴可以回应你了。':(result?.error||'暂时无法连接，已切回本地陪伴。');
+      const result=await api.testLlm(true).catch(()=>null);
+      wizard.assess(result);
+      feedback.textContent=result?.ok?
+        window.qpetI18n.t(result.understood===false?'已连接，称呼纠正或动作测试未通过。':
+          result.understood&&result.elapsed<=3500?'中文纠正和动作测试通过，响应及时。':'连接成功，伙伴可以回应你了。')+
+          (Number.isFinite(result.elapsed)?' · '+result.elapsed+' ms':''):
+        (result?.error||'暂时无法连接，已切回本地陪伴。');
     }catch(error){feedback.textContent=error.message||'保存失败，请检查服务地址和模型名';}
     finally{
       connecting=false;

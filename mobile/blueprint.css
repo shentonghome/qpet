@@ -1,154 +1,131 @@
-/* A fold-out linen notebook. The board is the same proportion as the
-   physical building, so mouse and touch use a single projection. */
 .touch.index #room #floorCycle,
-.touch.index #room #studio #editHint :is(#openBlueprint,#studioLevel){
+.touch.index #room #studio #editHint #openBlueprint{
   display:inline-flex;align-items:center;justify-content:center;gap:4px;background:linear-gradient(150deg,#fffdf1,#ffe6b4);
   padding:5px 11px;min-height:35px;color:#794932;border:1px solid #edca93;border-radius:19px;font-weight:800;
   box-shadow:0 2px 0 #bb815b,inset 0 0 0 2px #fff6d9;pointer-events:auto
 }
-.touch.index #room #floorCycle{height:42px;width:42px;border-radius:50%;font-size:15px;font-variant-numeric:tabular-nums}
+.touch.index #room #floorCycle{height:44px;min-width:44px;line-height:1;gap:2px;white-space:nowrap;font-size:13px;font-variant-numeric:tabular-nums}
+.touch.index #room .floor-tabs :is([data-deck],[data-sample]){gap:4px}
+.touch.index #room :is(.floor-tabs,#floorCycle) svg{width:18px;height:18px;flex-shrink:0}
+.touch.index #room :is(.floor-tabs,#floorCycle) b{font:800 13px/1.1 system-ui;letter-spacing:-.04em}
 .touch.index #room #studio #editHint #openBlueprint{background:#356b73;color:#fffdf0;box-shadow:0 2px 0 #204651,inset 0 0 0 1px #bbe1db;border-color:#32616c}
 #room #openBlueprint svg{width:21px;height:21px}
-#room #editHint:has(#studioLevel:not([hidden]))>span,#room #editHint:has(#studioTidy:not([hidden]))>span{display:none}
+#room #editHint:has(#studioTidy:not([hidden]))>span{display:none}
 #room #visitList button small{position:absolute;top:5px;right:4px;font-size:10px;color:#356b73;background:#dbede4;padding:1px 3px;border-radius:6px}
-.touch.index #room :is(#moveIn,#blueprint){
+.touch.index #room #moveIn{
   box-sizing:border-box;color:var(--walnut);font:inherit;inset:0;pointer-events:auto;margin:auto;
-  overflow:auto;border:0;max-width:100vw;max-height:100dvh;background:transparent;overscroll-behavior:contain;
+  overflow-y:auto;overflow-x:hidden;border:0;max-width:100vw;max-height:100dvh;background:transparent;overscroll-behavior:contain;
   padding:var(--brow) var(--edge) var(--bottom);touch-action:pan-y
 }
 #room #moveIn::backdrop{background:#482e2469}
-.touch.index #room #blueprint{
-  position:absolute;z-index:39;display:flex;align-items:safe center;justify-content:center;background:#362a2a88;
-}
-.touch.index #room :is(#moveIn,#blueprint) article{
+.touch.index #room #moveIn article{
   padding:clamp(11px,1.65vh,20px);margin:auto;box-sizing:border-box;position:relative;
   background:var(--paper);border:2px solid #fffaed;border-radius:27px;
   box-shadow:0 4px 0 #b8724b,0 8px 22px #30211d42,inset 0 0 0 3px #dca47255;touch-action:pan-y;
   animation:foldOut .24s cubic-bezier(.18,.73,.33,1.09)
 }
 @keyframes foldOut{from{opacity:.4;transform:translateY(9px) scale(.966)}}
-.touch.index #room :is(#moveIn,#blueprint) button{
+.touch.index #room #moveIn button{
   margin:0;display:inline-flex;align-items:center;justify-content:center;min-width:0;gap:5px;min-height:36px;
   background:#fff9e9;border:1px solid #d59d6f4d;border-radius:14px;color:#754536;
   box-shadow:0 2px 0 #d4a577;line-height:1.24;text-align:center;white-space:normal;padding:4px 8px;
   font:inherit;font-size:13px;overflow-wrap:anywhere;touch-action:manipulation;
 }
-.touch.index #room :is(#moveIn,#blueprint) button[aria-pressed=true]{
+.touch.index #room #moveIn button[aria-pressed=true]{
   color:#245661;background:#dceee5;border-color:#568086;box-shadow:inset 0 0 0 1px #51858d,0 2px 0 #548087;
 }
-#room :is(#moveIn,#blueprint) :is(button,header) svg{width:22px;height:22px;flex:none}
-#room :is(#moveIn,#blueprint) header{display:flex;align-items:center;gap:7px;min-width:0}
-#room :is(#moveIn,#blueprint) header strong{margin-right:auto;font-size:clamp(15px,2.1vmin,19px);line-height:1.1}
-.touch.index #room :is(#moveIn,#blueprint) header button:not(#planApply){width:37px;height:37px;border-radius:50%;flex:none}
-#room #planRedo svg{transform:scaleX(-1)}
+#room #moveIn :is(button,header) svg{width:22px;height:22px;flex:none}
+#room #moveIn header{display:flex;align-items:center;gap:7px;min-width:0}
+#room #moveIn header strong{margin-right:auto;font-size:clamp(15px,2.1vmin,19px);line-height:1.1}
+.touch.index #room #moveIn header button{width:37px;height:37px;border-radius:50%;flex:none}
 #room #moveIn article{width:min(404px,calc(100vw - 2 * var(--edge)));text-align:center}
 #room #moveIn #chooseHome{margin-left:10px;font-size:18px}
-#room #moveIn :is(#houseOptions,#houseShell),
-#room #blueprint #presetSheet div{display:flex;justify-content:center;align-items:stretch;gap:8px}
+#room #moveIn :is(#houseOptions,#houseShell){display:flex;justify-content:center;align-items:stretch;gap:8px}
 #room #moveIn #houseShell{margin:12px auto 0;align-items:center;font-size:12px}
-#room :is(#moveIn,#blueprint) :is(#houseOptions,#presetSheet) :is([data-house],[data-preset]){
+#room #moveIn #houseOptions [data-house]{
   flex:1;gap:3px;flex-direction:column;padding:5px 3px;font-size:13px
 }
 #room #moveIn #houseOptions .suggested::after{
   content:'★';position:absolute;right:4px;top:4px;color:#c16e24;background:#fff7db;
   width:18px;height:18px;border:1px solid #dfbc78;border-radius:50%;font-size:13px
 }
-#room #moveIn #houseOptions svg,#room #blueprint #presetSheet svg{width:auto;height:clamp(35px,6.6dvh,55px);max-width:97%}
-#room #moveIn p,#room #blueprint #presetSheet p{font-size:13px;line-height:1.36;margin:13px 0 10px}
+#room #moveIn #houseOptions svg{width:auto;height:clamp(35px,6.6dvh,55px);max-width:97%}
+#room #moveIn p{font-size:13px;line-height:1.36;margin:13px 0 10px}
 #room #moveIn #moveInError{color:#992e2c}
-.touch.index #room :is(#moveIn,#blueprint) :is(#moveInConfirm,#planApply,#presetOk){
+.touch.index #room #moveIn #moveInConfirm{
   background:linear-gradient(#bf594c,#a5463a);color:#fffcec;box-shadow:0 2px 0 #763427,inset 0 0 0 1px #feb9a7
 }
 .touch.index #room #moveIn #moveInConfirm{width:100%;min-height:45px;font-size:15px;border-radius:21px}
-#room #moveIn #houseSample,#room #blueprint #planBoard{
+#room #moveIn #houseSample{
   width:100%;height:auto;aspect-ratio:22/15;display:block;flex:none;max-width:100%;
   background:repeating-linear-gradient(90deg,#81aeb841 0 1px,transparent 1px calc(100% / 44)),
     repeating-linear-gradient(#81aeb841 0 1px,transparent 1px calc(100% / 30)),#eff5eb;
   border-radius:9px;box-shadow:0 0 0 1px #a0babc,inset 0 0 15px #73938821;
 }
 #room #moveIn #houseSample{width:min(100%,46dvh);max-width:100%;margin:10px auto;pointer-events:none}
-#room #blueprint #planBoard{cursor:crosshair;touch-action:none}
-#room #blueprint article{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;width:min(90dvh,690px,100%)}
-#room #blueprint .plan-paper{display:grid;gap:7px;align-self:center}
-#room #blueprint .plan-rule,#room #blueprint footer,#room #blueprint .plan-bottom{
-  display:flex;align-items:center;gap:7px;justify-content:space-between
-}
-#room #blueprint .plan-bottom{font-size:11px;color:#936140;min-height:15px}
-#room #blueprint .plan-rule>div{display:flex;gap:2px}
-.touch.index #room #blueprint .plan-rule button{min-height:36px;font-size:12px;font-variant-numeric:tabular-nums;min-width:36px}
-#room #blueprint .plan-rule .bp-zoom button:not(#planCenter){font-size:17px;font-weight:bold}
-#room #blueprint .plan-rule>div button{border-radius:7px;flex:none}
-#room #blueprint .plan-tools{display:flex;flex-direction:column;gap:10px;min-width:0}
-#room #blueprint #planStatus{
-  font-size:13px;text-align:center;line-height:1.23;min-height:1.25em;
-  color:#335e63;padding:6px;border-radius:14px;background:#e6ead4
-}
-#room #blueprint #planStatus.problem{color:#a4312d;background:#ffe5d0}
-#room #blueprint :is(.plan-pencils,.plan-stains){display:grid;gap:7px;grid-template-columns:repeat(5,minmax(0,1fr))}
-.touch.index #room #blueprint :is(.plan-pencils,.plan-stains) button{
-  display:flex;flex-direction:column;gap:3px;min-height:48px;padding:5px 2px;border-radius:13px;font-size:12px
-}
-#room #blueprint .plan-pencils svg{color:#975439}
-#room #blueprint .plan-pencils [aria-pressed=true] svg{color:#245661}
-#room #blueprint .plan-stains{
-  display:flex;gap:4px;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x;
-  padding:2px 1px 4px
-}
-.touch.index #room #blueprint .plan-stains button{
-  flex:1 0 auto;min-width:39px;padding-inline:4px;white-space:nowrap;touch-action:pan-x
-}
-.touch.index #room #blueprint .plan-pencils button span{
-  display:block;line-height:1.1;max-width:100%;font-size:clamp(10px,2.73vw,12px);letter-spacing:-.15px
-}
-.touch.index #room #blueprint #testPlan{flex:none;overflow-wrap:normal}
-#room #blueprint .plan-stains i{
-  display:block;width:85%;max-width:42px;height:18px;border-radius:4px;background:var(--timber);
-  outline:1px solid #83492a44;box-shadow:inset 0 1px #fff5
-}
-#room #blueprint .plan-stains [data-stain="6"] i{background:repeating-linear-gradient(90deg,#894d281f 0 1px,transparent 1px 6px),var(--timber)}
-#room #blueprint footer{margin-top:auto;border-top:1px dashed #c48f68;padding-top:9px}
-#room #blueprint footer button{font-size:12px}
-#room #blueprint #presetSheet{grid-area:3 / 1;align-self:stretch;position:relative;z-index:2;background:var(--paper);padding-top:6px;text-align:center}
-#room #blueprint #presetSheet strong{display:block;margin-bottom:8px}
-#room #blueprint:has(#presetSheet:not([hidden])) .plan-tools{display:none}
-@media (min-aspect-ratio:6/5) and (min-width:625px){
-  #room #blueprint article{
-    width:min(100%,1050px,calc(131dvh + 125px));grid-template-columns:minmax(0,1fr) minmax(270px,36%);gap:10px 18px
-  }
-  #room #blueprint header{grid-column:span 2}
-  #room #blueprint .plan-paper{align-self:start}
-  #room #blueprint #presetSheet{grid-area:2 / 2}
-  #room #blueprint .plan-tools{align-self:center}
-  #room #blueprint .plan-pencils{gap:6px}
-  .touch.index #room #blueprint :is(.plan-stains,footer) button{font-size:11px}
-}
-@media (max-height:580px),(max-width:390px){
-  #room #blueprint article{gap:7px}
-  #room #blueprint .plan-tools{gap:8px}
-  #room #blueprint :is(.plan-tools,.plan-rule,.plan-paper,header,footer){gap:4px}
-  #room #blueprint #planApply svg,#room #blueprint footer button svg{display:none}
-  .touch.index #room #blueprint header button:not(#planApply){width:32px;height:32px}
-  .touch.index #room #blueprint :is(.plan-pencils,.plan-stains) button{font-size:11px;min-height:41px}
-}
-@media (max-height:480px) and (min-width:625px){
-  #room #blueprint article{grid-template-columns:minmax(0,1fr) minmax(295px,45%);width:min(100%,calc(158dvh + 136px))}
-  #room #blueprint .plan-tools{gap:7px}
-  .touch.index #room #blueprint :is(.plan-pencils,.plan-stains) button{min-height:38px}
-}
-@media (max-width:430px){
-  #room #blueprint .plan-stains{gap:3px}
-  .touch.index #room #blueprint .plan-stains button{min-width:34px;padding-inline:2px;font-size:11px}
-}
-@media (max-width:370px),(max-height:460px){
-  #room #blueprint #testPlan svg{display:none}
-  .touch.index #room #blueprint .plan-rule button{min-width:clamp(32px,10vw,36px);padding:4px}
-  #room #blueprint .plan-stains{gap:2px}
-  .touch.index #room #blueprint .plan-stains button{min-width:32px;font-size:10px;padding-inline:2px}
-  .touch.index #room #blueprint .plan-pencils button span{font-size:10px}
-  .touch.index #room #blueprint header strong{white-space:normal;overflow-wrap:normal;text-overflow:clip}
-  .touch.index #room #blueprint #planApply{padding:4px 6px;font-size:12px}
-}
-@media (prefers-reduced-motion:reduce){.touch.index #room :is(#moveIn,#blueprint) article{animation:none}}
 html.qpet-level-turn::view-transition-group(root),
 html.qpet-level-turn::view-transition-old(root),
 html.qpet-level-turn::view-transition-new(root){animation-duration:185ms;animation-timing-function:ease-out;pointer-events:none}
+.touch.index #room :is(#floorCycle,#houseScope,#buildCheck,#buildTools,#placement,.plan-stains)[hidden]{display:none!important}
+#room #moveIn #houseScope{border-radius:14px;background:#f7e7c8;margin:7px auto 12px;padding:8px 10px;color:#704631}
+#room #studio #draftSafe{
+  position:absolute;pointer-events:none;top:max(10px,env(safe-area-inset-top));
+  left:max(13px,env(safe-area-inset-left));right:max(13px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))
+}
+#room .floor-tabs{
+  display:flex;width:max-content;padding:4px;gap:3px;align-items:center;
+  border-radius:20px;color:#714630;box-shadow:0 2px 5px #54352129;background:#fff3d9;margin:7px auto 9px
+}
+#room #studioLevel{position:absolute;left:var(--edge);top:calc(var(--brow) + 48px);z-index:2;margin:0}
+.touch.index #room :is(#studio,#moveIn) .floor-tabs button{
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
+  min-width:45px;min-height:33px;border-radius:18px;padding:4px 9px;color:#784732;
+  background:transparent;box-shadow:none;border:0
+}
+.touch.index #room :is(#studio,#moveIn) .floor-tabs button[aria-pressed=true]{background:#316c70;color:#fffbec}
+#room #studio:has(#placement:not([hidden])) #studioLevel{display:none}
+#room #studio .drawer.building>*:not(#buildTools),#room #studio .drawer:has(#placement:not([hidden])) :is(.bins,#catalog){display:none!important}
+#room #studio .drawer.building{max-height:44dvh;overflow-y:auto;overscroll-behavior:contain}
+#room #studio :is(#placement,#buildCheck,.build-head,.build-foot,.plan-stains){display:flex;justify-content:center;gap:6px;align-items:stretch;padding:3px 0}
+#room #studio #placement{max-width:395px;margin:7px auto}
+.touch.index #room #studio :is(#placement,#buildTools) button{
+  display:flex;align-items:center;justify-content:center;min-height:36px;min-width:0;
+  font-size:13px;line-height:1.17;white-space:normal;overflow-wrap:anywhere;gap:5px;
+  padding:5px 9px;color:#754632;background:#fff9e9;border-radius:15px;
+  border:1px solid #d59d6f50;box-shadow:0 2px 0 #d4a577
+}
+.touch.index #room #studio :is(#placement,#buildCheck,.build-head,.build-foot) button{flex:1}
+.touch.index #room #studio :is(#placement,#buildTools) svg{width:20px;height:20px;flex:none}
+.touch.index #room #studio :is(#placement #placeHere,#buildCheck #planApply,#buildTools button[aria-pressed=true]){
+  background:#326c70;color:#fff7e2;box-shadow:inset 0 0 0 1px #a2dfcf,0 2px 0 #204954;border-color:#32616c
+}
+.touch.index #room #studio #placement #placeHere{flex:1.7;min-height:42px;font-size:15px}
+.touch.index #room #studio button:disabled{opacity:.5}
+#room #planStatus{padding:6px 3px;text-align:center;font-size:12px;line-height:1.35;color:#5c5141}
+#room #planStatus.problem{color:#a03d2c}
+#room #buildTools{max-width:740px;margin:auto}
+#room #buildTools .plan-pencils{display:grid;gap:6px;grid-template-columns:repeat(6,minmax(0,1fr));padding:3px 0}
+.touch.index #room #studio #buildTools :is([data-pencil],[data-stain]){
+  flex:1;flex-direction:column;gap:2px;min-height:43px;padding:4px 1px;font-size:11px;border-radius:11px
+}
+#room #buildTools [data-stain] i{display:block;width:24px;height:14px;border-radius:5px;background:var(--timber);border:1px solid #76473440}
+.touch.index #room #studio #buildTools .build-foot button{background:transparent;border:0;box-shadow:none;min-height:32px;padding-inline:4px;font-size:12px}
+.touch.index #room #studio #buildTools #clearHouse{color:#a04134}
+@media(max-width:374px),(max-height:430px){
+  .touch.index #room #studio #buildTools .build-head button{padding:4px 3px;font-size:12px;gap:3px}
+  .touch.index #room #studio #buildTools :is(.build-head,.build-foot) svg{width:15px;height:15px}
+  #room #studio .drawer.building{padding-inline:7px}
+}
+@media(orientation:landscape) and (min-aspect-ratio:5/4){
+  #room #studio .drawer.building{max-height:100dvh;padding-inline:8px}
+  #room #buildTools .plan-pencils{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #room #buildTools .plan-stains{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .touch.index #room #studio #buildTools .build-head button{flex-direction:column;padding:4px 2px;font-size:11px}
+  #room #moveIn article{width:min(730px,calc(100vw - 2 * var(--edge) - 21px));display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);gap:6px 13px;align-items:center}
+  #room #moveIn article>*{grid-column:2}
+  #room #moveIn #houseSample{grid-column:1;grid-row:2 / span 5;width:100%;margin:0}
+  #room #moveIn #sampleFloors{grid-column:1;grid-row:1;margin:0 auto}
+  #room #moveIn #houseOptions svg{height:32px}
+  #room #moveIn article p,#room #moveIn #houseScope,#room #moveIn #houseShell{margin:3px auto}
+}
+@media(prefers-reduced-motion:reduce){.touch.index #room #moveIn article{animation:none}}

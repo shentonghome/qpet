@@ -152,7 +152,10 @@ assert.equal(sleepingDog.sleepStyle,null);
 
 // A tilt can roll only the furniture, never the animal. The same pass
 // works with a rotated camera and with toys placed next to a wall.
-const room=H.fresh(),beforePlay=JSON.stringify(room);
+const room=H.fresh();
+Object.assign(room.items.find(f=>f.id===6),{type:'wool',q:0,x:.9,z:.95});
+Object.assign(room.items.find(f=>f.id===30),{type:'ball',q:0});
+const beforePlay=JSON.stringify(room);
 for(const item of room.items.filter(f=>H.catalog[f.type].use==='ball')){
   const track=H.toyTrack(room,item);
   for(const radius of [.236,.29,.36]){

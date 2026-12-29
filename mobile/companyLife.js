@@ -4,6 +4,7 @@ import {bearing,turnTo} from './companyWalk.js';
 import {familiarity,rally} from './companyPlay.js';
 import {discard} from '../renderer/miniatures.js';
 import {floorLift} from './floorContact.js';
+import {inviteTag,stepTag,finishTag} from './companyTag.js';
 const H=globalThis.QPetHabitat;
 const same=(p,q)=>H.deckOf(p)===H.deckOf(q);
 const point=(p,x,z)=>({x:p.x+x,z:p.z+z,...(p.deck?{deck:1}:{})});
@@ -216,6 +217,7 @@ export function homePlay(c,m){
   const bond=familiarity(m);
   const chance=.44+bond*.24+(lively(a)||lively(m)?.16:0);
   if(Math.random()>chance)return false;
+  if(h.age-m.joined>8&&previous?.last!=='tag'&&inviteTag(c,a,m,bond))return true;
   const scene=socialScene(a,m,bond,previous?.last);
   if(scene==='rest')return false;
   return invitePeers(c,a,m,scene);
@@ -226,6 +228,7 @@ export function endMeeting(c,completed=false){
   if(!pair)return;
   c.meeting=null;
   const {lead:a,guest:b}=pair,age=c.home.age;
+  if(pair.kind==='tag')finishTag(c,pair,completed);
   if(pair.ball){
     discard(pair.ball);a.actor.yarn=b.actor.yarn=null;
   }
@@ -248,12 +251,13 @@ function meet(c,dt){
     m.walk.perch||!m.owner&&!c.others.includes(m))||g.table&&g.table!==h.layout.items.find(f=>f.id===g.table.id)){
     endMeeting(c);return;
   }
+  if(kind==='tag'){stepTag(c,g,dt,moveMember,endMeeting);return;}
   if(g.run){chase(c,g,dt);return;}
   if(g.members.some(m=>m.walk.moving))return;
   if(g.members.some((m,i)=>H.gap(m.at,g.sides[i])>.18)){endMeeting(c);return;}
   if(!g.ready){
     g.ready=true;
-    if(kind==='hide'){a.play('loaf_paws',2);b.play('listen',3);}
+    if(kind==='hide'){g.cover=g.sides.slice();g.peek=0;a.play('loaf_paws',2);b.play('listen',3);}
     if(kind==='ball'){a.play('sit',11);b.play('sit',11);}
     if(kind==='nose'){a.play('sniff',2.5);b.play('listen',2);}
     if(kind==='rest'){a.play(a.dog?'lie':'loaf',14);b.play(b.dog?'lie':'loaf_paws',14);}
@@ -276,14 +280,18 @@ function meet(c,dt){
     return;
   }
   if(kind==='hide'){
-    for(let i=0;i<2;i++)if(t>(i?2.1:1.25)&&g.sides[i]!==g.peeks[i]){
+    // First one peeks and slips back behind the table. Then its friend
+    // tries the same trick, before both come round the corner together.
+    if(g.peek<6&&t>[1.25,2.53,3.07,4.27,4.9,5.22][g.peek]){
+      const i=[0,0,1,1,0,1][g.peek];
+      const to=([1,3].includes(g.peek)?g.cover:g.peeks)[i];
       const m=g.members[i];
-      if(!moveMember(c,m,g.peeks[i],{stalk:true,face:g.sides[1-i]})){endMeeting(c);return;}
-      g.sides[i]=g.peeks[i];m.play('stand',6);
+      if(!moveMember(c,m,to,{stalk:true,face:g.sides[1-i]})){endMeeting(c);return;}
+      g.sides[i]=to;g.peek++;m.play('stand',6);
       g.members[1-i].play('look',3);return;
     }
-    if(t>2.65&&!g.glimpse){g.glimpse=true;a.play('head_tilt',2.5);b.play('slow_blink',2.7);}
-    if(t>5.1)endMeeting(c,true);
+    if(t>5.55&&!g.glimpse){g.glimpse=true;a.play('head_tilt',2.5);b.play('slow_blink',2.7);}
+    if(t>7.85)endMeeting(c,true);
     return;
   }
   if(!g.nose&&t>.84){b.play('sniff',2.15);g.nose=true;}
@@ -310,6 +318,7 @@ export function peerLife(c,dt,quiet){
   const bond=Math.min(1,(history?.count||0)*.19+(familiarity(a)+familiarity(b))*.24);
   const chance=.53+bond*.24+(lively(a)||lively(b)?.16:0)-(shy(a)&&shy(b)?.18:0)-Math.min(.35,H.gap(a.at,b.at)*.026);
   if(Math.random()>chance)return;
+  if(history?.last!=='tag'&&inviteTag(c,a,b,bond))return;
   const scene=socialScene(a,b,bond,history?.last);
   if(!invitePeers(c,a,b,scene)&&scene!=='nose')invitePeers(c,a,b,'nose');
 }

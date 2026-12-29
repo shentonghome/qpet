@@ -410,9 +410,11 @@ footer .primary {white-space:nowrap;flex-shrink:0}
 #closeAbout {border-radius:50%;margin-left:auto;align-self:flex-start;background:#ffffff9e;width:32px;height:32px;font:20px/1 sans-serif}
 .releaseBox {padding:13px 15px;border-radius:15px;background:#f5ead9}
 #updateText {line-height:1.65;overflow-wrap:anywhere}
+#updateDetail {font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 .releaseActions,.aboutLinks {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 .releaseActions {margin-top:9px}
 .releaseActions .primary {padding:7px 12px;border-radius:12px;margin-right:3px}
+#transferAction.primary {order:-1}
 #about button:not(.primary,#closeAbout) {padding:4px 6px;color:var(--sage)}
 .releaseBox progress {width:100%;height:9px;accent-color:var(--sage)}
 #about details {font-size:12px;line-height:1.75;box-shadow:none;margin:10px 0 0;padding:0;color:#765747;background:transparent;border:0}

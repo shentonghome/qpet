@@ -127,4 +127,4 @@ for(const {id} of core.BREEDS) {
   assert.equal(pending.at(-1),previewTrack);
 }
 assert.equal(new Set(Object.values(places).map(p=>p.music)).size,15);
-console.log('Audio: 119 effects, 35 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');
+console.log('Audio: 119 effects, 38 scores, 15 scenes, real paw, jaw, meal and collar timing, preferences and quiet time passed.');

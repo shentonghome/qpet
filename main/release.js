@@ -45,7 +45,14 @@ function describe(data,current,suffix){
     return {url,size:a.size,digest:a.digest.slice(7),name};
   };
   if(!data.assets.some(a=>a.name===sidecar))return result;
-  return {...result,file:asset(name,512*1024*1024),sums:asset(sums,16384),signature:asset(sidecar,1024)};
+  const file=asset(name,512*1024*1024);
+  // Optional transport only. A missing or invalid delta must never hide the
+  // complete signed release or replace its expected hash.
+  const patch=name+'.from-'+current+'.qpd';
+  if(data.assets.some(a=>a.name===patch)){
+    try{result.delta=asset(patch,Math.floor(file.size*0.8));}catch{/* use full package */}
+  }
+  return {...result,file,sums:asset(sums,16384),signature:asset(sidecar,1024)};
 }
 // A release signature always covers the complete, canonical list and its
 // version. A valid old manifest cannot authorise an asset under another tag.

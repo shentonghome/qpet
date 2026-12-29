@@ -1,7 +1,8 @@
 QPet
 Copyright © 2026 shentonghome and QPet contributors
 https://github.com/shentonghome/qpet
-Source and project assets are distributed under the accompanying MIT license.
+Source and project assets are distributed under the accompanying MIT license
+except for the separately licensed recordings identified below.
 Third-party software and services retain their own terms.
 
 QPet 的角色造型、骨骼、动画和互动由项目代码生成。图图与它的猫朋友
@@ -10,7 +11,17 @@ QPet 的角色造型、骨骼、动画和互动由项目代码生成。图图与
 0.5 版新增的十二段配乐、九个音效和 0.6 版新增的 76 段宠物叫声由
 OpenAI Sound 生成并经剪辑与混音，部分叫声叠加了已有的呼噜声。
 0.7 版为十五位伙伴新增的专属主题由 OpenAI Sound 原创生成，已做剪辑、均衡和响度调整。
+0.15 版狗宅的三首西西里风格配乐由 OpenAI Sound 原创生成，已做剪辑、均衡和响度调整。
 项目的其他音乐、叫声与环境声沿用 QPet 早期版本的资源。
+
+Spotted dove (assets/sounds/spotted-dove.wav)
+「斑鴿咧叫的聲」 by Ianbu, recorded in Muzha, Taipei, via Wikimedia Commons
+https://commons.wikimedia.org/wiki/File:斑鴿咧叫的聲.ogg
+Original recording and this edited sound file are licensed under
+Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0).
+https://creativecommons.org/licenses/by-sa/3.0/
+QPet edits: three calls excerpted, filtered, leveled, faded and resampled
+to 16 kHz mono. This license applies to the recording, not the game code.
 
 Footsteps (assets/sounds/pawsteps.wav)
 Source recordings from Freesound, released under CC0 1.0 Universal.

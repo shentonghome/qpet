@@ -29,7 +29,7 @@ void main(){
   vec3 lateral=vec3(pane.y,0.,-pane.x);
   vec3 beamDir=vec3(-climate.x,-climate.y,1.08)/max(.42,climate.y);
   float side=dot(beamDir,inward);
-  light=power*smoothstep(.116,.87,side);
+  light=power*smoothstep(.106,.707,side);
   if(light<=.001){gl_Position=vec4(2.,2.,2.,1.);return;}
   gate=centre;
   axis=inward;
@@ -48,7 +48,7 @@ void main(){
   vec4 eye=modelViewMatrix*vec4(p,1.);
   gl_Position=projectionMatrix*eye;
   #ifdef MOTES
-    gl_PointSize=clamp((4.4+3.65*spark)/max(.84,-eye.z*meter),1.18,4.7);
+    gl_PointSize=clamp((6.3+6.7*spark)/max(.84,-eye.z*meter),1.68,5.75);
   #endif
 }`;
 
@@ -68,7 +68,7 @@ float beam(vec3 spot,vec3 st){
   float f=1.-smoothstep(width-.163,width,abs(st.x));
   f*=1.-smoothstep(.51,.604,abs(st.y));
   f*=smoothstep(.01,.31,spot.y-gate.y+1.705);
-  f*=smoothstep(.026,.23,st.z)*(1.-smoothstep(.47,2.27,st.z));
+  f*=smoothstep(.026,.18,st.z)*(1.-smoothstep(.91,2.28,st.z));
   vec3 atlas=(toSun*vec4(spot,1.)).xyz*.5+.5;
   float opaque=texture2D(sunDepth,atlas.xy).r;
   return f*(1.-smoothstep(.00019,.00054+sunTexel*.58,atlas.z-opaque));
@@ -85,7 +85,7 @@ void main(){
   float strength=0.;
   #ifdef MOTES
     vec2 q=gl_PointCoord*2.-1.;
-    strength=beam(p,st)*spark*(1.-smoothstep(.035,1.,dot(q,q)))*.77;
+    strength=beam(p,st)*spark*(1.-smoothstep(.035,1.,dot(q,q)))*1.46;
   #else
     vec3 ray=p-(cameraPosition*meter+home);
     vec3 dir=normalize(ray);
@@ -102,10 +102,16 @@ void main(){
       float d=(float(i)+.5)*thick/count;
       amount+=beam(p+dir*d,st+delta*d);
     }
-    strength=.101*amount*thick/count*smoothstep(.03,.47,length(ray));
+    // A little stronger from the side; looking straight at the bay
+    // should still show the garden through the window, not white fog.
+    float sideView=1.-abs(dot(dir,normalize(beamDir)));
+    strength=(.143+.23*sideView)*amount*thick/count*smoothstep(.03,.47,length(ray));
   #endif
-  vec3 gold=mix(vec3(1.,.613,.264),vec3(1.,.872,.627),smoothstep(.66,1.,climate.y));
-  gl_FragColor=vec4(gold,min(.55,strength*light));
+  vec3 gold=mix(vec3(1.,.595,.231),vec3(1.,.798,.518),smoothstep(.66,1.,climate.y));
+  #ifdef MOTES
+    gold+=vec3(.84,.81,.59);
+  #endif
+  gl_FragColor=vec4(gold,min(.57,strength*light));
   #include <colorspace_fragment>
 }`;
 
@@ -125,7 +131,7 @@ function layer(mats,second,motes,power){
       panes.push(nx,nz,span);
     };
     if(motes){
-      for(let i=0;i<36;i++)vertex((random()*2-1)*span,(random()-.5)*1.13,.087+1.87*random());
+      for(let i=0;i<51;i++)vertex((random()*2-1)*span,(random()-.5)*1.13,.087+1.87*random());
     }else{
       for(const c of [0,2.31])for(const b of [-.60,.60])for(const a of [-span,span])vertex(a,b,c);
       for(const [a,b,c,d] of [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[0,1,5,4],[2,6,7,3]]){
@@ -155,6 +161,9 @@ export function daylightAir(mats,loft){
   const beams=new T.Group();
   beams.name='Sunlit air';beams.userData.noSun=true;
   beams.power={value:0};
+  beams.frustum=new T.Frustum();
+  beams.vp=new T.Matrix4();
+  beams.box=new T.Box3();
   for(let i=0;i<=(loft?1:0);i++)for(const motes of [false,true]){
     const obj=layer(mats,i,motes,beams.power);
     obj.userData.upper=!!i;
@@ -170,7 +179,27 @@ export function updateDaylightAir(view,settings){
   air.power.value=view.placing||!u.quality.value?0:strength*(1-(day.dark??Number(day.night)))*(1-(day.damp??Number(day.wet)));
   air.visible=air.power.value>.001;
   if(!air.visible)return;
+  const camera=view.camera;
+  const vp=air.vp.copy(camera.matrixWorldInverse);
+  const e=vp.elements,eye=view.eye;
+  e[12]=-(e[0]*eye.x+e[4]*eye.y+e[8]*eye.z);
+  e[13]=-(e[1]*eye.x+e[5]*eye.y+e[9]*eye.z);
+  e[14]=-(e[2]*eye.x+e[6]*eye.y+e[10]*eye.z);
+  air.frustum.setFromProjectionMatrix(vp.premultiply(camera.projectionMatrix));
+  const dir=u.climate.value,rx=-dir.x/dir.y,rz=1.08/dir.y;
+  const seen=level=>{
+    for(const {x,z,nx,nz,w} of H.windows){
+      if(nx*rx+nz*rz<=.116)continue;
+      const dx=w*.5*Math.abs(nz)+.15,dz=w*.5*Math.abs(nx)+.15;
+      air.box.min.set(x-dx+Math.min(0,rx*2.31),level,z-dz);
+      air.box.max.set(x+dx+Math.max(0,rx*2.31),level+2.32,z+dz+rz*2.31);
+      if(air.frustum.intersectsBox(air.box))return true;
+    }
+    return false;
+  };
+  const lower=seen(0),upper=!!view.room.loft?.visible&&seen(H.blueprint.height);
+  air.visible=lower||upper;
   for(const obj of air.children){
-    obj.visible=(!obj.isPoints||u.quality.value>1)&&(!obj.userData.upper||view.room.loft?.visible);
+    obj.visible=(!obj.isPoints||u.quality.value>1&&fade>.34)&&(obj.userData.upper?upper:lower);
   }
 }

@@ -16,7 +16,7 @@ const mark=(type,n=1)=>({type,n,id:site(type).id});
 assert.ok(!H.clean(layout).traces);
 assert.equal(traces.clean(null,layout),undefined);
 assert.equal(traces.clean(Object.create({siamese:{fur:[mark('bed')]}}),layout),undefined);
-const corrupt={constructor:{fur:[mark('bed')]},tuxedo:{fur:[null,{},mark('ball'),mark('bed',0),mark('tree',5),
+const corrupt={constructor:{fur:[mark('bed')]},tuxedo:{fur:[null,{},mark('basket'),mark('bed',0),mark('tree',5),
   mark('tree',2),mark('rug'),mark('sofa'),mark('bed')],toy:[mark('litter'),mark('bed',NaN)]},
   shiba:{scratch:[mark('tree')],fur:[mark('tree'),{...mark('bed'),type:'sofa'}],toy:[mark('table')]}};
 assert.deepEqual(traces.clean(corrupt,layout),{tuxedo:{fur:[mark('tree',4),mark('rug'),mark('sofa')]}});
@@ -45,7 +45,7 @@ const walk={at:{x:0,y:0,z:.3},heading:0};
 const room=new RoomTraces(parent,mats);
 const original=JSON.stringify(layout.items);
 for(const {id,species} of catalog.breeds){
-  for(const type of ['mat','bed','sofa','rug','tree','ball'])H.noteVisit(layout,id,site(type),'sit');
+  for(const type of ['mat','bed','sofa','rug','tree','basket'])H.noteVisit(layout,id,site(type),'sit');
   const row=layout.traces[id];
   assert.equal(row.fur.length,3);
   assert.equal(!!row.scratch,species==='cat');
@@ -144,7 +144,7 @@ trail.dispose();assert.equal(parent.children.length,0);
 
 for(const [id,type,duration,breed] of [
   ['sill','table',12.6,'siamese'],['firefly','tree',9.6,'devon'],['teddy','nest',12.8,'bichon'],
-  ['blanket','bed',16,'ragdoll'],['roundup','ball',8.8,'collie']
+  ['blanket','bed',16,'ragdoll'],['roundup','basket',8.8,'collie']
 ]){
   const f=site(type),story={id,subject:f.id,duration,elapsed:0};
   actor.breed=breed;actor.rig.S.dog=catalog.byId[breed].species==='dog';

@@ -82,8 +82,7 @@ export class Sunlight{
         if(this.lampGeneration!==this.generation)this.bakeLamps(renderer);
         if(this.local)u.lampInfo.value.w=1/this.local.width;
       }else if(this.local)this.releaseLamps();
-      if(level)this.mirror.capture(renderer,view,this.scene.children,this.generation);
-      else if(this.mirror.rt)this.mirror.free();
+      this.mirror.capture(renderer,view,this.scene.children,this.generation);
       view.cutaway?.capture(renderer,view);
     }
   }

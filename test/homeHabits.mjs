@@ -89,8 +89,15 @@ function checkRoll(id){
   assert.ok(touches>30);
   disposePet(pet);
 }
+// Older homes and props brought out of the basket can have a physical
+// ball on the floor. Keep the rolling and carrying scenes exercised.
+function withBall(){
+  const layout=H.fresh();
+  Object.assign(layout.items.find(f=>f.id===30),{type:'ball',q:0});
+  return layout;
+}
 function homeFor(breed,type){
-  const layout=H.fresh(),item=find(layout,type);
+  const layout=withBall(),item=find(layout,type);
   const state=core.createState(breed),walk=travel(layout,state,item,breed==='tuxedo');
   const cues=[],actions=[];
   const config={experience:{quietNight:false}};
@@ -187,11 +194,11 @@ try {
   assert.ok(H.choose(trays,cat,start,null,()=>0,{now:noon+1200000}));
   const archive=H.fresh();
   const archiveCount=archive.items.length;
-  archive.items.pop();
-  archive.nextId=archive.items.length+1;
+  archive.items.splice(archive.items.findIndex(f=>f.type==='mirror'),1);
+  archive.nextId=Math.max(...archive.items.map(f=>f.id))+1;
   assert.equal(archive.items.length,archiveCount-1);
   assert.deepEqual(H.clean(archive),archive,'never inject a mirror into a furnished home');
-  const shared=H.fresh();
+  const shared=withBall();
   assert.equal(find(shared,'mirror').id,33);
   const table=find(shared,'table');
   assert.equal(H.habits.scene('siamese',{...table,x:2}),undefined);

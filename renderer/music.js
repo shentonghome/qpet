@@ -10,7 +10,8 @@ export const tracks = Object.freeze({
   theme_american:'牧场小马靴',theme_calico:'花窗小铃铛',theme_tuxedo:'少了半拍的脚印',
   theme_ragdoll:'枕边云',theme_devon:'卷耳捉迷藏',theme_husky:'雪谷回音',
   theme_golden:'金色山坡',theme_bichon:'奶油小圆舞曲',theme_collie:'风过羊群',
-  theme_samoyed:'第一片雪',theme_shiba:'枫叶庭院',theme_yorkie:'茶会上的蝴蝶结'
+  theme_samoyed:'第一片雪',theme_shiba:'枫叶庭院',theme_yorkie:'茶会上的蝴蝶结',
+  sicily_morning:'柠檬树醒了',sicily_square:'午后的石板广场',sicily_harbor:'港湾的晚风'
 });
 const home = {
   siamese: ['court','pudding','lake'], british: ['lake','court','pillow'],
@@ -28,9 +29,23 @@ const lullabies=new Set(['pillow','lantern','moonmilk','drift']);
 export function chooseTrack(state, action, options={}) {
   const { previous, hour=new Date().getHours(), visitor=false, weather, birthday, recent=[] }=options;
   const { pet, stats = {} } = state;
-  const pick=(...pool)=>pool.find(id=>id!==previous&&!recent.includes(id)) || pool.find(id=>id!==previous) || pool[0];
+  const pick=(...pool)=>pool.find(id=>id!==previous&&!recent.includes(id)) ||
+    recent.findLast(id=>id!==previous&&pool.includes(id)) || pool.find(id=>id!==previous) || pool[0];
   const sleep=state.sleeping||state.doze||action==='sleep';
   if(birthday&&!sleep&&!state.sick&&!recent.includes('candle')&&previous!=='candle')return 'candle';
+  // A home's palette follows the shared clock indoors and outdoors. Keep
+  // the quieter pieces in rotation during rest, even for a playful guest.
+  if(options.house==='dog'){
+    const morning='sicily_morning',square='sicily_square',harbor='sicily_harbor';
+    const gentle=sleep||state.sick||stats.energy<22||stats.mood<32||state.intent?.type==='comfort_owner';
+    if(gentle||weather==='rain'||weather==='snow'||hour>=21||hour<5)return pick(harbor,morning);
+    if(playful.has(action)||chasing.has(action)||visitor)
+      return pet.personality==='lazy'&&action!=='dance'?pick(morning,square,harbor):pick(square,morning,harbor);
+    if(hour>=17)return pick(harbor,morning,square);
+    if(hour<11)return pick(morning,square,harbor);
+    if(restful.has(action)||pet.personality==='lazy')return pick(morning,harbor,square);
+    return pick(square,morning,harbor);
+  }
   if(weather==='rain')return pick(...(hour>=19||hour<7?['mist','rainbloom']:['rainbloom','mist']),'ripple','drift');
   if(weather==='snow')return pick(...(sleep||state.blanket?['ember','snowglass']:['snowglass','ember']),'moonmilk','lantern');
   if (sleep) return state.sleepStyle || state.blanket || state.doze ?
@@ -53,12 +68,13 @@ export function chooseTrack(state, action, options={}) {
 }
 
 export function hold(param,t){
+  // cancelAndHoldAtTime inserts no point if the previous ramp has already
+  // ended. Anchor this instant as well, or Chrome can backdate the next
+  // linear ramp to the old endpoint and jump on the first output sample.
+  const value=param.value;
   if(param.cancelAndHoldAtTime)param.cancelAndHoldAtTime(t);
-  else{
-    const value=param.value;
-    param.cancelScheduledValues(t);
-    param.setValueAtTime(value,t);
-  }
+  else param.cancelScheduledValues(t);
+  if(Number.isFinite(value))param.setValueAtTime(value,t);
 }
 
 // Use the audio hardware clock to fade two actual recordings over one another.
@@ -87,11 +103,12 @@ export class MusicDirector {
     this.colour.frequency.value=19000;
     this.mix.connect(this.colour).connect(this.gate).connect(output);
   }
-  configure(prefs, quiet, docked=false) {
+  configure(prefs, quiet, docked=false, paused=false) {
     this.prefs = prefs;
     this.nextCheck = 0;
-    if(!prefs.music||!prefs.musicVolume)this.stop(.4);
-    else if(quiet&&!this.quiet)this.stop(.4,true);
+    quiet=!!(quiet||paused||prefs.muted||!prefs.musicVolume);
+    if(!prefs.music&&!paused&&!prefs.muted)this.stop(.14);
+    else if(quiet&&!this.quiet)this.stop(.17,true);
     this.quiet=quiet;
     this.dock(docked);
   }
@@ -103,7 +120,7 @@ export class MusicDirector {
   park(id,offset,buffer,breed){
     this.clearParked();
     if(buffer.duration-offset<=4.6)return;
-    this.parked={id,offset,buffer,breed};
+    this.parked={id,offset,buffer,breed,house:this.house};
     // A full stereo track can occupy 35 MiB. Keep it for quick returns
     // only. After that, retain the seek position and reload on demand.
     this.coolTimer=setTimeout(()=>{
@@ -333,18 +350,32 @@ export class MusicDirector {
     const prefs = this.prefs;
     const sleep = state.sleeping;
     if (sleep || this.cue?.until <= now || this.cue?.breed !== state.pet.breed) this.cue = null;
-    if (!prefs.music || !prefs.musicVolume || options.night || state.preferences?.quiet ||
-        this.idle(now,options)) {
-      if (this.playing || this.pending || this.parked) this.stop(options.night?1.7:2.55);
+    if (this.audition || options.night || state.preferences?.quiet) {
+      if (this.playing || this.pending) this.stop(.16,true);
       return;
     }
-    const focus = this.audition ? 0 : options.duck ? 0.34 : options.busy ? 0.66 : sleep ? 0.60 : 1;
-    const cutoff=sleep?2150:options.weather==='rain'?4200:options.welcome?17500:14000;
+    if (!prefs.music || !prefs.musicVolume || this.idle(now,options)) {
+      if (this.playing || this.pending || this.parked) this.stop(2.55);
+      return;
+    }
+    const house=options.floating?this.house:options.house;
+    const weather=options.floating&&house?this.weather:(options.scoreWeather??options.weather);
+    const focusSwitch=house==='dog'&&this.house===house&&this.pet!==state.pet.breed;
+    if (this.pet !== state.pet.breed || house !== this.house) {
+      // A focus change in the same dog house never starts a new song.
+      // A brief visit to the overlay keeps the current room and playhead.
+      if (this.pet) this.scene = null;
+      this.pet = state.pet.breed;
+      this.house=house;
+      this.reselect=!focusSwitch;
+    }
+    const focus = options.duck ? 0.34 : options.busy ? 0.66 : sleep ? 0.60 : 1;
+    const cutoff=sleep?2150:weather==='rain'?4200:options.welcome?17500:14000;
     if(this.colour && this.cutoff!==cutoff){
       this.colour.frequency.setTargetAtTime(cutoff,this.ctx.currentTime,1.35);
       this.cutoff=cutoff;
     }
-    this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus * (options.listening ? .14 : 1));
+    this.volume(Math.pow(prefs.musicVolume / 100, 1.12) * focus * (options.listening ? .14 : 1) * (house==='dog'?.78:1));
     // Follow external playback without opening a new track over it.
     if(options.playbackPending||options.listening){
       if(this.pending)this.cancelPending();
@@ -353,18 +384,12 @@ export class MusicDirector {
     if (now < this.retryAt) return;
     if(this.parked){
       const clip=this.parked;
-      if(state.pet.breed===clip.breed&&(!options.welcome||options.previewTrack===clip.id)){
+      if(house===clip.house&&(state.pet.breed===clip.breed||house==='dog')&&(!options.welcome||options.previewTrack===clip.id)){
+        this.reselect=false;
         if(!this.pending)this.start(clip.id,.72,clip);
         return;
       }
       this.clearParked();
-    }
-    if (this.pet !== state.pet.breed) {
-      // The first gesture may unlock the mixer and set a scene before its
-      // first frame. Only a switch away from a known pet invalidates it.
-      if (this.pet) this.scene = null;
-      this.pet = state.pet.breed;
-      this.reselect = true;
     }
     const scene = this.scene?.until > now && !sleep ? this.scene.id : '';
     const id = scene || actor?.action;
@@ -373,19 +398,20 @@ export class MusicDirector {
     const ending = voice && voice.ends - t <= 4.5;
     const audition=options.welcome && Object.hasOwn(tracks,options.previewTrack) ? options.previewTrack : null;
     const choice = audition || this.cue?.id || chooseTrack(state,id,{
-      previous: ending ? voice.id : null, visitor: scene === 'visitor', weather:options.weather,
+      previous: ending ? voice.id : null, visitor: scene === 'visitor', weather,house,hour:options.hour,
       birthday:!!options.birthday, recent:ending?this.recent:[]
     });
     if (this.pending === choice) return;
     if (this.pending)this.cancelPending(choice);
     const lullaby = lullabies.has(voice?.id);
-    const switchWeather=this.weather!==options.weather;
-    this.weather=options.weather;
+    const switchWeather=this.weather!==weather;
+    this.weather=weather;
     const immediate = audition || (this.cue && (!voice || t - voice.started > 18)) ||
-      (sleep && !lullaby && !options.weather) || switchWeather || (options.birthday&&choice==='candle') || this.reselect || (lullaby && id === 'wake');
+      (sleep && !lullaby && !weather && house!=='dog') || switchWeather || (options.birthday&&choice==='candle') || this.reselect || (lullaby && id === 'wake');
     this.reselect = false;
-    if (!voice || ending || (choice !== voice.id && (immediate ||
-        (t - voice.started > 18 && (scene || state.sick || state.doze || state.stats?.mood < 32))))) {
+    const newMood=house!=='dog'&&(state.sick||state.doze||state.stats?.mood<32);
+    const request=immediate||(voice&&t-voice.started>18&&(scene||newMood));
+    if (!voice || ending || (choice !== voice.id && request)) {
       this.start(choice, voice ? (audition?1.23:3.88) : 2.35);
     }
   }

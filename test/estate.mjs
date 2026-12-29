@@ -64,9 +64,17 @@ for(const [breed,other,kind] of [['siamese','husky','cat'],['husky','siamese','d
   const before=structuredClone(source),data=Homes.load(source,breed,then),home=data.habitat;
   const starter=H.fresh(kind),withoutId=({id,...f})=>f;
   assert.deepEqual(source,before);
-  assert.deepEqual(home.items.map(withoutId),starter.items.map(withoutId));
+  const furniture=f=>f.type!=='basket'&&!H.looseToy(f);
+  assert.deepEqual(home.items.filter(furniture).map(withoutId),starter.items.filter(furniture).map(withoutId));
+  assert(home.items.some(f=>f.type==='basket'));
+  assert(!home.items.some(H.looseToy));
+  for(const toy of legacy111.items.filter(H.looseToy)){
+    const packed=home.stored.find(f=>f.id===toy.id);
+    assert.equal(packed?.type,toy.type);
+    assert.equal(packed.color,toy.color);
+  }
   assert.equal(home.walls,starter.walls);assert.equal(home.floor,starter.floor);
-  assert.equal(home.stored.length,kind==='dog'?8:0);
+  assert.equal(home.stored.length,kind==='dog'?11:3);
   assert.ok(home.items.filter(outside).length>=12);
   const all=[...home.items,...home.stored];
   assert.equal(new Set(all.map(f=>f.id)).size,all.length);

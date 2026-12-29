@@ -40,8 +40,10 @@ contextBridge.exposeInMainWorld('qpet', {
     return ipcRenderer.invoke('qpet:setWeatherApiKey', key);
   },
   weatherCredit: target=>ipcRenderer.invoke('qpet:weatherCredit',target),
+  openProviderPage:(id,page)=>ipcRenderer.invoke('qpet:providerPage',id,page),
   update:op=>ipcRenderer.invoke('qpet:update',op),
   onReleaseNotice:cb=>on('qpet:update-notice',cb),
+  onOpenUpdate:cb=>on('qpet:openUpdate',cb),
   onUpdate:callback=>ipcRenderer.on('qpet:update-progress',(_,value)=>callback(value)),
   locateWeather: () => ipcRenderer.invoke('qpet:locate'),
   weatherRefresh: function () {
@@ -110,8 +112,9 @@ contextBridge.exposeInMainWorld('qpet', {
     return on('pet:state', cb);
   },
   notebook:edit=>ipcRenderer.invoke('qpet:notebook',edit),
+  album:edit=>ipcRenderer.invoke('qpet:album',edit),
   authorizeRouter:mode=>ipcRenderer.invoke('qpet:authorizeRouter',mode),
-  testLlm:()=>ipcRenderer.invoke('qpet:testLlm'),
+  testLlm:probe=>ipcRenderer.invoke('qpet:testLlm',probe===true),
   onOpenBrain:cb=>on('qpet:openBrain',cb),
   usage:()=>ipcRenderer.invoke('qpet:usage'),
   tapVersion:()=>ipcRenderer.invoke('qpet:tapVersion'),

@@ -25,7 +25,7 @@ function room(breed='siamese',source){
     avatar:{dimensions:()=>({step:.174,radius:.29})}};
   const snap={state,config,llm:{busy:true}};
   const h=Object.assign(Object.create(House.prototype),{
-    ui:{stage:()=>true,free:()=>true,ready:()=>true,snapshot:()=>snap},layout,enabled:true,
+    ui:{stage:()=>true,free:()=>true,ready:()=>true,snapshot:()=>snap,toast:s=>notices.push(s)},layout,enabled:true,
     calls:new Calls(),game:{},book:{},tools:{tell:s=>notices.push(s),closeTray(){}},
     age:0,walk,delay:999,feet:{emit(){}},world:{offset:{set(){}},group:{visible:true},position(){},traces:{shoo:()=>true}},
     api:{
@@ -61,6 +61,26 @@ function room(breed='siamese',source){
 const end={x:.24,z:2.76};
 assert.equal(core.BREEDS.length,15);
 try{
+  for(const breed of ['siamese','golden']){
+    const house=H.fresh(core.getBreed(breed).species);
+    if(house.kind==='dog'){
+      const aquarium={id:101,type:'aquarium',x:-5,z:-2,q:0,color:3};
+      assert(H.valid(house,aquarium));house.items.push(aquarium);
+    }
+    const {h,walk,finish,until,layout}=room(breed,house);
+    const tank=layout.items.find(f=>f.type==='aquarium'),fish=[],watched=[];
+    h.api.gardenInfo=()=>({river:{tank:fish}});
+    h.api.homeChange=req=>{if(req.op==='watchFish')watched.push(req);};
+    assert(h.invite(tank));finish();
+    assert.equal(watched.length,0,'an empty tank is not a shared fish sighting');
+    assert(h.invite(null,end));finish();
+    fish.push({id:'moon'});
+    assert(h.invite(tank));until(()=>walk.moving);
+    assert(h.invite(null,end));finish();
+    assert.equal(watched.length,0,'cancelled before either pet reached the tank');
+    assert(h.invite(tank));finish();
+    assert.deepEqual(watched,[{op:'watchFish',breed,kind:layout.kind,id:tank.id}]);
+  }
   for(const {id} of core.BREEDS){
     for(const mode of ['quiet','sick','doze','sleeping','tired','active']){
       const {h,walk,frame,finish,state,motions,events}=room(id);
@@ -142,7 +162,10 @@ try{
     assert.ok(mode==='perched'?h.invite(sofa):h.invite(null,end));
     finish();
     assert.ok(!walk.perch);
-    if(mode==='perched')assert.ok(H.gap(walk.at,sofa)<2);
+    if(mode==='perched'){
+      assert.ok(H.gap(walk.at,sofa)<2);
+      assert.equal(notices.filter(v=>v==='有伙伴在这里休息').length,1);
+    }
     else assert.ok(H.gap(walk.at,end)>.71&&H.gap(walk.at,end)<1.35,mode+' safe alternative');
     if(mode==='resting'||mode==='dining')assert(!other.moving&&H.gap(other.at,end)<.01);
     if(mode==='dining')assert(H.gap(walk.at,h.supper.table.site)>.42);
