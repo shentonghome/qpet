@@ -5,3 +5,12 @@ check success
 windows success
 mac success
 linux success
+publish=success
+{"assets":[{"digest":"sha256:bd95fd58d34ac58f14a46a488eab00532777f73523699822496c108ce2d64d19","name":"QPet-0.13.0-android.apk","size":110934406,"state":"uploaded"},{"digest":"sha256:82638384404d3b58439c17ff2e8923e90f381766718e3f35780e37e5b7ebaa84","name":"QPet-0.13.0-linux-x64.AppImage","size":161103591,"state":"uploaded"},{"digest":"sha256:32de21884469aa8e0c922605d14e468e64a3f12d669c2a2f901b91301db3d6a4","name":"QPet-0.13.0-mac-arm64.dmg","size":163007362,"state":"uploaded"},{"digest":"sha256:5f6044aafc147e5246b74f517993ba2a77fa1ee8a1bec1ee88d52dad45fa5a99","name":"QPet-0.13.0-mac-x64.dmg","size":171043022,"state":"uploaded"},{"digest":"sha256:16aed384b9808c4cbfe6cbc23940bd4160fbb0862b1b0193cc5d57c2703319a9","name":"QPet-0.13.0-win-x64-setup.exe","size":134562031,"state":"uploaded"},{"digest":"sha256:5c33fed8447e4b6e82945fef648b5c30a62da59c6c42ee8e3f560d3f2db572c5","name":"QPet-0.13.0-win-x64.zip","size":167889492,"state":"uploaded"},{"digest":"sha256:a3bbeb43579183599483e74808e539e1077647e73ced8b52fb3f54f031806e20","name":"SHA256SUMS.txt","size":555,"state":"uploaded"},{"digest":"sha256:7856de2876c5790f576fd34b9f6f5937658262229ba770a5853f790cc5c53da0","name":"SHA256SUMS.txt.sig","size":384,"state":"uploaded"}],"draft":false,"html_url":"https://github.com/shentonghome/qpet/releases/tag/v0.13.0","prerelease":false,"tag_name":"v0.13.0","target_commitish":"047e2978f657a16af83c322de805af484996f041"}
+bd95fd58d34ac58f14a46a488eab00532777f73523699822496c108ce2d64d19  QPet-0.13.0-android.apk
+82638384404d3b58439c17ff2e8923e90f381766718e3f35780e37e5b7ebaa84  QPet-0.13.0-linux-x64.AppImage
+32de21884469aa8e0c922605d14e468e64a3f12d669c2a2f901b91301db3d6a4  QPet-0.13.0-mac-arm64.dmg
+5f6044aafc147e5246b74f517993ba2a77fa1ee8a1bec1ee88d52dad45fa5a99  QPet-0.13.0-mac-x64.dmg
+16aed384b9808c4cbfe6cbc23940bd4160fbb0862b1b0193cc5d57c2703319a9  QPet-0.13.0-win-x64-setup.exe
+5c33fed8447e4b6e82945fef648b5c30a62da59c6c42ee8e3f560d3f2db572c5  QPet-0.13.0-win-x64.zip
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":null,"failed":[],"name":"publish"}]
