@@ -1,5 +1,6 @@
 import * as T from '../renderer/three.js';
 import {Craft,daisy,release} from './craft.js';
+import {fishShape,fishPaint} from './tankFish.js';
 import {floorMirror,mirrorInputs} from './reflection.js';
 import {clamp,smooth,lerp} from '../renderer/math.js';
 
@@ -285,6 +286,16 @@ function shoal(){
   return group;
 }
 export function specimen(mats,f,seed=1){
+  if(f.aquariumOnly){
+    // Use the same silhouette and markings on the line and behind glass.
+    const geometry=fishShape(f);
+    const rhythm=new T.InstancedBufferAttribute(new Float32Array([seed%63/10,2,0]),3);
+    geometry.setAttribute('rhythm',rhythm);
+    const mesh=managed(new T.InstancedMesh(geometry,fishPaint(f.id,{value:0}),1));
+    mesh.setMatrixAt(0,new T.Matrix4().makeScale(.37,.37,.37));
+    geometry.addEventListener('dispose',()=>mesh.dispose());
+    return mesh;
+  }
   const p=new Craft(mats,'glaze');
   if(f.min){
     const body=new T.Color(f.body).offsetHSL(.034*sin(seed*3.12),.035*cos(seed*.33),.042*sin(seed*.52));
@@ -463,7 +474,7 @@ export class RiverScene{
       }else mover.position.set(x,.019,z);
       if(!following||i!==0)mover.rotation.y=Math.atan2(-.55*cos(.631*a+i*2.63),1.086*cos(a))+.139*sin(t*5.1+i);
       mover.scale.setScalar(.59+.21*sin(i*4.3)+.16*(i%4));
-      if(following&&i===0)mover.scale.setScalar(.68+(round.plan.cm||0)/69+.061*sin(5.21*t));
+      if(following&&i===0)mover.scale.setScalar(.68+Math.min(round.plan.cm||0,80)/69+.061*sin(5.21*t));
       mover.updateMatrix();school.setMatrixAt(i,mover.matrix);
     }
     school.instanceMatrix.needsUpdate=true;

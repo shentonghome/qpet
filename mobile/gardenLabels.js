@@ -1,8 +1,8 @@
 window.QPetLocale.register(`
 小桥河岸|Riverbank|小橋の川辺|작은 다리 강변|Ribera del puente|Rive du pont
-普通鱼|Common|ふつう|흔함|Común|Commun
-少见鱼|Uncommon|めずらしい|드묾|Poco común|Peu commun
-稀有鱼|Rare|とても珍しい|희귀|Raro|Rare
+常见|Common|ふつう|흔함|Común|Commun
+少见|Uncommon|めずらしい|드묾|Poco común|Peu commun
+稀有|Rare|とても珍しい|희귀|Raro|Rare
 尺寸未知|Unknown length|大きさ不明|길이 미상|Longitud desconocida|Taille inconnue
 时间未知|Unknown date|日時不明|날짜 미상|Fecha desconocida|Date inconnue
 看鱼|Watch fish|魚を見る|물고기 보기|Ver peces|Voir les poissons
@@ -15,6 +15,7 @@ window.QPetLocale.register(`
 上一缸|Previous tank|前の水槽|이전 어항|Pecera anterior|Bac précédent
 下一缸|Next tank|次の水槽|다음 어항|Pecera siguiente|Bac suivant
 鱼缸里还没有鱼|No fish in the tank yet.|まだお魚がいないよ。|어항이 비어 있어요.|Aún no hay peces.|L’aquarium est encore vide.
+去小桥边钓鱼，钓到后选「放进鱼缸」。|Fish by the bridge, then choose “Add to tank”.|小橋で釣ったら「水槽へ」を選んでね。|다리 옆에서 낚은 뒤 ‘어항에 넣기’를 선택하세요.|Pesca junto al puente y elige «A la pecera».|Pêche près du pont, puis choisis « Aquarium ».
 入缸|Added|入居|입주|Llegada|Arrivée
 一起看鱼|Watch together|一緒に見る|같이 보기|Ver juntos|Regarder ensemble
 确认放生|Release this fish|川に返す|놓아주기 확인|Confirmar suelta|Confirmer la remise à l’eau
@@ -115,6 +116,17 @@ window.QPetLocale.register(`
 雨滴鱼|Raindrop|雨粒ウオ|빗방울물고기|Gota de lluvia|Goutte de pluie
 月纱鱼|Moonveil|月衣ウオ|달빛물고기|Velo de luna|Voile de lune
 星河鳐|Starray|星川エイ|은하가오리|Raya estelar|Raie étoilée
+神仙鱼|Angelfish|エンゼルフィッシュ|엔젤피시|Pez ángel|Scalaire
+小丑鱼|Clownfish|クマノミ|흰동가리|Pez payaso|Poisson-clown
+蓝倒吊|Blue tang|ナンヨウハギ|블루탱|Cirujano azul|Chirurgien bleu
+蝶鱼|Butterflyfish|チョウチョウウオ|나비고기|Pez mariposa|Poisson-papillon
+霓虹灯鱼|Neon tetra|ネオンテトラ|네온테트라|Tetra neón|Tétra néon
+沙丁鱼|Sardine|イワシ|정어리|Sardina|Sardine
+虎鲸|Orca|シャチ|범고래|Orca|Orque
+海豚|Dolphin|イルカ|돌고래|Delfín|Dauphin
+旗鱼|Sailfish|バショウカジキ|돛새치|Pez vela|Voilier
+剑鱼|Swordfish|メカジキ|황새치|Pez espada|Espadon
+水母|Jellyfish|クラゲ|해파리|Medusa|Méduse
 漂流瓶|Message in a bottle|瓶の手紙|유리병 편지|Mensaje en botella|Bouteille à la mer
 迷路的雨靴|Lost rain boot|迷子の長靴|길 잃은 장화|Bota perdida|Botte égarée
 今天把窗台晒暖了，留给那只爱打盹的朋友。|I warmed the windowsill for our sleepy little friend.|お昼寝好きのあの子のために、窓辺をぽかぽかにしておいたよ。|낮잠을 좋아하는 친구를 위해 창가를 데워 두었어.|Dejé el alféizar calentito para nuestro amigo dormilón.|J’ai réchauffé le rebord de la fenêtre pour notre ami qui aime la sieste.
@@ -141,6 +153,13 @@ window.QPetLocale.register(`
 雨雪天|Rain or snow|雨か雪|비 또는 눈|Lluvia o nieve|Pluie ou neige
 夜晚 · 浅滩|Night · Shallows|夜・浅瀬|밤 · 여울|Noche · Orilla|Nuit · Haut-fond
 深夜 · 远投|Night · Long cast|深夜・遠投|심야 · 멀리|Noche · Lejos|Nuit · Au loin
+晨昏 · 莓果团|Dawn or dusk · Berry bait|朝夕・ベリー団子|새벽과 해질녘 · 베리 경단|Alba u ocaso · Bayas|Aube ou crépuscule · Baies
+近投 · 莓果团|Short cast · Berry bait|近投・ベリー団子|가까이 · 베리 경단|Cerca · Bayas|Près · Baies
+白天 · 浅滩|Day · Shallows|昼・浅瀬|낮 · 여울|Día · Orilla|Jour · Haut-fond
+投到最远 · 闪银拟饵|Max distance · Silver lure|最遠投・銀ルアー|가장 멀리 · 은빛 루어|Al máximo · Señuelo|Au plus loin · Leurre argenté
+晨昏 · 远投|Dawn or dusk · Long cast|朝夕・遠投|새벽과 해질녘 · 멀리|Alba u ocaso · Lejos|Aube ou crépuscule · Au loin
+白天 · 远投|Day · Long cast|昼・遠投|낮 · 멀리|Día · Lejos|Jour · Au loin
+夜晚 · 远投|Night · Long cast|夜・遠投|밤 · 멀리|Noche · Lejos|Nuit · Au loin
 靠近木桥|By the bridge|木橋のそば|나무다리 옆|Junto al puente|Près du pont
 浅水 · 近投|Shallows · Short cast|浅瀬・近投|여울 · 가까이|Orilla · Cerca|Haut-fond · Près
 河畔图鉴|River journal|川辺の図鑑|물가 도감|Diario del río|Carnet de rivière

@@ -5,11 +5,14 @@ import local from '../shared/localSession.js';
 const {LocalSession}=local;
 import archive from '../shared/archive.js';
 import platform from '../shared/platform.js';
+import river from '../shared/angling.js';
+import {Box3} from '../renderer/three.js';
 
 globalThis.QPetHabitat=H;
 const {Journey}=await import('../mobile/journey.js');
 const {materials,release}=await import('../mobile/craft.js');
 const {makeFurniture}=await import('../mobile/furnishings.js');
+const {Riverside}=await import('../mobile/riverside.js');
 const {cottage,blocks}=await import('../mobile/cottage.js');
 const {stagePixelRatio}=await import('../renderer/framing.js');
 const layout=H.clean(H.fresh());
@@ -68,6 +71,21 @@ function geometry(node){
 geometry(scene.base);
 for(const [i,type] of Object.keys(H.catalog).entries()){
   const piece=makeFurniture(mats,{type,id:i+1,x:0,z:0,q:i%4,color:i%6});
+  if(type==='aquarium'){
+    // Furniture can be drawn before garden data arrives, and after release.
+    const fish=piece.children.filter(o=>o.userData.effect==='fish');
+    assert(fish.length&&fish.every(o=>!o.children.length));
+    const view=Object.assign(Object.create(Riverside.prototype),{api:river});
+    const show=tank=>view.aquarium({mats,fish,crops:{info:{river:{tank}}}});
+    const whale={uid:1,id:'orca',seed:8,cm:river.fish('orca').max};
+    show([whale]);
+    assert.equal(fish.filter(o=>o.specimen).length,1);
+    const box=new Box3().setFromObject(fish.find(o=>o.specimen));
+    assert(!box.isEmpty()&&Math.max(Math.abs(box.min.x),Math.abs(box.max.x))<H.catalog.aquarium.w/2,
+      'a large catch fits inside the small room tank');
+    show([]);
+    assert(fish.every(o=>!o.children.length));
+  }
   if(H.catalog[type].use==='ball'){
     const skin=piece.getObjectByName('rolling');
     assert.equal(skin.position.y,H.catalog[type].h/2);

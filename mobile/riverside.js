@@ -4,13 +4,23 @@ import {RiverScene,specimen} from './riversideScene.js';
 import {RiverTank,petEyeHeight} from './riverTank.js';
 
 const t=x=>window.qpetI18n.t(x);
-const rarity=f=>t(['普通鱼','少见鱼','稀有鱼'][f.rarity]);
+const rarity=f=>t(['常见','少见','稀有'][f.rarity]);
 const size=v=>v.cm?v.cm+' cm':t('尺寸未知');
 const date=v=>v.at?new Date(v.at).toLocaleString(document.documentElement.lang||undefined,
   {year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):t('时间未知');
 const left={early:'鱼还在试探，等浮漂沉下去',line:'线绷断了，下次试着松一松',late:'鱼溜走了',slack:'线太松，鱼跑啦'};
-const seasonHints=['木桥下','芦苇浅滩','夜晚 · 木桥下','镜潭深水','春天 · 莓果团','夏天 · 莓果团',
-  '秋天 · 闪银拟饵','冬天 · 清晨','雨雪天','夜晚 · 浅滩','深夜 · 远投','靠近木桥','浅水 · 近投'];
+const catchHints={
+  silver:'木桥下',reed:'芦苇浅滩',lantern:'夜晚 · 木桥下',bass:'镜潭深水',cherry:'春天 · 莓果团',
+  lotus:'夏天 · 莓果团',maple:'秋天 · 闪银拟饵',frost:'冬天 · 清晨',raindrop:'雨雪天',
+  moon:'夜晚 · 浅滩',star:'深夜 · 远投',letter:'靠近木桥',boot:'浅水 · 近投',
+  angel:'晨昏 · 莓果团',clown:'近投 · 莓果团',tang:'夏天 · 莓果团',butterfly:'白天 · 浅滩',
+  tetra:'夜晚 · 浅滩',sardine:'木桥下',jelly:'夜晚 · 木桥下',
+  orca:'投到最远 · 闪银拟饵',dolphin:'晨昏 · 远投',sail:'白天 · 远投',sword:'夜晚 · 远投'
+};
+const emptyTank=[];
+// Clearance at the two turns in the miniature tank. Veils, tall fins,
+// a ray's wings and jellyfish tentacles need more room than a short tail.
+const tankLimits={cherry:.56,moon:.56,star:.38,angel:.49,jelly:.46,sail:.57};
 const el=(tag,cls,txt)=>{
   const node=document.createElement(tag);
   if(cls)node.className=cls;
@@ -34,6 +44,28 @@ function specimenIcon(f,seen){
     '<path d="M12 3h8v7l4 4v14H8V14l4-4V3Z" fill="#68b8ad"/><path d="M9 17h14v7H9Z" fill="#fff2c8"/><path d="M11 4h10"/>':
     '<path d="M5 6h15v11c5-1 9 2 9 8H5Z" fill="#f1b44f"/><path d="M5 6h16M5 26h24"/>');
   const body=seen?f.body:'#b3a69d',fin=seen?f.fin:'#b3a69d';
+  if(f.id==='orca'||f.id==='dolphin'){
+    const whale=f.id==='orca';
+    return icon('<path fill="'+body+'" stroke="none" d="M2 18Q3 11 13 11L16 5Q19 8 18 12L25 16Q28 13 31 14L29 17 31 21 25 19 17 19 18 24Q14 24 12 20Q3 21 2 18Z"/>'+
+      (seen?'<path fill="'+fin+'" stroke="none" d="M3 18Q8 16 13 19Q7 21 3 18Z"/>'+
+        (whale?'<ellipse cx="10" cy="14" rx="2.7" ry="1.5" stroke="none" fill="#fff"/>':'<path d="M5 18H1.5" stroke="'+body+'"/>'):''));
+  }
+  if(f.id==='jelly')return icon('<path stroke="'+fin+'" d="M9 15q-2 3 0 6t0 5m5-11q-2 4 0 7t0 6m5-13q-2 3 0 6t0 5m5-11q-2 3 0 6t0 3"/>'+
+    '<path d="M5 16a11 11 0 0 1 22 0Q23 20 16 17Q9 20 5 16Z" fill="'+body+'" stroke="none"/>'+
+    (seen?'<path stroke="#fff" d="M10 12q1-3 4-3"/>':''));
+  if(f.id==='sail'||f.id==='sword')return icon(
+    '<path d="'+(f.id==='sail'?'M12 14Q15 3 22 6L21 15Z':'M13 13L17 9 18 14Z')+'" fill="'+fin+'" stroke="none"/>'+
+    '<path fill="'+body+'" stroke="none" d="M1 16L8 15Q14 9 24 15L30 9 28 16 30 23 24 17Q15 22 8 17Z"/>'+
+    '<circle cx="12" cy="15" r="1" stroke="none" fill="#fff"/>');
+  if(f.aquariumOnly){
+    const tall=f.id==='angel',thin=f.id==='tetra'||f.id==='sardine';
+    const hue=f.id==='clown'?'#fff':f.id==='tang'||f.id==='angel'||f.id==='butterfly'?'#223b57':fin;
+    return icon('<path fill="'+fin+'" stroke="none" d="M18 16 29 9 28 16 29 23Z"/>'+
+      '<path fill="'+body+'" stroke="none" d="'+(tall?'M2 16Q12 9 15 2L22 16 16 30Q11 22 2 16Z':
+        thin?'M2 16Q10 9 24 16Q10 23 2 16Z':'M2 16C7 5 18 6 24 16 18 26 7 27 2 16Z')+'"/>'+
+      (seen?'<path stroke="'+hue+'" d="'+(thin?'M10 16H22':f.id==='tang'?'M8 13Q19 8 21 16L15 17':
+        'M10 11Q8 16 10 21M16 10Q14 16 16 22')+'"/><circle cx="6" cy="15.5" r="1.3" fill="#283644" stroke="none"/>':''));
+  }
   return icon('<path fill="'+fin+'" stroke="none" d="M18 14 29 8 27 16 29 24 18 18ZM11 12 14 6 19 12Z"/>'+
     '<path fill="'+body+'" stroke="none" d="M2 16C6 7 14 7 23 16 14 25 6 25 2 16Z"/>'+
     '<circle cx="8" cy="15" r="1.65" fill="#52362e" stroke="none"/><path d="m13 17 4 2" stroke="#fff5d0"/>');
@@ -418,8 +450,9 @@ export class Riverside{
     }else if(p.id==='boot'){
       actions.append(choose('清理掉','riverRelease'),choose('换一束亚麻','riverKeep'));
     }else{
-      actions.append(choose('放生','riverRelease'),choose('收进背包','riverKeep'),
-        choose('做加餐','riverCook'),choose('放进鱼缸','riverTank'));
+      actions.append(choose('放生','riverRelease'));
+      if(!f.aquariumOnly)actions.append(choose('收进背包','riverKeep'),choose('做加餐','riverCook'));
+      actions.append(choose('放进鱼缸','riverTank'));
     }
     if(this.notice&&this.noticeTime>this.home.world.t)box.append(el('p','',t(this.notice)));
     box.append(actions);
@@ -436,13 +469,13 @@ export class Riverside{
       heading.append(el('strong','',t('河畔图鉴')),el('span','',Object.keys(river.log).length+' / '+this.api.species.length),
         button('',t('关闭'),()=>this.notebook(false),icon('<path d="m9 9 14 14M9 23 23 9"/>')));
       const list=el('div','river-list');
-      for(const [i,f] of this.api.species.entries()){
+      for(const f of this.api.species){
         const log=river.log[f.id];
         const row=el('div',log?'':'river-unknown');
         const picture=el('i');
         picture.innerHTML=specimenIcon(f,!!log);
         const title=el('strong','',log?t(f.name):'???');
-        row.append(picture,title,el('span','',(f.min?rarity(f)+' · ':'')+t(seasonHints[i])));
+        row.append(picture,title,el('span','',(f.min?rarity(f)+' · ':'')+t(catchHints[f.id])));
         if(log){
           const date=new Date(log.at).toLocaleDateString(document.documentElement.lang||undefined);
           row.append(el('small','',date+' · ×'+log.count+(log.best?' · '+log.best+' cm':'')));
@@ -602,8 +635,11 @@ export class Riverside{
     this.record.replaceChildren();
     this.tankIndex.disabled=!entry;
     if(!entry){
-      this.record.append(el('strong','',t('鱼缸里还没有鱼')));
-      this.record.append(button('',t('去钓鱼'),()=>{this.close();this.open();}));
+      const hint=el('div','tank-data');
+      hint.append(el('strong','',t('鱼缸里还没有鱼')),el('span','',t('去小桥边钓鱼，钓到后选「放进鱼缸」。')));
+      this.record.append(hint,button('',t(this.info.river.landed?'先看看鱼篓里的收获吧':'去钓鱼'),()=>{
+        this.close();this.open();
+      }));
       return;
     }
     const f=this.api.fish(entry.id),data=el('div','tank-data');
@@ -670,8 +706,7 @@ export class Riverside{
     this.wrap.classList.remove('river-underwater');
   }
   aquarium(w){
-    const tank=w.crops?.info?.river?.tank;
-    if(!tank)return;
+    const tank=w.crops?.info?.river?.tank||emptyTank;
     if(this.tankList===tank&&this.tankGroup===w.fish)return;
     this.tankList=tank;this.tankGroup=w.fish;
     for(const [i,c] of w.fish.entries()){
@@ -683,7 +718,8 @@ export class Riverside{
       c.riverFish=record?.uid||null;
       if(f){
         c.specimen=specimen(w.mats,f,record.seed);
-        c.specimen.scale.multiplyScalar(.457+.01*(record.cm||17));c.add(c.specimen);
+        const limit=tankLimits[f.id]||.78;
+        c.specimen.scale.multiplyScalar(Math.min(limit,.457+.01*(record.cm||17)));c.add(c.specimen);
       }
     }
   }

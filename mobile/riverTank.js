@@ -4,45 +4,20 @@ import {fishShape,fishPaint} from './tankFish.js';
 import {tankHall} from './tankHall.js';
 
 const {sin,cos,PI,atan2}=Math;
-// Front glass lanes. Each species gets its own clear turning radius, even
-// if the owner has only one catch. Angling records are never rescaled.
+// Position, display length and (optionally) swim radius, depth and pace.
+// These are places for individual catches, never ambient schools.
 const lanes={
   reed:[-.27,1.93,-4.21,.80],bass:[.06,1.24,-4.06,.85],silver:[-.48,.67,-4.22,.65],
   lantern:[-1.64,.541,-4.24,.56],cherry:[-1.32,1.39,-4.33,.93],lotus:[2.35,1.53,-4.03,.85],
   maple:[1.24,1.93,-4.27,.89],raindrop:[1.40,1.02,-4.12,.67],frost:[-2.22,2.05,-4.36,.75],
-  moon:[-2.17,.96,-4.42,.83],star:[.79,.49,-3.92,1.02]
-};
-const guests={
-  angel:['#fdcf54','#edbd44'],clown:['#ff7715','#f95a19'],tang:['#2f68ff','#ffd84d'],
-  butterfly:['#ffe158','#ffd042'],tetra:['#2adfea','#f54b48'],sardine:['#8bceec','#698bbf']
+  moon:[-2.17,.96,-4.42,.83],star:[.79,.49,-3.92,1.02],
+  angel:[-2.94,1.69,-4.79,.59],clown:[-2.97,.76,-4.18,.49],tang:[2.74,2.21,-4.73,.62],
+  butterfly:[3.21,1.02,-4.54,.58],tetra:[1.68,.67,-4.89,.45],sardine:[.16,3.94,-7.39,.59,1.76,.35,.25],
+  orca:[.74,3.03,-5.18,1.94,2.34,.47,.126],dolphin:[-2.67,3.65,-6.3,1.49,1.57,.41,.22],
+  sail:[3.39,3.51,-6.18,1.59,1.51,.37,.203],sword:[-3.74,2.29,-5.46,1.38,1.36,.32,.204],
+  jelly:[-1.24,2.65,-5.55,.79,.47,.18,.13]
 };
 const noise=n=>.5+.5*sin(n*107.03+.76);
-function visitor(id){
-  const [body,fin]=guests[id]||['#366d94','#9ccbe0'];
-  return {id,body,fin};
-}
-function shoals(add){
-  add('orca',1.19,3.087,-4.96,1.94,2.94,.47,.126,PI+.03);
-  add('dolphin',-3.17,3.65,-6.3,1.49,1.85,.41,.22,.14);
-  add('sail',3.35,3.56,-6.11,1.59,1.81,.37,.203,PI-.045);
-  add('sword',-3.74,2.27,-5.46,1.38,1.66,.32,.204,.035);
-  for(let i=0;i<5;i++)add('jelly',(i%2?1:-1)*(2.9+i*.415),1.71+i*.38,-5.45,.61+.32*noise(i),.44,.18,.08,i);
-  for(let i=0;i<75;i++){
-    const x=(i%15-7)*.216;
-    add('sardine',x-1.23,3.88-.19*x+.41*noise(i),-7.73+.61*noise(i+56),
-        .21+.1*noise(i*7),2.71,.44,.22,.058*sin(i)+.092*x);
-  }
-  for(const [id,n,cx,cy,cz,scale] of [
-    ['angel',4,-2.88,1.73,-4.71,.47],['butterfly',4,3.17,1.04,-4.54,.48],
-    ['clown',5,-2.93,.765,-4.11,.34],['tang',4,2.76,2.17,-4.47,.44],
-    ['tetra',12,.86,1.95,-5.42,.21],['tetra',8,2.44,.62,-4.93,.21]
-  ]){
-    for(let i=0;i<n;i++){
-      add(id,cx+(i-n/2)*.60*scale,cy+(i%2?.35:-.17)*scale+noise(i)*.085,cz-.32*noise(i),
-        scale*(.78+.26*noise(i*2)),.53,.14,.364,.46*sin(i)+(cx>0?PI:0));
-    }
-  }
-}
 function release(object){
   if(object.isInstancedMesh)object.dispose();
   object.geometry?.dispose();
@@ -74,7 +49,7 @@ export class RiverTank{
       this.scene.remove(mesh);release(mesh);
     }
     this.batches.length=0;this.fish.clear();
-    this._selected=null;
+    this._selected=null;this.reveal=false;
   }
   fill(records,selected){
     this.clear();
@@ -84,36 +59,38 @@ export class RiverTank{
       const list=schools.get(id);
       list.push({id,x,y,z,size,reach,depth,speed,phase,record,slot:list.length,at:new T.Vector3()});
     }
-    shoals(add);
     let extra=0;
     for(const v of records){
       const f=this.api.fish(v.id);
       if(!f?.tank)continue;
-      const [x,y,z,length]=lanes[v.id];
+      const [x,y,z,length,reach=.316,depth=.148,pace]=lanes[v.id];
       const size=length*(v.cm?1+.21*((v.cm-f.min)/(f.max-f.min)-.5):1);
       const a=(v.uid%2?0:PI)+.31*(noise(v.seed)-.5);
-      const speed=(v.id==='star'?.26:.39)+.14*noise(v.seed*.72);
+      const speed=pace??((v.id==='star'?.26:.39)+.14*noise(v.seed*.72));
       if(!schools.has(v.id)){
-        add(v.id,x,y,z,size,.316,.148,speed,a,v);
+        // Keep a lone catch in view on a portrait phone, including large swimmers.
+        const lone=records.length===1;
+        add(v.id,lone?0:x,lone?1.52:y,z,size,lone?Math.min(reach,.82):reach,depth,speed,a,v);
       }else{
-        // A staggered second curtain leaves gaps in the near school.
-        const i=extra++,row=Math.floor(i/6)%5,level=Math.floor(i/30);
-        add(v.id,(i%6-2.5)*.88,.86+row*.55+.074*noise(i),-5.19-.71*(level%4),
+        // Keep repeat catches distinct. Large swimmers need wider spacing.
+        const wide=length>1.1,cols=wide?3:6;
+        const i=extra++,row=Math.floor(i/cols)%4,level=Math.floor(i/(4*cols));
+        add(v.id,(i%cols-(cols-1)/2)*(wide?1.97:.88),.86+row*.79+.074*noise(i),-5.99-.49*(level%4),
           size*(level?.78:.91),.236,.121,speed,a+.37*level,v);
       }
     }
     for(const [id,list] of schools){
-      const geometry=fishShape(this.api.fish(id)||visitor(id),id==='sardine'||id==='tetra');
+      const geometry=fishShape(this.api.fish(id));
       const rhythm=new T.InstancedBufferAttribute(new Float32Array(3*list.length),3);
       geometry.setAttribute('rhythm',rhythm);
       const mesh=new T.InstancedMesh(geometry,fishPaint(id,this.clock),list.length);
       mesh.frustumCulled=false;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       for(const f of list){
-        const r=noise(f.record?.seed||f.slot+f.y);
+        const r=noise(f.record.seed);
         const beat=id==='orca'||id==='dolphin'?1.5:id==='star'||id==='jelly'?2.2:id==='bass'?8:5;
         rhythm.setXYZ(f.slot,6.28*r,beat*(.78+.44*r),0);
-        if(f.record){f.rhythm=rhythm;this.fish.set(f.record.uid,f);}
+        f.rhythm=rhythm;this.fish.set(f.record.uid,f);
       }
       this.scene.add(mesh);
       this.batches.push({id,list,mesh});
@@ -125,6 +102,7 @@ export class RiverTank{
       const f=this.fish.get(key);
       if(f){f.rhythm.setZ(f.slot,key===uid?1:0);f.rhythm.needsUpdate=true;}
     }
+    this.reveal=uid!==this._selected&&this.fish.has(uid);
     this._selected=uid;
   }
   get selected(){return this._selected;}
@@ -158,6 +136,18 @@ export class RiverTank{
         mesh.setMatrixAt(f.slot,object.matrix);
       }
       mesh.instanceMatrix.needsUpdate=true;
+    }
+    // A portrait screen can miss an entire lane. Turn once to the chosen
+    // resident if off-screen, then leave the player's view alone.
+    if(this.reveal){
+      this.reveal=false;
+      const p=this.position(this.selected);
+      if(p&&(Math.abs(p.x)>.9||Math.abs(p.y)>.9)){
+        const {x,y,z}=this.fish.get(this.selected).at;
+        this.yaw=atan2(-x,-z);
+        this.tilt=atan2(y-cam.position.y,Math.hypot(x,z))-this.pitch;
+        this.orient();
+      }
     }
   }
   position(uid){

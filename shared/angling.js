@@ -30,6 +30,21 @@ const species=[
   ['boot','迷路的雨靴',0,0,0,false,'#f29d42','#b54d51']
 ].map(([id,name,min,max,level,tank,body,fin])=>({id,name,min,max,level,tank,body,fin,
   rarity:['star','moon','raindrop'].includes(id)?2:['cherry','lotus','maple','frost','letter'].includes(id)?1:0}));
+// Keep the original field guide order. These encounters use the same cast,
+// landing proof and individual tank records, but never become ingredients.
+for(const [id,name,min,max,level,rarity,body,fin] of [
+  ['angel','神仙鱼',8,17,1,1,'#fdcf54','#edbd44'],
+  ['clown','小丑鱼',6,14,0,1,'#ff7715','#f95a19'],
+  ['tang','蓝倒吊',12,31,1,1,'#2f68ff','#ffd84d'],
+  ['butterfly','蝶鱼',9,22,1,1,'#ffe158','#ffd042'],
+  ['tetra','霓虹灯鱼',3,5,0,0,'#2adfea','#f54b48'],
+  ['sardine','沙丁鱼',11,24,0,0,'#8bceec','#698bbf'],
+  ['orca','虎鲸',300,850,2,2,'#102945','#e1f6ff'],
+  ['dolphin','海豚',155,370,2,2,'#5496bf','#bcdeec'],
+  ['sail','旗鱼',120,320,2,2,'#366d94','#478ac1'],
+  ['sword','剑鱼',115,380,2,2,'#366d94','#9ccbe0'],
+  ['jelly','水母',8,36,1,1,'#98d5fe','#88cfff']
+])species.push({id,name,min,max,level,rarity,body,fin,tank:true,aquariumOnly:true});
 const notes=[
   '今天把窗台晒暖了，留给那只爱打盹的朋友。',
   '如果你看见萤火虫，请替我向夏天问好。',
@@ -111,6 +126,23 @@ function pool({bait,reach,across},sky,log={}){
     if(night&&far)weights.star=1+(deep?3:0)+(bait===1?2:0);
     weights.letter=1.9+(bridge&&across>.18?5:0);
     weights.boot=1.45+(reeds&&near?1.5:0);
+    // Aim near the reeds with berries, into the bridge shade, or far
+    // out with a silver lure. No special bait or season is required.
+    const reef=(reeds?2:0)+(bait===2?2:0);
+    weights.angel=1+reef+(dawn?2:0);
+    weights.clown=1+reef+(near?2:0);
+    weights.tang=1+reef+(season==='summer'?2:0);
+    weights.butterfly=1+reef+(!night?1:0);
+    weights.tetra=2+reef+(night?2:0);
+    weights.sardine=2+(bridge?6:0);
+    weights.jelly=1+(bridge?3:0)+(night?3:0);
+    if(far){
+      const ocean=1+(bait===1?2:0);
+      weights.orca=ocean+(reach>.9?1:0);
+      weights.dolphin=ocean+(dawn?4:0);
+      weights.sail=ocean+(!night?3:0);
+      weights.sword=ocean+(night?3:0);
+    }
   }
   for(const id of Object.keys(weights))if(!log[id])weights[id]*=1.34;
   return weights;
@@ -256,6 +288,8 @@ function act(g,layout,req,now,state,config){
     r.tank=residents(r);
     r.tank.push({uid:p.serial,id:f.id,cm:p.cm,at:now,seed:p.seed});
     message='鱼缸里多了一位新朋友';
+  }else if(f.aquariumOnly){
+    return no();
   }else if(req.op==='riverCook'&&f.min){
     const bowls=Object.values(g.homes).reduce((n,h)=>n+(h.picnic?.id==='riverMeal'?h.picnic.qty:0)+
       Object.values(h.bowls).reduce((m,b)=>m+(b.id==='riverMeal'?b.qty:0),0),0);

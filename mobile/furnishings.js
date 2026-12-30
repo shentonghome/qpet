@@ -669,17 +669,8 @@ export function makeFurniture(mats,item){
       for(let i=0;i<14;i++)p.e((i%2?-.456:.443)+.079*Math.sin(2.51*i),.62,
         -.096+.152*Math.cos(4*i),.065,.226+.359*rnd(i),.051,i%2?'#98d9a1':'#82b888',0,0,.25*Math.sin(i));
       for(const x of sides){
-        const fish=new Craft(mats,'glaze');
-        const tint=x<0?'#ff952b':'#f07445';
-        fish.e(0,0,0,.227,.126,.089,tint,0,0,0,true);
-        fish.e(-.04,.041,0,.082,.076,.017,cream,0,0,.514);
-        for(const s of sides){
-          fish.e(.051,.019,.04*s,.025,.026,.017,dark);
-          fish.e(.055,.022,.048*s,.008,.008,.006,'#fffdf3');
-          fish.e(-.027,-.022,.042*s,.096,.026,.022,'#ffd38d',0,.36*s,.31);
-          fish.e(-.11,s*.023,0,.114,.068,.024,cream,0,0,s*.61);
-        }
-        addMoving(fish,'fish',.268*x,.831+x*.108,x*.082);
+        // Empty anchors. The river inventory supplies the actual residents.
+        addMoving(new Craft(mats),'fish',.268*x,.831+x*.108,x*.082);
       }
       for(let j=0;j<5;j++){
         const bubble=new Craft(mats,'glaze');

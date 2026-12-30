@@ -13,6 +13,8 @@ import {release} from '../mobile/craft.js';
 
 const now=Date.now()-3*86400000;
 const cast={spot:'bridge',bait:1,across:.27,reach:.92};
+const exhibits=['angel','clown','tang','butterfly','tetra','sardine','orca','dolphin','sail','sword','jelly'];
+const samples=new Map();
 const copy=item=>JSON.parse(JSON.stringify(item));
 function play(plan,hz=60,how='normal'){
   const round=new river.Round(plan);
@@ -68,6 +70,7 @@ for(const f of river.species){
   const sky={hour:21,season:'summer',rainRate:3};
   const first=river.pool(cast,sky);
   assert(Object.keys(first).every(id=>river.fish(id).level===0));
+  assert(exhibits.every(id=>!first[id]));
   const log={silver:{}},night=river.pool(cast,sky,log);
   assert(night.star&&night.moon&&night.raindrop&&night.lotus&&night.boot&&night.letter);
   const day=river.pool(cast,{hour:11,season:'winter'},log);
@@ -76,7 +79,10 @@ for(const f of river.species){
   assert(river.pool({...cast,across:-.5,reach:.16,bait:0},sky,log).reed>night.reed);
   assert(river.pool({...cast,across:.67},sky,log).letter>night.letter);
   assert(!river.pool({...cast,reach:.21},sky,log).star);
-  const all=new Set();
+  const near=river.pool({...cast,reach:.21},sky,log);
+  for(const id of ['orca','sail','sword','dolphin']){
+    assert(!near[id]&&night[id]>0,id);
+  }
   for(const season of ['winter','spring','summer','autumn']){
     for(const site of river.spots)for(const hour of [3,7,13,18]){
       const req={...cast,spot:site.id};
@@ -84,11 +90,13 @@ for(const f of river.species){
         const seen=river.select(req,{season,hour,rainRate:2},log,()=>i/512);
         const f=river.fish(seen.id);
         assert(f&&seen.cm>=f.min&&seen.cm<=f.max&&seen.seed>0);
-        all.add(f.id);
+        if(!samples.has(f.id))samples.set(f.id,seen);
       }
     }
   }
-  assert.equal(all.size,river.species.length);
+  assert.equal(samples.size,river.species.length);
+  assert.equal(river.species.filter(f=>f.tank).length,22);
+  for(const id of exhibits)assert(river.fish(id)?.aquariumOnly&&samples.has(id),id);
 }
 function fixture(breed='siamese'){
   let clock=now,fail=false;
@@ -267,6 +275,47 @@ for(const breed of ['siamese','samoyed']){
   ok('riverLand',ticksBack(round));ok('riverRelease');
   assert.equal(info().river.log.star.count,2);
 }
+// Replay legal rolls through the normal landing and inventory decisions.
+// A field-guide entry alone must never become a resident, even after reload.
+{
+  const {s,info,ok,no,land,time}=fixture();
+  assert.deepEqual(info().river.tank,[]);
+  no('riverTank');
+  const catchOne=id=>{
+    const plan=ok('riverCast',cast).plan;
+    Object.assign(s.config.garden.river.pending,samples.get(id));
+    land({...plan,...samples.get(id)});
+    assert.equal(info().river.landed.id,id);
+  };
+  const collected=[];
+  for(const {id,tank,aquariumOnly} of river.species){
+    if(!tank)continue;
+    catchOne(id);
+    if(aquariumOnly){
+      no('riverCook');no('riverKeep');
+      ok('riverRelease');no('riverTank');
+      catchOne(id);
+    }
+    assert.deepEqual(info().river.tank.map(v=>v.id),collected);
+    ok('riverTank');no('riverTank');
+    collected.push(id);
+  }
+  assert.equal(info().stock.riverMeal,0);
+  assert.equal(info().stock.riverFish,0);
+  catchOne('orca');ok('riverTank');
+  const residents=info().river.tank;
+  assert.deepEqual(residents.map(v=>v.id),[...collected,'orca']);
+  assert.equal(new Set(residents.map(v=>v.uid)).size,residents.length);
+  let saved;
+  s.write=doc=>{saved=copy(doc);return true;};
+  assert(s.persist(true));
+  const restored=new local.LocalSession({data:local.decodeBackup(JSON.stringify(saved)),now:time});
+  assert.deepEqual(restored.gardenInfo().river.tank,residents);
+  for(const {id,uid} of residents)ok('riverFree',{id,uid});
+  assert.equal(info().river.log.orca.count,3);
+  assert.deepEqual(river.clean(copy(s.config.garden.river)).tank,[]);
+  assert.deepEqual(river.clean({serial:residents.length,tank:residents,log:{}}).tank,[]);
+}
 // All geometry is finite, the line bends in world metres, and a room
 // teardown releases the shader and the single instanced shoal.
 {
@@ -319,11 +368,36 @@ for(const breed of ['siamese','samoyed']){
   assert(eye<petEyeHeight({breed:'husky',species:'dog'}));
   const tank=new RiverTank(river,eye), records=river.species.filter(f=>f.tank)
     .map(({id,min,max},i)=>({id,cm:Math.round((min+max)/2),uid:i+1,seed:29+i,at:now}));
+  function checkResidents(expected){
+    // Ambient shoals used to bypass the selectable fish map. Count every
+    // rendered instance, including fish without a matching collection UID.
+    let rendered=0,reef=false;
+    tank.scene.traverse(o=>{
+      if(o.isInstancedMesh)rendered+=o.count;
+      else if(o.geometry?.attributes.color){
+        o.geometry.computeBoundingBox();
+        if(o.geometry.boundingBox.max.z<0&&o.visible)reef=true;
+      }
+    });
+    assert(reef,'empty or populated tanks retain underwater scenery');
+    assert.equal(rendered,expected.length);
+    assert.equal(tank.fish.size,expected.length);
+    for(const record of expected)assert.equal(tank.fish.get(record.uid)?.id,record.id);
+  }
+  tank.fill([]);tank.update(1,390,844);checkResidents([]);
+  assert.equal(tank.pick(195,422,390,844),undefined);
+  // The first catch should be easy to find on a narrow phone screen.
+  for(const record of records){
+    tank.fill([record]);tank.update(.1,390,844);checkResidents([record]);
+    const p=tank.position(record.uid);
+    assert(Math.abs(p.x)<1&&Math.abs(p.y)<1,record.id);
+    assert.equal(tank.pick(195*(1+p.x),422*(1-p.y),390,844),record.uid);
+  }
   const another={...records[0],cm:river.fish(records[0].id).max,seed:39,uid:111};
   const all=[...records,another], before=copy(all);
   tank.fill(all,another.uid);
   tank.update(0,844,390);
-  assert.equal(tank.fish.size,12);
+  checkResidents(all);
   assert.equal(tank.fish.get(111).rhythm.getZ(1),1);
   assert.notEqual(tank.fish.get(111).size,tank.fish.get(1).size);
   const orca=tank.batches.find(b=>b.id==='orca').list[0];
@@ -347,9 +421,22 @@ for(const breed of ['siamese','samoyed']){
     assert(tank.camera.rotation.equals(rot));
     for(const f of tank.fish.values())assert(f.at.z< -3.43&&f.at.y>.39);
   }
-  tank.rotate(.76,.17);
+  // Picking a distant lane from the register reveals it once on portrait
+  // screens. Looking elsewhere after that should not be overridden.
+  const sword=records.find(f=>f.id==='sword').uid;
+  tank.update(0,390,844);
+  assert(Math.abs(tank.position(sword).x)>1);
+  tank.selected=sword;
+  tank.update(0,390,844);
+  const revealed=tank.position(sword);
+  assert(Math.abs(revealed.x)<1&&Math.abs(revealed.y)<1);
+  assert.equal(tank.pick(195*(1+revealed.x),422*(1-revealed.y),390,844),sword);
+  tank.rotate(-.76,.17);
   assert(!tank.camera.rotation.equals(rot));
+  const manual=tank.camera.rotation.clone();
+  assert(Math.abs(tank.position(sword).x)>1);
   tank.update(1,390,844);
+  assert(tank.camera.rotation.equals(manual));
   assert(tank.camera.position.equals(initial));
   assert.deepEqual(all,before);
   let freed=0;
@@ -357,8 +444,8 @@ for(const breed of ['siamese','samoyed']){
   for(const {mesh} of tank.batches)mesh.addEventListener('dispose',()=>freed++);
   tank.fill([]);
   assert.equal(freed,count);
-  assert.equal(tank.fish.size,0);
-  assert(tank.batches.some(b=>b.id==='tang'));
+  tank.update(1,390,844);checkResidents([]);
+  assert.equal(tank.batches.length,0);
   tank.dispose();
   assert.equal(tank.scene.children.length,0);
 }
