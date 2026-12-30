@@ -11,6 +11,30 @@ const {House}=await import('../mobile/house.js');
 const {Supper}=await import('../mobile/supper.js');
 const {HomeLife}=await import('../mobile/homeLife.js');
 const {Ramble}=await import('../mobile/ramble.js');
+{
+  const pages=[];
+  const house=Object.assign(Object.create(House.prototype),{
+    enabled:true,ui:{ready:()=>true},game:{},tools:{},walk:{moving:true},
+    calls:{cancel(){}},book:{show:name=>pages.push(name)},
+    api:{homeIntent:()=>assert.fail('a walk in progress should keep its intent')}
+  });
+  house.openPouch();
+  house.tools.open=true;
+  house.openPouch();
+  house.tools.open=false;
+  house.enabled=false;
+  house.openPouch();
+  assert.deepEqual(pages,['plots','bag']);
+  // Releasing the top controls in landscape cannot move the overlay.
+  globalThis.innerWidth=844;globalThis.innerHeight=390;
+  const cam={setViewOffset(){},clearViewOffset(){}};
+  Object.assign(house,{reducePeek:true,nookWalk:{},cardX:0,cardY:0,cardScale:1});
+  house.frameBook(cam,{});
+  assert.ok(house.cardY<=-16&&house.cardScale<1);
+  house.frameBook(cam,{floating:true});
+  assert.deepEqual([house.cardX,house.cardY,house.cardScale],[0,0,1]);
+  delete globalThis.innerWidth;delete globalThis.innerHeight;
+}
 const at={x:0,z:.4},layout=H.fresh();
 let now=new Date(2026,11,23,12).getTime();
 const real=Date.now;

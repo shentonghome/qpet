@@ -60,12 +60,7 @@ export class House {
     const pouch=this.pouch=document.createElement('button');
     pouch.id='seedBox';pouch.type='button';
     root.querySelector('.room-rail').appendChild(pouch);
-    pouch.onclick=()=>{
-      if(!this.ui.ready()||this.tools.open||this.active)return;
-      this.calls.cancel();
-      this.api.homeIntent();
-      this.book.show(this.enabled?'plots':'bag');
-    };
+    pouch.onclick=()=>this.openPouch();
     this.ramble=new Ramble(this);
     this.delay=6.4+Math.random()*6.8;
     this.focus=false;
@@ -234,6 +229,14 @@ export class House {
   get visible(){return this.world.group.visible;}
   get redirectable(){
     return !this.navigator?.openPanel&&!this.navigator?.lapsing&&!this.lenses?.immersive&&!this.riverside?.active&&!this.book.open&&!this.tools.open&&!this.game.active&&!this.tools.tray&&!this.company?.menu.visible;
+  }
+  openPouch(){
+    // Like tapping a plot, opening the bag is independent of an animal's
+    // stroll. Only another UI or an interactive camera owns this tap.
+    if(!this.ui.ready()||!this.redirectable||this.photo?.active||this.retrieve?.active)return;
+    this.calls.cancel();
+    if(!this.walk.moving)this.api.homeIntent();
+    this.book.show(this.enabled?'plots':'bag');
   }
   gardenInfo(){return this.api.gardenInfo();}
   async gardenAct(request){
@@ -759,7 +762,7 @@ export class House {
       innerWidth>innerHeight&&innerHeight<=520;
     if(!intro||reset||this.statusSpace)this.introductionTime=0;
     if(intro||this.statusSpace||rail||this.cardX||this.cardY||this.cardScale!==1){
-      const inset=this.statusSpace||intro||(rail?{x:11,y:-10,scale:.935}:null);
+      const inset=this.statusSpace||intro||(rail?{x:11,y:-Math.min(19,innerHeight*.049),scale:.935}:null);
       // The parcel camera ends centred. While the card fades in, carry that
       // view into the measured gap without a cut (also on a wide screen).
       const entering=intro&&!reset&&!this.statusSpace&&!this.reducePeek&&this.introductionTime<1;
