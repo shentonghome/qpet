@@ -51,10 +51,15 @@ const notes=[
   '我把一颗星星藏在桥下。下次天黑，一起来找吧。',
   '沿着爪印走，总会找到等你回家的小家伙。'
 ];
+// The journal survives release and cooking. Only a new species can cross a
+// milestone, so a reopened game or a repeated catch cannot grant it twice.
+const milestones=Object.freeze([1,5,10,16,22]);
+const discovered=log=>species.filter(f=>f.tank&&log[f.id]?.count>0).length;
 const lookup=new Map(species.map(s=>[s.id,s]));
 const fish=id=>lookup.get(id);
 const clamp=(v,min=0,max=1)=>Math.min(max,Math.max(min,v));
 const natural=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>0&&n<=max?n:0;
+const repeatLimit=6;
 const copy=x=>JSON.parse(JSON.stringify(x));
 function fresh(){return {serial:0,log:{},tank:[],letters:[],pending:null};}
 // Keep a legacy save byte-compatible until its first collection edit.
@@ -71,6 +76,11 @@ function clean(data){
     const v=data.log?.[f.id];
     if(!natural(v?.count)||!natural(v.at,8640000000000000))continue;
     r.log[f.id]={at:v.at,count:v.count,best:clamp(natural(v.best),f.min,f.max)};
+  }
+  // Older saves have no landing order. Do not guess from first-catch dates.
+  const last=data.variety?.last;
+  if(fish(last)?.tank&&r.log[last]){
+    r.variety={last,repeats:Math.min(repeatLimit,natural(data.variety.repeats))};
   }
   const known=new Set();
   if(Array.isArray(data.tank))for(const v of data.tank){
@@ -106,7 +116,7 @@ function info(garden,layout){
 // All three currents can yield an easy fish. The cast length controls water
 // depth. A particular bait or time improves the chance without making a
 // rare fish mandatory to finish a recipe. The first catch is always easy.
-function pool({bait,reach,across},sky,log={}){
+function pool({bait,reach,across},sky,log={},variety){
   const first=!Object.keys(log).length;
   const {hour,season}=sky;
   const night=hour>=19||hour<5.5,dawn=hour>=5&&hour<8||hour>=16.5&&hour<19.5;
@@ -144,16 +154,41 @@ function pool({bait,reach,across},sky,log={}){
       weights.sword=ocean+(night?3:0);
     }
   }
-  for(const id of Object.keys(weights))if(!log[id])weights[id]*=1.34;
+  // Adjust only encounters already in this water. Preserve a chance of
+  // repeats, and give rare species a smaller lift than ordinary fish.
+  const repeats=Math.min(repeatLimit,natural(variety?.repeats));
+  for(const id of Object.keys(weights)){
+    const f=fish(id);
+    if(!log[id])weights[id]*=1.34+(f.tank?repeats*(f.rarity===2?.095:.16):0);
+    else if(id===variety?.last&&f.tank)weights[id]*=.42;
+  }
   return weights;
 }
-function select(req,sky,log,rand=Math.random){
-  const rows=Object.entries(pool(req,sky,log));
+function select(req,sky,log,rand=Math.random,variety){
+  const rows=Object.entries(pool(req,sky,log,variety));
   let p=rand()*rows.reduce((sum,[,w])=>sum+w,0);
   const [id]=rows.find(([,w])=>(p-=w)<0)||rows.at(-1);
   const f=fish(id);
   const cm=f.min+Math.floor(rand()*(f.max-f.min+1));
   return {id,cm,seed:1+Math.floor(rand()*1000000)};
+}
+
+// Rates are radians per second. These profiles shape the visible rod and
+// the actual tension together, without changing the player's input window.
+const fights={
+  orca:['dive',2.5],dolphin:['leap',2.4],
+  sail:['dart',5.65],sword:['dart',4.05],maple:['dart',5.15],
+  tetra:['dart',6.15],sardine:['dart',5.6],clown:['dart',5.3],
+  jelly:['glide',2.25],moon:['glide',2.7],star:['glide',3.05],
+  angel:['glide',3.5],lotus:['glide',3.25]
+};
+function load(pattern,pulse){
+  const peak=Math.max(0,pulse);
+  if(pattern==='dive')return .15+.85*(.5+.5*pulse)**2;
+  if(pattern==='leap')return .1+(pulse>0?.9:.63)*pulse*pulse;
+  if(pattern==='dart')return .15+.85*peak**4;
+  if(pattern==='glide')return .1+.9*peak;
+  return .1+.9*peak**2;
 }
 
 // Cue and line physics share a 60 Hz timeline across phone, WebView and
@@ -171,6 +206,8 @@ class Round{
     this.until=this.dipAt+this.window;
     this.retry=false;
     this.turns=f.rarity===2?2:f.level?1:0;
+    this.pattern=fights[f.id]?.[0];
+    this.rate=fights[f.id]?.[1]??(3.1+.36*f.level+.44*this.turns);
     this.tension=.27;this.progress=0;this.pull=0;this.trace=[];
   }
   get done(){return this.phase==='caught'||this.phase==='miss';}
@@ -205,10 +242,9 @@ class Round{
       const age=(t-this.hooked)/60,k=this.level;
       // The line loads on the fish's surges. A brief release pays out
       // slack. A novice can hold a small fish, but bigger ones need timing.
-      const surge=age*(3.1+.36*k+.44*this.turns)+this.plan.seed*.001;
-      const pulse=Math.sin(surge);
+      const surge=age*this.rate+this.plan.seed*.001;
       this.turn=Math.sin(surge*.5);
-      this.pull=.1+.9*Math.max(0,pulse)**2;
+      this.pull=load(this.pattern,Math.sin(surge));
       this.tension=clamp(this.tension+(this.grip?
         .095+.102*k+(.076+.258*k)*this.pull:-.44-.085*this.pull)/60);
       this.progress=clamp(this.progress+(this.grip?
@@ -257,7 +293,7 @@ function act(g,layout,req,now,state,config){
       g.stock.rice--;
     }
     const sky=seasons().scene(config,config.household?.[layout.kind],null,now);
-    const choice=select(req,sky,r.log);
+    const choice=select(req,sky,r.log,Math.random,r.variety);
     r.pending={serial:++r.serial,...choice,start:now,spot:req.spot,kind:req.kind,breed:req.breed,landed:false,
       ...(!Object.keys(r.log).length?{first:true}:{})};
     return yes('鱼漂入水啦',{plan:{...r.pending}});
@@ -278,7 +314,19 @@ function act(g,layout,req,now,state,config){
     if(p.cm>entry.best&&entry.count)p.record=true;
     entry.best=Math.max(entry.best,p.cm);
     entry.count++;
-    return yes('记进图鉴啦',{catch:{...p},first:entry.count===1});
+    if(fish(p.id).tank){
+      r.variety={last:p.id,repeats:entry.count===1?0:Math.min(repeatLimit,(r.variety?.repeats||0)+1)};
+    }
+    const result=yes('记进图鉴啦',{catch:{...p},first:entry.count===1});
+    if(result.first&&fish(p.id).tank){
+      const count=discovered(r.log);
+      const rice=Math.min(milestones.indexOf(count)+1,999-(g.stock.rice||0));
+      if(rice>0){
+        g.stock.rice=(g.stock.rice||0)+rice;
+        result.bonus={rice,count};
+      }
+    }
+    return result;
   }
   const f=fish(p.id);
   let message;
@@ -312,5 +360,5 @@ function act(g,layout,req,now,state,config){
   r.pending=null;
   return yes(message);
 }
-return {spots,waterNames,water,lures,species,notes,fish,clean,fresh,info,pool,select,Round,validCatch,actions,act};
+return {spots,waterNames,water,lures,species,notes,fish,milestones,discovered,clean,fresh,info,pool,select,Round,validCatch,actions,act};
 });

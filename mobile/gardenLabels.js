@@ -163,6 +163,11 @@ window.QPetLocale.register(`
 靠近木桥|By the bridge|木橋のそば|나무다리 옆|Junto al puente|Près du pont
 浅水 · 近投|Shallows · Short cast|浅瀬・近投|여울 · 가까이|Orilla · Cerca|Haut-fond · Près
 河畔图鉴|River journal|川辺の図鑑|물가 도감|Diario del río|Carnet de rivière
+已钓获的水族|Species caught|釣った種類|낚은 생물 종류|Especies pescadas|Espèces pêchées
+已获得徽章|Badge earned|獲得済みのバッジ|획득한 배지|Insignia conseguida|Badge obtenu
+尚未获得徽章|Badge not yet earned|未獲得のバッジ|아직 못 받은 배지|Insignia pendiente|Badge à obtenir
+水族图鉴集齐啦|All species caught!|全種類そろったよ！|전부 낚았어요!|¡Todas las especies!|Collection complète !
+稻米|Rice|お米|쌀|Arroz|Riz
 首次钓获|First catch|初めて！|첫 낚시|Primera vez|Première prise
 鱼缸|Tank|水槽|어항|Pecera|Aquarium
 收好信笺|Keep letter|手紙をしまう|편지 보관|Guardar carta|Garder la lettre

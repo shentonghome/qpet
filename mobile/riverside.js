@@ -30,6 +30,34 @@ const el=(tag,cls,txt)=>{
 const icon=(path)=>'<svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round" fill="none">'+path+'</svg>';
 const journal=icon('<path d="M16 26C11 23 7 23 3 24V6c4-1 9-1 13 2 4-3 9-3 13-2v18c-4-1-8-1-13 2zm0 0V8M7 11l5 .8m8 .1 5-1M7 16l5 .8m8 .1 5-1"/>');
 const bobber=icon('<path d="m5 24 5-1 11-12 2-5" stroke="#553a2f"/><path d="M10 22c-3-4 0-9 4-11 6-5 11 2 7 7-3 4-8 7-11 4Z" fill="#fffcdf" stroke="#773e31"/><path d="M14 11c6-5 11 2 7 7L14 11Z" fill="#fa7153" stroke="#773e31"/><path d="M3 27q3-2 6 0t6 0t6 0t6 0" stroke="#568c87"/>');
+// Ink motifs for the journal. A mark records a discovery even if the
+// player releases the catch or moves it out of the tank later.
+const marks=[
+  icon('<path d="M16 4C14 9 7 14 7 20a9 9 0 0 0 18 0c0-6-7-11-9-16Zm-5 15q0 4 4 5"/>'),
+  icon('<path d="M13 27C8 21 2 17 4 12Q5 8 9 9q2-5 7-3 5-2 7 3 4-1 5 3 2 5-9 15Zm-3-14 4 9m2-12v12m6-9-4 9"/>'),
+  icon('<path d="M4 16q9-12 18 0-9 12-18 0Zm18 0 6-6v12Zm-10-6 4-4 3 5"/><circle cx="10" cy="16" r="1"/>'),
+  icon('<path d="M5 21h23l-5 6H10ZM16 4 5 17h11ZM20 8l7 9h-7Z"/>'),
+  icon('<path d="M16 3 20 12 29 13 22 20 24 29 16 24 8 29 10 20 3 13 12 12Z" fill="#ffe695"/>')
+];
+const ribbon=icon('<circle cx="16" cy="12" r="8"/><path d="M12 12l3 3 5-6M11 19 8 28l8-4 8 4-3-9"/>');
+const ruler=icon('<path d="M3 12h26v11H3ZM8 12v5m5-5v3m6-3v5m5-5v3"/>');
+function album(api,log){
+  const count=api.discovered(log),total=api.species.filter(f=>f.tank).length;
+  const panel=el('div','river-album');
+  panel.append(el('strong','',t('已钓获的水族')+' · '+count+' / '+total));
+  const strip=el('div','river-marks');
+  for(const [i,n] of api.milestones.entries()){
+    const earned=count>=n;
+    const badge=el('span',earned?'earned':'');
+    badge.innerHTML=marks[i]||ribbon;
+    badge.append(el('b','',String(n)));
+    badge.setAttribute('role','img');
+    badge.setAttribute('aria-label',n+' · '+t(earned?'已获得徽章':'尚未获得徽章'));
+    strip.append(badge);
+  }
+  panel.append(strip);
+  return panel;
+}
 function button(cls,title,action,html){
   const b=el('button',cls);
   b.type='button';
@@ -404,10 +432,12 @@ export class Riverside{
     const result=await this.request('riverLand',{serial:round.plan.serial,ticks:round.ticks,trace:round.trace});
     if(!result)return;
     this.landed=result.catch;this.first=result.first;
-    if(result.first&&result.catch.cm>0&&Object.keys(this.info.river.log).filter(id=>this.api.fish(id)?.min).length===1){
+    if(result.first&&this.api.fish(result.catch.id)?.tank&&this.api.discovered(this.info.river.log)===1){
       Promise.resolve(this.home.api.homeChange?.({...this.session,op:'daybook',id:'firstFish'})).catch(()=>{});
     }
-    this.round=null;this.refresh();
+    // Only a newly confirmed landing carries the animation and bonus. UI
+    // refreshes and resumed decisions must never replay a reward.
+    this.round=null;this.refresh(result);
   }
   async decide(op){
     if(this.busy||!this.landed)return;
@@ -428,7 +458,7 @@ export class Riverside{
     this.notice=message;this.noticeTime=message?this.home.world.t+seconds:0;
     if(this.hint)this.hint.textContent=t(message||'按住拖动瞄准，松开抛竿');
   }
-  result(){
+  result(landing){
     const box=this.decision,p=this.landed;
     box.replaceChildren();
     if(!p)return;
@@ -438,10 +468,25 @@ export class Riverside{
     picture.innerHTML=specimenIcon(f,true);
     title.append(picture,el('strong','',t(f.name)));
     if(p.cm)title.append(el('span','',p.cm+' cm'));
-    if(this.first)title.append(el('small','',t('首次钓获')));
-    if(p.record)title.append(el('small','',t('新尺寸纪录')));
+    const fresh=landing?.catch===p&&f.tank&&(this.first||p.record);
+    if(!fresh&&this.first)title.append(el('small','',t('首次钓获')));
+    if(!fresh&&p.record)title.append(el('small','',t('新尺寸纪录')));
     if(f.min)title.append(el('small','',rarity(f)));
     box.append(title);
+    if(fresh){
+      const note=el('div','river-prize');
+      note.setAttribute('role','status');
+      const count=landing.bonus?.count??this.api.discovered(this.info.river.log);
+      const total=this.api.species.filter(v=>v.tank).length;
+      const stamp=el('strong',this.first?'river-stamp':'river-stamp record');
+      const mark=this.api.milestones.indexOf(count);
+      stamp.innerHTML=this.first?(marks[mark]||ribbon):ruler;
+      const caption=this.first?t(count===total?'水族图鉴集齐啦':'首次钓获')+' · '+count+'/'+total:t('新尺寸纪录');
+      stamp.append(el('span','',caption));
+      note.append(stamp);
+      if(this.first&&landing.bonus?.rice>0)note.append(el('b','',t('稻米')+' +'+landing.bonus.rice));
+      box.append(note);
+    }
     const actions=el('div','river-choices');
     const choose=(label,op)=>button('',t(label),()=>this.decide(op));
     if(p.id==='letter'){
@@ -466,7 +511,7 @@ export class Riverside{
     if(open){
       const river=this.info.river;
       const heading=el('header');
-      heading.append(el('strong','',t('河畔图鉴')),el('span','',Object.keys(river.log).length+' / '+this.api.species.length),
+      heading.append(el('strong','',t('河畔图鉴')),
         button('',t('关闭'),()=>this.notebook(false),icon('<path d="m9 9 14 14M9 23 23 9"/>')));
       const list=el('div','river-list');
       for(const f of this.api.species){
@@ -487,7 +532,7 @@ export class Riverside{
         }
         list.append(row);
       }
-      sheet.append(heading);
+      sheet.append(heading,album(this.api,river.log));
       const tank=el('div','river-tank');
       tank.append(button('',t('看鱼')+' · '+river.tank.length,()=>this.inspect(null,river.tank[0]?.uid)));
       sheet.append(tank);
@@ -496,7 +541,7 @@ export class Riverside{
     }
     this.refresh();
   }
-  refresh(){
+  refresh(landing){
     if(this.tankView)return;
     const r=this.round,phase=r?.phase||'idle',p=this.landed;
     const idle=!this.busy&&!r&&!p;
@@ -508,7 +553,7 @@ export class Riverside{
     this.dock.hidden=this.guideOpen||!!p;
     this.decision.hidden=!p;
     if(p){
-      this.result();
+      this.result(landing);
       for(const b of this.decision.querySelectorAll('button'))b.disabled=!!this.busy;
       return;
     }

@@ -64,6 +64,28 @@ for(const f of river.species){
     else assert.equal(held.reason,'line');
   }
 }
+// Sample ten seconds of line resistance, keeping tension and progress away
+// from the win/loss thresholds so all four rare catches get the same window.
+{
+  const resistance=id=>{
+    const round=new river.Round({id,seed:1}),load=[];
+    while(round.phase!=='dip'&&!round.done)round.step();
+    round.press(true);
+    for(let i=0;i<600;i++){
+      round.tension=.4;round.progress=0;round.step();
+      assert.equal(round.phase,'reel');
+      assert(round.pull>=0&&round.pull<=1);
+      load.push(round.pull);
+    }
+    const peaks=load.filter((v,i,a)=>v>.55&&v>a[i-1]&&v>=a[i+1]);
+    return {mean:load.reduce((a,b)=>a+b,0)/load.length,peaks};
+  };
+  const whale=resistance('orca'),dolphin=resistance('dolphin');
+  const sail=resistance('sail'),sword=resistance('sword');
+  assert(whale.mean>Math.max(sail.mean,sword.mean)+.08);
+  assert(whale.peaks.length<sword.peaks.length&&sword.peaks.length<sail.peaks.length);
+  assert(dolphin.peaks.length>=7&&dolphin.peaks.every((v,i,a)=>!i||Math.abs(v-a[i-1])>.1));
+}
 // Conditions favour specific species. A first cast always has an easy
 // bite, even with the silver lure on a stormy night.
 {
@@ -83,6 +105,20 @@ for(const f of river.species){
   for(const id of ['orca','sail','sword','dolphin']){
     assert(!near[id]&&night[id]>0,id);
   }
+  const stale={last:'silver',repeats:6};
+  const boosted=river.pool(cast,sky,log,stale);
+  assert.deepEqual(Object.keys(boosted).sort(),Object.keys(night).sort());
+  assert.equal(boosted.silver,night.silver*.42);
+  const common=boosted.reed/night.reed,rare=boosted.orca/night.orca;
+  assert(Number.isFinite(common)&&common>rare&&rare>1);
+  assert.equal(boosted.letter,night.letter);
+  assert.equal(boosted.boot,night.boot);
+  assert.deepEqual(river.pool(cast,sky,log,{...stale,repeats:999}),boosted);
+  assert(!river.pool({...cast,reach:.21},sky,log,stale).orca);
+  assert(!river.pool(cast,{hour:11,season:'winter'},log,stale).star);
+  const frequency=variety=>Array.from({length:1024},(_,i)=>
+    river.select(cast,sky,log,()=>i/1024,variety).id).filter(id=>id==='silver').length;
+  assert(frequency(stale)<frequency(undefined)/2);
   for(const season of ['winter','spring','summer','autumn']){
     for(const site of river.spots)for(const hour of [3,7,13,18]){
       const req={...cast,spot:site.id};
@@ -123,7 +159,14 @@ function fixture(breed='siamese'){
     clock+=elapsed(r);
     return ok('riverLand',ticksBack(r));
   };
-  return {s,info,ok,no,command,land,inc:t=>clock+=t,fail:b=>fail=b,time:()=>clock};
+  const catchOne=id=>{
+    const plan=ok('riverCast',cast).plan;
+    Object.assign(s.config.garden.river.pending,samples.get(id));
+    const result=land({...plan,...samples.get(id)});
+    assert.equal(info().river.landed.id,id);
+    return result;
+  };
+  return {s,info,ok,no,command,land,catchOne,inc:t=>clock+=t,fail:b=>fail=b,time:()=>clock};
 }
 for(const breed of ['siamese','samoyed']){
   const {s,info,ok,no,inc,fail,time}=fixture(breed);
@@ -163,11 +206,14 @@ for(const breed of ['siamese','samoyed']){
   no('riverLand',{...proof,breed:breed==='siamese'?'samoyed':'siamese'});
   no('riverLand',{...proof,serial:p.serial});
   fail(true);no('riverLand',proof);fail(false);
+  assert.equal(info().stock.rice,0);
   const landing=ok('riverLand',proof);
   assert(landing.first&&landing.catch.id===plan.id);
+  assert.deepEqual(landing.bonus,{count:1,rice:1});
   assert.equal(info().river.log[plan.id].at,time());
   assert.equal(info().stock.riverFish,0);
   no('riverLand',proof);
+  assert.equal(info().stock.rice,1);
   no('riverCancel');
   no('riverCast',cast);
   // Re-open a landed but undecided creel after a simulated interruption.
@@ -278,23 +324,19 @@ for(const breed of ['siamese','samoyed']){
 // Replay legal rolls through the normal landing and inventory decisions.
 // A field-guide entry alone must never become a resident, even after reload.
 {
-  const {s,info,ok,no,land,time}=fixture();
+  const {s,info,ok,no,catchOne,time}=fixture();
   assert.deepEqual(info().river.tank,[]);
   no('riverTank');
-  const catchOne=id=>{
-    const plan=ok('riverCast',cast).plan;
-    Object.assign(s.config.garden.river.pending,samples.get(id));
-    land({...plan,...samples.get(id)});
-    assert.equal(info().river.landed.id,id);
-  };
+  const rewards={1:1,5:2,10:3,16:4,22:5};
   const collected=[];
   for(const {id,tank,aquariumOnly} of river.species){
     if(!tank)continue;
-    catchOne(id);
+    const count=collected.length+1,rice=rewards[count];
+    assert.deepEqual(catchOne(id).bonus,rice?{count,rice}:undefined,id);
     if(aquariumOnly){
       no('riverCook');no('riverKeep');
       ok('riverRelease');no('riverTank');
-      catchOne(id);
+      assert.equal(catchOne(id).bonus,undefined);
     }
     assert.deepEqual(info().river.tank.map(v=>v.id),collected);
     ok('riverTank');no('riverTank');
@@ -302,7 +344,8 @@ for(const breed of ['siamese','samoyed']){
   }
   assert.equal(info().stock.riverMeal,0);
   assert.equal(info().stock.riverFish,0);
-  catchOne('orca');ok('riverTank');
+  assert.equal(catchOne('orca').bonus,undefined);ok('riverTank');
+  assert.equal(info().stock.rice,15);
   const residents=info().river.tank;
   assert.deepEqual(residents.map(v=>v.id),[...collected,'orca']);
   assert.equal(new Set(residents.map(v=>v.uid)).size,residents.length);
@@ -311,10 +354,63 @@ for(const breed of ['siamese','samoyed']){
   assert(s.persist(true));
   const restored=new local.LocalSession({data:local.decodeBackup(JSON.stringify(saved)),now:time});
   assert.deepEqual(restored.gardenInfo().river.tank,residents);
+  assert.equal(restored.gardenInfo().stock.rice,15);
   for(const {id,uid} of residents)ok('riverFree',{id,uid});
   assert.equal(info().river.log.orca.count,3);
+  assert.equal(catchOne('orca').bonus,undefined);ok('riverRelease');
+  assert.equal(info().stock.rice,15);
   assert.deepEqual(river.clean(copy(s.config.garden.river)).tank,[]);
   assert.deepEqual(river.clean({serial:residents.length,tank:residents,log:{}}).tank,[]);
+}
+// Only verified fish change the streak. Alternating two familiar species
+// still counts, while a new species immediately resets the bonus.
+{
+  const {s,ok,no,catchOne,info}=fixture();
+  const streak=()=>s.config.garden.river.variety;
+  for(const id of ['silver','reed']){
+    catchOne(id);ok('riverRelease');
+    assert.deepEqual(streak(),{last:id,repeats:0});
+  }
+  for(let n=1;n<=8;n++){
+    const id=n%2?'silver':'reed';
+    assert.equal(catchOne(id).bonus,undefined);ok('riverRelease');
+    assert.deepEqual(streak(),{last:id,repeats:Math.min(n,6)});
+  }
+  const before=copy(streak());
+  ok('riverCast',cast);no('riverLand',{trace:[],ticks:1});ok('riverCancel');
+  assert.deepEqual(streak(),before);
+  for(const id of ['letter','boot']){
+    assert.equal(catchOne(id).bonus,undefined);ok('riverKeep');
+    assert.deepEqual(streak(),before);
+  }
+  const saved=copy(s.config.garden.river);
+  assert.deepEqual(river.clean(saved),saved);
+  assert(!river.clean({...saved,variety:{last:'boot',repeats:3}}).variety);
+  assert(!river.clean({...saved,variety:{last:'orca',repeats:3}}).variety);
+  assert.equal(catchOne('jelly').bonus,undefined);ok('riverRelease');
+  assert.deepEqual(streak(),{last:'jelly',repeats:0});
+  assert.equal(info().stock.rice,1);
+}
+// Old records count toward the next milestone without paying for the past.
+// A full bag must never lose a catch or defer a reward to the next cast.
+for(const rice of [998,999]){
+  const {s,info,ok,no,catchOne}=fixture();
+  const log={};
+  for(const id of ['silver','lantern','reed','bass','boot','letter']){
+    log[id]={count:1,at:now,best:river.fish(id).min};
+  }
+  s.config.garden.river=river.clean({serial:6,log});
+  assert.equal(catchOne('reed').bonus,undefined);ok('riverRelease');
+  assert.equal(info().stock.rice,0);
+  s.config.garden.stock.rice=rice;
+  const fish=catchOne('orca');
+  assert.deepEqual(fish.bonus,rice===998?{count:5,rice:1}:undefined);
+  assert.equal(info().stock.rice,999);
+  ok('riverTank');no('riverTank');
+  assert.equal(info().river.tank[0].uid,fish.catch.serial);
+  ok('riverCast',{...cast,bait:3});ok('riverCancel');
+  assert.equal(catchOne('orca').bonus,undefined);ok('riverRelease');
+  assert.equal(info().stock.rice,998);
 }
 // All geometry is finite, the line bends in world metres, and a room
 // teardown releases the shader and the single instanced shoal.

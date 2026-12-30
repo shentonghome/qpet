@@ -131,6 +131,42 @@
 #riverTrip .river-name strong{font-size:17px}
 #riverTrip .river-name i,#riverTrip .river-list i{display:block;width:34px;height:34px;color:#674635}
 #riverTrip .river-name small{background:#ffdc89;color:#84391c;padding:2px 6px;border-radius:13px}
+#riverTrip .river-decision{
+  max-height:calc(100% - var(--brow) - var(--bottom) - 52px);overflow:auto;
+  touch-action:pan-y;overscroll-behavior:contain;
+}
+#riverTrip .river-prize{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:5px 11px;margin-top:5px;font-size:13px;line-height:1.25;
+}
+#riverTrip .river-stamp{
+  display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;
+  color:#9f4229;border:1px solid currentColor;border-radius:8px 6px 9px 5px;
+  background:#fff0d8;transform:rotate(-2deg);position:relative;
+}
+#riverTrip .river-stamp.record{color:#235c70;background:#e4f4f1}
+#riverTrip .river-stamp svg{width:20px;height:20px;flex-shrink:0}
+#riverTrip .river-prize b{color:#80500e;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  #riverTrip .river-stamp{animation:riverInk .36s ease-out}
+  #riverTrip .river-stamp::after,#riverTrip .river-stamp::before{
+    content:"";position:absolute;pointer-events:none;top:2px;left:-5px;
+    width:12px;height:12px;background:#e79c24;opacity:0;
+    clip-path:polygon(50% 0,64% 37%,100% 50%,64% 63%,50% 100%,36% 63%,0 50%,36% 37%);
+    animation:riverShine .62s .15s ease-out;
+  }
+  #riverTrip .river-stamp::after{right:-4px;left:auto;top:6px;animation-delay:.23s}
+}
+@keyframes riverInk{
+  0%{opacity:0;transform:scale(1.23) rotate(-8deg)}
+  53%{opacity:1;transform:scale(.94) rotate(-1deg)}
+  100%{transform:rotate(-2deg)}
+}
+@keyframes riverShine{
+  0%{opacity:0;transform:scale(.3)}
+  33%{opacity:1;transform:translateY(-6px)}
+  100%{opacity:0;transform:translateY(-17px) scale(.45)}
+}
 .touch.index #room #riverTrip .river-choices button,.touch.index #room #riverTrip .river-tank button{
   min-height:39px;font-size:13px;
 }
@@ -151,7 +187,26 @@
 }
 #riverTrip .river-notes header strong{font-size:17px}
 .touch.index #room #riverTrip .river-notes header button{margin-left:auto;padding:0}
-#riverTrip .river-tank{padding:6px 0 15px}
+#riverTrip .river-album{
+  text-align:center;padding:7px 5px 5px;background:#fffbefb0;
+  border:1px dashed #be9c6d;border-radius:14px;color:var(--sea-ink);font-size:13px;
+}
+#riverTrip .river-marks{display:grid;grid-template-columns:repeat(5,1fr);margin-top:5px}
+#riverTrip .river-marks span{display:grid;justify-items:center;gap:2px;color:#816d57;font-size:12px}
+#riverTrip .river-marks svg{
+  width:32px;height:32px;box-sizing:border-box;padding:4px;border:1px dashed #bdab8e;border-radius:50%;
+  color:#a99982;background:#eadcc64f;
+}
+#riverTrip .river-marks .earned{color:#8b4f28}
+#riverTrip .river-marks .earned:nth-child(1){color:#2e728a}
+#riverTrip .river-marks .earned:nth-child(2){color:#ad4e41}
+#riverTrip .river-marks .earned:nth-child(3){color:#26705b}
+#riverTrip .river-marks .earned:nth-child(4){color:#615089}
+#riverTrip .river-marks .earned svg{
+  color:inherit;background:linear-gradient(#fff8dc,#ffd794);border:1px solid currentColor;
+  box-shadow:0 1px 0 #b97843,inset 0 0 0 2px #fff9dd;
+}
+#riverTrip .river-tank{padding:9px 0 12px}
 #riverTrip .river-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(178px,100%),1fr));gap:7px}
 #riverTrip .river-list>div{
   display:grid;grid-template-columns:35px 1fr;align-items:center;column-gap:6px;
@@ -234,8 +289,9 @@
   #riverTrip .river-hint{max-width:min(29vw,206px);font-size:12px}
   #riverTrip .river-lures{position:absolute;left:0;bottom:0;flex-direction:column;border-radius:19px;max-width:24vw}
   #riverTrip .river-meter{width:min(207px,29vw)}
-  #riverTrip .river-decision{right:var(--edge);transform:none;left:auto;width:min(31vw,224px);padding:10px}
+  #riverTrip .river-decision{right:var(--edge);transform:none;left:auto;width:clamp(186px,34vw,246px);padding:10px}
   #riverTrip .river-decision .river-name{gap:5px}
+  #riverTrip .river-prize{font-size:12px}
   #riverTrip .river-choices{gap:8px}
   .touch.index #room #riverTrip .river-choices button{font-size:12px;min-height:35px;padding-inline:8px}
 }
