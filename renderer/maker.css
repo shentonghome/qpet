@@ -16,7 +16,7 @@ html[data-studio] body:after{
   animation:ht-light .7s ease-out both
 }
 #maker.painted.settled{animation:maker-leave .48s ease-in-out both}
-#maker .maker-print{width:min(72vw,84vh,510px)}
+#maker .maker-print{width:min(77vw,96vh,574px)}
 #maker svg{display:block;width:100%;height:auto;overflow:visible;stroke:none}
 #maker .ht-mark{transform-origin:65px 50px;animation:ht-lock .63s .49s cubic-bezier(.7,0,.14,1) both}
 #maker .ht-h{animation:ht-up .4s .08s cubic-bezier(.2,.8,.14,1) both}
@@ -27,7 +27,7 @@ html[data-studio] body:after{
 /* Keep the transparent desktop window open around the pet. */
 #maker.seal{place-items:start center;padding-top:4vh;animation-duration:1.76s}
 #maker.seal .maker-print{
-  border-radius:1.3vh;padding:1.2vh 2vh;width:min(58vw,44vh,220px);
+  border-radius:1.3vh;padding:1.2vh 2vh;width:min(63vw,49vh,235px);
   background:#faf9f6;box-shadow:0 2px 7px #1d160d26;
   animation:ht-light .24s ease-out both;overflow:hidden
 }
@@ -43,11 +43,11 @@ body:is(.docked,.floating,[data-parcel],[data-arriving]) #maker,body:has(#err:no
   to{transform:none;opacity:1}
 }
 @keyframes ht-lock{
-  from{transform:translateX(195px) scale(1.22)}
+  from{transform:translateX(255px) scale(1.32)}
   to{transform:none}
 }
 @keyframes ht-type{
-  from{clip-path:polygon(-10% -8%,-5% -8%,-8% 108%,-10% 108%);transform:translateX(370px)}
+  from{clip-path:polygon(-10% -8%,-5% -8%,-8% 108%,-10% 108%);transform:translateX(502px)}
   to{clip-path:polygon(-10% -8%,108% -8%,105% 108%,-10% 108%);transform:none}
 }
 @keyframes ht-light{from{opacity:0}to{opacity:1}}
