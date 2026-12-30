@@ -4,6 +4,8 @@ import platform from '../shared/platform.js';
 import {PetSound} from '../renderer/sound.js';
 import {gardenBuffer,visitors} from '../renderer/gardenSounds.js';
 import {listenAt} from '../renderer/surroundings.js';
+import {loadDoves} from '../renderer/doveSounds.js';
+import {readFile} from 'node:fs/promises';
 
 globalThis.QPetHabitat=H;
 const prefs=platform.preferences({ambiance:true,ambianceVolume:100,purrVolume:46,music:false});
@@ -29,7 +31,37 @@ assert.ok(garden.accents.some(a=>a.id==='puddle'));
 const thaw=listenAt(house,{...sky,rainRate:0});
 assert.equal(thaw.layers[1][1],0);
 assert.ok(thaw.accents.some(a=>a.id==='drip'));
+const morning={...sky,rainRate:0,windSpeed:6,windGust:11,condition:'sunshine',season:'spring',hour:7};
+const song=()=>listenAt(house,morning);
+assert.deepEqual(song().birds.map(b=>b.id),['finch','woodDove','warbler','cuckoo']);
+assert.equal(song().layers.find(([id])=>id==='surf')[1],0);
+assert.equal(garden.birds.length,0);
+for(const skyChange of [{isDay:false},{snowRate:1},{windSpeed:39},{tempC:1}]){
+  assert.equal(listenAt(house,{...morning,...skyChange}).birds.length,0);
+}
+assert.ok(song().layers[2][1]<listenAt(house,{...morning,windSpeed:18}).layers[2][1]);
+const left=song().birds.at(-1).pan;
+house.world.yaw=Math.PI;assert.ok(left*song().birds.at(-1).pan<0);
+house.world.yaw=0;house.world.aim={x:3.6,z:21.19};
+const textures=changes=>listenAt(house,{...morning,tempC:24,...changes}).accents.map(a=>a.id);
+const summerNight=textures({isDay:false});
+assert.ok(summerNight.includes('cricket')&&summerNight.includes('frog')&&!summerNight.includes('cicada'));
+assert.ok(textures({}).includes('cicada')&&textures({}).includes('leaves'));
+assert.ok(!textures({}).includes('cricket')&&!textures({}).includes('frog'));
+assert.ok(!textures({isDay:false,season:'winter',tempC:0}).includes('frog'));
+assert.ok(!textures({isDay:false,rainRate:11}).includes('cricket'));
+assert.ok(!song().birds.some(b=>b.id==='gull'));
+const shallows=song().layers.at(-1)[1];
+house.layout=H.fresh('dog');
+assert.ok(song().birds.some(b=>b.id==='gull'));
+assert.ok(!song().birds.some(b=>b.id==='cuckoo'));
+assert.ok(song().layers.at(-1)[1]>shallows*2);
+assert.ok(song().layers.find(([id])=>id==='surf')[1]>.24);
+assert.ok(listenAt(house,{...morning,isDay:false}).layers.at(-1)[1]>.2);
+house.layout=H.fresh();
+assert.ok(await loadDoves(async url=>({ok:true,arrayBuffer:async()=>Uint8Array.from(await readFile(url)).buffer})));
 house.world.aim={x:5.47,z:-1.08};
+assert.ok(!textures({isDay:false}).includes('frog'));
 const full=listenAt(house,sky);assert.ok(full.layers[3][1]>.338);
 house.supper={lastInfo:{bowls:[]}};
 assert.equal(listenAt(house,sky).layers[3][1],0);
@@ -73,14 +105,15 @@ function tick(dt){
   }
 }
 const signatures=new Set();
-for(const id of [...visitors,'wind','spring','thunder','crackle','puddle','drip','window','roof','canopy','mill','finch','breezeBell']){
+for(const id of [...visitors,'wind','spring','thunder','crackle','puddle','drip','window','roof','canopy','mill','finch','breezeBell',
+                  'warbler','cuckoo','gull','surf','leaves','frog','cicada']){
   const data=gardenBuffer(ctx,id).getChannelData(0);
   let energy=0,peak=0,edges=0,last=0;
   for(const x of data){energy+=x*x;peak=Math.max(peak,Math.abs(x));edges+=(x-last)**2;last=x;}
   signatures.add((edges/energy).toFixed(4)+'-'+data.length);
   assert.ok(energy>1&&peak<=.821&&peak>.03,id);
 }
-assert.equal(signatures.size,17);
+assert.equal(signatures.size,24);
 assert.equal(gardenBuffer(ctx,'toString'),null);
 const m=new PetSound();m.configure(prefs);
 globalThis.AudioContext=class {constructor(){return ctx;}};
@@ -115,6 +148,27 @@ m.configure({...prefs,ambianceVolume:0});
 assert.equal(m.garden,null);
 assert.equal(m.foley('wings'),false);
 m.configure(prefs);
+house.world.aim={x:3,z:21};
+const calls=[];
+for(let i=0;i<8*300;i++){
+  tick(.125);m.surroundings(house,morning,.125);
+  const room=m.garden;
+  room.random=()=>.32;
+  const active=[...room.shots].filter(a=>a.bird);
+  assert.ok(active.length<=1);
+  if(active.length&&active[0]!==calls.at(-1)){
+    assert.notEqual(active[0].id,calls.at(-1)?.id);
+    calls.push(active[0]);
+  }
+}
+assert.ok(calls.length>10&&calls.length<39);
+assert.ok(m.garden.layers.has('surf'));
+assert.ok(m.garden.clip('woodDove').duration>1);
+house.world.aim={x:0,z:1};
+for(let i=0;i<24;i++){tick(.125);m.surroundings(house,{...morning,isDay:false},.125);}
+assert.ok(!m.garden.layers.has('surf')&&![...m.garden.shots].some(a=>a.bird));
+m.surroundings(null,morning,.016);tick(4);
+assert.equal(pending.size,0);
 let peak=0,seen=0,peakBuffers=0;
 // One hour of uninterrupted orbital motion through changing weather.
 for(let i=0;i<8*3600;i++){
@@ -152,4 +206,4 @@ for(let i=0;i<35;i++){
 }
 ctx.state='suspended';m.configure(prefs);frame();assert.equal(m.garden,null);
 assert.equal(m.foley('pigeon'),false);
-console.log('Garden: 17 sound textures, 1 hour of travel, independent buses, 35 exits; peak '+peak+' sources, '+peakBuffers+' cached details, no retained connections.');
+console.log('Garden: 24 textures and recorded doves, 1 hour of travel, independent buses, 35 exits; peak '+peak+' sources, '+peakBuffers+' cached details, no retained connections.');
