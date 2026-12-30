@@ -14,6 +14,7 @@ import {Invitation} from '../renderer/invitation.js';
 
 globalThis.QPetLocale=locale;
 await import('../shared/commonLabels.js');
+await import('../renderer/adminClear.js');
 for (const section of ['meeting','preferences','providers']) await import('../renderer/locales/'+section+'.js');
 assert.deepEqual(Object.keys(platform.languages),Object.keys(locale.names));
 for(const [device,game] of [['zh-Hant-TW','zh-CN'],['ja','ja-JP'],['EN_au','en-US'],['fr-CA','fr-FR'],['ko-KR','ko-KR'],['es-419','es-ES'],[['pt-BR','fr-BE','en-US'],'fr-FR'],[['x','not-locale',null],'zh-CN']]){
