@@ -89,14 +89,20 @@ export class NestMotion {
     if(this.last!==transform){pane.style.transform=transform;this.last=transform;}
   }
   frame(camera,view){
-    if(!this.enabled||!view.ready||!(this.x||this.y))return;
+    if(!this.enabled||!view.ready)return;
     // Apply only to this draw. framePet fits the subject afresh each frame.
     // No angular offsets or zoom are ever written into the saved controls.
     const distance=view.dist*(view.zoom||1);
+    // A narrow screen has room above the ears but little space beside
+    // the whiskers. Reserve the margin once, so rocking the phone never
+    // causes a zoom pulse. On a wide phone protect the foreground paws.
+    const margin=.069*this.depth*clamp((.9-camera.aspect)/.35);
+    const wide=clamp((camera.aspect-1)/.6);
+    if(!(this.x||this.y||margin))return;
     camera.translateZ(-distance);
-    camera.rotateY(-.098*this.x);
-    camera.rotateX(-.051*this.y);
-    camera.translateZ(distance);
+    camera.rotateY(-.098*this.x*(1-.07*wide));
+    camera.rotateX(-.051*this.y*(1-.58*wide));
+    camera.translateZ(distance*(1+margin));
     camera.updateMatrixWorld();
   }
 }

@@ -36,7 +36,8 @@ for(const fps of [25,30,60,90,120]){
   m.frame(cam,pose);
   const center=pivot.clone().project(cam);
   assert.ok(Math.hypot(center.x,center.y)<1e-10);
-  assert.ok(Math.abs(cam.position.distanceTo(pivot)-pose.dist*pose.zoom)<1e-10);
+  const margin=cam.position.distanceTo(pivot)/(pose.dist*pose.zoom);
+  assert.ok(margin>1.065&&margin<=1.07);
   assert.deepEqual(pose,saved);
   advance(fps,true);
   assert.equal(m.x,0);

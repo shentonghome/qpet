@@ -762,7 +762,9 @@ export class House {
       innerWidth>innerHeight&&innerHeight<=520;
     if(!intro||reset||this.statusSpace)this.introductionTime=0;
     if(intro||this.statusSpace||rail||this.cardX||this.cardY||this.cardScale!==1){
-      const inset=this.statusSpace||intro||(rail?{x:11,y:-Math.min(19,innerHeight*.049),scale:.935}:null);
+      const pose=rail&&this.actor?.lastPose;
+      const low=Math.min(1,(pose?.lie||0)+(pose?.loaf||0));
+      const inset=this.statusSpace||intro||(rail?{x:11,y:-Math.min(14+5*low,innerHeight*.049),scale:.956-.021*low}:null);
       // The parcel camera ends centred. While the card fades in, carry that
       // view into the measured gap without a cut (also on a wide screen).
       const entering=intro&&!reset&&!this.statusSpace&&!this.reducePeek&&this.introductionTime<1;

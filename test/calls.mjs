@@ -28,7 +28,7 @@ const {Ramble}=await import('../mobile/ramble.js');
   // Releasing the top controls in landscape cannot move the overlay.
   globalThis.innerWidth=844;globalThis.innerHeight=390;
   const cam={setViewOffset(){},clearViewOffset(){}};
-  Object.assign(house,{reducePeek:true,nookWalk:{},cardX:0,cardY:0,cardScale:1});
+  Object.assign(house,{reducePeek:true,nookWalk:{},cardX:0,cardY:0,cardScale:1,actor:{lastPose:{loaf:1}}});
   house.frameBook(cam,{});
   assert.ok(house.cardY<=-16&&house.cardScale<1);
   house.frameBook(cam,{floating:true});
