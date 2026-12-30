@@ -10,9 +10,8 @@ import { tracks } from './music.js';
 import { adoptionSheet } from './adoption.js';
 import { installPickers } from './picker.js';
 
-import {maker} from './maker.js';
+import {makerReady} from './maker.js';
 
-maker({welcome:true});
 installPickers();
 const core = window.QPetCore;
 const $ = (id) => document.getElementById(id);
@@ -224,6 +223,7 @@ function reveal(nextPet) {
   }
   canvas.style.opacity='';
   isReady=true;
+  makerReady();
   canvas.dataset.breed=id;
   canvas.dataset.wait=String(Math.round(performance.now()-selectedAt));
   canvas.dataset.first ||= canvas.dataset.wait;

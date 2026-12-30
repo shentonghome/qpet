@@ -1,5 +1,6 @@
 import * as T from '../renderer/three.js';
 import {smooth} from '../renderer/math.js';
+import {portraitLight} from '../renderer/daylight.js';
 
 // The same floor in house metres feeds the two ground materials and the
 // river. A reflected image has its own *last* camera, so on frames where
@@ -69,8 +70,8 @@ void main(){
   gl_FragColor=vec4(paint,1.);
 }`;
 
-export function mirrorCamera(cam,source,eye,plane){
-  const forward=new T.Vector3(0,0,-1).applyQuaternion(source.quaternion);
+export function mirrorCamera(cam,source,eye,plane,forward=new T.Vector3()){
+  forward.set(0,0,-1).applyQuaternion(source.quaternion);
   forward.y*=-1;
   cam.up.set(0,1,0).applyQuaternion(source.quaternion);cam.up.y*=-1;
   cam.position.set(eye.x,2*plane-eye.y,eye.z);
@@ -107,11 +108,14 @@ function petSurface(root,material){
     const g=o.geometry;
     if(!o.isMesh||g.userData.coat||!g.attributes.tint||!g.attributes.normal)return;
     const lattice=g.userData.lattice;
-    if(!lattice){
+    // The live corneas have no painted iris in their vertex tint. Their
+    // tiny procedural material already tracks gaze, pupils and blinking.
+    const eye=o.userData.cornea;
+    if(!lattice&&!eye){
       if(!g.boundingSphere)g.computeBoundingSphere();
       if(g.boundingSphere.radius<.27)return;
     }
-    const mesh=new T.Mesh(lattice?skin(g):g,material);
+    const mesh=new T.Mesh(lattice?skin(g):g,eye?o.material:material);
     mesh.matrixAutoUpdate=false;mesh.frustumCulled=false;
     rows.push({source:o,mesh,sampled:!!lattice});
   });
@@ -136,6 +140,8 @@ export class FloorMirror{
     this.scenery=mat(false);
     this.animal=mat(true);
     this.oldDirection=new T.Quaternion();
+    this.oldEye=new T.Vector3();
+    this.forward=new T.Vector3();
     this.last=-Infinity;
     this.bounds=new T.Box3();
     this.frustum=new T.Frustum();
@@ -212,11 +218,12 @@ export class FloorMirror{
     const plane=upper&&view.room.loft&&y>3.04?3:0;
     const range=view.wasSolid?Math.max(y,0):view.range;
     const economical=view.conserve;
-    const wanted=level||economical;
+    const tier=view.requestedQuality??level;
+    const wanted=tier||economical;
     const eligible=wanted&&!view.placing&&range<46&&this.visible(view,plane);
     const delta=view.t-this.previousTime;
     this.previousTime=view.t;
-    const goal=!eligible?0:economical?.85:1;
+    const goal=!eligible?0:1;
     if(!Number.isFinite(delta)||delta<0||delta>1)this.weight=goal;
     else this.weight+=Math.max(-delta*3.2,Math.min(delta*3.2,goal-this.weight));
     const factor=(1-smooth(19,46,range))*smooth(.018,.12,y-plane)*this.weight;
@@ -226,18 +233,23 @@ export class FloorMirror{
       return;
     }
     if(info.w<.001){this.last=-Infinity;return;}
-    const size=economical?160:level===3?512:level===2?384:256;
+    // Keep a single target as the camera moves. Lower pixel count under
+    // pressure before sacrificing temporal alignment of feet and reflections.
+    const size=view.hot?256:economical?[224,256,384,512][tier]:[0,352,544,832][tier];
     const width=Math.round(Math.min(1,source.aspect)*size);
     const height=Math.round(Math.min(1,1/source.aspect)*size);
     if(!width||!height){info.w=0;return;}
     const refit=!this.rt||this.rt.width!==width||this.rt.height!==height;
     const rebuilt=generation!==this.generation;
-    // Allow camera movement to request an early refresh. Re-project from
-    // the previous capture while walking to keep the regular pass light.
-    const hz=(economical?9:level===3?32:level===2?24:16)*(range>14?.54:1);
+    // Near moving subjects, use the exact same pose as the colour pass.
+    // Only distant views and lighter tiers reuse a capture across frames.
+    const near=range<=16;
+    const synchronous=near&&!view.hot&&(tier===3||tier===2&&!economical);
+    const hz=(view.hot?24:economical?30:tier===3?60:tier===2?45:30)*(range>24?.6:1);
     const age=view.t-this.last;
-    if(!refit&&!rebuilt&&this.ground.value===plane&&age>=0&&age<1/hz&&
-       Math.abs(source.quaternion.dot(this.oldDirection))>(economical?.996:.99935))return;
+    if(!refit&&!rebuilt&&!synchronous&&this.ground.value===plane&&age>=0&&age+.0005<1/hz&&
+       this.oldEye.distanceToSquared(view.eye)<.0009&&
+       Math.abs(source.quaternion.dot(this.oldDirection))>.999985)return;
     if(rebuilt)this.build(casters,generation);
     if(!this.rt){
       this.rt=new T.WebGLRenderTarget(width,height,{
@@ -246,19 +258,24 @@ export class FloorMirror{
     }else if(refit)this.rt.setSize(width,height);
     const cam=this.camera;
     this.ground.value=plane;
-    mirrorCamera(cam,source,view.eye,plane);
+    mirrorCamera(cam,source,view.eye,plane,this.forward);
     this.actors(view);
-    const old=renderer.getRenderTarget(),alpha=renderer.getClearAlpha();
+    const old=renderer.getRenderTarget(),alpha=renderer.getClearAlpha(),linear=portraitLight.value.w;
     renderer.getClearColor(this.clear);
     try{
+      portraitLight.value.w=1;
       renderer.setClearColor(0,0);
       renderer.setRenderTarget(this.rt);renderer.render(this.scene,cam);
       u.echoMap.value=this.rt.texture;
       u.echoView.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
-      info.set(Math.log2(size/159),1/size,plane,factor);
+      // A fixed 159-pixel mip previously blurred even the highest setting.
+      // Let glaze resolve close to its native size and keep wood softer.
+      info.set(tier===3?.56:tier===2?.74:.94,1/size,plane,factor);
       this.oldDirection.copy(source.quaternion);
+      this.oldEye.copy(view.eye);
       this.last=view.t;
     }finally{
+      portraitLight.value.w=linear;
       renderer.setRenderTarget(old);
       renderer.setClearColor(this.clear,alpha);
     }

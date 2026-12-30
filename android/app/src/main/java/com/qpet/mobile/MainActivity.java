@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,6 +14,7 @@ import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager.LayoutParams;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -22,6 +24,9 @@ import android.widget.TextView;
 /** The singleTask activity owns the room. Floating starts only from this visible activity. */
 public final class MainActivity extends Activity {
     private FrameLayout room;
+    // Physical pixels, in CSS shorthand order. A moving WebView uses these
+    // only while hosted in the activity, never in its tiny overlay window.
+    String controlsInsets = "[0,0,0,0]";
     private PetSession session;
     RoomDisplay display;
     private WeatherLocation weather;
@@ -36,25 +41,16 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         room = new FrameLayout(this);
         room.setBackgroundColor(Color.rgb(255, 251, 242));
-        setContentView(room);
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-            room.setOnApplyWindowInsetsListener((v, window) -> {
-                Insets safe = window.getInsets(WindowInsets.Type.systemBars() |
-                        WindowInsets.Type.displayCutout() | WindowInsets.Type.ime() |
-                        WindowInsets.Type.mandatorySystemGestures());
-                v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-                return WindowInsets.CONSUMED;
-            });
-        } else if (Build.VERSION.SDK_INT == 29) {
-            // Android 10 fits the bars and cutout itself. The home swipe
-            // still reserves a strip when immersive mode hides the bar.
-            room.setOnApplyWindowInsetsListener((v, window) -> {
-                Insets swipe = window.getMandatorySystemGestureInsets();
-                v.setPadding(swipe.left, swipe.top, swipe.right, swipe.bottom);
-                return window;
-            });
+        if (Build.VERSION.SDK_INT >= 28) {
+            LayoutParams layout = getWindow().getAttributes();
+            layout.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(layout);
         }
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        room.setOnApplyWindowInsetsListener(this::applyRoomInsets);
+        setContentView(room);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
@@ -66,6 +62,49 @@ public final class MainActivity extends Activity {
         weather = new WeatherLocation(this);
         awaitingPermission = saved != null && saved.getBoolean("awaitingPermission");
         fileRequest = saved == null ? 0 : saved.getInt("fileRequest");
+    }
+
+    @SuppressWarnings("deprecation")
+    private WindowInsets applyRoomInsets(View view, WindowInsets window) {
+        // The backdrop and the 3D stage must extend *under* the cutout and
+        // gesture strips. Only the on-screen keyboard shortens the WebView.
+        Rect safe = new Rect();
+        int keyboard;
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets bars = window.getInsets(WindowInsets.Type.systemBars() |
+                    WindowInsets.Type.displayCutout() | WindowInsets.Type.mandatorySystemGestures());
+            safe.set(bars.left,bars.top,bars.right,bars.bottom);
+            keyboard = window.getInsets(WindowInsets.Type.ime()).bottom;
+        } else {
+            safe.set(window.getSystemWindowInsetLeft(),window.getSystemWindowInsetTop(),
+                    window.getSystemWindowInsetRight(),window.getSystemWindowInsetBottom());
+            keyboard = safe.bottom > window.getStableInsetBottom() &&
+                    safe.bottom > 64 * getResources().getDisplayMetrics().density ? safe.bottom : 0;
+            if (Build.VERSION.SDK_INT >= 28 && window.getDisplayCutout()!=null) {
+                android.view.DisplayCutout cut = window.getDisplayCutout();
+                safe.left = Math.max(safe.left,cut.getSafeInsetLeft());
+                safe.top = Math.max(safe.top,cut.getSafeInsetTop());
+                safe.right = Math.max(safe.right,cut.getSafeInsetRight());
+                safe.bottom = Math.max(safe.bottom,cut.getSafeInsetBottom());
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                Insets swipe = window.getMandatorySystemGestureInsets();
+                safe.left = Math.max(safe.left,swipe.left);
+                safe.top = Math.max(safe.top,swipe.top);
+                safe.right = Math.max(safe.right,swipe.right);
+                safe.bottom = Math.max(safe.bottom,swipe.bottom);
+            }
+        }
+        view.setPadding(0,0,0,keyboard);
+        String next = "[" + safe.top + "," + safe.right + "," +
+                Math.max(0,safe.bottom-keyboard) + "," + safe.left + "]";
+        if (!next.equals(controlsInsets)) {
+            controlsInsets = next;
+            if (session!=null) session.refresh();
+        }
+        if (Build.VERSION.SDK_INT >= 30) return WindowInsets.CONSUMED;
+        if (Build.VERSION.SDK_INT >= 28) window = window.consumeDisplayCutout();
+        return window.consumeSystemWindowInsets();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -83,6 +122,8 @@ public final class MainActivity extends Activity {
             controller.hide(WindowInsets.Type.systemBars());
         } else {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
                     View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
         }
     }

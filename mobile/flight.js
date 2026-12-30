@@ -154,15 +154,19 @@ export class Glider {
       if(hit)return hit;
     }
   }
-  launch(center,heading){
-    for(const rise of [1.16,1.68,.83,2.19])for(const back of [.85,0,1.68])for(const offset of [0,.7,-.7,1.6,-1.6,Math.PI]){
-      const yaw=heading+offset,s=Math.sin(yaw),c=Math.cos(yaw);
-      const p={x:center.x-back*s,y:(center.y||0)+rise,z:center.z-back*c};
-      const ahead={x:p.x+s*.74,y:p.y,z:p.z+c*.74};
-      if(this.hit(p,yaw,-.062,0)||this.space.sweep(p,ahead,.165).block)continue;
-      this.reset(p,yaw);return;
+  launch(){
+    // The central path begins where the bridge meets the picket fence.
+    // Keep that ground position and heading even in a furnished garden.
+    // Check the wings, the first second of flight and the chase arm.
+    const door=H.doors.at(-1),p={x:0,y:1.52,z:H.bounds.f};
+    const yaw=Math.atan2(door.x-p.x,door.z-p.z);
+    for(const y of [1.52,2.12,2.84,3.86,5.4]){
+      p.y=y;
+      if(!this.hit(p,yaw,0,0)&&!this.space.sweep(p,{...p,z:p.z-3.1},.29).block&&
+        !this.space.sweep(p,{...p,z:p.z+1.73,y:y+.46},.09).block)break;
     }
-    this.reset({x:0,y:2.42,z:5.8},0);
+    this.reset(p,yaw);
+    this.pitch=0;
   }
   reset(p,yaw){
     this.p=p;this.yaw=yaw;this.pitch=-.062;this.speed=2.78;this.bank=0;

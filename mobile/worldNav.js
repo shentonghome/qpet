@@ -237,7 +237,7 @@ export class WorldNav{
   }
   ambient(){
     const h=this.h;
-    const browsing=!!(h.world.free||h.focus||this.turning);
+    const browsing=!!(h.world.free||h.world.exterior||h.focus||this.turning);
     if(this.browsing!==browsing){
       this.browsing=browsing;
       this.root.classList.toggle('free-camera',browsing);
@@ -246,7 +246,7 @@ export class WorldNav{
     if(h.redirectable&&h.visible&&!h.layout.moveIn&&!this.atlas.active&&!this.nap&&
       !h.retrieve?.active&&!h.photo?.active&&h.ui.ready()&&h.ui.free()&&
       !this.root.querySelector('button:focus-visible')){
-      this.asleep=true;this.hint.hidden=true;this.root.classList.add('quiet-controls');
+      this.asleep=true;this.hint.hidden=true;h.ui.hideToolFx?.();this.root.classList.add('quiet-controls');
     }else this.idleFrom=h.age;
   }
   showObserve(){this.wake();}
@@ -343,7 +343,9 @@ export class WorldNav{
     const h=this.h,w=h.world;
     const zoom=(this.atlas.prior?.view.zoom??(!h.focus&&!w.free?w.view.zoom:this.followZoom))||1;
     h.recenter();
-    w.view.zoom=Math.min(2.3,Math.max(.62,zoom));
+    // From a roof shot, the crosshair must bring the animal back into
+    // view. Preserve ordinary zoom levels for changing the followed pet.
+    w.view.zoom=zoom>1.73?1.5:Math.max(.62,zoom);
     const member=id&&h.company.peer(id);
     if(member&&!member.leaving){
       this.guest=id;

@@ -70,7 +70,7 @@
     sound: true, purr: true, purrVolume:46, voiceVolume:100, effectVolume:100, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: false,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
     systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
-    quality:'fine',worldQuality:'fine',floatingQuality:'fine', scenery: true, visitors: true, snap: true, voiceCaptions:false,
+    quality:'fine',worldQuality:'fine',floatingQuality:'fine',qualityPending:true, scenery: true, visitors: true, snap: true, voiceCaptions:false,
     remindStand: true, remindWater: true, remindCare: true, souvenirs:true
   });
 
@@ -108,6 +108,11 @@
         } else if(k!=='score' && k!=='remindCare' && typeof value === 'boolean') next[k] = value;
       }
     }
+    // A saved tier from before hardware selection may be a player's explicit
+    // preference. Only a fresh profile needs a first-run recommendation.
+    const tierIn=o=>[o?.quality,o?.worldQuality,o?.floatingQuality].some(t=>['auto','battery','fine','ultra'].includes(t));
+    if(current?.qualityPending===false||current?.qualityPending==null&&tierIn(current)||tierIn(patch))
+      next.qualityPending=false;
     if(patch?.followSystem==null&&Object.hasOwn(languages,patch?.language))next.followSystem=false;
     if(patch?.followSystem===true&&!Object.hasOwn(languages,patch?.language))next.language=systemLanguage();
     return next;

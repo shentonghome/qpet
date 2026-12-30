@@ -15,18 +15,18 @@
 }
 .toy-sling button{pointer-events:auto;touch-action:none;cursor:pointer}
 .toy-sling .sling-angle{
-  right:max(var(--edge,12px),env(safe-area-inset-right));bottom:max(calc(env(safe-area-inset-bottom) + 101px),15vh);
+  right:max(var(--edge,12px),var(--safe-right));bottom:max(calc(var(--safe-bottom) + 101px),15vh);
   flex-direction:column;gap:2px;padding:6px 9px 7px;cursor:ns-resize;border-radius:25px 25px 22px 16px;
 }
 .toy-sling .sling-angle b{font-variant-numeric:tabular-nums}
 .sling-angle svg{width:44px;height:36px;overflow:visible}
 .toy-sling .sling-cancel{
   border-style:dashed;background:#71462ede;color:#fff7df;min-height:44px;padding:4px 14px;
-  right:max(14px,env(safe-area-inset-right));bottom:var(--bottom,22px);box-shadow:none;
+  right:max(14px,var(--safe-right));bottom:var(--bottom,22px);box-shadow:none;
   max-width:min(38vw,172px);line-height:1.12;
 }
 .toy-sling.cancel-left .sling-cancel{
-  right:auto;left:max(14px,env(safe-area-inset-left));
+  right:auto;left:max(14px,var(--safe-left));
 }
 .toy-sling.discard .sling-cancel{background:#bd5040}
 .toy-sling .sling-power{

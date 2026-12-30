@@ -273,7 +273,9 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
   const amount=solidView||edit?0:1-smooth(.025,.47,outer);
   veil.begin(view,anchor,heads,amount,tracking);
   const level=view.deck===1;
-  const upper=!!(room.loft&&(level||solidView||view.exterior));
+  // The roof closes from the far eaves first. Its upper storey must be
+  // present before the first strip appears, even when zooming from 1F.
+  const upper=!!(room.loft&&(level||solidView||outer>.015));
   if(room.loft)room.loft.visible=upper;
   if(room.stairs)room.stairs.visible=true;
   const mark=(obj,r,floor,h,pad)=>{

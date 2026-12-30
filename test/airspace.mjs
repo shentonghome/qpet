@@ -49,7 +49,7 @@ for(const x of [-1.4,-.94,.94,1.4]){
   const {g,hits}=trial(p(x,1.13,2),96,[0,0]);
   assert.deepEqual(hits,['wall']);
   assert(!g.stopped&&g.p.z<1.5&&Math.abs(g.yaw)>3);
-  g.launch(p(0,0,.4),0);
+  g.launch();
   assert(!g.bumps&&!g.rebound&&!g.hit(g.p));
 }
 const orbit=new Glider(field);orbit.reset(p(6.1,.86,13.4),0);
@@ -100,7 +100,7 @@ let trials=0,bounces=0;
 for(const kind of ['cat','dog'])for(const fps of [10,15,24,30,60,90,120]){
   const layout=H.fresh(kind);
   const fly=new Glider(new Airspace(layout));
-  fly.launch({x:0,y:0,z:.4},0);
+  fly.launch();
   for(let i=0;i<fps*55;i++){
     const t=i/fps,q={...fly.p};
     const impact=fly.advance(1/fps,.89*Math.cos(t*.74),Math.sin(.93*t)-.09,{windSpeed:32,windDirection:130});
@@ -109,7 +109,7 @@ for(const kind of ['cat','dog'])for(const fps of [10,15,24,30,60,90,120]){
     assert.ok(!fly.hit(fly.p),'nose and tips clear at '+fps+' Hz');
     assert.ok(Number.isFinite(fly.yaw+fly.bank+fly.speed));
     if(impact)bounces++;
-    if(fly.stopped)fly.launch(p(0,0,6),t*.33);
+    if(fly.stopped)fly.launch();
     trials++;
   }
 }

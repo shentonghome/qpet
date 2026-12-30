@@ -22,10 +22,13 @@ import org.robolectric.shadows.ShadowSettings;
 @Config(sdk={26,35}, qualifiers="sw390dp-w390dp-h825dp")
 public final class OverlayFrameTest {
     @Test @Config(sdk=35)
-    public void rotationReplacesPhysicalCutoutAndGestureInsetsWithoutAccumulatingPadding(){
+    public void rotationOnlyInsetsControlsAndTheKeyboardStillResizesTheGame() throws Exception {
         try (var owner = Robolectric.buildActivity(MainActivity.class).setup()) {
             android.view.ViewGroup content = owner.get().findViewById(android.R.id.content);
             android.view.View room = content.getChildAt(0);
+            PetSession.Host host = PetSession.get(owner.get()).new Host();
+            assertEquals(LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+                    owner.get().getWindow().getAttributes().layoutInDisplayCutoutMode);
             for(int[] sample:new int[][]{{45,0,0,22,0},{0,0,53,26,181},{0,44,0,23,0},{0,0,0,0,0}}) {
                 var window = new android.view.WindowInsets.Builder()
                         .setInsets(android.view.WindowInsets.Type.displayCutout(),
@@ -35,10 +38,34 @@ public final class OverlayFrameTest {
                         .setInsets(android.view.WindowInsets.Type.ime(),
                                 android.graphics.Insets.of(0,0,0,sample[4])).build();
                 room.dispatchApplyWindowInsets(window);
-                assertEquals(sample[0],room.getPaddingLeft());
-                assertEquals(sample[1],room.getPaddingTop());
-                assertEquals(sample[2],room.getPaddingRight());
-                assertEquals(Math.max(sample[3],sample[4]),room.getPaddingBottom());
+                assertEquals(0,room.getPaddingLeft());
+                assertEquals(0,room.getPaddingTop());
+                assertEquals(0,room.getPaddingRight());
+                assertEquals(sample[4],room.getPaddingBottom());
+                var safe = new JSONObject(host.environment()).getJSONArray("controlsInsets");
+                assertEquals(sample[1],safe.getInt(0));
+                assertEquals(sample[2],safe.getInt(1));
+                assertEquals(Math.max(0,sample[3]-sample[4]),safe.getInt(2));
+                assertEquals(sample[0],safe.getInt(3));
+            }
+        }
+    }
+
+    @Test @Config(sdk=29) @SuppressWarnings("deprecation")
+    public void olderGestureNavigationKeepsFullBleedAndReservesHomeSwipeForButtons() {
+        try (var owner = Robolectric.buildActivity(MainActivity.class).setup()) {
+            android.view.ViewGroup content = owner.get().findViewById(android.R.id.content);
+            android.view.View room = content.getChildAt(0);
+            assertEquals(LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+                    owner.get().getWindow().getAttributes().layoutInDisplayCutoutMode);
+            for (int bottom:new int[]{32,420,0}) {
+                var window = new android.view.WindowInsets.Builder()
+                        .setSystemWindowInsets(android.graphics.Insets.of(0,0,0,bottom))
+                        .setStableInsets(android.graphics.Insets.of(0,0,0,32))
+                        .setMandatorySystemGestureInsets(android.graphics.Insets.of(0,0,0,40)).build();
+                room.dispatchApplyWindowInsets(window);
+                assertEquals(bottom==420?420:0,room.getPaddingBottom());
+                assertEquals(bottom==420?"[0,0,0,0]":"[0,0,40,0]",owner.get().controlsInsets);
             }
         }
     }

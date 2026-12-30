@@ -499,6 +499,7 @@ final class PetSession {
         RoomDisplay display = overlay==null && activity!=null ? activity.display : null;
         boolean consent = CompanionSignals.enabled(app), connected = CompanionSignals.running();
         String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
+                + ",\"controlsInsets\":" + (overlay==null && activity!=null ? activity.controlsInsets : "[0,0,0,0]")
                 + ",\"refreshRate\":" + (display==null?60:display.refreshRate)
                 + ",\"thermal\":" + (display==null?0:display.thermal)
                 + ",\"locales\":" + JSONObject.quote(owner.getResources().getConfiguration().getLocales().toLanguageTags())

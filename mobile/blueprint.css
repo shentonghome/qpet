@@ -69,8 +69,8 @@ html.qpet-level-turn::view-transition-new(root){animation-duration:185ms;animati
 .touch.index #room :is(#floorCycle,#houseScope,#buildCheck,#buildTools,#placement,.plan-stains)[hidden]{display:none!important}
 #room #moveIn #houseScope{border-radius:14px;background:#f7e7c8;margin:7px auto 12px;padding:8px 10px;color:#704631}
 #room #studio #draftSafe{
-  position:absolute;pointer-events:none;top:max(10px,env(safe-area-inset-top));
-  left:max(13px,env(safe-area-inset-left));right:max(13px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))
+  position:absolute;pointer-events:none;top:max(10px,var(--safe-top));
+  left:max(13px,var(--safe-left));right:max(13px,var(--safe-right));bottom:max(18px,var(--safe-bottom))
 }
 #room .floor-tabs{
   display:flex;width:max-content;padding:4px;gap:3px;align-items:center;

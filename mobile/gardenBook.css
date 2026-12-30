@@ -84,7 +84,7 @@
   touch-action:pan-y;overscroll-behavior:contain;scrollbar-color:#d6a171 transparent;
 }
 #gardenBook .gb-note{
-  padding:9px var(--gb-gutter) max(env(safe-area-inset-bottom),14px);
+  padding:9px var(--gb-gutter) max(var(--safe-bottom),14px);
   text-align:center;flex:none;font-size:12px;font-weight:600;line-height:1.45;
   border-top:1px dashed #cf9863;background:#f4d8a957;color:#805235;overflow-wrap:anywhere;
 }
@@ -237,7 +237,7 @@
   #gardenBook .gb-ingredient b{font-size:11px}
 }
 @media(min-width:650px) and (min-height:540px){
-  #gardenBook{bottom:max(18px,env(safe-area-inset-bottom));border-radius:32px;border-bottom:1px solid #bc845a}
+  #gardenBook{bottom:max(18px,var(--safe-bottom));border-radius:32px;border-bottom:1px solid #bc845a}
   #gardenBook .gb-page{padding-block:19px}
   #gardenBook .gb-note{padding:13px 18px;font-size:13px}
 }
@@ -245,9 +245,9 @@
 @media(min-aspect-ratio:59/50){
   #gardenBook{
     --gb-gutter:14px;--gb-gap:7px;--gb-icon:clamp(47px,7vw,64px);
-    inset:0 max(8px,env(safe-area-inset-right)) 0 auto;margin:auto 0;
+    inset:0 max(8px,var(--safe-right)) 0 auto;margin:auto 0;
     width:clamp(308px,46vw,450px);
-    max-width:calc(100% - 16px);max-height:calc(100% - max(16px,env(safe-area-inset-top)) - env(safe-area-inset-bottom));
+    max-width:calc(100% - 16px);max-height:calc(100% - max(16px,var(--safe-top)) - var(--safe-bottom));
     border-radius:26px;border-bottom:1px solid #c18d65;
   }
   #gardenBook .gb-note{padding:9px 10px}
@@ -259,7 +259,7 @@
 @media(max-height:625px) and (max-aspect-ratio:59/50){
   #gardenBook{--gb-icon:42px;--gb-gap:6px}
   #gardenBook .gb-page{padding-block:10px}
-  #gardenBook .gb-note{padding-block:7px max(env(safe-area-inset-bottom),9px)}
+  #gardenBook .gb-note{padding-block:7px max(var(--safe-bottom),9px)}
   #gardenBook .gb-subtitle{margin:10px 0 6px}
   #gardenBook .gb-crop{margin-top:10px}
   #room #gardenBook .gb-seed{padding-block:4px}

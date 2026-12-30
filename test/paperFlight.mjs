@@ -21,6 +21,41 @@ const clearRoom=H.fresh();clearRoom.items=[];
 const openSpace=new Airspace(clearRoom);
 const vector=()=>new T.Vector3();
 const point=(a,i)=>vector().fromBufferAttribute(a,i);
+// The flight starts over the bridge end of the path, regardless of
+// which pet, floor, chair or heading the user is currently watching.
+for(const kind of ['cat','dog'])for(const blocked of [false,true]){
+  const layout=H.fresh(kind),trees=blocked?[{x:0,z:H.bounds.f-.4,h:1.9,w:1.5,d:.87}]:[];
+  const space=new Airspace(layout,trees),glider=new Glider(space),plane=fold();
+  const h={world:{scale:1},walk:{at:{x:6,y:3.58,z:-3,deck:1},heading:1.38},ui:{foley(){}}};
+  const l=Object.assign(Object.create(Lenses.prototype),{h,mode:'plane',space,glider,plane,
+    eye:vector(),aim:vector(),bearing:vector(),action:{},resetInput(){}});
+  const initial=structuredClone(h.walk);
+  l.launch();
+  const first={...glider.p};
+  assert.equal(first.z,H.bounds.f);
+  assert.equal(first.x,0);
+  assert.equal(first.y>2,blocked,'clear a tall item without changing the ground position');
+  assert(!glider.hit(first));
+  assert.equal(l.origin.y,0);
+  assert.equal(l.origin.deck,0);
+  assert.deepEqual(h.walk,initial);
+  for(const aspect of [.46,1.5,2.17]){
+    const cam=new T.PerspectiveCamera(26,aspect),eye=vector();
+    glider.stopped=true;glider.bumps=4;glider.age=7;glider.pitch=.4;glider.bank=1;glider.turn=1;
+    h.walk.at={x:-3,y:0,z:8};h.walk.heading=-2.49;
+    l.assist();
+    assert.equal(glider.age+glider.bumps+glider.pitch+glider.bank+glider.turn,0);
+    assert(!glider.stopped&&glider.p.z===first.z&&Math.cos(glider.yaw)<-.999);
+    const aim=l.compose(cam,eye,vector(),1/60);
+    cam.position.copy(eye);cam.lookAt(aim);cam.updateMatrixWorld();
+    assert(!space.hit(eye,.067)&&eye.z>first.z&&eye.y>first.y);
+    const entrance=new T.Vector3(0,1.2,3.6).project(cam);
+    assert(Math.abs(entrance.x)<.01&&Math.abs(entrance.y)<.45&&entrance.z<1);
+    for(let frame=0;frame<60;frame++)assert(!glider.advance(1/60,0,0));
+    assert(glider.p.z<first.z-2.45);
+  }
+  plane.geometry.dispose();plane.material.dispose();
+}
 let peakCamError=0,tipError=0;
 for(const aspect of [.46,2]){
   let reference;

@@ -60,17 +60,63 @@ export function estateDistance(aspect,fov,yaw,pitch,roof){
   return result;
 }
 
-// Frame the eaves, porch and first garden beds, not the distant river.
-// Apply a fit in camera space after rotation so both long sides stay visible.
+// Frame the eaves, chimney and veranda. Using the box of the entire
+// estate here sent the camera well beyond the river before the roof closed.
+const houseY=loft=>3.25+loft*.52,houseZ=-.74;
+const roofStart=1.615,roofEnd=1.91;
+const facadePitch=.389;
+// Animate all the way to either side of the reveal. Leaving two fingers
+// still midway through a pinch must not leave a half-built roof on screen.
+const closedRoof=(zoom,threshold,previous)=>Number(zoom>threshold-(previous>.5?.032:0));
+const facadeBounds=[
+  [8.75,-7.9,4.35,-.34],[5.52,4.35,5.6,-.22], // plinth, veranda
+  [9.02,-8.37,4.4,3.18],[9.02,-2.31,-1.69,5.52], // eaves, ridge
+  [3.34,-8.43,5.54,6.42],[1.77,-6.51,-5.47,6.72], // ears, chimney
+  [6.96,-.15,3.12,5.6] // dormers
+];
 export function houseDistance(aspect,fov,yaw,pitch,loft=0){
   const s=Math.sin(yaw),c=Math.cos(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
   const half=Math.tan(fov*Math.PI/360);
   let far=0;
-  for(const x of [-9.56,9.56])for(const z of [-9.7,10.85])for(const y of [-2.8,4.73+loft]){
-    const d=x*s+z*c;
-    far=Math.max(far,d*cp+y*sp+Math.max(Math.abs(x*c-z*s)/(aspect*.947),Math.abs(y*cp-d*sp)/.775)/half);
+  for(const [radius,back,front,h] of facadeBounds){
+    const y=h+(h>0?loft:0)-houseY(loft);
+    for(let i=0;i<4;i++){
+      const x=i&1?radius:-radius,z=(i&2?back:front)-houseZ;
+      const d=x*s+z*c,up=y*cp-d*sp;
+      far=Math.max(far,d*cp+y*sp+Math.max(Math.abs(x*c-z*s)/(aspect*.902),Math.abs(up)/.735)/half);
+    }
   }
   return far;
+}
+
+// Interpolate from the current pivot to the building on a deliberate
+// pull-back. The pin itself survives so pinching back in retraces the shot.
+// Reserve the final bit of travel for more of the garden.
+function facade(camera,view,loft,target,yaw,pitch,distance,k,zoom,start=0){
+  const end=clamp(facadePitch+(view.orbitPitch||0),.18,1.29);
+  const fit=houseDistance(camera.aspect,camera.fov,yaw,end,loft);
+  target.x*=1-k;target.y=lerp(target.y,houseY(loft),k);target.z=lerp(target.z,houseZ,k);
+  const base=Math.min(distance,Math.max(start,fit));
+  return {pitch:lerp(pitch,end,k),distance:lerp(base,fit,k)*(1+.16*smooth(roofEnd,2.3,zoom))};
+}
+
+// Both gesture release and drawing must use exactly the same camera.
+// A pan committed on a wide frame takes ownership of its own pivot.
+function freeShot(camera,view,f,target,loft){
+  const zoom=clamp(view.zoom||1,.62,2.3);
+  const yaw=f.yaw+(view.orbitYaw||0);
+  let pitch=clamp(f.pitch+(view.orbitPitch||0)+.36*(zoom-f.zoom),f.rooftop?-.083:.12,1.33);
+  const range=z=>clamp(f.distance*Math.pow(f.wide/f.near,
+    (Math.min(1.99,z)-Math.min(1.99,f.zoom))/1.37),1.25,f.wide*1.15);
+  let distance=range(zoom);
+  target.copy(f.pivot);
+  if(f.distance>13&&!f.locked)target.y=lerp(.317,f.pivot.y,smooth(6,Math.min(29,f.distance),distance));
+  const start=Math.max(f.zoom,roofStart);
+  if(zoom>start&&start<roofEnd){
+    const k=smooth(start,roofEnd,zoom);
+    ({pitch,distance}=facade(camera,view,loft,target,yaw,pitch,distance,k,zoom,range(start)));
+  }
+  return {yaw,pitch,distance};
 }
 
 function environment(view,settings,day,dt){
@@ -322,7 +368,7 @@ export class HomeView {
     // Translate a room preset into the continuous zoom scale. Otherwise
     // a pinch from the cutaway starts at the following camera's distance.
     const zoom=.62+1.37*clamp(Math.log(this.range/near)/Math.log(wide/near));
-    view.zoom=outer>.001?1.99+outer*.31:zoom;
+    view.zoom=outer>.5?roofEnd:Math.min(roofStart,zoom);
     this.fixed={
       deck:this.deck||0,
       pivot:this.aim.clone(),distance:this.range,zoom:view.zoom,wide,
@@ -345,7 +391,7 @@ export class HomeView {
     this.offset.set(0,0,0);
     this.floorChoice=this.deck=f.deck=deck;
     f.subject=null;f.locked=true;
-    const automatic=!free||f.rooftop||!B.validPoint(at);
+    const automatic=!free||f.rooftop||this.view.zoom>roofStart||!B.validPoint(at);
     if(automatic){
       const stairs=this.layout.plan.stairs;
       at.set(clamp(stairs.x*.32,-2.6,2.6),B.height*deck+.45,clamp(stairs.z*.35-1.08,-4.45,-1.7));
@@ -355,7 +401,6 @@ export class HomeView {
       this.frameFloor();
     }else{
       at.y=deck*B.height+.45;
-      this.view.zoom=Math.min(this.view.zoom,1.91);
     }
     return true;
   }
@@ -367,7 +412,7 @@ export class HomeView {
     f.distance=Math.max(width/aspect,10.8)/(2*half);
     f.near=Math.max(1.65,1.16/aspect);
     f.wide=estateDistance(aspect,fov,f.yaw,f.pitch,0);
-    f.zoom=this.view.zoom=.62+1.37*clamp(Math.log(f.distance/f.near)/Math.log(f.wide/f.near));
+    f.zoom=this.view.zoom=Math.min(roofStart,.62+1.37*clamp(Math.log(f.distance/f.near)/Math.log(f.wide/f.near)));
     f.floorAspect=aspect;
   }
   // Two repeatable photographs, independent of the actor and of the
@@ -405,12 +450,10 @@ export class HomeView {
   lockPivot(){
     if(!this.free||!this.camera||!this.group.visible)return false;
     const f=this.fixed,zoom=this.view.zoom||1;
-    const yaw=f.yaw+(this.view.orbitYaw||0);
-    const pitch=clamp(f.pitch+(this.view.orbitPitch||0)+.36*(zoom-f.zoom),.12,1.33);
+    const aim=V();
+    const {yaw,pitch,distance}=freeShot(this.camera,this.view,f,aim,this.room?.loft?3:0);
     const dir=V(-Math.cos(pitch)*Math.sin(yaw),-Math.sin(pitch),-Math.cos(pitch)*Math.cos(yaw));
-    const distance=clamp(f.distance*Math.pow(f.wide/f.near,
-      (Math.min(1.99,zoom)-Math.min(1.99,f.zoom))/1.37),1.25,f.wide*1.15);
-    const aim=f.pivot.clone().add(this.offset),origin=aim.clone().addScaledVector(dir,-distance);
+    const origin=aim.add(this.offset).addScaledVector(dir,-distance);
     const groundY=(this.deck||0)*3;
     const floorD=(groundY-origin.y)/dir.y;
     const floor=origin.clone().addScaledVector(dir,floorD);
@@ -533,7 +576,11 @@ export class HomeView {
     u.time.value=t;u.sun.value=day.sun;
     u.season.value={spring:0,summer:1,autumn:2,winter:3}[sky?.season]??0;
     this.conserve=!!settings.conserve&&settings.quality!=='battery';
-    u.quality.value=settings.quality==='battery'||this.conserve?0:settings.quality==='ultra'?3:settings.quality==='fine'?2:1;
+    this.requestedQuality=settings.quality==='battery'?0:settings.quality==='ultra'?3:settings.quality==='fine'?2:1;
+    this.hot=(settings.config?.thermal||0)>=3;
+    // A transient miss on a 90 Hz screen must not disable every light,
+    // reflection and fine detail as if the player had selected battery mode.
+    u.quality.value=this.conserve?Math.max(0,this.requestedQuality-(this.hot?2:1)):this.requestedQuality;
     this.placing=!!edit;
     this.editing=!!(edit||focus);
     environment(this,settings,day,dt);
@@ -630,9 +677,9 @@ export class HomeView {
       distance=Math.max(18/ratio,16)/(2*half);azimuth=.39;elevation=.53;
       unfold=1;this.aperture=.55;
     }else if(focus===true&&!edit&&!settings.angling&&!settings.tend&&!care&&!settings.fetch&&!settings.aimThrow){
-      azimuth=(view.orbitYaw||0)-.198;elevation=clamp(.512+(view.orbitPitch||0),.221,1.28);
+      azimuth=(view.orbitYaw||0)-.175;elevation=clamp(facadePitch+(view.orbitPitch||0),.221,1.28);
       const loft=this.room.loft?3:0;
-      target.set(0,1.84+.21*loft,1.12);
+      target.set(0,houseY(loft),houseZ);
       distance=houseDistance(ratio,camera.fov,azimuth,elevation,loft)*clamp(view.zoom||1,.71,1.35);
       unfold=panorama=1;this.aperture=0;
     }else if(settings.aimThrow){
@@ -683,15 +730,10 @@ export class HomeView {
         else if(pin.floorAspect!==ratio)this.frameFloor();
       }
       const zoom=clamp(view.zoom||1,.62,2.3);
-      target.copy(pin.pivot).add(this.offset);
-      azimuth=pin.yaw+(view.orbitYaw||0);
-      const diff=zoom-pin.zoom;
-      const mult=Math.pow(pin.wide/pin.near,(Math.min(1.99,zoom)-Math.min(1.99,pin.zoom))/1.37);
-      distance=clamp(pin.distance*mult,1.25,pin.wide*1.15);
+      ({yaw:azimuth,pitch:elevation,distance}=freeShot(camera,view,pin,target,this.room.loft?3:0));
+      target.add(this.offset);
       panorama=smooth(13,Math.max(32,pin.wide*.68),distance);
-      unfold=clamp((zoom-1.99)/.31);
-      if(pin.distance>13&&!pin.locked)target.y=lerp(.317,pin.pivot.y,smooth(6,Math.min(29,pin.distance),distance));
-      elevation=clamp(pin.pitch+(view.orbitPitch||0)+.36*diff,pin.rooftop?-.083:.12,1.33);
+      unfold=closedRoof(zoom,1.765,u.unfold.value);
       this.editing=panorama>.25;
       this.aperture=pin.rooftop?0:.72*(1.-panorama);
     }else if(followGuest&&!playing&&!settings.fetch){
@@ -797,23 +839,24 @@ export class HomeView {
           distance*=1.+.056*Math.cos(arc*.84)+.52*widen;
         }
       }
-      // Zooming out while following keeps the selected animal as pivot.
-      // Only free / room views can pull through the roof.
+    }
+    // Small pinches always track the chosen animal. Pulling to the wide
+    // end reveals the house, without changing the underlying follow state.
+    // Keep game, album, flight and furniture lenses independent.
+    if(!settings.lapse&&!settings.aimThrow&&!settings.angling&&!settings.tend&&!care&&!edit&&
+       !this.free&&focus!==true&&!playing&&!settings.fetch&&!settings.lenses){
       const zoom=view.zoom||1;
-      panorama=focus?smooth(1.23,1.82,zoom):0;
-      unfold=focus?smooth(1.79,2.035,zoom):0;
-      if(!focus&&zoom>1.18&&!settings.fetch){
-        const widening=smooth(1.18,2.3,zoom);
+      if(!focus&&zoom>1.18){
+        const widening=smooth(1.18,1.84,zoom);
         distance*=1+widening*1.62;
         elevation=lerp(elevation,clamp(.78+(view.orbitPitch||0),.3,1.33),widening);
       }
+      panorama=smooth(focus?1.26:1.73,focus?roofEnd:2.12,zoom);
       if(panorama>0){
-        const yaw=(view.orbitYaw||0)-.273;
-        const pitch=clamp(1.014-.431*unfold+(view.orbitPitch||0),.287,1.33);
-        const wide=estateDistance(ratio,camera.fov,yaw,pitch,unfold);
-        distance=lerp(distance,wide,panorama);
-        azimuth+=wrap(yaw-azimuth)*panorama;elevation=lerp(elevation,pitch,panorama);
-        target.lerp(V(0,1.28+unfold*.47,8.4),panorama);
+        unfold=closedRoof(zoom,focus?1.71:1.987,u.unfold.value);
+        const yaw=(view.orbitYaw||0)-.175;
+        azimuth+=wrap(yaw-azimuth)*panorama;
+        ({pitch:elevation,distance}=facade(camera,view,this.room.loft?3:0,target,azimuth,elevation,distance,panorama,zoom));
         this.aperture*=1.-panorama;
         this.editing=panorama>.12||this.editing;
       }

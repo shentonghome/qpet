@@ -280,9 +280,10 @@ export class Lenses{
   launch(){
     this.finishCatch();
     this.wake?.clear();this.resetInput();
-    const w=this.h.walk;
-    this.origin={...w.at};
-    this.glider.launch(w.at,w.heading);
+    this.glider.launch();
+    // A nearby dog can bring the paper back to the path, not to the
+    // position or floor where it happened to be when the flight began.
+    this.origin={x:this.glider.p.x,y:0,z:this.glider.p.z-.52,deck:0};
     this.fresh=true;this.capture=null;
     this.press=0;this.contactY=0;
     this.action.hidden=false;this.action.textContent='再飞一次';

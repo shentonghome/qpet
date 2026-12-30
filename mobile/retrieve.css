@@ -17,7 +17,7 @@
 #fetchGame button:focus-visible{outline:3px solid #c6613e;outline-offset:4px}
 #fetchGame .fetch-banner {
   position:absolute;display:flex;align-items:center;gap:8px;max-width:calc(100% - 28px);
-  top:max(18px,var(--brow,0px),calc(env(safe-area-inset-top) + 10px));left:50%;transform:translateX(-50%);
+  top:max(18px,var(--brow,0px),calc(var(--safe-top) + 10px));left:50%;transform:translateX(-50%);
 }
 #fetchGame .fetch-score {
   min-height:46px;padding:3px 17px;border-radius:26px;background:var(--vanilla);
@@ -30,7 +30,7 @@
 #fetchGame .fetch-close {font-size:24px}
 #fetchGame .fetch-footer{
   position:absolute;display:flex;max-width:calc(100% - 32px);min-height:49px;align-items:center;
-  left:50%;bottom:max(20px,calc(env(safe-area-inset-bottom) + 14px));transform:translateX(-50%);
+  left:50%;bottom:max(20px,calc(var(--safe-bottom) + 14px));transform:translateX(-50%);
   width:max-content;gap:8px;padding:5px 6px 5px 17px;border-radius:30px;
   background:#fff8e9f2;box-shadow:0 3px 0 #ac74428f,0 4px 15px #6436222b;
 }
@@ -53,7 +53,7 @@
 }
 #fetchGame .fetch-grip:active{cursor:grabbing;border-style:solid}
 @media(max-height:480px){
-  #fetchGame .fetch-banner{top:max(var(--brow,0px),9px);left:max(9px,env(safe-area-inset-left));transform:none}
+  #fetchGame .fetch-banner{top:max(var(--brow,0px),9px);left:max(9px,var(--safe-left));transform:none}
   #fetchGame .fetch-footer{bottom:9px}
 }
 @media(prefers-reduced-motion:no-preference){

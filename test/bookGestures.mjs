@@ -6,6 +6,10 @@ import {swipePages} from '../renderer/swipe.js';
 // deliberate swipe into a flick, or a multi-finger gesture into a page turn.
 globalThis.window=new EventTarget();
 globalThis.document=new EventTarget();
+// The compatibility-click guard uses the monotonic clock, independently
+// of pointer timestamps. Keep it deterministic on a busy build machine.
+let elapsed=0;
+globalThis.performance={now:()=>elapsed};
 let modal=false,control=false;
 document.querySelector=()=>modal;
 const panel=Object.assign(new EventTarget(),{
@@ -31,6 +35,7 @@ function drag(dx,dy,duration=450,extra={}){
 
 drag(-130,2);
 assert.deepEqual(visited,[1]);
+elapsed+=100;
 assert.equal(fire('click'),false,'ignore the compatibility click after a swipe');
 assert.equal(fire('click',0,0,0,{detail:0}),true,'keyboard activation still works');
 drag(1,1);
@@ -42,6 +47,8 @@ fire('pointercancel');
 assert.equal(fire('touchmove'),true,'native scrolling resumes when the gesture ends');
 drag(39,3,160);
 assert.deepEqual(visited,[1,-1]);
+elapsed+=500;
+assert.equal(fire('click'),true,'an expired swipe cannot suppress later input');
 drag(-39,0,600);
 drag(-160,175);
 drag(-160,0,180,{pointerType:'mouse'});

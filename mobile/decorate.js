@@ -229,16 +229,9 @@ export class Decorate{
     this.$('#findPet')?.setAttribute('aria-pressed',String(!this.home.focus&&!this.world.free));
   }
   get zone(){return H.rooms[this.areaId];}
-  update(at,llm){
+  update(_at,llm){
     this.plans.update();
     if(this.tray&&!this.plans.chooser.open&&Date.now()>=this.nextClock)this.calendar();
-    const place=roomFor(at);
-    const viewing=this.world.free&&this.world.aim?roomFor(this.world.aim):this.home.focus?.name?this.home.focus:place;
-    const plan=this.home.layout.plan;
-    if(place!==this.room||viewing!==this.viewing||plan!==this.shownPlan||this.world.deck!==this.shownDeck){
-      this.shownPlan=plan;this.shownDeck=this.world.deck;
-      this.room=place;this.viewing=viewing;
-    }
     const connected=!!(llm?.ready&&llm.connectedUntil>Date.now()&&!llm.lastError);
     if(this.lastLink!==connected){
       this.lastLink=connected;
@@ -263,7 +256,7 @@ export class Decorate{
     if(!this.home.calls.pending?.blocked)this.home.calls.cancel();
     this.tray=true;
     this.calendar();
-    this.inspect(this.viewing||this.room||roomFor(this.home.walk.at));
+    this.inspect();
     $('#placeSheet').hidden=false;
   }
   calendar(){
@@ -281,13 +274,17 @@ export class Decorate{
     const condition=sky.snowRate>0?'降雪':sky.rainRate>0?'降雨':sky.cloud>=72?'阴天':sky.cloud>33?'多云':'晴天';
     weather.textContent=tr(sky.realWeather?'当地天气':'小屋天气')+' · '+tr(condition);
   }
-  inspect(zone){
+  inspect(){
     const $=this.$,layout=this.home.layout;
+    // A quick reopen can precede the next render. Read the selected
+    // destination now, keeping the pin on the animal's actual location.
+    const room=roomFor(this.home.walk.at);
+    const zone=this.world.free&&this.world.aim?roomFor(this.world.aim):this.home.focus?.name?this.home.focus:room;
     const list=$('#zoneTiles');
     list.innerHTML=H.rooms.map((r,i)=>{
       const type=['hearth','bed','fridge','desk','aquarium','flower'][i];
       return '<button type="button" data-zone="'+i+'" aria-pressed="'+(zone===r)+'">'+tile(type)+'<span>'+zoneName(r,layout.plan,this.world.deck)+
-        '</span>'+(r===this.room?charm('pin'):'')+'</button>';
+        '</span>'+(r===room?charm('pin'):'')+'</button>';
     }).join('');
     for(const b of list.children)b.onclick=()=>this.look(H.rooms[+b.dataset.zone]);
   }

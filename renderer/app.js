@@ -1,4 +1,5 @@
-import {maker} from './maker.js';
+import {maker,makerReady} from './maker.js';
+import {firstQuality} from './deviceQuality.js';
 import { Nook } from './nook.js';
 import {giftNotice} from './keepsakeAlbum.js';
 import { bubblePages } from './petSpeech.js';
@@ -471,6 +472,13 @@ function initThree() {
     powerPreference: config?.capabilities?.touch?'default':'high-performance'
   });
   renderer.setClearColor(0x000000, 0);
+  if(prefs.qualityPending){
+    const choice=firstQuality(renderer,!!config?.capabilities?.touch);
+    prefs=config.experience=platform.preferences(prefs,choice);
+    // Only send the resolved tiers to the host. Save after initThree has
+    // finished because the mobile host broadcasts config events inline.
+    queueMicrotask(()=>qpet.saveConfig({experience:choice}).catch(()=>{}));
+  }
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
   else renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -826,6 +834,7 @@ function loop(timestamp = 0) {
   if(yarn?.photo?.job)yarn.photo.afterDraw(renderer.domElement);
   if (pet && firstFrame) {
     firstFrame = false;
+    makerReady();
     qpet.firstFrame?.();
   }
   if (pet&&!floating&&!yarn?.visible) screenShadow.draw(animator.lastPose,camera);
@@ -1422,7 +1431,7 @@ function updateToolUi() {
   }
 }
 function showToolAt(x, y) {
-  if(dragFacing.active||animator?.carried>.04)return hideToolFx();
+  if(dragFacing.active||animator?.carried>.04||yarn?.navigator?.asleep)return hideToolFx();
   const wrap = $('#toolWrap'),
     vis = $('#toolVisual');
   if (!wrap || !vis) return;
@@ -2551,7 +2560,7 @@ async function boot() {
         renderer.renderLists.dispose();
         if(config?.floating||config?.docked||config?.paused)lens.free();
       },
-      menu:mobileMenu,chat:openChat,hud:showHud,hideHud,interact:requestInteraction,toast:showToast,scene,
+      menu:mobileMenu,chat:openChat,hud:showHud,hideHud,hideToolFx,interact:requestInteraction,toast:showToast,scene,
       view:homeView,carryMotion,guide,floatContact,floatTap,
       present:()=>presenceCtx.surprisesReady!==false&&!presenceCtx.away&&!document.hidden&&!config.paused&&!config.docked,
       snapshot:()=>({state,config,weather:worldSky(),llm:llmStatus,keeper,simple:budget.simple,actor:animator,camera}),

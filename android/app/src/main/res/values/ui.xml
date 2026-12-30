@@ -25,8 +25,8 @@
         <item name="android:colorAccent">#226552</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowBackground">#FFFBF2</item>
-        <item name="android:statusBarColor">#FFFBF2</item>
-        <item name="android:navigationBarColor">#205949</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <string name="update_channel">下载更新</string>
     <string name="update_ready">更新已验证，轻点查看</string>

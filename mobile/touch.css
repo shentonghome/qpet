@@ -1,6 +1,39 @@
 @import url('./scrapbook.css');
+/* The Android bridge writes the cutout and gesture bounds on the document
+   root (and the book iframe). Other hosts use the browser's safe area.
+   Never inset #stage, the sheet's view or any full-screen backdrop. */
+:root {
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+}
+body.touch.welcome {
+  padding:var(--safe-top) max(10px,var(--safe-right)) max(14px,var(--safe-bottom)) max(10px,var(--safe-left));
+}
+@media(max-width:610px) and (orientation:portrait) {
+  /* Let the photo absorb top/bottom insets instead of pushing the adoption
+     button off the bottom. With the keyboard up the page can still scroll. */
+  body.touch.welcome {height:100dvh}
+  body.touch.welcome #stageBox {height:auto;min-height:172px;flex:1 1 172px}
+  body.touch.welcome #profile {flex:none}
+}
+@media(min-width:490px) and (max-height:345px) and (orientation:landscape) {
+  body.touch.welcome main {min-height:200px}
+}
+body.touch.settings {padding-inline:var(--safe-left) var(--safe-right)}
+body.touch.settings .wrap header {padding-top:max(5px,var(--safe-top))}
+body.touch.settings .wrap footer {padding-bottom:max(12px,var(--safe-bottom))}
+@media(max-height:520px){
+  body.touch.settings .wrap header {padding-top:max(2px,var(--safe-top))}
+  body.touch.settings .wrap footer {padding-bottom:max(8px,var(--safe-bottom))}
+}
+body.touch.index:not(.floating):not(.pc-world) .chatbar {
+  bottom:max(7px,var(--safe-bottom));left:max(8px,var(--safe-left));right:max(8px,var(--safe-right));
+}
 /* Only staged into a touch application. The floating surface itself remains transparent. */
-.touch.index:not(.floating):not(.docked) #tinyFootsteps[hidden] {
+body.touch.index:not(.pc-world):not(.surface-known){background:transparent!important}
+.touch.index:not(.floating):not(.docked).loading-paws #tinyFootsteps[hidden] {
   position:fixed;inset:0;display:flex!important;align-items:center;justify-content:center;
   pointer-events:none;color:#d58a64;background:radial-gradient(ellipse at center,#fffcf5,#ffe7cc);z-index:74;
 }

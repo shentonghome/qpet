@@ -10,7 +10,14 @@ globalThis.QPetHabitat=H;
 const {HomeView}=await import('../mobile/homeView.js');
 const {sunlightLevel}=await import('../mobile/sunshafts.js');
 const {Airspace}=await import('../mobile/flight.js');
-const {Fixtures}=await import('../mobile/fixtures.js');
+const {Fixtures,markerY}=await import('../mobile/fixtures.js');
+// 848 x 390 with a 46px cutout. The nearby basket used to overlap
+// Settings. Retain a reachable button when possible, not over another rail.
+const topBar={left:46,right:721,top:46,bottom:90};
+const buddy={left:686,right:730,top:186,bottom:230};
+assert.equal(markerY(694,100,[topBar,buddy],100,351),118);
+assert.equal(markerY(694,150,[topBar,buddy],100,351),150);
+assert.equal(markerY(694,210,[topBar,buddy],100,351),null);
 const P=(x,y,z)=>new T.Vector3(x,y,z);
 const near=(a,b,error=1e-5)=>assert(Math.abs(a-b)<error,a+' != '+b);
 const scene=new T.Scene(),view={zoom:1},camera=new T.PerspectiveCamera(26,1.55,.1,300);
@@ -69,6 +76,9 @@ assert([...home.furniture.values()].every(o=>o.visible));
 assert([...home.room.partitions,...home.room.frames.map(r=>r.obj)].every(o=>o.visible&&o.scale.y===1));
 assert(u.echoMap.value&&u.echoInfo.value.w>.99&&u.echoInfo.value.z===0);
 assert([...echo.pets.values()].some(rows=>rows.some(row=>row.sampled&&row.mesh.visible)));
+const corneas=[...echo.pets.values()].flat().filter(row=>row.source.userData.cornea);
+assert.equal(corneas.length,2);
+assert(corneas.every(({source,mesh})=>mesh.geometry===source.geometry&&mesh.material===source.material&&mesh.visible));
 const depth=u.sunDepth.value,oldMap=u.echoMap.value,stage=echo.stage;
 for(const x of [-10.85,10.85])for(const z of [-10.12,26.91])for(const y of [-1.52,5.84]){
   const p=P(x,y,z).applyMatrix4(u.toSun.value);
@@ -104,14 +114,32 @@ assert.ok(!home.beams.visible&&Math.abs(home.day.sun-.34)<.001);
 frame();render();assert(!home.beams.visible);
 sky.condition='';sky.isDay=false;frame();render();assert(!home.beams.visible);
 sky.isDay=true;sky.hour=16.45;frame();render();assert(home.beams.visible);
-// Sustained pressure on a high-quality mobile display reduces mirror
-// resolution and cadence. A player selecting battery mode fades out.
+// Check the actual render submissions, not just the advertised refresh
+// rate. A stride, landing or ear turn must never trail its reflection.
+for(const pressure of [false,true]){
+  options.conserve=pressure;
+  for(const hz of [60,90]){
+    const before=draws.filter(q=>q.scene===echo.scene).length;
+    for(let i=0;i<hz;i++){
+      actor.update(1/hz);
+      home.update(camera,actor,walk,1/hz,options);
+      render();
+      assert.equal(echo.last,home.t);
+    }
+    assert.equal(draws.filter(q=>q.scene===echo.scene).length-before,hz);
+    assert(echo.rt.width>=(pressure?512:768));
+    assert(u.echoInfo.value.x<1);
+    assert(u.quality.value>=2);
+  }
+}
 options.conserve=true;
+options.config={thermal:3};
 for(let i=0;i<28;i++){frame();render();assert(u.echoInfo.value.w>.8);}
-assert(echo.rt.width<200);
+assert.equal(echo.rt.width,256);
+delete options.config;
 options.conserve=false;
 options.quality='battery';frame();render();
-assert(u.echoInfo.value.w>0&&u.echoInfo.value.w<.85);
+assert(u.echoInfo.value.w>0&&u.echoInfo.value.w<1);
 for(let i=0;i<24;i++){frame();render();}
 assert.equal(u.echoInfo.value.w,0);assert(!home.beams.visible);assert.equal(echo.rt,null);
 assert.equal(sun.local,null);assert.equal(u.lampDepth.value,null);

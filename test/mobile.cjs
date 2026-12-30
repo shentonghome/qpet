@@ -32,6 +32,12 @@ const careConfig={private:true,allowed:false};
 const modelProbes=[];
 let incomingCare='';
 let link={llm:{baseUrl:'https://test.invalid',model:'mock',enabled:false,contextSize:8192},autonomySeconds:45,sleepAutonomyMinutes:45};
+// The settings sheet may be closed during a simulated network request.
+const sendLater=(sender,script,ms)=>setTimeout(async()=>{
+  if(sender.isDestroyed())return;
+  try{await sender.executeJavaScript(script);}
+  catch(error){if(!sender.isDestroyed())throw error;}
+},ms);
 ipcMain.on('test:mobile',(e,method,value,operation)=>{
   let reply=null;
   if(['beginDragAt','dragBy','endDrag'].includes(method)) dragEvents.push([method,value,operation]);
@@ -73,16 +79,7 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
       JSON.stringify({name:'小夏',action:'slow_blink'}):'OK';
     const data=method==='modelRequest'?{ok:true,content}:
         {rows:[{at:Date.now()-20,model:'mock',kind:'test',input:1024,output:8,total:1032,cached:128,limit:8192}]};
-    // Opening the model tab starts a history request, even if the test
-    // immediately closes the sheet and destroys its WebContents.
-    setTimeout(async()=>{
-      if(sender.isDestroyed())return;
-      try{
-        await sender.executeJavaScript('window.QPetSurface?.result('+value+','+JSON.stringify(JSON.stringify(data))+')');
-      }catch(error){
-        if(!sender.isDestroyed())throw error;
-      }
-    },30);
+    sendLater(sender,'window.QPetSurface?.result('+value+','+JSON.stringify(JSON.stringify(data))+')',30);
   }
   if(method==='update'){
     const sender=e.sender;
@@ -91,9 +88,9 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
       operation==='download:'+newer?{file:'qpet.apk',downloaded:true}:
       operation==='open'&&requestPermission?{permission:true}:{opened:true};
     if(operation==='open')requestPermission=false;
-    if(operation==='download:'+newer)setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.progress(63)'),10);
-    setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
-      JSON.stringify(JSON.stringify(payload))+')'),operation==='download:'+newer?320:50);
+    if(operation==='download:'+newer)sendLater(sender,'window.QPetSurface?.progress(63)',10);
+    sendLater(sender,'window.QPetSurface?.result('+value+','+
+      JSON.stringify(JSON.stringify(payload))+')',operation==='download:'+newer?320:50);
   }
   if(method==='queryWeather'||method==='locateWeather'){
     const payload = method==='locateWeather'? (++locateCalls===1 ? null : {lat:31.2,lon:121.5}) :
@@ -205,6 +202,11 @@ app.whenReady().then(async()=>{
   assert.equal(await js("document.querySelector('select[data-language]').title"),'Langue');
   assert.equal(await js("document.querySelector('#name').value"),await js("qpetI18n.t('图图')"));
   await js("qpetI18n.apply('zh-CN',true)");
+  await change({controlsInsets:[59,0,19,0]});
+  assert.ok(await js(`document.querySelector('#close').getBoundingClientRect().top>=59 &&
+    document.querySelector('#adopt').getBoundingClientRect().bottom<=innerHeight-19 &&
+    document.body.getBoundingClientRect().top===0`),'the oak background fills the cutout, both adoption controls stay clear');
+  await change({controlsInsets:[0,0,0,0]});
   await snap('welcome');
   const mounts={};
   for(const id of ['siamese','british','orange','ragdoll','devon','samoyed','yorkie']){
@@ -356,6 +358,21 @@ app.whenReady().then(async()=>{
     assert.ok(!await js("document.querySelector('#roomYarn,#roomWalk')!==null"));
   };
   await checkStrip();
+  // Reproduce the notch, system swipe and asymmetric landscape insets from
+  // the Android host without ever shrinking the room canvas or the book.
+  for(const edge of [[46,0,20,46],[0,46,20,0],[0,0,0,0]]){
+    await resize(edge[3]||edge[1]?848:390,edge[3]||edge[1]?390:825);
+    await change({controlsInsets:edge});
+    assert.ok(await js(`(()=>{
+      const [top,right,bottom,left]=${JSON.stringify(edge)};
+      const r=document.getElementById('stage').getBoundingClientRect();
+      return !r.x&&!r.y&&r.width===innerWidth&&r.height===innerHeight&&
+        ['#cameraMode','#roomPreferences','#roomProfile','#roomChat'].every(key=>{
+          const b=document.querySelector(key).getBoundingClientRect();
+          return b.width>0 && b.left>=left && b.right<=innerWidth-right && b.top>=top && b.bottom<=innerHeight-bottom;
+        });
+    })()`),'only controls retreat from the display cutout');
+  }
   const [px,py]=await middle('#roomProfile');
   assert.ok(Math.abs(px-195)<2 && py>700,'portrait is in the thumb area');
   await touch('Start',[px,py]);await wait(590);
@@ -586,10 +603,16 @@ app.whenReady().then(async()=>{
   assert.equal(await js("document.querySelector('#roomFeed span').textContent"),'盖毯');
   await click('#roomFeed');
   assert.ok((await api('getState()')).blanket);
+  await change({controlsInsets:[59,0,19,0]});
   await click('#roomPreferences');
   const frame="document.getElementById('settingsSheet').contentDocument";
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
   const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
+  assert.ok(await inside(`$('#btnClose').getBoundingClientRect().top>=59 &&
+    $('#btnSaveSettings').getBoundingClientRect().bottom<=innerHeight-19 &&
+    d.defaultView.innerHeight===innerHeight`),'fresh settings sheet inherits edges while covering the screen');
+  await change({controlsInsets:[0,0,0,0]});
+  assert.ok(await inside("$('#btnClose').getBoundingClientRect().top<59"),'sheet loses old cutout when bounds change');
   assert.deepEqual(await inside(`['footer','main','input[type=text],input:not([type])'].map(s=>{
     const el=$(s);
     return [d.defaultView.getComputedStyle(el).userSelect,
@@ -640,6 +663,33 @@ app.whenReady().then(async()=>{
     const svg=tab.querySelector('svg');
     return svg?.childElementCount && svg.getBBox().width>0 && svg.getBBox().height>0;
   })`),'All settings tabs, including the diary, have a visible icon');
+  // Checking just the selected tab after release misses two superimposed
+  // sheets. Measure both visible edges before lifting, including a drag
+  // starting on a closed picker. The diary has its own nested sections.
+  await inside("$('[data-tab=desktop]').click()");
+  for(const [selector,dx,destination] of [['#inBedding',120,'comfort'],['#comfort>h3',-120,'desktop']]){
+    const [x,y,origin]=await inside(`(()=>{
+      const target=$('${selector}');
+      target.scrollIntoView({block:'center'});
+      const r=target.getBoundingClientRect(),f=d.defaultView.frameElement.getBoundingClientRect();
+      return [r.x+f.x+r.width/2,r.y+f.y+r.height/2,$('main>section:not([hidden])').getBoundingClientRect().x];
+    })()`);
+    await touch('Start',[x,y]);
+    for(const offset of [.25,.65,1])await touch('Move',[x+dx*offset,y]);
+    if(!await inside("d.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches")){
+      const [here,edge,next,far]=await inside(`['main>section:not([hidden])','main>section.beside'].flatMap(s=>{
+        const r=$(s).getBoundingClientRect();
+        return [r.left,r.right];
+      })`);
+      assert.ok(Math.abs(here-origin-dx)<2,'the outgoing settings page follows the finger');
+      assert.ok(dx>0?far<=here:edge<=next,'neighbouring controls cannot cover the current page');
+      assert.equal(await inside("$('#daybook').style.transform"),'');
+    }
+    await touch('End');
+    await until(frame+".querySelector('[data-tab="+destination+"].active')&&!"+frame+".querySelector('main.turning')");
+    assert.equal(await inside("!!$('dialog[open]')"),false);
+  }
+  await inside("$('[data-tab=family]').click()");
   const adopted=(await api('getState()')).life;
   const petDate=adopted.birthYear+'-'+adopted.birthday;
   assert.equal(await inside("$('#petBirthday').value"),petDate);
@@ -1304,10 +1354,21 @@ app.whenReady().then(async()=>{
   assert.equal(savedHouse.items.at(-1).color,3);
   assert.equal(savedHouse.items.at(-1).q,1);
   await click('#places');
-  await click('[data-zone="1"]');
-  await until("document.querySelector('#placeSheet').hidden");
-  await click('#places');
-  await until("document.querySelector('#zoneTiles [data-zone=\"1\"]').getAttribute('aria-pressed')==='true'");
+  // Reopen before the next render. The selection must refer to the
+  // destination and the location pin must remain with the pet.
+  const choices=await js(`(()=>{
+    const $=s=>document.querySelector(s);
+    const pin=()=>$('#zoneTiles svg').closest('button').dataset.zone;
+    const where=pin();
+    return [1,5,2,1].map(i=>{
+      $('#zoneTiles [data-zone="'+i+'"]').click();
+      if(!$('#placeSheet').hidden)return false;
+      $('#places').click();
+      const current=$('#zoneTiles [aria-pressed=true]');
+      return !$('#placeSheet').hidden&&current?.dataset.zone===String(i)&&pin()===where;
+    });
+  })()`);
+  assert.deepEqual(choices,[true,true,true,true],'reopening the room picker reflects the current view immediately');
   await click('#placesClose');
   await click('#worldMode');
   assert.equal(JSON.parse(save).config.littleWorld,false);

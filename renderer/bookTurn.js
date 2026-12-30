@@ -39,7 +39,9 @@ export function bookTurn(panel,remembered){
       width=panel.clientWidth;
       tab=next(dir);
       if(!width||!document.getElementById('debug')?.hidden)return;
-      active=panel.querySelector('section:not([hidden])');
+      // Only direct children are pages. A hidden diary still contains
+      // visible-by-default subsections such as #daybook.
+      active=panel.querySelector(':scope > section:not([hidden])');
       if(!active)return;
       direction=dir;
       panel.classList.add('turning');

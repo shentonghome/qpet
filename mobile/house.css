@@ -15,9 +15,9 @@
   --walnut:#684134;--caramel:#b4774c;--stitch:#d8b083;--jelly:#bc4f51;
   --enamel:linear-gradient(177deg,#fffcf4,#fff5e2 60%,#ffebc9);
   --sticker:0 1px 0 1px #a96c463d,0 3px 0 #c59067,0 5px 10px #77301529,inset 0 0 0 2px #fffaf1;
-  --edge:max(12px,env(safe-area-inset-left),env(safe-area-inset-right),3vw);
-  --brow:max(12px,env(safe-area-inset-top),2.55vh);
-  --bottom:max(17px,env(safe-area-inset-bottom),3.2vh);
+  --edge:max(12px,var(--safe-left),var(--safe-right),3vw);
+  --brow:max(12px,var(--safe-top),2.55vh);
+  --bottom:max(17px,var(--safe-bottom),3.2vh);
   --paper:repeating-linear-gradient(91deg,#ac693607 0 1px,transparent 1px 4px),
     repeating-linear-gradient(#ac693606 0 1px,transparent 1px 4px),linear-gradient(165deg,#fffef4,#ffebc9);
 }
@@ -300,8 +300,8 @@
  .touch.index #room .room-actions button span{font-size:12px}
  .touch.index #room .room-games{bottom:var(--bottom);right:var(--edge)}
  .touch.index:not(.floating) .bubble{top:10px;max-width:35vw}
- #studio .drawer{left:auto;right:0;top:0;width:32%;border-radius:23px 0 0 23px;padding:9px 11px 14px}
- #studio .craftbar{right:34%;max-width:460px}
+ #studio .drawer{left:auto;right:var(--safe-right);top:var(--safe-top);width:32%;border-radius:23px 0 0 23px;padding:9px 11px max(14px,var(--safe-bottom))}
+ #studio .craftbar{right:calc(34% + var(--safe-right));max-width:460px}
  #studio #catalog:not(.samples){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:7px 2px;touch-action:pan-y;overflow:visible}
  .touch.index #room #catalog:not(.samples) button{font-size:11px;min-width:0;touch-action:pan-y}
  #studio .drawer{max-height:100vh;touch-action:pan-y}
@@ -477,8 +477,8 @@
   .touch.index #room.handheld .room-top{right:calc(var(--edge) + 81px);left:var(--edge);max-width:none}
   .touch.index #room.handheld:not(.observing) .room-rail{left:var(--edge);max-width:calc(50vw - 36px)}
   .touch.index #room.handheld .room-actions{
-    --cell:clamp(44px,calc((100vh - 66px) / 5),61px);
-    right:var(--edge);top:50%;left:auto;bottom:auto;transform:translateY(-50%);
+    --cell:clamp(44px,calc((100vh - 66px - var(--safe-top) - var(--safe-bottom)) / 5),61px);
+    right:var(--edge);top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2);left:auto;bottom:auto;transform:translateY(-50%);
     width:68px;padding:5px;gap:4px;grid-template-columns:1fr;grid-auto-rows:var(--cell);
   }
   .touch.index #room.handheld .room-actions :is(button,#roomMenu,#roomFeed,#roomChat){

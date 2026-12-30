@@ -110,7 +110,7 @@
   .touch.index #room #houseTools :is(#roomFriends,#furnish,#seedBox){flex-direction:column;gap:0;height:60px;font-size:11px}
 }
 @media(orientation:landscape) and (max-height:520px){
-  .touch.index #room.handheld #quickSwitch{bottom:auto;top:calc(50% - 22px);right:calc(var(--edge) + 72px);left:auto;min-width:44px;width:44px;height:44px;min-height:44px}
+  .touch.index #room.handheld #quickSwitch{bottom:auto;top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2 - 22px);right:calc(var(--edge) + 72px);left:auto;min-width:44px;width:44px;height:44px;min-height:44px}
   .touch.index #room.handheld.little-world .room-lenses{right:calc(var(--edge) + 84px);bottom:var(--bottom);flex-direction:row;gap:7px}
   .touch.index #room.handheld.little-world .room-lenses button{min-width:44px;min-height:44px;width:44px;height:44px}
 }

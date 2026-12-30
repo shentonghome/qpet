@@ -6,6 +6,21 @@ const H=globalThis.QPetHabitat;
 export const beds=new Set(['bed','nest','strawNest','kennel']);
 const kinds=new Set(['birdBowl','hearth','basket',...beds]);
 
+// The action marker is 44px across. Leave a 6px breathing room from the
+// actual controls, whose positions change with the display cutout and mode.
+// Move a little below/above the anchor or wait for a clearer view.
+export function markerY(x,y,rails,minY,maxY){
+  const clear=cy=>cy>=minY&&cy<=maxY&&!rails.some(r=>
+    x>r.left-28&&x<r.right+28&&cy>r.top-28&&cy<r.bottom+28);
+  if(clear(y))return y;
+  for(const r of rails){
+    const under=Math.ceil(r.bottom+28),over=Math.floor(r.top-28);
+    if(under>y&&under-y<=38&&clear(under))return under;
+    if(over<y&&y-over<=38&&clear(over))return over;
+  }
+  return null;
+}
+
 export function nearby(h){
   const {at}=h.walk,room=H.roomAt(at.x,at.z);
   const items=[];
@@ -52,8 +67,14 @@ export class Fixtures{
     if(!this.enabled||this.h.world.range>20){this.hide();return;}
     const {h,p,button}=this;
     // Recompute proximity at walking cadence. Project the anchor at display cadence.
-    if(this.layout!==h.layout||this.deck!==H.deckOf(h.walk.at)||!this.next||h.age>=this.next){
+    if(this.layout!==h.layout||this.deck!==H.deckOf(h.walk.at)||!this.next||h.age>=this.next||
+        this.width!==innerWidth||this.height!==innerHeight){
       this.candidates=nearby(h);
+      this.width=innerWidth;this.height=innerHeight;
+      if(this.candidates.length){
+        const controls=this.controls??=h.root.querySelectorAll('.room-top,.room-actions,.room-rail,.room-lenses,#quickSwitch');
+        this.rails=Array.from(controls,c=>c.getBoundingClientRect()).filter(r=>r.width&&r.height);
+      }
       this.deck=H.deckOf(h.walk.at);
       this.next=h.age+.14;
       this.layout=h.layout;
@@ -68,8 +89,10 @@ export class Fixtures{
       p.set(item.x,this.deck*H.blueprint.height+(toys?.86:bird?.73:heat?.94:rest?H.catalog[item.type].h+.37:1.37),item.z);
       h.world.group.localToWorld(p).project(camera);
       if(Math.abs(p.z)>1)continue;
-      const x=Math.round((1+p.x)*innerWidth/2),y=Math.round((1-p.y)*innerHeight/2);
-      if(x<29||x>maxX||y<minY||y>maxY||x>innerWidth-87&&y>innerHeight-236)continue;
+      const x=Math.round((1+p.x)*innerWidth/2),anchor=Math.round((1-p.y)*innerHeight/2);
+      if(x<29||x>maxX||anchor<minY||anchor>maxY||x>innerWidth-87&&anchor>innerHeight-236)continue;
+      const y=markerY(x,anchor,this.rails,minY,maxY);
+      if(y==null)continue;
       const life=h.api.household();
       const active=heat?life?.fireLit!==false:H.windowGap(life,item,this.deck)>.5;
       const op=toys?'toys':rest?'wait':bird?'feed':heat?'fireLit':'windowOpen';

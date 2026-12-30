@@ -93,7 +93,7 @@ for(const [w,h] of [[390,844],[1080,680]]){
   camera.aspect=w/h;camera.updateProjectionMatrix();
   room.reset();frame(90);
   for(let i=0;i<=312;i++){
-    view.zoom=1+1.3*i/312;
+    view.zoom=1+.73*i/312;
     frame();
     assert(camera.near>0&&camera.far>camera.near);
     assert(camera.projectionMatrix.elements.every(Number.isFinite));
@@ -104,8 +104,12 @@ for(const [w,h] of [[390,844],[1080,680]]){
     assert(u.sunTexel.value>0);
   }
   assert.equal(draws,1,'orbiting should not redraw the sun atlas');
-  assert(!room.free&&!room.exterior,'zoom alone must not lose the followed pet');
+  assert(!room.free&&!room.exterior,'a normal zoom must not lose the followed pet');
   assert(Math.abs(room.aim.x-host.walk.at.x)<.02);
+  view.zoom=2.13;frame(90);
+  assert(!room.free&&room.exterior&&u.unfold.value>.99,'pull further for the full facade');
+  view.zoom=1.62;frame(90);
+  assert(!room.free&&!room.exterior&&Math.abs(room.aim.x-host.walk.at.x)<.02,'pinch back to the same pet');
   options.focus=true;view.zoom=1;frame(120);
   assert(room.exterior&&u.scaleDetail.value===0,'a deliberate overview reveals the roof');
   options.focus=false;
@@ -147,6 +151,48 @@ horizon.material.uniforms.grove.value.addEventListener('dispose',()=>freed++);
 room.setLayout(H.fresh('dog'));
 assert.equal(freed,1);
 assert(room.room.base.getObjectByName('Cliffside and beacons'));
+// A short pinch from either landing must already show a complete roof.
+// Check projection on both finished buildings, including portrait phones.
+const vertex=new T.Vector3(),projection=new T.Matrix4();
+let views=0;
+for(const kind of ['cat','dog']){
+  const furnished=H.fresh(kind);
+  furnished.plan=H.blueprint.preset(kind);
+  room.setLayout(furnished);
+  globalThis.document={body:{dataset:{}}};
+  const exterior=()=>{
+    assert(room.exterior&&u.unfold.value>.99&&room.room.loft.visible);
+    scene.updateMatrixWorld(true);
+    let left=1,right=-1,top=-1,bottom=1;
+    for(const mesh of room.room.shell.group.children){
+      const attr=mesh.geometry.attributes.position;
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+      for(let i=0;i<attr.count;i++){
+        vertex.fromBufferAttribute(attr,i).applyMatrix4(projection);
+        left=Math.min(left,vertex.x);right=Math.max(right,vertex.x);
+        bottom=Math.min(bottom,vertex.y);top=Math.max(top,vertex.y);
+      }
+    }
+    assert(Math.max(-left,right,-bottom,top)<.96,'chimney, ridge, ears and porch in frame');
+    assert(right-left>(camera.aspect<.7?1.48:.66),'the house should not become a speck');
+    views++;
+  };
+  for(const [w,h] of [[844,390],[390,844],[1080,720]]){
+    globalThis.innerWidth=w;globalThis.innerHeight=h;
+    camera.aspect=w/h;camera.updateProjectionMatrix();
+    room.reset();frame(65);
+    assert(room.browseFloor(1));
+    frame(80);assert(!room.exterior);
+    view.zoom*=1.26;frame(80);exterior();
+    assert(room.browseFloor(0));
+    frame(80);assert(!room.exterior);
+    view.zoom*=1.26;frame(80);exterior();
+    room.reset();options.focus=true;frame(80);exterior();
+    options.focus=false;
+  }
+  delete globalThis.document;
+}
+console.log('Full exterior at a short pull-back and map entry:',views,'two-storey facade projections passed.');
 for(const pet of [host,a,b]){pet.node.removeFromParent();disposePet(pet.pet);}
 room.dispose();
 assert.equal(scene.children.length,0);

@@ -19,9 +19,16 @@ export class HouseholdSign{
         h.book.open||h.lenses?.immersive||c.menu.visible||h.navigator?.atlas?.wide||!h.ui.free()){
       b.hidden=true;return;
     }
-    const p=w.group.localToWorld(this.point.set(0,1.1,3.86)).project(camera);
-    const x=Math.round((1+p.x)*innerWidth/2),y=Math.round((1-p.y)*innerHeight/2);
-    if(Math.abs(p.z)>1||x<66||x>innerWidth-66||y<74||y>innerHeight-91){b.hidden=true;return;}
+    // Keep the name on the path below the doorstep, clear of the double
+    // doors. Hide it when the camera is behind the house or over the dock.
+    if(w.eye?.z<4.1){b.hidden=true;return;}
+    const p=w.group.localToWorld(this.point.set(0,0,5.04)).project(camera);
+    const anchor=Math.round((1+p.x)*innerWidth/2),y=Math.round((1-p.y)*innerHeight/2);
+    const sideDock=!h.api.desktop&&innerWidth>innerHeight&&innerHeight<=520;
+    // Reserve half a nameplate to the left of the landscape camera rail.
+    const x=sideDock&&y>innerHeight-127?Math.min(anchor,innerWidth-411):anchor;
+    if(Math.abs(p.z)>1||x<87||x>innerWidth-87||anchor-x>75||
+        y<74||y>innerHeight-(sideDock?65:170)){b.hidden=true;return;}
     const {pet}=h.ui.snapshot().state;
     const members=[pet,...c.cards.filter(f=>f.adopted&&f.pet.breed!==pet.breed&&c.life.residents?.includes(f.pet.breed)).map(f=>f.pet)];
     const label=members[Math.floor(h.age/4)%members.length]||pet;
@@ -36,6 +43,6 @@ export class HouseholdSign{
       this.count.textContent=(locale?.t('来客')||'来客')+' '+visitors;
     }
     if(b.hidden)b.hidden=false;
-    b.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-50%)';
+    b.style.transform='translate3d('+x+'px,'+y+'px,0) translateX(-50%)';
   }
 }

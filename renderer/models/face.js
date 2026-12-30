@@ -364,6 +364,7 @@ void main(){
         material.uniforms[key]={value:rgb(S.leftIris[i])};
     }
     const eye = grid(head, 57, 15, (u, v) => [cos(TAU * u) * v, sin(TAU * u) * v, 0, seal], material, true);
+    eye.userData.cornea=true;
     eye.frustumCulled = false;
     const { position: pos, uv } = eye.geometry.attributes;
     for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i), pos.getY(i));

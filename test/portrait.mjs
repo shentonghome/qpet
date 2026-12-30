@@ -5,10 +5,36 @@ import {FrameBudget,SurfaceFrames,styleFor,foregroundRate,overlayRatio,overlayCa
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
 import {PortraitLens,portraitSamples} from '../renderer/portraitLens.js';
+import {firstQuality,preferredQuality} from '../renderer/deviceQuality.js';
 import {firmament,lighting} from '../mobile/daySky.js';
 import * as T from '../renderer/three.js';
 
 const upgrade=platform.preferences({quality:'fine'});
+assert(!upgrade.qualityPending);
+assert(!platform.preferences({worldQuality:'ultra'}).qualityPending);
+const fresh=platform.preferences();
+assert(fresh.qualityPending&&platform.preferences(fresh,{language:'zh-CN'}).qualityPending);
+assert(!platform.preferences(fresh,{worldQuality:'battery'}).qualityPending);
+for(const [mobile,gpu,threads,memory,target] of [
+  [true,'ANGLE (Qualcomm, Adreno (TM) 840, OpenGL ES 3.2)',8,8,'ultra'],
+  [true,'Adreno (TM) 750',8,0,'ultra'],[true,'Immortalis-G925',8,8,'ultra'],
+  [true,'Adreno (TM) 619',8,4,'fine'],[true,'Mali-G52',8,4,'auto'],
+  [false,'ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Direct3D11)',16,8,'ultra'],
+  [false,'Apple M2 Pro',8,8,'ultra'],[false,'AMD Radeon RX 7800 XT',16,8,'ultra'],
+  [false,'NVIDIA GeForce RTX 4090',4,8,'auto'],[false,'Intel UHD Graphics 605',8,8,'auto'],
+  [false,'Google SwiftShader',16,8,'battery'],[true,'',0,0,'fine']
+]){
+  const choice=preferredQuality({mobile,gpu,threads,memory});
+  assert.equal(choice.worldQuality,target,gpu);
+  assert.equal(choice.quality,target);
+  assert.notEqual(choice.floatingQuality,'ultra');
+  assert(!choice.qualityPending);
+  const saved=platform.preferences(fresh,choice);
+  assert(!platform.preferences(saved).qualityPending);
+  assert.equal(platform.preferences(saved,{worldQuality:'fine'}).worldQuality,'fine');
+}
+const privateContext={getContext(){throw Error('unavailable')},capabilities:{isWebGL2:true}};
+assert.equal(firstQuality(privateContext,true,{}).quality,'fine');
 for(const condition of ['无雨','无雪','no rain','no snow'])assert.equal(daylight(condition,12).wet,false);
 assert(daylight('sleet',12).snow&&daylight('showers',12).rain);
 assert.equal(daylight({condition:'rain',rainRate:0},12).wet,false);

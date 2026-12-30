@@ -5,6 +5,9 @@
   const $ = sel => document.querySelector(sel);
   if (window.parent !== window) {
     const api = window.parent.qpet;
+    // A same-origin sheet has its own CSS root and no display cutout of
+    // its own. Copy the current edges before first layout, even on reload.
+    window.parent.QPetSurface?.fitControls?.(document);
     // Drop listeners when the sheet closes so a destroyed document cannot
     // continue receiving ticks from the live companion.
     const off = [];
@@ -18,6 +21,28 @@
   const native = window.QPetHost;
   if (!native) throw Error('此页面需要通过 QPet 移动应用打开。');
   let surface = JSON.parse(native.environment());
+  // Only use the fallback after the native host has identified this surface.
+  // A floating window must never show an opaque loading card on the desktop.
+  if(document.body.classList.contains('index')){
+    document.body.classList.toggle('floating',!!surface.floating);
+    document.body.classList.add('surface-known');
+    setTimeout(()=>{
+      if(document.getElementById('tinyFootsteps'))document.body.classList.add('loading-paws');
+    },1800);
+  }
+  const sides=['top','right','bottom','left'];
+  function fitControls(doc) {
+    const style=doc?.documentElement?.style;
+    if (!style) return;
+    const density=window.devicePixelRatio||1;
+    sides.forEach((side,i)=>{
+      const key='--safe-'+side;
+      const pixels=surface.floating?0:surface.controlsInsets?.[i];
+      if (Number.isFinite(pixels)) style.setProperty(key,Math.ceil(Math.max(pixels,0)/density)+'px');
+      else style.removeProperty(key);
+    });
+  }
+  fitControls(document);
   const platform = window.QPetPlatform;
   const caps = () => ({...platform.capabilities(surface.platform,surface.tablet),
     remoteChat:surface.platform==='android'&&typeof native.modelRequest==='function',
@@ -28,6 +53,11 @@
   let guestVisit=null, visitSequence=0, parked=null, changingHome=false;
   let dwelling;
   let companionMode='', sheet = null, chatOpen = false, pending = null, lastSave = '';
+  function fitSurface(){
+    fitControls(document);
+    if(sheet)fitControls(sheet.contentDocument);
+  }
+  window.addEventListener('resize',fitSurface);
   // Android can move the live WebView to the overlay without requestFloat().
   // Keep the room's form drafts, but never let a parked sheet own the overlay.
   const settingsVisible = () => !!sheet && !sheet.hidden;
@@ -293,6 +323,7 @@
       surface.focused!==data.focused;
     const previous=surface;
     surface=data;
+    if(switched || sides.some((_,i)=>previous.controlsInsets?.[i]!==data.controlsInsets?.[i]))fitSurface();
     if(window.intro&&(!session.state||document.body.classList.contains('welcome')))
       window.dispatchEvent(new Event('qpet-audio-surface'));
     const languageChange=data.locales!==previous.locales&&session.config.experience.followSystem;
@@ -457,6 +488,7 @@
   }
   window.QPetSurface = {
     set:showSurface,
+    fitControls,
     dismissFloatMenu:()=>send('dismissFloatMenu'),
     requestFrame,
     noticeMotion(code){
