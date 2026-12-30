@@ -1,4 +1,6 @@
 import {CompanyWalk,bearing,turnTo} from './companyWalk.js';
+import {spare} from './seatPlaces.js';
+import {guestView} from './sharedOuting.js';
 import {playStats} from './companyTag.js';
 import {CompanyMenu} from './companyMenu.js';
 import {HouseholdSign} from './companySign.js';
@@ -52,13 +54,17 @@ export class Company extends CompanyWalk{
     return quality==='battery'||low||touch&&!['fine','ultra'].includes(quality)?1:2;
   }
   get count(){return this.others.length+this.loaders.size;}
+  get blocked(){
+    const h=this.home;
+    return this.supports.filter(id=>!spare(h.walk,h.layout.items.find(f=>f.id===id),this.peers(null)));
+  }
   get supports(){
     if(!this.others.length)return [];
     return this.others.flatMap(m=>[m.walk.perch?.id,m.walk.sequence[0]?.support?.id,m.target?.item]).filter(Boolean);
   }
   get together(){
     const h=this.home;
-    if(!this.others.length||h.tools.open||h.book.open||h.game.active||h.walk.inTray||h.effect?.script)return null;
+    if(!this.others.length||h.tools.open||h.book.open||h.game.active||h.walk.inTray||h.effect?.script&&!h.effect.outing)return null;
     const a=h.walk.at,peers=this.others.filter(m=>same(a,m.at)&&H.gap(a,m.at)<(m===this.pair?.guest?2.9:2.35));
     if(!peers.length)return null;
     const group=[a,...peers.map(m=>m.at)];
@@ -466,6 +472,7 @@ export class Company extends CompanyWalk{
     }
     if(!m.fetch&&!dining&&!m.inMeeting&&!w.moving&&m.facing&&m.lookUntil>h.age)turnTo(w,m.facing,dt);
     if(m.fetch&&a.stroll)a.stroll.retrieve=m.fetch.held>.5;
+    if(m.outing)guestView(h,m);
     a.homeYaw=w.heading;
     if((m.resident||m.untilWall)&&h.age>(m.savedAt||0)+12&&(w.moving||m.wasMoving))this.save(m,'save');
     if((m.resident||m.untilWall)&&m.wasMoving&&!w.moving)this.save(m,'arrive');

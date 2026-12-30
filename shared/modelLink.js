@@ -68,6 +68,9 @@
     if(!Array.isArray(home?.items)||!habitat||s.sleeping||s.sick||s.stats.energy<16||s.doze||s.waking?.end>now||
       s.preferences?.quiet||core.mind.senses(s,now).quiet)return [];
     const tired=s.stats.energy<30;
+    const spots=!tired&&Array.isArray(home.sites)?home.sites.slice(0,9)
+      .filter(id=>Number.isInteger(id)&&Object.hasOwn(habitat.siteNames,id))
+      .map(id=>({id,type:'site',name:habitat.siteNames[id],room:'散步地点',use:'gaze',visits:0})):[];
     return home.items.slice(0,32).flatMap(item=>{
       if(!Number.isInteger(item?.id)||item.id<=0||item.id>1e7||item.id===home.perch||typeof item.type!=='string'||
           !Object.hasOwn(habitat.catalog,item.type))return [];
@@ -77,8 +80,9 @@
       const place=habitat.rooms.find(r=>r.id===item.room)?.name;
       const room=item.deck===1?'二楼·'+(place||'房间'):place;
       const visits=Number.isInteger(item.visits)?Math.min(30,Math.max(0,item.visits)):0;
-      return [{id:item.id,type:item.type,name:habitat.catalog[item.type].name,room,use,visits}];
-    });
+      const name=habitat.catalog[item.type].name+(item.type==='basket'?'（可以玩球）':'');
+      return [{id:item.id,type:item.type,name,room,region:item.room,use,visits}];
+    }).concat(spots);
   }
   function currentPerch(home){
     if(!Number.isInteger(home?.perch)||home.perch<=0)return;
@@ -116,6 +120,8 @@
       天气:typeof memo.sky==='string'&&Object.hasOwn(sky,memo.sky)?sky[memo.sky]:undefined,
       刚听见:habitat.habits.sound(home.sound),正在做:habitat.habits.sceneName(home.story),
       可能感兴趣的玩法:ideas.length?ideas:undefined,
+      镜头中心:Array.isArray(home.scene?.focused)?home.scene.focused.slice(0,2).filter(id=>name(id)):undefined,
+      刚互动的物件:name(home.scene?.action?.item)?home.scene.action.item:undefined,
       身旁:names(home.near),刚添置或移动:names(memo.changed),常去角落:name(memo.favorite),
       玩偶藏在:name(memo.toy),最近去过:names(memo.recent)};
   }
@@ -146,6 +152,7 @@
     if(!target)return true;
     // The tray owns its brief dig-and-leave sequence, including the exit.
     if(target.use==='dig')return false;
+    if(target.type==='site')return examine.has(id);
     if(travelMoves.has(id))return false;
     if(target.type==='mirror')return resting.has(id)||['pretty_pose','cheek_fluff'].includes(id);
     if(target.type==='hammock'||target.type==='piano')return resting.has(id);
@@ -190,7 +197,7 @@
       陪伴天数:notes.days,信任:notes.trust,室温:s.roomC,状态:senses.phase,安静陪伴:senses.quiet||s.preferences?.quiet||undefined,
       心愿:senses.intent?.type,时段:new Date(now).getHours(),最近感受:s.ownerFeeling?.until>now?s.ownerFeeling.kind:undefined,
       居家感知:world&&!unavailable(attention.phase)?domestic(attention.home,b.id,places):undefined,
-      可以拜访:friends.length?friends.map(f=>[f.breed,core.getBreed(f.breed).name]):undefined,
+      可以拜访:friends.length?friends.map(f=>[f.breed,core.getBreed(f.breed).name,core.getBreed(f.breed).nick]):undefined,
       主人近一分钟的活动:world&&(kind==='chat'||!unavailable(attention.phase))?ownerActivity(attention.home):undefined,
       正在家具上保持平衡:asleep?undefined:currentPerch(attention.home),
       主人在场:!asleep&&Object.hasOwn(availability.cues,attention.phase)?availability.cues[attention.phase]:undefined,
@@ -217,9 +224,9 @@
         'emotion 选 gentle/curious/happy/sleepy/puzzled/proud/hopeful/wary/relieved/bashful/disappointed，attention 选 owner/toy/ambient，strength 0.2 至 1，paw 为 -1 或 1。'+
         'direction 左 -1 至右 1，speed 为 0.75 至 1.25 倍，tilt 歪头角度左 -12 至右 12。可用 next_think_seconds 建议下次关注时间。')+
         actions+
-        (places.length?'在小窝探索时，优先考虑与当下变化、性格和需求有关的物件。会自动走过去，请勿重复走动。只写到达后的 steps，高处保持稳当。想用物件自带的玩法，steps 填 []。':'')+
+        (places.length?'选与性格、需要及主人话题有关的小小世界物件或散步地点。自动走过去，steps 只写到达后动作，高处保持稳当。物件玩法填 []，如去花园玩球选花园玩具筐。需玩完回来时另填 returnHome:true。':'')+
         (places.some(f=>f.use==='dig')?'猫砂盆只供如厕，steps 填 []，随后自动离开。':'')+
-        (world&&!brief?'想先找一位伙伴时，friend 填可以拜访中的品种编号，省略 destination。到对方面前再做 steps，不能替对方答应。邀主人时可填 onReply、onTimeout 两个动作名，按实际回应继续。':'')+
+        (world&&!brief?'friend 填可以拜访中的品种编号。单填是找它，可与 destination 同填，邀它一起看鱼、看电视或到浅滩。伙伴可拒绝，别预告成功。想在活动后回到出发处可填 returnHome:true。邀主人时可填 onReply、onTimeout 两个动作名。':'')+
         (kind==='awake'&&(body.安静陪伴||unavailable(attention.phase))?'现在需要安静，只返回 {"steps":[]}，不要说话或邀玩。':'')+
         (kind==='awake'&&attention.occasion===true?'有一份本地惊喜待送，请勿剧透。可选 occasionTiming 为 now 或 later（稍后再送）。':''));
     if(brief){
@@ -283,7 +290,7 @@
     async decide(){return 'come';}
   }
 
-  function performance(content,s,kind,now,windowSec,llm={},home,phase){
+  function performance(content,s,kind,now,windowSec,llm={},home,phase,ownerText=''){
     const text=String(content||'').trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
     let data;
     try{data=JSON.parse(text);}
@@ -298,8 +305,18 @@
     const maxSteps=resonance.profile(llm).maxSteps;
     if(kind==='awake'&&(s.sleeping||unavailable(phase)||s.preferences?.quiet||core.mind.senses(s,now).quiet))
       return {steps:[],reply:'',windowEnd:now+1000*windowSec};
-    const target=Number.isInteger(data.destination)&&destinations(home,s,now).find(item=>item.id===data.destination);
-    const friend=world&&!target&&typeof data.friend==='string'&&s.stats.energy>=25&&!s.sick&&!unavailable(phase)&&
+    const offered=Number.isInteger(data.destination)?destinations(home,s,now):[];
+    let target=offered.find(item=>item.id===data.destination);
+    // Some providers select the requested area but omit the affordance.
+    // Refine an accepted trip only within that area, never fabricate a
+    // basket, override a different destination or turn refusal into travel.
+    const invitation=kind==='chat'&&target&&s.stats.energy>=30&&typeof ownerText==='string'&&
+      !/不要|不想|不用|别去|不去|不回|do(?:n.t| not)|instead of|not now|やめ|しない|안 해|싫|no quiero|ne .*pas/i.test(ownerText);
+    if(invitation&&target.id===10000004&&/玩.{0,3}球|毛线球|皮球|ball\b|ボール|공놀이|pelota|ballon/i.test(ownerText)){
+      const toy=offered.find(f=>f.region==='garden'&&(f.type==='basket'||f.use==='ball'));
+      if(toy)target=toy;
+    }
+    const friend=world&&typeof data.friend==='string'&&s.stats.energy>=25&&!s.sick&&!unavailable(phase)&&
       sceneMind.company(home).find(g=>g.breed===data.friend&&g.breed!==s.pet.breed);
     const onTop=target?perched.has(target.use):!friend&&!!currentPerch(home);
     const allowed=core.getBreedPlanToolActions(s.pet.breed);
@@ -326,7 +343,7 @@
         .find(id=>suitable(id)&&core.planAllowed(s,id,now)&&(!core.ACTIONS[id].cond||core.ACTIONS[id].cond(s)));
       if(fallback)raw.push({action:fallback,seconds:3,attention:food?'ambient':'owner',emotion:'curious'});
     }
-    if(!raw.length&&friend)raw.push({action:'listen',seconds:3,attention:'ambient',emotion:'curious'});
+    if(!raw.length&&friend&&!target)raw.push({action:'listen',seconds:3,attention:'ambient',emotion:'curious'});
     if(!raw.length&&reply&&!target)raw.push({action:'look',seconds:3});
     const plan=core.normalizePlanSteps(raw,{state:s,breed:s.pet.breed,now,windowSec,autonomous:true,adaptive:true,maxSteps});
     if(!plan.steps.length&&!reply&&!quiet)return null;
@@ -335,8 +352,12 @@
       watch:rejected||onTop&&data.watch!=='chat'?'none':data.watch,intent:rejected||onTop?undefined:data.intent,
       onReply:suitable(data.onReply)?data.onReply:undefined,onTimeout:suitable(data.onTimeout)?data.onTimeout:undefined,
       score:platform.scores.includes(data.score)?data.score:'auto',steps:raw}}]);
-    if(target)plan.destination=data.destination;
-    if(friend)plan.friend=friend.breed;
+    if(target){
+      plan.destination=target.id;
+      if(friend&&(['tv','aquarium'].includes(target.type)||target.id===10000003))plan.companion=friend.breed;
+      if(data.returnHome===true||invitation&&data.returnHome==null&&
+         /再回来|然后回来|回来[靠陪贴找]|玩完.{0,3}回来|come back|return to me|戻って|돌아와|vuelve|reviens/i.test(ownerText))plan.returnHome=true;
+    }else if(friend)plan.friend=friend.breed;
     plan.reply=reply;
     if(kind==='awake'&&['now','later'].includes(data.occasionTiming))plan.occasionTiming=data.occasionTiming;
     plan.requested=Number.isFinite(data.next_think_seconds)?data.next_think_seconds:0;
@@ -405,7 +426,7 @@
         if(!answer?.ok)throw Error(answer?.error||'连接中断');
         // Keep the time to execute a sequence independent of the polling clock.
         const plan=kind==='awake'&&attention.letter?{steps:[],letter:answer.content}:
-          kind==='test'?(attention.probe?resonance.probeResult(answer.content,elapsed):{ok:true}):performance(answer.content,s,kind,this.now(),Math.max(45,sec),config.llm,attention.home,attention.phase);
+          kind==='test'?(attention.probe?resonance.probeResult(answer.content,elapsed):{ok:true}):performance(answer.content,s,kind,this.now(),Math.max(45,sec),config.llm,attention.home,attention.phase,text);
         if(!plan)throw Error('回复不含可用动作');
         if(kind!=='sleep')this.latencyMs=this.latencyMs?Math.round(this.latencyMs*.6+elapsed*.4):elapsed;
         if(kind==='chat'||kind==='awake'){

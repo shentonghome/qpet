@@ -1,5 +1,7 @@
 import {clamp} from '../renderer/math.js';
 import {Vector3} from '../renderer/three.js';
+import {yarnBall} from '../renderer/playdate.js';
+import {discard} from '../renderer/miniatures.js';
 import {floorLift} from './floorContact.js';
 import {landed,departAt,flightLimit,calls,framed,sound,kernels} from './sillVisit.js';
 import {readyForGuest,sawGuest} from '../renderer/guestPace.js';
@@ -227,6 +229,10 @@ export class HomeLife {
   stop(){
     const h=this.home,e=h.effect;
     if(e?.use==='ball'&&e.item)h.world.position(e.item);
+    if(e?.ball){
+      discard(e.ball);
+      if(h.actor?.yarn?.homeBall)h.actor.yarn=null;
+    }
     if(e?.tug){e.tug.position.copy(e.tug.userData.home);e.tug.rotation.z=0;}
     if(e?.script&&this.intent?.plan===e.script&&this.intent.phase==='active'){
       this.intent.phase='cancelled';this.guest=null;
@@ -304,6 +310,36 @@ export class HomeLife {
       }
     }else if(contactToys.has(id))this.roll(e,age);
     actor.habitatGesture={use:'home',...this.story,weight:Math.min(1,age*3,(e.duration-age)*3)};
+    if(e.item.type==='basket')this.basket(actor,e,age);
+  }
+  // A loose ball tumbles out of the toy basket and rolls across the
+  // paws. This scene never starts a fetch session or mutates inventory.
+  basket(actor,e,age){
+    const h=this.home,w=h.walk,f=e.item,p=w.at;
+    if(!h.world?.group||!actor.avatar||w.moving||h.game?.active||h.retrieve?.active)return;
+    const size=actor.avatar.dimensions().step;
+    const t=age/e.duration,dx=Math.sin(w.heading),dz=Math.cos(w.heading);
+    if(!e.lane){
+      const track=H.toyTrack(h.layout,{type:'fetchBall',id:f.id,deck:f.deck});
+      const a={x:p.x+dx*size*1.81,z:p.z+dz*size*1.81};
+      const side=[1,-1].find(side=>track.clear(a,{x:a.x+dz*side*.79,z:a.z-dx*side*.79}));
+      if(!side||!track.clear(f,a))return;
+      e.lane={a,side};e.ball=yarnBall(h.world.group);
+    }
+    const {a,side}=e.lane;
+    const drop=clamp((t-.08)/.218),travel=clamp((t-.361)/.548);
+    const d=side*.76*(1-(1-travel)**2);
+    const x=f.x+(a.x-f.x)*drop+dz*d,z=f.z+(a.z-f.z)*drop-dx*d;
+    const visible=clamp(t*10)*clamp((1-t)*8);
+    const y=H.baseY(f)+floorLift(h.layout,{x,z,deck:f.deck,y:H.baseY(f)});
+    e.ball.visible=true;
+    e.ball.scale.setScalar(.293*visible);
+    e.ball.position.set(x,y+.061+.438*(1-drop*drop)+.146*Math.sin(Math.PI*drop),z);
+    e.ball.rotation.set((z-f.z)/.06,0,(f.x-x)/.06);
+    const beat=age-e.duration*.361+.18;
+    actor.yarn={homeBall:true,x:d/size,z:1.81,focus:visible,
+      paw:beat>=0&&beat<.52?{side:-side,x:0,age:beat}:null};
+    if(beat>=.18&&!e.tapped){e.tapped=true;h.ui.hit?.();}
   }
   roll(e,age){
     const {item}=e,home=this.home,obj=home.world.furniture.get(item.id);

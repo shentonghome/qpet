@@ -160,11 +160,17 @@ app.whenReady().then(async()=>{
   async function firstHome(){
     const before=await api('homeLayout()');
     if(!before.moveIn)return;
-    await until("document.querySelector('#moveIn[open] #moveInConfirm')");
-    assert.ok(await js("document.querySelector('#moveIn canvas')?.width>0"));
+    await until(`document.querySelector('#moveIn[open][data-phase="choose"]')`,360);
+    assert.ok(await js("!document.querySelector('#moveIn canvas')&&document.querySelector('#houseSample').clientWidth>0"));
     await snap('move-in');
+    await click('#tourHome');
+    await until(`document.querySelector('#moveIn[data-phase="inside"] #sampleFloors:not([hidden])')`);
+    await click('[data-sample="1"]');
+    await wait(740);
+    await snap('move-in-loft');
+    assert.ok((await api('homeLayout()')).moveIn);
     await click('#moveInConfirm');
-    await until("!document.querySelector('#moveIn[open]')");
+    await until("!document.querySelector('#moveIn[open]')",360);
     assert.ok(!(await api('homeLayout()')).moveIn);
     await wait(350);
   }

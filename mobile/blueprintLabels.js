@@ -1,4 +1,7 @@
 globalThis.QPetLocale?.register(`
+进去看看|Look inside|中を見てみる|안으로 들어가기|Ver el interior|Visiter
+拖动环看房子|Drag to look around the house|ドラッグで家をぐるりと見る|드래그해서 집을 둘러보세요|Arrastra para ver la casa|Glisse pour faire le tour
+拎包入住|Furnished|家具付き|가구 포함|Amueblada|Meublée
 一楼|1F|1階|1층|P1|RDC
 二楼|2F|2階|2층|P2|Étage
 建造|Build|建築|건축|Construir|Construire

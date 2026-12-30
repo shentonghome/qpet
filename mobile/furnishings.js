@@ -198,10 +198,10 @@ export function makeFurniture(mats,item){
         p.pillow(.437*x,.723,-.235,.909,.246,.64,light,main,1.435,0,0,true);
         p.b(.93*x,.44,.024,.19,.52,d+.04,main,.092);
         p.pillow(.933*x,.674,.02,.243,.177,d+.058,light,pale,0,0,0,true);
-        // Leave the middle of the seat clear for the widest dog.
-        p.pillow(.713*x,.612,.019,.43,.254,.471,x<0?cream:pale,main,1.39,-x*.24,x*.22);
+        // Flank the armrests so both cushions have a clear landing.
+        p.pillow(.863*x,.77,-.17,.298,.175,.349,x<0?cream:pale,main,1.39,-x*.24,x*.22);
         p.surface='cloth';
-        daisy(p,.679*x,.618,.152,.107,main,honey,true);
+        daisy(p,.843*x,.775,-.063,.084,main,honey,true);
         for(let j=-1;j<=1;j++){
           const px=.437*x+.193*j;
           p.e(px,.733,-.114,.03,.031,.025,main);
@@ -260,6 +260,15 @@ export function makeFurniture(mats,item){
       p.surface='metal';
       p.ring(0,h+.002,0,1.231,1.231,.01,main);
       p.ring(0,h+.003,0,1.138,1.138,.01,pale);
+      break;
+    case 'longtable':
+      legs(w,d,h-.104,.089,deep);
+      p.b(0,h-.122,0,w-.18,.091,d-.18,deep,.029);
+      p.b(0,h-.061,0,w,.119,d,wood,.048);
+      for(const side of sides){
+        p.b(0,h-.021,.501*side,w-.19,.015,.018,honey,.006);
+        for(const end of sides)p.e(end*1.125,h-.059,.518*side,.061,.061,.014,brass);
+      }
       break;
     case 'desk':
       legs(w,d,h-.08,.047,deep);p.b(0,h-.055,0,w,.11,d,light,.034);
@@ -515,6 +524,34 @@ export function makeFurniture(mats,item){
       p.b(0,.133,.057,.641,.099,.005,'#76a693');
       for(let i=0;i<6;i++)p.e(-.203+i*.078,.168-i%2*.047,.068,.059,.007,.006,pale);
       break;
+    case 'tv':{
+      // A miniature nature channel, made of the same batched meshes as
+      // the room. No canvas uploads or decoder in the animation loop.
+      p.b(0,.45,0,w,.886,.148,deep,.061);
+      p.b(0,.457,.058,w-.047,.812,.064,brass,.029);
+      p.surface='glaze';
+      p.b(0,.458,.085,w-.081,.775,.037,'#8ac7da',.016);
+      p.e(.44,.641,.106,.224,.226,.013,'#fff1bc');
+      for(const [x,y] of [[-.45,.651],[.08,.565]]){
+        p.e(x,y,.106,.341,.067,.013,cream);
+        p.e(x+.012,y+.025,.106,.122,.106,.014,cream);
+      }
+      for(let i=0;i<7;i++)p.e((i-3)*.173,.207,.108,.392,.196+.025*(i%3),.014,
+        ['#658989','#5a9a85','#98b877'][i%3]);
+      p.b(0,.25,.122,1.43,.039,.017,'#74534a',.008,0,0,.041);
+      for(const side of sides)for(let i=0;i<3;i++)p.e(side*(.522+i*.065),.299+i*.011,.125,
+        .065,.139,.021,i%2?light:'#d0dc7c',0,0,-side*(.2+.28*i));
+      p.e(.63,.04,.078,.03,.023,.014,honey);
+      const bird=new Craft(mats,'matte');
+      bird.e(0,0,0,.193,.153,.039,'#fff0cb');
+      bird.e(.051,.063,0,.131,.121,.043,'#f4ad56');
+      bird.e(.071,.075,.023,.027,.026,.012,dark);
+      bird.e(.118,.046,0,.049,.028,.019,'#e06739');
+      bird.e(-.037,.007,.018,.109,.072,.021,'#bd6b4b',0,0,-.24);
+      bird.e(-.096,.038,0,.122,.036,.023,'#8e5551',0,0,-.41);
+      addMoving(bird,'tvs',0,.35,.154);
+      break;
+    }
     case 'clock':{
       // A maple house with a recessed, four-digit, warm LED display.
       p.b(0,.422,0,w,.391,d,main,.044);

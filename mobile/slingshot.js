@@ -143,7 +143,8 @@ export class Sling{
     this.pointer={x:e.clientX,y:e.clientY,id:e.pointerId,yaw:this.ctrl.yaw(),moved:false};
     this.pad.setPointerCapture(e.pointerId);
     this.packet=null;this.pending=null;
-    if(world?.eye&&world.aim)this.shot={target:world.aim.clone(),yaw:this.pointer.yaw,pitch:world.pitch,distance:world.range};
+    if(this.ctrl.fixed?.())this.shot=this.ctrl.fixed();
+    else if(world?.eye&&world.aim)this.shot={target:world.aim.clone(),yaw:this.pointer.yaw,pitch:world.pitch,distance:world.range};
     this.ctrl.hold?.(true);
   }
   move(e){
@@ -188,6 +189,7 @@ export class Sling{
     const end=frames.at(-1);
     m.landing={x:end.x,y:(end.deck===1?3:0)+end.y+bottom,z:end.z};
     const u=clamp(p.x*2/innerWidth-1,-.32,.32),v=clamp(1-p.y*2/innerHeight,-.29,.23);
+    if(m.firstPerson)return;
     m.pitch=.694;
     const half=Math.tan(w.camera.fov*PI/360),wide=half*w.camera.aspect;
     const s=Math.sin(m.yaw),c=Math.cos(m.yaw),sp=Math.sin(m.pitch),cp=Math.cos(m.pitch);
@@ -245,24 +247,27 @@ export class Sling{
     const project=f=>{
       const p=this.p.set(f.x,f.y+bottom,f.z);
       p.applyMatrix4(world.group.matrixWorld).project(camera);
-      return {x:Math.round((1+p.x)*w),y:Math.round((1-p.y)*h)};
+      return {visible:Math.abs(p.z)<=1&&Number.isFinite(p.x+p.y),x:Math.round((1+p.x)*w),y:Math.round((1-p.y)*h)};
     };
     const a=project(frames[0]),finger=this.pointer;
     const x=finger.x+finger.dx,y=finger.y+finger.dy;
     const n=Math.max(1,hypot(x-a.x,y-a.y)),ox=(a.y-y)*7/n,oy=(x-a.x)*7/n;
     set(this.stringEl,'d','M'+(a.x+ox)+' '+(a.y+oy)+'L'+x+' '+y+'L'+(a.x-ox)+' '+(a.y-oy));
-    let path='';
+    let path='',pen=false;
     for(let i=0;i<frames.length;i+=4){
       const p=project(frames[i]);
-      path+=(i?'L':'M')+p.x+' '+p.y;
+      if(p.visible)path+=(pen?'L':'M')+p.x+' '+p.y;
+      pen=p.visible;
     }
     const final=project(plan.final);
-    path+='L'+final.x+' '+final.y;
+    if(final.visible)path+=(pen?'L':'M')+final.x+' '+final.y;
     set(this.pathEl,'d',path);set(this.shadowEl,'d',path);
     const impact=events.length&&frames[events[0].frame];
-    this.impactEl.style.display=impact?'':'none';
-    if(impact)point(this.impactEl,project(impact));
-    point(this.zoneEl,final);
+    const first=impact&&project(impact);
+    this.impactEl.style.display=first?.visible?'':'none';
+    if(first?.visible)point(this.impactEl,first);
+    this.zoneEl.style.display=final.visible?'':'none';
+    if(final.visible)point(this.zoneEl,final);
   }
   dispose(){
     this.cancel();this.abort.abort();this.root.remove();

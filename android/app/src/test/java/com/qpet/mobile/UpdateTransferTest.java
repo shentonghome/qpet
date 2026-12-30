@@ -6,9 +6,14 @@ import android.content.Context;
 import java.io.*;
 import java.net.URL;
 import java.nio.file.Files;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
 import java.security.MessageDigest;
+import java.security.Signature;
 import java.security.cert.Certificate;
 import java.util.Arrays;
+import java.util.Base64;
 import javax.net.ssl.HttpsURLConnection;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -24,7 +29,7 @@ public final class UpdateTransferTest {
     private static String digest(byte[] bytes)throws Exception{
         return ReleaseClient.hex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
-    private static final class Reply extends HttpsURLConnection {
+    private static class Reply extends HttpsURLConnection {
         final int status;
         final byte[] data;
         final String range;
@@ -89,6 +94,77 @@ public final class UpdateTransferTest {
         assertEquals("VERIFY",job.failed(changed));
         assertEquals("SPACE",job.failed(new IOException("ENOSPC")));
         assertEquals("STORAGE",job.failed(new IOException("STORAGE")));
+    }
+    private static JSONObject listing(String version,byte[] full)throws Exception{
+        String apk="QPet-"+version+"-android.apk";
+        org.json.JSONArray files=new org.json.JSONArray();
+        for(String name:new String[]{apk,"SHA256SUMS.txt","SHA256SUMS.txt.sig"}){
+            files.put(new JSONObject().put("name",name).put("size",full.length).put("state","uploaded")
+                .put("digest","sha256:"+digest(full))
+                .put("browser_download_url",ReleaseClient.REPO+"/releases/download/v"+version+"/"+name));
+        }
+        return new JSONObject().put("tag_name","v"+version).put("draft",false).put("prerelease",false).put("assets",files);
+    }
+    @Test public void mirrorHasSeparateSignatureAndRejectsForgedData()throws Exception{
+        KeyPairGenerator generator=KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair key=generator.generateKeyPair();
+        String pem=Base64.getEncoder().encodeToString(key.getPublic().getEncoded());
+        byte[] bytes=listing("5.5.0",new byte[37]).toString().getBytes(StandardCharsets.UTF_8);
+        Signature signer=Signature.getInstance("SHA256withRSA");
+        signer.initSign(key.getPrivate());
+        signer.update("QPet mirror for shentonghome/qpet\n".getBytes(StandardCharsets.UTF_8));
+        signer.update(bytes);
+        byte[] sig=signer.sign();
+        JSONObject index=new JSONObject().put("payload",Base64.getEncoder().encodeToString(bytes))
+            .put("signature",Base64.getEncoder().encodeToString(sig));
+        assertEquals("v5.5.0",ReleaseClient.mirrorIndex(pem,index).getString("tag_name"));
+        assertFalse(ReleaseClient.pinned(pem,"5.5.0",bytes,sig));
+        bytes[5]^=1;
+        index.put("payload",Base64.getEncoder().encodeToString(bytes));
+        assertThrows(IOException.class,()->ReleaseClient.mirrorIndex(pem,index));
+        assertTrue(ReleaseClient.host(new URL("https://asset.cnb.cool/download")));
+        assertFalse(ReleaseClient.host(new URL("http://cnb.cool/")));
+        assertFalse(ReleaseClient.host(new URL("https://asset.cnb.cool.attacker.invalid/download")));
+    }
+    @Test public void mirrorResumesOnlyMatchingVersionLengthAndDigest()throws Exception{
+        Context app=RuntimeEnvironment.getApplication();
+        byte[] full="123456abcdef".getBytes(StandardCharsets.UTF_8);
+        String name="QPet-5.5.0-android.apk";
+        JSONObject live=listing("5.5.0",full);
+        for(String mode:new String[]{"offline","range","stale","changed","invalid","size","abort"}){
+            File target=new File(app.getCacheDir(),"mirror-"+mode);
+            Reply[] received=new Reply[1];
+            int[] hits={0};
+            ReleaseClient job=new ReleaseClient(app,url->{
+                if("cnb.cool".equals(url.getHost())){
+                    hits[0]++;
+                    assertEquals("/HyperTu-Studio/QPet/-/releases/download/v5.5.0/"+name,url.getPath());
+                    if("offline".equals(mode)||"abort".equals(mode))return new Reply(url,200,full,null);
+                    if("invalid".equals(mode))return new Reply(url,200,new byte[full.length],null);
+                    Reply first=new Reply(url,200,Arrays.copyOf(full,6),null){
+                        @Override public long getContentLengthLong(){return -1;}
+                    };
+                    return first;
+                }
+                assertEquals("github.com",url.getHost());
+                if("range".equals(mode))return received[0]=new Reply(url,206,Arrays.copyOfRange(full,6,12),"bytes 6-11/12");
+                return received[0]=new Reply(url,200,full,null);
+            });
+            JSONObject mirror=listing("stale".equals(mode)?"5.4.0":"5.5.0","changed".equals(mode)?new byte[full.length]:full);
+            if("size".equals(mode))mirror.getJSONArray("assets").getJSONObject(0).put("size",11);
+            assertEquals("5.5.0",job.choose("offline".equals(mode)?null:live,mirror).getString("version"));
+            if("abort".equals(mode)){
+                IOException cancelled=assertThrows(IOException.class,()->job.receive(target,name,full.length,digest(full),pct->job.stop(false)));
+                assertEquals("PAUSED",job.failed(cancelled));assertNull(received[0]);continue;
+            }
+            job.receive(target,name,full.length,digest(full),pct->{});
+            assertArrayEquals(full,Files.readAllBytes(target.toPath()));
+            assertEquals(Arrays.asList("changed","stale","size").contains(mode)?0:1,hits[0]);
+            if("range".equals(mode))assertEquals("bytes=6-",received[0].getRequestProperty("Range"));
+            else if("offline".equals(mode))assertNull(received[0]);
+            else assertNull(received[0].getRequestProperty("Range"));
+        }
     }
     @Test public void deltaBindsSourceAndSignedTarget() throws Exception {
         File dir=RuntimeEnvironment.getApplication().getCacheDir();

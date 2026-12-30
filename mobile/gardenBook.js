@@ -1,9 +1,11 @@
 import './gardenLabels.js';
 import './scrapbookLabels.js';
+import {bindBrush} from './gardenBrush.js';
 import {gardenIcon} from './gardenIcons.js';
 import {makeFurniture} from './furnishings.js';
 import {release} from './craft.js';
 
+globalThis.QPetLocale?.register(`拖到田里连着种|Drag over beds to sow|畑をなぞって種まき|밭을 따라 끌어 파종|Arrastra para sembrar|Glisse pour semer`);
 const t=label=>window.qpetI18n.t(label);
 function node(tag,cls,text){
   const el=document.createElement(tag);
@@ -69,6 +71,7 @@ export class GardenBook {
     root.append(this.sheet);
     this.sheet.addEventListener('close',()=>{if(!this.open)this.stop();});
     this.sheet.addEventListener('click',e=>this.click(e));
+    this.cancelBrush=bindBrush(this,art);
     this.enableSwipes();
     this.nav.addEventListener('keydown',e=>{
       if(!['ArrowRight','ArrowLeft'].includes(e.key)||this.pending)return;
@@ -86,7 +89,7 @@ export class GardenBook {
     const clear=()=>{start=null;};
     this.sheet.addEventListener('touchstart',e=>{
       clear();
-      if(e.touches.length===1&&!this.pending&&!this.sheet.classList.contains('gb-nook')&&
+      if(!this.brush&&e.touches.length===1&&!this.pending&&!this.sheet.classList.contains('gb-nook')&&
          e.target.closest('.gb-tabs,.gb-page')&&!e.target.closest('.gb-uses'))start=e.touches[0];
     },{passive:true});
     // Cancel horizontal inertia before the page changes, otherwise Chromium
@@ -120,6 +123,7 @@ export class GardenBook {
   show(tab='plots',plot=0,item=null){
     const cfg=this.home.ui.snapshot().config;
     if(cfg.floating||cfg.paused||cfg.docked)return;
+    this.home.finds?.hide();
     this.item=item;
     this.swapping=false;
     this.panel=null;this.afterPick=null;
@@ -138,6 +142,7 @@ export class GardenBook {
     this.clock=setInterval(()=>this.tick(),1000);
   }
   stop(){
+    this.cancelBrush?.();
     clearInterval(this.clock);
     this.clearPreview();
     clearTimeout(this.clearMessage);
@@ -157,7 +162,7 @@ export class GardenBook {
     return true;
   }
   tick(){
-    if(!this.open||document.hidden||this.pending||this.panel||!['plots','care'].includes(this.tab))return;
+    if(this.brush||!this.open||document.hidden||this.pending||this.panel||!['plots','care'].includes(this.tab))return;
     const info=this.home.gardenInfo();
     const changed=(p,before)=>!before||['id','phase','dry','canWater','watered','revision'].some(k=>p?.[k]!==before[k]);
     const view=this.tab==='care'?this.container(info):info.plots[this.slot];
@@ -305,6 +310,28 @@ export class GardenBook {
     }
     if(recipe||b.dataset.shelf)this.selection[this.tab]=recipe||b.dataset.shelf;
     this.render();
+  }
+  async commitStroke(jobs){
+    const token=this.pending={},scope={...this.scope};
+    this.sheet.setAttribute('aria-busy','true');
+    let count=0,message;
+    try{
+      for(const job of jobs){
+        if(this.pending!==token||!this.open||document.hidden)break;
+        const result=await this.home.gardenAct({...scope,...job});
+        if(result?.ok)count++;
+        else message=result?.message;
+      }
+    }catch{message='暂时没能完成，请再试一次。';}
+    finally{
+      if(this.pending===token&&this.open){
+        this.pending=null;
+        this.sheet.removeAttribute('aria-busy');
+        this.close();
+        if(count)this.home.ui.foley?.(jobs[0].op==='prune'?'harvest':jobs[0].op);
+        this.home.ui.toast((count?'✓ × '+count+'  ':'')+t(message||(!count?'暂时没能完成，请再试一次。':'')));
+      }
+    }
   }
   async act(op,id,extra={}){
     const token={};
@@ -834,6 +861,7 @@ export class GardenBook {
       }
       this.page.append(seeds);
       this.note('点一下播种，种子免费。');
+      this.status.append('  ↗ '+t('拖到田里连着种'));
       return;
     }
     const c=info.crops.find(c=>c.id===p.id);

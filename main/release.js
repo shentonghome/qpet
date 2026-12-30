@@ -6,6 +6,9 @@ const path=require('node:path');
 const repo='shentonghome/qpet';
 const origin='https://github.com/'+repo;
 const endpoint='https://api.github.com/repos/'+repo+'/releases/latest';
+const domestic='https://cnb.cool/HyperTu-Studio/QPet/-/';
+const mirrorEndpoint=domestic+'git/raw/main/latest.json';
+const mirrorPrefix='QPet mirror for '+repo+'\n';
 const suffixes=['android.apk','linux-x64.AppImage','mac-arm64.dmg','mac-x64.dmg','win-x64-setup.exe','win-x64.zip'];
 const semver=/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
 const sums='SHA256SUMS.txt';
@@ -82,4 +85,33 @@ function validAsset(asset,bytes){
   insist(asset.size===bytes.length&&asset.digest===createHash('sha256').update(bytes).digest('hex'));
   return bytes;
 }
-module.exports={origin,endpoint,newer,assetFor,describe,manifest,trusted,publicKey,validAsset};
+// Only a signed index can opt into CNB. It contains the same canonical
+// GitHub links as describe() expects, never a network-chosen mirror URL.
+function mirrorIndex(key,raw,current,suffix){
+  insist(raw.length<=131072);
+  const {payload,signature}=JSON.parse(raw);
+  const decode=value=>{
+    insist(typeof value==='string'&&value.length>0);
+    const bytes=Buffer.from(value,'base64');
+    insist(bytes.toString('base64')===value);
+    return bytes;
+  };
+  const bytes=decode(payload);
+  insist(verify('sha256',Buffer.concat([Buffer.from(mirrorPrefix),bytes]),key,decode(signature)));
+  const info=describe(JSON.parse(bytes),current,suffix);
+  insist(info.latest||!suffix||info.file);
+  return info;
+}
+function routes(github,mirror){
+  if(!mirror||github&&newer(github.version,mirror.version))return github;
+  const both=github?.version===mirror.version;
+  const result=both?github:mirror;
+  for(const type of ['sums','signature','file','delta']){
+    const a=result[type],b=mirror[type];
+    if(a&&a.size===b?.size&&a.digest===b.digest&&a.name===b.name)
+      a.mirror=domestic+'releases/download/v'+result.version+'/'+a.name;
+  }
+  return result;
+}
+module.exports={origin,endpoint,newer,assetFor,describe,manifest,trusted,publicKey,validAsset,
+  mirrorEndpoint,mirrorPrefix,mirrorIndex,routes};

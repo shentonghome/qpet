@@ -333,10 +333,13 @@ function migrateLegacyData() {
 }
 let disk,adminDisk,parkedHome;
 const verifyAdmin=require('./admin').createGate();
+const {createHold,planErase}=require('./adminData');
+const adminHold=createHold();
+let resetting=false;
 const petStore=()=>adminDisk||disk;
 const sessionKeys = new Map();
 const readJson = (name, fallback) => disk.read(name, fallback);
-const writeJson = (name, value) => disk.write(name, value);
+const writeJson = (name, value) => !resetting&&disk.write(name, value);
 
 function deepWeather(dst, src) {
   const out = Object.assign({}, DEFAULT_CONFIG.weather, src || {});
@@ -427,7 +430,7 @@ function saveConfig() {
   writeJson('config.json', config);
 }
 function saveStateNow() {
-  if (!state) return;
+  if (!state||resetting) return;
   memory.pruneItems(ensureMemory(), Date.now());
   return petStore().write('state.json', { ...state, companions:otherPets,keeper:home,dwelling:desktopWorld.data });
 }
@@ -1057,6 +1060,7 @@ function openSettingsWindow(tab) {
   if(config.alwaysOnTop&&!desktopWorld.active)applyTopLevel(settingsWin,true);
   settingsWin.setMenuBarVisibility(false);
   settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':tab==='update'?'#update':''));
+  settingsWin.on('blur',()=>adminHold('cancel'));
   settingsWin.once('ready-to-show', function () {
     if (settingsWin) settingsWin.show();
     sendToRenderer('pet:config', publicConfig());
@@ -4449,11 +4453,41 @@ function setupIpc() {
     return true;
   });
   ipcMain.handle('qpet:testHome',async(event,op,password)=>{
-    const allowed=()=>!quitting&&!envLocked&&!!win&&!!settingsWin&&!settingsWin.isDestroyed()&&
+    const allowed=()=>!resetting&&!quitting&&!envLocked&&!!win&&!!settingsWin&&!settingsWin.isDestroyed()&&
       event.sender===settingsWin.webContents && event.senderFrame===event.sender.mainFrame &&
-      config.debug.unlocked && (op==='enter'?!adminDisk:op==='leave'&&!!adminDisk);
+      config.debug.unlocked && (op==='enter'?!adminDisk:!!adminDisk);
     if(!allowed())return {ok:false,reason:'denied'};
     try {
+      if(op!=='enter'&&op!=='leave'){
+        if(!adminHold(op,event.sender)||!settingsWin.isVisible())return {ok:false,reason:'denied'};
+        if(op==='arm-clear'||op==='arm-reset')return {ok:true};
+        if(op==='cancel')return {ok:true};
+        if(op==='reset'){
+          if(!switchTestHome(false))return {ok:false,reason:'storage'};
+          planErase(dataDir(),app.getPath('userData'),false)();
+          return {ok:true};
+        }
+        if(op!=='clear')return {ok:false,reason:'denied'};
+        const owner=adminDisk;
+        await updater?.cancel();
+        const browser=event.sender.session;
+        await Promise.all([browser.clearCache(),browser.clearStorageData()]);
+        if(!allowed()||adminDisk!==owner)return {ok:false,reason:'denied'};
+        const erase=planErase(dataDir(),app.getPath('userData'),true);
+        interruptBackground(true);
+        // No await between the last saved record and process exit. The old
+        // process must never flush a still-live pet back into the new home.
+        resetting=true;
+        clearTimeout(saveTimer);
+        clearTimeout(compactTimer);
+        try{erase();}catch(error){resetting=false;throw error;}
+        sessionKeys.clear();
+        quitting=true;
+        app.relaunch();
+        app.exit(0);
+        return {ok:true};
+      }
+      adminHold('cancel');
       if(op==='enter') {
         const result=await verifyAdmin(password);
         if(!result.ok)return result;

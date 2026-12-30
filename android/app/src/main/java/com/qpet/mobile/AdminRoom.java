@@ -22,6 +22,8 @@ final class AdminRoom {
     private boolean open;
     private int failures;
     private long until;
+    private String armed;
+    private long heldAt;
     private String original;
 
     AdminRoom(Context app, RoomVault vault) {
@@ -101,7 +103,29 @@ final class AdminRoom {
         } catch(Exception unavailable) { return false; }
     }
 
+    synchronized void cancelHold() { armed=null; }
+
+    // A debug flag in a save grants no authority. Only the current
+    // in-memory authenticated test profile can arm a single maintenance job.
+    synchronized boolean maintain(String op,java.util.function.BooleanSupplier clearApplication) {
+        String action=armed;
+        armed=null;
+        if(!open || original==null || op==null)return false;
+        if("cancel".equals(op))return true;
+        long now=SystemClock.elapsedRealtime();
+        if("arm-clear".equals(op)||"arm-reset".equals(op)) {
+            armed=op.substring(4);heldAt=now;
+            return true;
+        }
+        if(!op.equals(action)||now-heldAt<1900||now-heldAt>9000)return false;
+        boolean ok="reset".equals(op)?store.edit().clear().commit():
+            "clear".equals(op)&&clearApplication.getAsBoolean();
+        if(ok)leave();
+        return ok;
+    }
+
     synchronized void leave() {
+        cancelHold();
         open=false;
         original=null;
     }

@@ -319,7 +319,12 @@ export function attachRoom(api, state, ui) {
     }));
     const activity=house.riverside?.active?'fishing':house.lenses?.mode==='plane'?'paper':
       house.lenses?.driving?'pilot':house.tools.open?'studio':house.navigator?.lapsing?'waiting':null;
-    return {guests,occupied:house.company?.supports||[],activity,
+    const focus=house.world?.aim;
+    const focused=focus&&house.layout.items.filter(f=>Math.hypot(f.x-focus.x,f.z-focus.z)<1.74&&
+      (f.deck||0)===(house.world.floorChoice??walk.at.deck??0))
+      .sort((a,b)=>Math.hypot(a.x-focus.x,a.z-focus.z)-Math.hypot(b.x-focus.x,b.z-focus.z))
+      .slice(0,2).map(f=>f.id);
+    return {guests,occupied:house.company?.blocked||house.company?.supports||[],activity,focused,
       destination:house.trip?.item,goal:house.calls?.pending?.id,
       visitor:v&&!ui.snapshot().weather?.preview?{id:v.id,state:v.state,near:v.nearby,familiar:v.familiar}:null,
       game:game?{id:game.id,phase:game.phase,round:game.round}:null,

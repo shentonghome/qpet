@@ -248,7 +248,7 @@ export class HomeView {
     }
     if(!this.crops){this.crops=new GrowingBeds(this.mats);this.group.add(this.crops.root);}
     castShadows(this.mats,layout);this.sunlight.invalidate();
-    this.fish=[];this.bubble=[];this.hammock=[];this.glass=[];this.clocks=[];
+    this.fish=[];this.bubble=[];this.hammock=[];this.glass=[];this.clocks=[];this.tvs=[];
     for(const f of layout.items){
       let obj=this.furniture.get(f.id);
       const style=f.type+':'+f.color+':'+!!f.on;
@@ -319,6 +319,11 @@ export class HomeView {
     if(!hit.some(t=>t.object.isMesh))return false;
     this.reset();
     return true;
+  }
+  bedAt(x,y){
+    const a=this.homePoint(x,y);
+    if(!a||a.deck)return -1;
+    return H.plots.findIndex(p=>Math.abs(a.x-p.x)<=p.w*.5&&Math.abs(a.z-p.z)<=p.d*.5);
   }
   plotAt(x,y){
     if(!this.camera||!this.group.visible||!this.crops)return -1;
@@ -503,6 +508,8 @@ export class HomeView {
     }
   }
   update(camera,actor,walk,dt,settings){
+    const tour=this.homecoming;
+    if(tour)settings={...settings,edit:false,focus:false,cinema:false,story:null,subject:null,perch:null};
     const {edit,playing,weather,perch}=settings;
     const focus=this.free&&!edit?false:settings.focus;
     const observed=settings.subject?.walk?.at||walk.at;
@@ -518,7 +525,7 @@ export class HomeView {
     this.t+=dt;
     const root=this.group,t=this.t,view=this.view;
     const dims=actor.avatar.dimensions(),m=this.scale=dims.meter;
-    let at=walk.at;
+    let at=tour?.stagePet||walk.at;
     const u=this.mats.china.uniforms,fabric=u.sag;
     fabric.value=0;
     const step=walk.sequence?.[0];
@@ -649,6 +656,13 @@ export class HomeView {
       });
       attr.needsUpdate=true;
     }
+    for(const bird of this.tvs){
+      const phase=t*.822,x=.474*Math.sin(phase);
+      bird.position.x=x;
+      bird.scale.x=Math.cos(phase)>0?1:-1;
+      bird.position.y=.351+.041*x+.214*Math.sin(phase*2)**6+.052*Math.abs(Math.sin(phase*6));
+      bird.rotation.z=.106*Math.sin(phase*6);
+    }
     for(const c of this.fish){
       const a=t*.961+c.userData.home.x*4.7;
       c.position.x=.338*Math.sin(a);c.position.y=c.userData.home.y+.048*Math.cos(2.18*a);
@@ -672,7 +686,10 @@ export class HomeView {
     let distance,azimuth,elevation,unfold=0,panorama=0;
     const subject=settings.subject;
     const followGuest=subject&&!this.free&&!edit&&!focus&&!care&&!settings.tend&&!settings.fetch&&!playing;
-    if(settings.lapse){
+    if(tour){
+      ({distance,azimuth,elevation,unfold}=tour.shot(camera,target));
+      panorama=1;this.aperture=0;
+    }else if(settings.lapse){
       target.set(0,1.5,.8);
       distance=Math.max(18/ratio,16)/(2*half);azimuth=.39;elevation=.53;
       unfold=1;this.aperture=.55;
@@ -780,15 +797,24 @@ export class HomeView {
         target.y=Math.max(.133,target.y-.043);
         distance*=ratio<.64?1.185:1.096;
       }
-      const pair=settings.together;
+      const pair=!settings.manualFocus&&!this.free&&settings.together;
+      const reunion=pair&&!supper&&!focus&&!settings.story&&this.offset.lengthSq()<.004&&
+          Math.abs((view.zoom||1)-1)<.012&&Math.abs(view.orbitYaw||0)<.012&&Math.abs(view.orbitPitch||0)<.012;
+      this.groupTime=reunion?(this.groupTime||0)+dt:0;
       if(settings.fetch&&!focus){
         const {anchor,radius}=settings.fetch;
         target.set(anchor.x,Math.max(.241,anchor.y||.28),anchor.z);
         distance=Math.max(distance,(radius*1.184/(half*Math.min(ratio,1))+.36)*(view.zoom||1));
-      }else if(pair&&!supper&&!focus&&!settings.story&&this.offset.lengthSq()<.004&&
-          Math.abs((view.zoom||1)-1)<.012&&Math.abs(view.orbitYaw||0)<.012&&Math.abs(view.orbitPitch||0)<.012){
-        target.set(pair.anchor.x,Math.max(.261,pair.anchor.y||0),pair.anchor.z);
-        distance=Math.max(distance,pair.radius*1.169/(half*Math.min(ratio,1))+.42);
+      }else if(reunion){
+        const weight=smooth(.18,.97,this.groupTime);
+        const center=V(pair.anchor.x,Math.max(.261,pair.anchor.y||0),pair.anchor.z);
+        const interest=settings.sharedTarget;
+        if(interest&&Math.hypot(interest.x-center.x,interest.z-center.z)<2.7){
+          center.x=lerp(center.x,interest.x,.26);center.z=lerp(center.z,interest.z,.26);
+          center.y+=.12;
+        }
+        target.lerp(center,weight);
+        distance=lerp(distance,Math.max(distance,Math.min(distance*1.92,pair.radius*1.169/(half*Math.min(ratio,1))+.42)),weight);
       }
       target.add(this.offset);
       target.x=clamp(target.x,H.bounds.l+.12,H.bounds.r-.12);target.z=clamp(target.z,H.bounds.b+.12,H.bounds.f-.12);
@@ -851,7 +877,7 @@ export class HomeView {
         distance*=1+widening*1.62;
         elevation=lerp(elevation,clamp(.78+(view.orbitPitch||0),.3,1.33),widening);
       }
-      panorama=smooth(focus?1.26:1.73,focus?roofEnd:2.12,zoom);
+      panorama=settings.manualFocus&&!focus?0:smooth(focus?1.26:1.73,focus?roofEnd:2.12,zoom);
       if(panorama>0){
         unfold=closedRoof(zoom,focus?1.71:1.987,u.unfold.value);
         const yaw=(view.orbitYaw||0)-.175;
@@ -861,7 +887,7 @@ export class HomeView {
         this.editing=panorama>.12||this.editing;
       }
     }
-    if(!settings.lapse&&!followGuest&&!settings.angling&&!this.free&&!edit&&!focus&&!settings.tend&&!care&&!settings.fetch&&!walk.moving&&!playing&&panorama===0){
+    if(!settings.manualFocus&&!settings.aimThrow&&!settings.lapse&&!followGuest&&!settings.angling&&!this.free&&!edit&&!focus&&!settings.tend&&!care&&!settings.fetch&&!walk.moving&&!playing&&panorama===0){
       const shot=this.traces.shot(settings.story,actor,walk,view,target,distance,azimuth,elevation);
       if(shot)({distance,azimuth,elevation}=shot);
       if(['vanity','reflection'].includes(settings.story?.id)){
@@ -877,7 +903,7 @@ export class HomeView {
         }
       }
     }
-    const blend=this.eye?1-Math.exp(-Math.min(.09,dt)*(edit?9:5.8)):1;
+    const blend=settings.tend?.brush&&this.eye?0:this.eye&&!tour&&!settings.aimThrow?.firstPerson?1-Math.exp(-Math.min(.09,dt)*(edit?9:5.8)):1;
     const turn=wrap(azimuth-(this.yaw||0))*blend;
     this.yaw=(this.yaw||0)+(settings.cinema&&!settings.lapse?clamp(turn,-dt*.69,dt*.69):turn);
     this.pitch=lerp(this.pitch||0,elevation,blend);
@@ -895,13 +921,13 @@ export class HomeView {
       if(part.userData.closedFacade)part.visible=!settings.solidView;
     }
     if(!this.aim)this.aim=target.clone();
-    this.aim.lerp(target,edit&&this.editShift?.direct?1:Math.max(blend,move&&!this.free?.26:0));
+    this.aim.lerp(target,edit&&this.editShift?.direct?1:Math.max(blend,move&&!this.free&&!settings.tend?.brush ? .26 : 0));
     // Orbit distances are metres, while Three's clipping planes are in
     // rig units. Include the hillside even at the farthest garden zoom.
     // With a fixed near plane the depth spacing at a tall-phone overview
     // exceeds the thickness of the inlaid tiles and the woven threads.
     const far=(this.range+125)/m;
-    const near=Math.max(1,(this.range-32)*.71/m);
+    const near=settings.aimThrow?.firstPerson ? .025/m : Math.max(1,(this.range-32)*.71/m);
     if(camera.far!==far||camera.near!==near){
       camera.far=far;camera.near=near;camera.updateProjectionMatrix();
     }
@@ -952,7 +978,8 @@ export class HomeView {
       include(settings.fetch?.toy||playing,playing?.148:.088);
       if(player!==at&&!settings.aimThrow)include(at,.327);
     }
-    reveal(this,settings,{anchor,heads,outer,care,perch,step,heights,tracking});
+    reveal(this,tour?.indoor>.94&&tour.status!=='entering'?{...settings,edit:true}:settings,
+      {anchor,heads,outer,care,perch,step,heights,tracking});
     if(!edit){
       this.forward.visible=false;
       const call=settings.calling;
@@ -987,7 +1014,7 @@ export class HomeView {
     this.room=null;this.beams=null;
     for(const obj of this.furniture.values())release(obj);
     this.furniture.clear();
-    this.fish=[];this.bubble=[];this.hammock=[];this.clocks=[];
+    this.fish=[];this.bubble=[];this.hammock=[];this.clocks=[];this.tvs=[];
     if(this.crops){
       release(this.crops.root);
       this.crops.material.dispose();

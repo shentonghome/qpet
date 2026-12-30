@@ -71,6 +71,37 @@ Object.assign(globalThis,{window:globalThis,QPetHabitat:H,QPetCore:core,QPetLoca
 const {Company}=await import('../mobile/company.js');
 const {Footfalls}=await import('../mobile/footfalls.js');
 const {Journey}=await import('../mobile/journey.js');
+const {watch}=await import('../mobile/sharedOuting.js');
+// Drive the actual front paws, not just the animation selector. Both
+// animals see the same fish. Paw contact is staggered and stays on the
+// near side of the glass after allowing for the depth of the toe pads.
+for(const {id,species} of core.BREEDS){
+  let time=0;
+  const p=buildPet(id,.012),actor=new PetAnimator(p.rig,p,()=>time),state=core.createState(id);
+  state.pet.personality='curious';
+  actor.setModifiers(state,{size:1},{awake:1});
+  actor.play('sit',14000,'',{mode:'hold'});actor.blendFrom=null;
+  const world={t:0};
+  for(const paw of [-1,1]){
+    const w={at:{x:.414*paw,z:.70},heading:Math.PI},visit={item:{type:'aquarium',x:0,z:0,q:0},index:paw<0?1:0};
+    const foot=p.rig.legs.find(l=>l.front&&l.s===paw).foot;
+    let y=0,peak=0;
+    for(let j=0;j<105;j++){
+      const age=j/24;
+      time+=1/24;world.t=age;
+      watch({world},actor,visit,age,10-age,w,state.pet);
+      actor.update(1/24);
+      const tip=foot.getWorldPosition(anchor).multiplyScalar(.174);
+      assert(tip.z+.051<.38,id+' must stay outside the pane');
+      if(tip.y>y){y=tip.y;peak=age;}
+    }
+    if(species==='cat'){
+      assert(y>.515&&y<.565,id+' reaches the glass above the bottom rail');
+      assert((paw===1&&peak<2.6)||(paw===-1&&peak>3.2),id+' alternate paws');
+    }else assert(y<.25,id+' watches from the floor');
+  }
+  disposePet(p);
+}
 const timeline=[];
 let audible=0;
 for(const [owner,visitor] of [['siamese','husky'],['husky','siamese']]){

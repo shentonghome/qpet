@@ -76,6 +76,20 @@ for(const {id,species} of core.BREEDS){
   h.age++;instinct.survey(state,rainy);
   assert.ok(actions.filter(v=>v==='shake').length<=1);
 }
+{
+  const {instinct,h,data,actor,trips}=scene();
+  data.llm.busy=true;
+  instinct.update(actor,.1);
+  assert.equal(trips.length,0);
+  h.age+=5;
+  instinct.update(actor,.1);
+  assert.equal(trips.length,1,'active pets explore even while the provider is slow');
+  let meals=0;
+  h.supper={seek(){meals++;return true;}};
+  h.delay=12;
+  instinct.update(actor,.1);
+  assert.equal(meals,1,'a ready meal takes precedence over waiting');
+}
 const {state}=scene('tuxedo');
 const dusk={hour:19,isDay:false};
 assert.ok(burstChance(state,dusk)>burstChance(state,night));

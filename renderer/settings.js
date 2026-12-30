@@ -7,6 +7,7 @@ import {icon} from './icons.js';
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
 import {setupHome} from './home.js';
+import {setupAdminClear} from './adminClear.js';
 import {catalog} from './catalog.js';
 import {setupHelp,petRadar} from './settingsBook.js';
 import {swipePages} from './swipe.js';
@@ -718,13 +719,13 @@ function setupAdmin(showLab) {
       const response=await result;
       if(!response?.ok) {
         const warning=errors[response?.reason]||errors.denied;
-        if(op==='leave')return toast(warning);
+        if(op!=='enter')return toast(warning);
         message.textContent=warning;
         message.hidden=false;
         password.focus();
         return;
       }
-      login.close();
+      if(login.open)login.close();
       await qpet.preview({op:'close'});
       drafts.clear();
       wardrobeDrafts.clear();
@@ -753,6 +754,7 @@ function setupAdmin(showLab) {
   };
   enter.onclick=()=>switchHome('enter');
   $('#returnHome').onclick=$('#adminExit').onclick=()=>switchHome('leave');
+  setupAdminClear(qpet,()=>config,()=>switchHome('reset'));
   testPet.onchange=async()=>{
     if(!config.debug.admin||busy)return;
     busy=testPet.disabled=true;

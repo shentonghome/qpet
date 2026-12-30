@@ -13,6 +13,9 @@ import {HomeView} from './homeView.js';
 import {Decorate} from './decorate.js';
 import {YarnGame} from './yarn.js';
 import {Riverside} from './riverside.js';
+import {bookSeat} from './seatPlaces.js';
+import {accepts,gather,watch,watchRoute,shore} from './sharedOuting.js';
+import {GardenFinds} from './gardenFinds.js';
 import {GardenBook} from './gardenBook.js';
 import {gardenIcon} from './gardenIcons.js';
 
@@ -52,6 +55,7 @@ export class House {
     ui.home=this.enabled?this:null;
     this.tools=new Decorate(this,root);
     this.book=new GardenBook(this,root);
+    this.finds=new GardenFinds(this);
     this.riverside=new Riverside(this,root);
     this.supper=new Supper(this);
     this.company=new Company(this);
@@ -85,7 +89,7 @@ export class House {
       this.calls.cancel();
       this.stopRoute('switch');
       this.roomBreed=this.pausedAt=this.pausedRecord=this.lastMove=null;
-      this.book.close();this.tools.discard();
+      this.finds?.hide();this.book.close();this.tools.discard();
       this.layout=api.homeLayout();
       this.walk=new Journey(this.layout,.29);
       this.setMode(api.homeMode());
@@ -274,10 +278,10 @@ export class House {
     }
     const result=await this.api.gardenAct(request);
     if(result.ok){
-      const activity={plant:'plant',water:'waterPlants',harvest:'harvest',serve:'serve',fill:'serve',
+      const activity={plant:'plant',water:'waterPlants',harvest:'harvest',prune:'harvest',serve:'serve',fill:'serve',
         craft:request.id?.endsWith('Meal')?'cook':'craft'}[request.op];
       if(activity&&(!request.item||request.op==='fill'))
-        this.owner={kind:activity,at:Date.now(),slot:request.slot,after:1.8+Math.random()*3.2};
+        this.owner={kind:activity,crop:request.id,at:Date.now(),slot:request.slot,after:1.8+Math.random()*3.2};
       this.nextPlants=0;
       this.delay=request.op==='fill'?1.8:45;
       if(request.op==='water'&&!request.item)this.world.crops?.rain(request.slot,this.world.t);
@@ -321,6 +325,7 @@ export class House {
     if(this.cinema)this.setCinema(false,true);
     const ok=this.world.pan(dx,dy);
     if(ok){
+      if(this.navigator)this.navigator.focusing=false;
       this.focus=false;
       this.navigator?.showPivot();
     }
@@ -428,10 +433,11 @@ export class House {
     const use=item&&H.affordance(item,s.pet,this.layout);
     // A call always has a safe ground alternative. It does not force a
     // sick dog to climb or make a full cat eat or use its tray again.
-    const near=!!item&&(call.kind==='near'||!use||s.sick||s.stats.energy<16||this.company?.supports?.includes(item.id)||
+    const occupied=item&&(this.company?.blocked||this.company?.supports)?.includes(item.id);
+    const near=!!item&&(call.kind==='near'||!use||s.sick||s.stats.energy<16||occupied||
       ['perch','high','climb','ball'].includes(use)&&s.stats.energy<29);
     let target=item?null:reachable(walk.space,walk.ground||walk.at,call.goal);
-    if(item&&this.company?.supports?.includes(item.id)&&!call.occupied){
+    if(occupied&&!call.occupied){
       call.occupied=true;this.ui.toast('有伙伴在这里休息');
     }
     if(!item&&!target)return false;
@@ -472,10 +478,48 @@ export class House {
   visitFriend(breed,callback,cancel){
     return this.available()&&!!this.company?.meetFriend(breed,callback,cancel);
   }
-  visit(id,callback){
+  visit(id,callback,companion,returnHome=false,onCancel){
+    if(!this.available())return false;
+    const origin=returnHome?{...(this.walk.ground||this.walk.at)}:null;
+    const peer=companion&&this.company?.peer?.(companion),start=this.walk.at;
+    if(peer&&H.gap(start,peer.at)>2.3&&H.gap(start,peer.at)<8.2&&H.deckOf(start)===H.deckOf(peer.at)&&
+       accepts(peer,true,()=>0)){
+      const floor=this.layout;
+      // Actually go and fetch a nearby playmate. Preserve the original
+      // return point and let a new call, edit or sleeping friend cancel it.
+      if(this.company.meetFriend(companion,()=>{
+        if(floor!==this.layout||!this.available()||
+           !this.visitSite(id,callback,companion,origin,onCancel))onCancel?.();
+      },onCancel)){
+        peer.due=peer.socialAt=this.age+12;
+        return true;
+      }
+    }
+    return this.visitSite(id,callback,companion,origin,onCancel);
+  }
+  visitSite(id,callback,companion,origin,onCancel){
+    if(Object.hasOwn(H.siteNames,id)){
+      const {weather}=this.ui.snapshot();
+      const itinerary=H.siteRoute(this.walk.space,this.walk.ground||this.walk.at,id,weather);
+      if(!itinerary)return false;
+      const {point,route}=itinerary;
+      const site={...point,id,type:id===shore?'shore':'site'};
+      const depart=this.move(null,point,()=>{
+        if(id===shore&&!H.shoreOpen(this.ui.snapshot().weather)||H.gap(this.walk.at,point)>.21){
+          onCancel?.();return null;
+        }
+        const result=callback?callback():false;
+        if(result==null)return null;
+        const duration=id===shore?9.72:5.75;
+        if(!result)this.api.homeMotion(id===shore?'look':point.face?'look_up':'listen',duration);
+        this.effect={item:site,use:site.type,start:this.age,duration,origin};
+        return true;
+      },false,{route,onCancel,external:true,companion,site,swift:id===shore});
+      return depart;
+    }
     const item=this.layout.items.find(f=>f.id===id);
-    if(!item||!this.available())return false;
-    return this.move(item,null,callback);
+    if(!item)return false;
+    return this.move(item,null,callback,false,{companion,origin,onCancel});
   }
   move(item,target,callback,manual=false,options={}){
     const {state:s}=this.ui.snapshot();
@@ -484,6 +528,9 @@ export class House {
     if(s.sleeping||s.sick&&!manual||(this.walk.moving&&!(manual&&this.walk.canRetarget))||(!item&&!target)||item&&!use)return false;
     if(this.walk.inTray||use==='dig'&&s.doze)return false;
     const breed=s.pet.breed;
+    const place=bookSeat(this.walk,item,use,this.company?.peers?.(null)||[]);
+    if(place===null)return manual&&!options.near&&this.move(item,target,callback,true,{...options,near:true});
+    const watching=!options.near&&watchRoute(this.walk,item,!!this.company?.others?.length);
     const plan=options.near||options.resuming?undefined:options.story||this.life.choose(item,options);
     const source=manual?'call':options.external?'trip':'autonomy';
     const trip={source,call:options.call,item:item?.id,point:target,onCancel:options.onCancel};
@@ -495,7 +542,8 @@ export class House {
       if(this.trip!==trip)return;
       this.trip=null;
       const {state,config}=this.ui.snapshot();
-      if(skip||!this.inRoom||state.pet.breed!==breed||state.sleeping||state.sick&&!manual){
+      if(skip||!this.inRoom||state.pet.breed!==breed||state.sleeping||state.sick&&!manual||
+         item&&!this.layout.items.some(f=>f.id===item.id&&f.type===item.type&&H.gap(f,item)<.01&&H.deckOf(f)===H.deckOf(item))){
         trip.onCancel?.('stale');return;
       }
       this.remember('arrive',true);
@@ -511,8 +559,9 @@ export class House {
         if(item){
           this.lastId=item.id;
           this.readMemory();
-          this.effect={item,use,start:this.age,duration:use==='ball'?2.8:5,nativePlan:plan};
+          this.effect={item,use,start:this.age,duration:watching?10:use==='ball'?2.8:5,nativePlan:plan};
         }
+        if(this.effect)Object.assign(this.effect,{outing:trip.outing,origin:options.origin||this.effect.origin});
         return;
       }
       if(!item){
@@ -528,13 +577,18 @@ export class House {
         return;
       }
       this.atFurniture(item,use,plan,dog);
+      if(this.effect)Object.assign(this.effect,{outing:trip.outing,origin:options.origin});
     };
     const sill=plan?.sill;
-    const yaw=sill?Math.atan2(sill.x-item.x,sill.z-item.z):options.yaw;
+    const yaw=sill?Math.atan2(sill.x-item.x,sill.z-item.z):watching?.yaw??options.yaw;
     const ok=this.walk.follow(target,item,use,species,done,{yaw,swift:options.swift,slow:options.slow,
-      stalk:options.stalk,skip:options.skip,route:options.route});
+      stalk:options.stalk,skip:options.skip,route:place?.route||watching?.route||options.route,seat:place?.seat});
     if(ok){
       this.trip=trip;
+      if(!options.near&&!options.resuming&&(options.site||watching)){
+        const base=watching?.route.at(-1)||target||this.walk.at;
+        trip.outing=gather(this,item||options.site,base,options.companion);
+      }
       this.life?.depart?.(item,target,plan,options,source);
       if(manual&&!options.resuming){
         this.supper?.stop();
@@ -556,9 +610,11 @@ export class House {
   }
   atFurniture(item,use,plan,dog){
     if(this.life.start(item,use,plan))return;
-    const pose=pickGesture(use,item.type,dog);
-    const seconds=['rest','tent','soft','warm','high','perch','climb'].includes(use)?12+Math.random()*14:
-      use==='dig'?4.8:use==='ball'?2.8:use==='fish'?7.8:4.6;
+    const pose=item.type==='basket'?'sit':pickGesture(use,item.type,dog);
+    const {state,weather}=this.ui.snapshot();
+    const alert=state.stats.energy>42&&!state.sick&&weather?.isDay!==false&&state.pet.personality!=='lazy';
+    const seconds=['rest','tent','soft','warm','high','perch','climb'].includes(use)?(alert?7+Math.random()*7:12+Math.random()*14):
+      use==='dig'?4.8:use==='ball'?2.8:use==='fish'||item.type==='tv'?10.8:item.type==='basket'?6:4.6;
     if(!this.api.visitPlace(item.id,pose,seconds))this.api.visitPlace(item.id,'sit',seconds);
     this.readMemory();
     this.effect={item,use,start:this.age,duration:seconds};
@@ -569,6 +625,7 @@ export class House {
     const e=this.effect,{state}=this.ui.snapshot();
     if(e!==expected||e?.item?.id!==id||!this.available(true)||!this.layout.items.includes(e.item))return;
     this.atFurniture(e.item,e.use,e.nativePlan,getSpecies(state)==='dog');
+    if(this.effect)Object.assign(this.effect,{outing:e.outing,origin:e.origin});
     if(e.use==='dig')this.effect.start=e.start;
   }
   effectFrame(actor){
@@ -584,14 +641,23 @@ export class House {
         const {state,weather}=this.ui.snapshot();
         this.ramble?.throughTray(state,weather);
       }
-      this.life.finish(effect);return;
+      this.life.finish(effect);
+      if(effect.origin&&!this.trip&&!this.effect&&this.available()&&!this.calls.pending&&
+         this.walk.space.free(effect.origin))this.goTo(effect.origin,{onArrive:()=>this.api.homeMotion('rub',3.2)});
+      return;
     }
-    if(effect.script){this.life.perform(actor,effect,age);return;}
+    if(effect.script){
+      this.life.perform(actor,effect,age);
+      if(effect.script.id==='fishing')watch(this,actor,effect,age,duration-age);
+      return;
+    }
     if(use==='bowl')this.world.hiddenItem=item.id;
     if(use==='dig'||use==='fish'){
       actor.habitatGesture={use,age,weight:Math.min(1,age*3,(duration-age)*3)};
     }
     if(use==='ball')this.life.roll(effect,age);
+    if(item?.type==='basket')this.life.basket?.(actor,effect,age);
+    watch(this,actor,effect,age,duration-age);
   }
   reactToOwner(state,dt){
     const event=this.owner;
@@ -599,6 +665,10 @@ export class House {
     if(!event||!event.after||Date.now()-event.at>60000)return false;
     if((event.after-=dt)>0)return false;
     event.after=0;
+    const isHarvest=event.kind==='harvest';
+    if(isHarvest&&event.crop&&state.stats.fullness<66){
+      event.favorite=this.gardenInfo().recipes?.some(r=>r.tastedAt&&r.favorite&&r.cost?.[event.crop]);
+    }
     const idea=H.investigate(this.layout,state,event,this.walk.at);
     if(!idea)return false;
     if(idea.item)return this.move(idea.item);
@@ -607,9 +677,14 @@ export class House {
     if(!route)return false;
     const point={...(route.at(-1)||from),face:idea.plot};
     return this.move(null,point,()=>{
+      if(event.crop&&this.actor){
+        const side=Math.sin(this.walk.heading)>.02?-1:1;
+        this.actor.interestCue={life:2.25,side,yaw:side*.38,nod:idea.gesture==='look'?.35:-.12};
+      }
       this.api.homeMotion(idea.gesture,3.8);
       this.effect={use:'garden',start:this.age,duration:3.8};
-      this.delay=47;
+      this.delay=12;
+      if(isHarvest&&event.favorite)this.owner={kind:'cook',at:Date.now(),after:4.5};
       return true;
     });
   }
@@ -732,6 +807,7 @@ export class House {
     }
     this.company?.update(dt);
     actor.homeYaw=this.ui.stage(true)&&!actor.drag?.active?this.walk.heading:0;
+    if(this.world.homecoming?.heading!=null)actor.homeYaw=this.world.homecoming.heading;
   }
   // Compose the subject into the space left by the book. An off-axis
   // projection keeps the ground under the pet and avoids moving the canvas
@@ -811,6 +887,7 @@ export class House {
       this.nextPlants=this.age+2;
       const info=this.gardenInfo(),{plots}=info;
       this.world.crops.set(plots,info);
+      this.finds?.update(info);
       this.pouch.classList.toggle('harvest',plots.some(p=>p.ready));
     }
     this.riverside?.update(this.dt,weather);
@@ -818,7 +895,7 @@ export class House {
     this.navigator?.tick(weather);
     this.world.update(camera,this.actor,this.walk,this.dt,{
       lenses:this.lenses?.immersive?this.lenses:null,subject:this.navigator?.subject,lapse:!!this.navigator?.lapsing,
-      aimThrow:this.game?.sling?.shot||this.retrieve?.sling?.shot||this.retrieve?.stationShot,
+      manualFocus:this.navigator?.focusing,aimThrow:this.game?.sling?.shot||this.retrieve?.sling?.shot||this.retrieve?.stationShot,
       angling:this.riverside?.shot,otherHome:this.api.otherHome?.(),solidView:!!this.lenses?.immersive,
       edit:this.tools.open,playing:this.game.group?.position,focus:this.tools.open?this.tools.zone:this.focus,
       tend:this.book.open&&this.book.tab==='plots'?this.book:null,care:this.book.open&&(this.book.tab==='care'||this.book.preview)?this.book:null,
@@ -826,7 +903,7 @@ export class House {
       supports:[this.game.group&&this.game.ball?.item?.id,this.walk.perch?.id,
         this.walk.sequence[0]?.support?.id,this.trip?.item,this.supper?.meal?.item?.id,
         ...(this.company?.supports||[])].filter(Boolean),
-      together:this.company?.together,fetch:this.retrieve?.shot,
+      together:this.company?.together,sharedTarget:this.effect?.outing?.item,fetch:this.retrieve?.shot,
       perch:this.walk.sequence[0]?.landed?this.walk.sequence[0].support?.id:this.walk.perch?.id,
       calling:this.photo?.active?null:this.calls.voice,age:this.age,observing:this.observing,cinema:!!this.cinema,config:c,story:this.life.story||this.guests?.shot
     });

@@ -1,5 +1,6 @@
 // Time-continuous root motion on the same floor as the visible furniture.
 // The controller has no references to scene nodes or a specific skeleton.
+import {seats} from './seatPlaces.js';
 const H=globalThis.QPetHabitat;
 const clamp=x=>Math.max(0,Math.min(1,x)),ease=x=>clamp(x)**2*(3-2*clamp(x));
 const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
@@ -62,7 +63,7 @@ export class Journey {
   setFloor(layout,radius){
     const seat=this.perch,was=seat&&layout.items.find(f=>sameSeat(seat,f));
     this.space=new H.Floor(layout,radius);
-    if(was&&!seat.tray&&!layout.items.some(o=>o.on===was.id)&&this.ground&&this.space.free(this.ground)){
+    if(was&&!seat.tray&&(!layout.items.some(o=>o.on===was.id)||seats(was,layout).some(s=>H.gap(s.seat,this.at)<.06))&&this.ground&&this.space.free(this.ground)){
       this.sequence=[];this.speed=0;return;
     }
     this.cancel();
@@ -109,6 +110,11 @@ export class Journey {
     const f=record.perch&&layout.items.find(f=>sameSeat(record.perch,f));
     if(f&&f.type!=='litter'&&record.ground&&this.space.free(record.ground)){
       const levels=landing(f,H.affordance(f,{species},layout),species),i=record.perch.level;
+      if(levels.length===1){
+        const match=seats(f,layout).find(s=>H.gap(s.seat,record)<.06);
+        if(match)levels[0]=match.seat;
+        else if(layout.items.some(o=>o.on===f.id))levels.length=0;
+      }
       if(levels[i]&&H.gap(record,levels[i])<.06&&Math.abs(record.y-levels[i].y)<.08){
         this.at={...levels[i]};this.ground=plane(record.ground);
         this.perch=makeSeat(f,this.ground,levels,i);
@@ -145,6 +151,7 @@ export class Journey {
       next.push({to,mode:'leap',support,dog,skip,slow:!!approach.slow});
     };
     const levels=item?landing(item,use,species):[];
+    if(levels.length===1&&approach.seat)levels[0]=approach.seat;
     const onSeat=item&&this.perch?.id===item.id&&levels.length;
     if(this.perch&&!onSeat){
       const {back}=this.perch;

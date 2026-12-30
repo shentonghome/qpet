@@ -34,6 +34,37 @@ function room(breed) {
 const original = Date.now;
 try {
   Date.now = () => midday;
+  // A table/screen visit and a companion are independent capabilities.
+  // Joint travel never takes the short "just meet this friend" branch.
+  {
+    const {world,log,propose,arrive}=room('siamese');
+    world.report({scene:{guests:[{breed:'british',pose:'sit'}]}});
+    const duo=propose('chat','aquarium',{friend:'british',returnHome:true,steps:['look']});
+    assert.match(duo.turn.messages[1].content,/端端/);
+    assert.ok(duo.run().traveling);
+    assert.equal(log.sent.at(-1).id,duo.plan.destination);
+    assert.equal(log.sent.at(-1).companion,'british');
+    assert.equal(log.sent.at(-1).returnHome,true);
+    assert.equal(log.acted.length,0);
+    assert.ok(arrive());
+    const view=propose('chat',null,{destination:10000001,steps:['look_up']});
+    assert.ok(view.run().traveling);
+    assert.equal(log.sent.at(-1).id,10000001);
+    assert.ok(arrive());
+    assert.equal(log.acted.at(-1).plan.steps[0].action,'look_up');
+    assert.equal(propose('chat',null,{destination:10000011,steps:['sit']}).plan.destination,undefined);
+    // Replay the area-only choice seen on a hosted Flash endpoint.
+    const selected=brain.request(world,world.host.current().state,'chat',config,midday,
+      {text:'去花园里玩球，玩累了回来靠着我。',phase:'present'});
+    const accepted={destination:10000004,steps:['meow']};
+    const replay=(args,turn=selected)=>brain.resolve(turn,JSON.stringify(args),midday,45,'present');
+    const combo=replay(accepted);
+    assert.equal(combo.destination,selected.home.items.find(i=>i.type==='basket'&&i.room==='garden').id);
+    assert.equal(combo.returnHome,true);
+    assert.equal(replay({...accepted,returnHome:false}).returnHome,undefined);
+    assert.equal(replay({...accepted,destination:0}).destination,undefined);
+    assert.equal(replay(accepted,{...selected,text:'去花园，不要玩球。'}).destination,10000004);
+  }
   for(const friend of ['golden','calico']){
     const {world,log,propose,arrive}=room('siamese');
     const guests=['golden','calico'].map(breed=>({breed,pose:'sit'}));

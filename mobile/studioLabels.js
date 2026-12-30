@@ -10,6 +10,8 @@ window.QPetLocale.register(`
 浮云猫道|Cloud perch|雲のステップ|구름 캣워크|Repisa nube|Perchoir nuage
 下午茶|Tea set|ティーセット|다기 세트|Juego de té|Service à thé
 小屋电子钟|Wall clock|デジタル時計|벽시계|Reloj de pared|Horloge murale
+小鸟电视|Birdwatch TV|小鳥のテレビ|새 관찰 TV|Tele de aves|Télé aux oiseaux
+林间长桌|Woodland table|森の長テーブル|숲속 긴 식탁|Mesa del bosque|Table forestière
 蔷薇花架|Rose trellis|バラの棚|장미 덩굴|Enrejado de rosas|Treillage de roses
 看整座家|See the house|家の外観|집 전체 보기|Ver la casa|Voir la maison
 点家具，看看它想怎么玩|Pick a piece to explore|家具を選んで遊ぼう|함께 살펴볼 가구를 골라요|Elige un mueble|Choisis un meuble à explorer

@@ -124,7 +124,17 @@
 #testBadge {margin-top:12px}
 #testBadge small {display:block;color:#4b6567;font-size:12px}
 #testPet {margin:0;width:auto;min-width:0;max-width:48%;padding:5px 7px}
-#testBar {padding:4px 12px}
+#testBar {padding:4px 12px;flex-wrap:wrap}
+#testBar b{margin-right:auto}
+#adminClear{width:min(380px,calc(100vw - 24px));line-height:1.55}
+#adminClear #clearOptions{margin-top:14px}
+#adminClear :is(#clearOptions,#clearWarning) button{width:100%;margin:6px 0;min-height:44px;white-space:normal}
+#adminClear :is([data-wipe=clear],#clearError){color:#9b3722}
+#adminClear #clearHold{position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:pointer;
+  background:#a74336;color:#fff9f0;-webkit-touch-callout:none}
+#adminClear #clearHold span{position:relative}
+#adminClear #clearHold::before{content:"";position:absolute;inset:0;background:#722621;transform:scaleX(0);transform-origin:left}
+#adminClear #clearHold.holding::before{transform:scaleX(1);transition:transform 2s linear}
 #adminLogin {width:min(385px,calc(100vw - 24px))}
 #adminLogin label {margin:14px 0 5px}
 #adminSecret {width:100%;box-sizing:border-box}

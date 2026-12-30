@@ -20,6 +20,7 @@ export class Ramble{
   }
   reset(){
     this.cool=0;this.after=null;this.damp=null;
+    this.waiting=null;this.recent=[];this.bankAt=44;
     this.lastSample=-1;this.lastWarm=null;this.choice='';this.lastEar=0;
   }
   throughTray(state,weather){
@@ -75,7 +76,7 @@ export class Ramble{
     const warming=weather.tempC<16&&!current.hardy&&weather.fireLit!==false;
     const retreat=!current.shelter&&(current.damp||current.cold||current.hot);
     if(!retreat&&(!warming||current.fire||this.roll()>.54))return false;
-    const occupied=h.company?.supports||[];
+    const occupied=h.company?.blocked||h.company?.supports||[];
     const spots=h.layout.items.filter(f=>f.z<=3.6&&f.id!==w.perch?.id&&!occupied.includes(f.id)&&
       (['bed','sofa','nest','cushion','mat'].includes(f.type)||warming&&f.type==='hearth'));
     const score=f=>(warming&&f.type==='hearth'?19:0)-H.gap(w.at,f)-(H.deckOf(f)===H.deckOf(w.at)?0:3);
@@ -91,37 +92,51 @@ export class Ramble{
     if(s.preferences?.quiet||window.QPetPlatform.night(config.experience)||C.mind.meeting(s,Date.now()))return;
     this.survey(s,weather);
     const now=Date.now(),online=h.api.homeMind();
-    const activePlan=online&&s.behavior?.source==='llm'&&s.behavior.endsAt>now;
+    const hold=s.behavior?.mode==='hold'&&s.stats.energy>41&&weather?.isDay!==false&&
+      now-s.behavior.startedAt>(lively(s.pet)?9500:17500);
+    const activePlan=online&&s.behavior?.source==='llm'&&s.behavior.endsAt>now&&!hold;
     h.delay-=dt;
-    if(h.effect||activePlan||!soft.has(actor.action)||s.pendingOffer||h.layout.moveIn)return;
+    if(h.effect||!soft.has(actor.action)||s.pendingOffer||h.layout.moveIn)return;
+    // Hunger overrides a slow network call. A long model-authored sequence
+    // can hold a pose but cannot suppress local meals until the next turn.
+    if(h.supper?.seek()||activePlan)return;
+    if(!online||!llm?.busy)this.waiting=null;
     const after=this.after;
     if(after&&h.age<after.until&&after.breed===s.pet.breed&&!llm?.busy&&!h.calls.pending){
       this.after=null;
       if(this.lane(s,true,true))return;
     }
     if(online&&llm?.busy){
-      // Never claim the body while the pending turn could still arrive.
+      this.waiting??=h.age;
       if(this.lastEar<h.age&&!h.life.notice){
         actor.interestCue={life:1.84,side:this.roll()<.5?-1:1,yaw:this.roll()-.5,nod:.36};
         this.lastEar=h.age+3.7;
       }
-      return;
+      if(h.age-this.waiting<4.4)return;
     }
-    if(h.supper?.seek()||h.life.continueTrip()||h.reactToOwner(s,dt))return;
-    if(h.delay>0||online&&now-(llm?.lastAt||0)<6800)return;
+    if(h.life.continueTrip()||h.reactToOwner(s,dt))return;
+    if(h.delay>0||online&&now-(llm?.lastAt||0)<4300)return;
     h.delay=5+this.roll()*4;
     if(weather&&this.visitWarm(s,weather))return;
     if(h.age>=this.cool&&this.roll()<burstChance(s,weather)&&this.lane(s,true))return;
     if(h.life.visitWindow(s,weather))return;
     const alert=s.stats.energy>39;
+    // The river is a longer outing. Cold, a pending cast and repeated trips
+    // to the same bank must never pull a pet away from the hearth.
+    if(alert&&s.stats.energy>54&&s.stats.mood>35&&h.age>=this.bankAt&&weather?.isDay!==false&&
+       H.shoreOpen(weather)&&!h.riverside?.active&&this.roll()<(h.walk.at.z>5?.26:dog(s.pet)?.12:.069)){
+      this.bankAt=h.age+188+this.roll()*106;
+      if(h.visit?.(10000003)){this.choice='river';return;}
+    }
     const wander=alert&&weather?.isDay!==false&&(lively(s.pet)?.36:.21);
     if(this.choice!=='patrol'&&wander&&this.roll()<wander&&this.lane(s,false))return;
     // If the first draw is unreachable or a friend is already sitting on
     // it, try another one without interrupting a still valid/current pose.
-    const reserved=h.company?.supports||[];
+    const reserved=h.company?.blocked||h.company?.supports||[];
+    if(h.lastId&&this.recent[0]!==h.lastId)this.recent=[h.lastId,...this.recent.slice(0,3)];
     let last=h.lastId;
     for(let n=0;n<4;n++){
-      const f=H.choose(h.layout,s,h.walk.at,last,this.roll,{weather,now});
+      const f=H.choose(h.layout,s,h.walk.at,last,this.roll,{weather,now,avoid:this.recent});
       if(!f)break;
       last=f.id;
       const use=H.affordance(f,s.pet,h.layout);

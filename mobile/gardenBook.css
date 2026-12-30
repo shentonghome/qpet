@@ -304,3 +304,14 @@
   #gardenBook .gb-tab .gb-picture{width:22px}
   #room #gardenBook .gb-garden-links button.gb-action{flex-direction:column;font-size:11px;gap:1px}
 }
+#room #gardenBook[data-page="plots"] button:is([data-op="plant"],[data-op="water"],[data-op="prune"],[data-op="harvest"]){touch-action:none;user-select:none;cursor:grab}
+#room #gardenBook[data-page="plots"] button:is([data-op="water"],[data-op="prune"],[data-op="harvest"])::after{content:'↗';opacity:.72;margin-inline-start:.45em}
+#gardenBook.gb-working{overflow:visible}
+#gardenBook.gb-working::backdrop{background:transparent}
+#gardenBook .gb-brush,#gardenBook .gb-check{position:fixed;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:12;border:2px solid #fff5db;box-shadow:0 3px 8px #55250f53;color:#fff;background:#487055;border-radius:50%;font:700 16px/1 system-ui}
+#gardenBook .gb-brush{top:0;left:0;width:46px;height:46px;background:#fff1d5}
+#gardenBook .gb-brush b{position:absolute;bottom:-3px;right:-14px;background:#984a32;border-radius:14px;padding:4px;font-size:13px}
+#gardenBook .gb-check{width:23px;height:23px;transform:translate(-50%,-50%);font-style:normal}
+#room #gardenFind:not([hidden]){display:grid;place-items:center;position:absolute;bottom:calc(112px + env(safe-area-inset-bottom));left:calc(50% + 34px);width:48px;height:48px;padding:5px;pointer-events:auto;z-index:5;border-radius:50% 50% 50% 12%;border:2px solid #fff3d6;background:#fff9eb;box-shadow:0 3px 10px #583d3075;animation:gb-bloom .35s ease-out both}
+#gardenFind svg{width:100%;height:100%}
+@keyframes gb-bloom{from{opacity:0;transform:translateY(8px) scale(.7)}to{opacity:1;transform:none}}

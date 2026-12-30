@@ -190,12 +190,12 @@ export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simp
     const toolbar=nest?.25*(1-smooth(0,.61,extension)):0;
     keepsake?.(t,extension,width,toolbar);
     if(miniature){
-      miniature.position.set(.716+width,-.721-extension*.83,-.085);
-      miniature.rotation.y=-.27+.067*sin(t*.68)-.14*roll;
+      miniature.position.set( .716+width+.056*roll,-.721-extension*.83+.032*tilt,-.085);
+      miniature.rotation.y=-.27+.067*sin(t*.68)-.235*roll;
       miniature.rotation.x=.127+.08*tilt;
     }
     accents.forEach((o,i)=>{
-      o.position.x=(i?1:-1)*(.735+width)+.041*roll;
+      o.position.x=(i?1:-1)*(.735+width)+.085*roll;
       o.position.y=(i?(nest?-.392+.09*(1-smooth(0,.61,extension)):-.544):-.638)-extension*.84;
       o.userData.halo.position.set(o.position.x,o.position.y,-.107);
       o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),breed==='devon'?t*1.721:frosty?t*0.19:0.319*sin(i+1.182*t));
@@ -204,7 +204,7 @@ export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simp
     });
     chains.forEach((o,i)=>{
       o.position.x=Math.sign(o.position.x)*(.845+width);
-      o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i)+.20*roll;
+      o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i)+.313*roll;
     });
     glints.forEach(({jewel,light,y},i)=>{
       const s=t*2.27+2.05*i;

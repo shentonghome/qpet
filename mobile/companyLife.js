@@ -1,6 +1,8 @@
 // Friends keep their own routines and local relationships. A guest-guest
 // encounter never plays a host animation or awards keeper XP.
 import {bearing,turnTo} from './companyWalk.js';
+import {spare} from './seatPlaces.js';
+import {watchRoute} from './sharedOuting.js';
 import {familiarity,rally} from './companyPlay.js';
 import {discard} from '../renderer/miniatures.js';
 import {floorLift} from './floorContact.js';
@@ -16,7 +18,7 @@ const seat=new Set(['rest','tent','perch','soft','hide','climb','warm','high']);
 const other=new Set(['sniff','gaze','listen','fish']);
 const sharedKey=(a,b)=>[a.breed,b.breed].sort().join('/');
 const range=(a,b)=>H.gap(a,b)+(same(a,b)?0:5);
-const free=m=>!(m.fetch||m.wish||m.leaving||m.walk.moving||m.walk.perch||m.record.sleeping||m.record.sick);
+const free=m=>!(m.fetch||m.wish||m.outing||m.leaving||m.walk.moving||m.walk.perch||m.record.sleeping||m.record.sick);
 
 export function interests(c,m,random=Math.random){
   const h=c.home,pet=m.record.pet;
@@ -25,7 +27,8 @@ export function interests(c,m,random=Math.random){
   const occupied=new Set([h.walk.perch?.id,h.trip?.item,...c.supports]);
   const options=[];
   for(const f of h.layout.items){
-    if(f.on||occupied.has(f.id)||m.lastSpot===f.id)continue;
+    const share=occupied.has(f.id);
+    if(f.on||m.lastSpot===f.id||share&&!spare(m.walk,f,c.peers(m)))continue;
     const use=H.affordance(f,pet,h.layout);
     if(!(seat.has(use)||other.has(use)))continue;
     const rest=seat.has(use);
@@ -34,6 +37,7 @@ export function interests(c,m,random=Math.random){
     let weight=H.appeal(h.layout,f,pet,weather,use);
     if(!weight)continue;
     if(rest)weight*=tired||shy(m)?2.6:1.1;
+    if(share)weight*=pet.personality==='clingy'?5:shy(m)?1.3:3;
     if(['climb','high','hide'].includes(use))weight*=lively(m)?3.6:.64;
     if(m.dog&&use==='sniff')weight*=lively(m)?2.4:1.3;
     const nearHost=range(f,h.walk.at)<3.42;
@@ -60,8 +64,11 @@ export function explore(c,m){
       m.play(action,stay);
       m.due=h.age+stay;
       m.socialAt=h.age+Math.min(14,stay*.8);
+      if(['tv','aquarium','mirror'].includes(item.type)){
+        m.outing={item,goal:{...m.at},start:h.age};
+      }
     };
-    if(c.to(m,null,{item,use,arrive,swift:lively(m)&&energy(m)>52&&H.gap(item,m.at)>3.2})){
+    if(c.to(m,null,{item,use,arrive,...watchRoute(m.walk,item),swift:lively(m)&&energy(m)>52&&H.gap(item,m.at)>3.2})){
       m.play('stand',30);return true;
     }
   }
@@ -93,6 +100,7 @@ function tableSeats(c,a,b){
 export function socialScene(a,b,bond,previous,random=Math.random){
   const tired=Math.min(energy(a),energy(b))<42;
   if(tired||bond>.56&&previous!=='rest'&&random()<(shy(a)||shy(b)?.48:.24))return 'rest';
+  if(previous&&previous!=='circle'&&(lively(a)||lively(b))&&random()<.34+bond*.31)return 'circle';
   if(a.dog!==b.dog)return 'nose';
   if(previous==='ball'||previous==='hide')return 'nose';
   return a.dog?'ball':'hide';
@@ -184,10 +192,24 @@ export function invitePeers(c,a,b,kind){
     const stay=kind==='rest';
     if(stay&&!H.appeal(h.layout,a.at,a.record.pet,h.ui.snapshot().weather,'rest'))return false;
     const yaw=stay?a.walk.heading+Math.PI/2:bearing(a.at,b.at);
-    const distance=kind==='ball'?1.83:stay?.97:1.03;
+    const distance=kind==='ball'?1.83:kind==='circle'?1.36:stay?.97:1.03;
     const p=c.place(b,a.at,{yaw,distance,sight:true,spread:false});
     if(!p||occupiedBallLane(c,a,b,a.at,p))return false;
     group.sides=[{...a.at},p];
+    if(kind==='circle'){
+      // The inviter stays put. Test an entire circuit before moving the
+      // friend so nobody runs into a sofa (or the third animal watching).
+      const angle=bearing(a.at,p);
+      const lane=Array.from({length:8},(_,i)=>{
+        const heading=angle+(i+1)*Math.PI/4;
+        return point(a.at,Math.sin(heading)*distance,Math.cos(heading)*distance);
+      });
+      if(lane.some((to,i)=>{
+        const from=lane[i-1]||p;
+        return !b.walk.space.clear(from,to)||occupiedBallLane(c,a,b,from,to);
+      }))return false;
+      group.lane=lane;
+    }
   }
   for(const [i,m] of group.members.entries()){
     const target=group.sides[i];
@@ -260,6 +282,7 @@ function meet(c,dt){
     if(kind==='hide'){g.cover=g.sides.slice();g.peek=0;a.play('loaf_paws',2);b.play('listen',3);}
     if(kind==='ball'){a.play('sit',11);b.play('sit',11);}
     if(kind==='nose'){a.play('sniff',2.5);b.play('listen',2);}
+    if(kind==='circle'){a.play(a.dog?'play_bow':'listen',2.2);b.play('sniff',2.1);}
     if(kind==='rest'){a.play(a.dog?'lie':'loaf',14);b.play(b.dog?'lie':'loaf_paws',14);}
   }
   const t=g.elapsed+=dt;
@@ -269,6 +292,20 @@ function meet(c,dt){
     return;
   }
   turnTo(a.walk,b.at,dt);turnTo(b.walk,a.at,dt);
+  if(kind==='circle'){
+    if(t>.83&&g.lane.length){
+      const p=g.lane.shift();
+      if(!b.walk.space.clear(b.at,p)||occupiedBallLane(c,a,b,b.at,p)||
+         !moveMember(c,b,p,{swift:true,route:[p],face:g.lane[0]||a.at})){endMeeting(c);return;}
+      g.sides[1]=p;b.play('stand',3.8);
+    }else if(!g.lane.length&&!g.answer){
+      g.answer=true;
+      a.play(a.dog?'welcome_wag':'flex_paw',2.4);
+      b.play(b.dog?'play_bow':'head_tilt',2.9);
+    }
+    if(t>3.6)endMeeting(c,true);
+    return;
+  }
   if(kind==='ball'){
     if(occupiedBallLane(c,a,b,a.at,b.at)||!a.walk.space.clear(a.at,b.at)){endMeeting(c);return;}
     rally(h,g,t,a);

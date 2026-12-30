@@ -4,6 +4,7 @@ import {atTime,catchDisc,doorstep,flight,putDown,throwAim,toySize,toySpace} from
 import {floorLift} from './floorContact.js';
 import {props} from './toyModels.js';
 import {turnTo} from './companyWalk.js';
+import {ThrowStation} from './throwStation.js';
 import {Sling} from './slingshot.js';
 
 const {atan2,sin,cos,hypot,PI}=Math;
@@ -108,7 +109,7 @@ export class Retrieve {
     base.append(this.hint,this.launch);
     const handle=this.handle=create('button','grip');
     this.sling=new Sling({pad:handle,ready:()=>this.readyToThrow(),world:()=>this.world&&this.h.world,
-      yaw:()=>this.viewYaw(),preview:a=>this.preview(a),tap:()=>this.throw(0,0),
+      fixed:()=>this.post,yaw:()=>this.viewYaw(),preview:a=>this.preview(a),tap:()=>this.throw(0,0),
       launch:packet=>this.throw(0,0,0,0,packet)});
     handle.onclick=e=>{if(!e.detail&&this.readyToThrow())this.throw(0,0);};
     panel.append(top,base,handle);
@@ -185,7 +186,7 @@ export class Retrieve {
   }
   viewYaw(){
     const camera=this.ui.snapshot().camera;
-    if(this.world)return this.h.world.yaw||0;
+    if(this.world)return this.post?.yaw??this.h.world.yaw??0;
     if(!camera)return 0;
     const dir=camera.getWorldDirection(new Vector3());
     return atan2(-dir.x,-dir.z);
@@ -301,7 +302,8 @@ export class Retrieve {
     if(this.world){
       this.room=this.h.walk.space;
       this.track=preview?.track||this.trackForGuests();
-      if(this.id==='disc'&&this.dog&&aim.tap){
+      if(this.post&&aim.tap){aim.x=-sin(yaw);aim.z=-cos(yaw);aim.lob=this.dog&&this.id==='disc';}
+      else if(this.id==='disc'&&this.dog&&aim.tap){
         const forward=yawTo(at,this.point);
         aim.x=sin(forward);aim.z=cos(forward);aim.lob=true;
       }
@@ -310,7 +312,7 @@ export class Retrieve {
     // Taps pick an open lane. A swipe keeps the supplied heading, including
     // a wall reflection. If the landing is inaccessible, stop on the last
     // reachable stretch of the roll instead of warping across a planter.
-    for(const yawShift of (aim.tap?[0,.87,-.87,1.63,-1.63,PI]:[0])){
+    for(const yawShift of (aim.tap&&!this.post?[0,.87,-.87,1.63,-1.63,PI]:[0])){
       const a={...aim,x:aim.x*cos(yawShift)+aim.z*sin(yawShift),z:aim.z*cos(yawShift)-aim.x*sin(yawShift)};
       const plan=preview?.plan||flight(this.id,this.point,a,this.track,weather||{},!this.world,guard);
       const jump=this.id==='disc'&&this.world&&this.dog&&s.stats.energy>=32&&
@@ -352,7 +354,7 @@ export class Retrieve {
       // Keep the exact release frame through the pick-up and return.
       // A quick toss has no dragged preview, so frame its open lane here.
       const camera=this.ui.snapshot().camera;
-      this.stationShot=preview?.shot||throwView(this.source,best.plan,camera,this.teeYaw);
+      this.stationShot=this.post||preview?.shot||throwView(this.source,best.plan,camera,this.teeYaw);
       this.adaptShot(camera,true);
     }
     this.cue(this.id==='disc'?'disc':'throw');
@@ -363,7 +365,7 @@ export class Retrieve {
   // during a throw. Recompute only if the viewport actually changes.
   adaptShot(camera,initial=false){
     const shot=this.stationShot;
-    if(!shot||!camera?.aspect)return;
+    if(!shot||shot.firstPerson||!camera?.aspect)return;
     const key=camera.aspect+':'+camera.fov;
     if(key===this.shotFormat&&!initial)return;
     if(this.shotFormat&&!initial){
@@ -511,6 +513,7 @@ export class Retrieve {
     this.owns=false;
     this.sling?.show(false);
     this.shot=this.plan=this.path=this.catchAt=this.drop=null;
+    this.post?.close();if(this.post&&h.world.view)delete h.world.view.throwing;this.post=null;
     this.stationShot=this.shotPlan=this.shotFormat=null;this.teeYaw=null;
     if(this.world)h.navigator?.restoreGame?.();
     this.recovery=false;this.carry=0;
@@ -535,6 +538,21 @@ export class Retrieve {
        this.owns&&!this.guest.walk.moving||this.elapsed>31))return this.finish(true);
     if(this.readyToThrow()&&this.elapsed>55&&!this.sling?.pulling){this.finish();return;}
     if(!this.sling?.pulling&&(this.phase==='ready'&&this.item||this.phase==='won'))this.point.y=.214*smooth(0,.414,this.elapsed);
+    if(this.world&&this.item&&this.phase!=='prepare'){
+      if(!this.post&&this.readyToThrow()){
+        this.post=new ThrowStation(this.source,this.teeYaw??(yawTo(this.at(),this.source)+PI),this.track,this.ui.snapshot().camera);
+      }
+      if(this.post){
+        this.stationShot=this.post;
+        this.post.update(this.h.world.view,!!this.sling?.pulling);
+        if(this.readyToThrow()&&!this.sling?.pulling){
+          const next=this.post.releasePoint(this.track,this.size.bottom,this.dog&&this.id==='disc');
+          const k=this.phase==='won'?smooth(.15,.62,this.elapsed):1;
+          for(const axis of ['x','y','z'])next[axis]=lerp(this.source[axis]||0,next[axis],k);
+          this.point=next;
+        }
+      }
+    }
     if(this.phase==='stranded'&&this.elapsed>8)this.recall();
     if(this.phase==='recall'){
       const f=smooth(0,Math.min(1.45,.55+this.plan.duration*.41),this.elapsed);
@@ -653,9 +671,7 @@ export class Retrieve {
     }else if(grab&&!this.bound&&u>=1)this.bring();
     else if(this.phase==='drop'&&u>=1)this.win();
     if(!this.active)return;
-    if(this.world&&this.teeYaw!=null&&!this.stationShot&&this.phase!=='prepare'){
-      this.stationShot=throwView(this.source,null,this.ui.snapshot().camera,this.teeYaw);
-    }
+
     if(this.world&&this.stationShot&&!this.sling?.pulling)this.adaptShot(this.ui.snapshot().camera);
     // The opening throw and chase share a wide shot. During a return,
     // frame the mouth rather than an invisible, obsolete landing point.

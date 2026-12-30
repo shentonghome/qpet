@@ -171,6 +171,47 @@ public final class PetSessionTest {
         assertFalse(AdminRoom.matches("ABCD-EFGH-JKLM-NPQR-STUV-WXY2",params));
     }
 
+    @Test public void developerClearIsOwnerOnlyCancellableAndOneShot() throws Exception {
+        CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
+        PetSession.Host host=app.session.new Host();
+        assertTrue(host.commitHome(SAVE));
+        AdminRoom gate=new AdminRoom(app,vault);
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.function.BooleanSupplier fakeAndroid=()->{calls.incrementAndGet();return true;};
+        assertFalse(gate.maintain("arm-clear",fakeAndroid));
+        // Only this in-memory gate has an authenticated fixture. No device
+        // or OS clear-data operation runs in the tests.
+        org.robolectric.util.ReflectionHelpers.setField(gate,"open",true);
+        assertTrue(gate.save(SAVE,true));
+        assertTrue(gate.maintain("arm-clear",fakeAndroid));
+        assertFalse(gate.maintain("clear",fakeAndroid));
+        assertTrue(gate.maintain("arm-clear",fakeAndroid));
+        gate.cancelHold();
+        android.os.SystemClock.sleep(2100);
+        assertFalse(gate.maintain("clear",fakeAndroid));
+        assertTrue(gate.maintain("arm-clear",fakeAndroid));
+        android.os.SystemClock.sleep(9200);
+        assertFalse(gate.maintain("clear",fakeAndroid));
+        assertTrue(gate.maintain("arm-reset",fakeAndroid));
+        android.os.SystemClock.sleep(2100);
+        assertFalse(gate.maintain("clear",fakeAndroid));
+        assertTrue(gate.maintain("arm-reset",fakeAndroid));
+        android.os.SystemClock.sleep(2100);
+        assertTrue(gate.maintain("reset",fakeAndroid));
+        assertTrue(app.getSharedPreferences("qa-companions",0).getAll().isEmpty());
+        assertFalse(gate.save(SAVE,true));
+        assertEquals(SAVE,host.load());
+        assertEquals(0,calls.get());
+        org.robolectric.util.ReflectionHelpers.setField(gate,"open",true);
+        assertTrue(gate.save(SAVE,true));
+        assertTrue(gate.maintain("arm-clear",fakeAndroid));
+        android.os.SystemClock.sleep(2100);
+        assertTrue(gate.maintain("clear",fakeAndroid));
+        assertEquals(1,calls.get());
+        assertFalse(gate.maintain("arm-clear",fakeAndroid));
+        assertFalse(gate.save(SAVE,true));
+    }
+
     @Test public void neitherLateSavesNorRecoveryUndoAnAdoption() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
         android.content.SharedPreferences prefs=app.getSharedPreferences("companions",0);

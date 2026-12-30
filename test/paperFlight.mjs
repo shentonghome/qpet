@@ -52,7 +52,7 @@ for(const kind of ['cat','dog'])for(const blocked of [false,true]){
     const entrance=new T.Vector3(0,1.2,3.6).project(cam);
     assert(Math.abs(entrance.x)<.01&&Math.abs(entrance.y)<.45&&entrance.z<1);
     for(let frame=0;frame<60;frame++)assert(!glider.advance(1/60,0,0));
-    assert(glider.p.z<first.z-2.45);
+    assert(glider.p.z<first.z-1.08&&glider.p.z>first.z-1.3);
   }
   plane.geometry.dispose();plane.material.dispose();
 }
@@ -92,7 +92,7 @@ for(const aspect of [.46,2]){
     }
     assert(wake.mesh.visible&&wake.colors.itemSize===4);
     const lag=wrap(l.chaseYaw-g.yaw);
-    assert(lag>.16&&lag<.28&&l.cameraBank>.06);
+    assert(lag>.089&&lag<.134&&l.cameraBank>.06);
     const rows=wake.mesh.geometry.drawRange.count/12+1;
     const arcs=[0,1].map(k=>{
       let length=0;
@@ -106,7 +106,7 @@ for(const aspect of [.46,2]){
     });
     const alpha=wake.colors.getW(0),tail=(rows-1)*4;
     const width=i=>point(wake.positions,i).distanceTo(point(wake.positions,i+1));
-    assert(arcs[1]-arcs[0]>.22&&alpha>.55&&wake.colors.getW(tail)===0&&width(tail)>width(0)*1.5);
+    assert(arcs[1]-arcs[0]>.096&&alpha>.45&&wake.colors.getW(tail)===0&&width(tail)>width(0)*1.5);
     if(!reference)reference={eye:eye.clone(),arcs};
     peakCamError=Math.max(peakCamError,eye.distanceTo(reference.eye));
     assert(arcs.every((length,i)=>Math.abs(length-reference.arcs[i])<.003));
@@ -175,6 +175,8 @@ for(const {id,species} of core.BREEDS){
     assert.ok(!l.capture&&!l.notice.size);
     l.space.sweep=real;actor.mods.sleeping=true;l.flyby();assert.ok(!l.capture);
     actor.mods.sleeping=false;l.flyby();
+    assert.ok(!l.capture&&actor.interestCue,'slow flyby attracts attention without snatching the plane');
+    l.notice.clear();l.nextPass=0;l.glider.speed=2.5;l.flyby();
     assert.ok(l.capture&&l.glider.stopped&&actor.paperCatch);
     for(let i=0;i<160;i++){
       h.age+=1/40;

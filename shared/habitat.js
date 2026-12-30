@@ -102,6 +102,8 @@ const rows=[
  ['bench','长凳',1.65,.82,.44,'rest',0],
  ['table','橡木圆桌',1.36,1.36,.76,'perch',1],
  ['desk','写字台',1.82,.94,.77,'perch',1],
+ ['longtable','林间长桌',2.58,1.04,.74,'perch',1],
+ ['tv','小鸟电视',1.56,.19,.906,'listen',1],
  ['books','绘本书架',1.52,.46,1.58,'sniff',1],
  ['piano','小钢琴',1.52,.72,1.32,'listen',1],
  ['hearth','壁炉',1.86,.56,1.4,'warm',1],
@@ -183,6 +185,7 @@ function starterPack(kind='cat'){
   const result={version:1,moveIn:true,kind:dog?'dog':'cat',walls:dog?2:0,floor:dog?1:0,items:initial.map(([type,x,z,q=0,color=0],n)=>
     ({id:n+1,type,x:step(x),z:step(z),q,color})),stored:[],nextId:initial.length+1,likes:{}};
   result.items.push({id:result.nextId++,type:'clock',x:dog?-1.5:1.5,z:-7.4,q:0,y:1.45,color:dog?2:0});
+  result.items.push({id:result.nextId++,type:'tv',x:dog?2.05:-2.05,z:-3.7,q:dog?3:1,y:1.33,color:dog?1:2});
   return result;
 }
 function fresh(kind='cat'){
@@ -262,9 +265,9 @@ function crosses(a,b,pad=.005){
 function within(a){
   return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03;
 }
-const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf';
+const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf'||f.type==='tv';
 const small=f=>['blossom','flowerpot','teapot','pressedFrame','vase','starVase','pumpkinLamp'].includes(f.type);
-const supports=f=>f.type==='desk'||f.type==='table'||f.type==='windowseat';
+const supports=f=>f.type==='desk'||f.type==='table'||f.type==='windowseat'||f.type==='longtable';
 const planter=f=>f.type==='vase'||f.type==='starVase'||f.type==='flowerpot';
 // The ledge has room for one bracket inside each window, on the side
 // opposite the visitor's landing spot. The sliding panes stay behind it.
@@ -736,7 +739,7 @@ class Lane extends Clearance {
     // A clock or picture hangs above the skirting. Approach it from the
     // visible face, leaving space to look up and clearing the hearth.
     if(f.y&&hanging(f)){
-      for(const depth of [.96,1.28,1.65])for(const x of [0,-.42,.42]){
+      for(const depth of f.type==='tv'?[1.95,1.61,1.23]:[.96,1.28,1.65])for(const x of [0,-.42,.42]){
         const aim=local(f,x,depth);
         if(!this.free(aim))continue;
         const path=this.route(from,aim,.12);
@@ -825,8 +828,8 @@ class Floor {
 // coordinates, free-form names or device signals are sent to a provider.
 function affordance(item,pet,layout,now){
   const {use}=catalog[item.type],dog=(pet.species||breeds.byId[pet.breed]?.species)==='dog';
-  if(item.y&&!item.on)return null;
-  if(layout&&supports(item)&&layout.items.some(f=>f.on===item.id))return 'sniff';
+  if(item.y&&!item.on&&item.type!=='tv')return null;
+  if(layout&&supports(item)&&item.type!=='longtable'&&layout.items.some(f=>f.on===item.id))return 'sniff';
   if(use==='dig'&&(dog||layout&&!habits.trayReady(layout,pet,now)))return null;
   if(dog&&['perch','climb','high'].includes(use))return 'sniff';
   return use;
@@ -878,16 +881,17 @@ function choices(layout,pet,at,limit=12,now=Date.now(),perch,options={}){
   const rank=f=>gap(f,at)+(deckOf(f)===deckOf(at)?0:4)-(f.id===perch?80:changed?.includes(f.id)?36:f.id===favorite||f.id===toy?18:0);
   const ranked=layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
     const use=affordance(f,pet,layout,now);
-    const kind=f.type+(deckOf(f)?'@up':'');
+    const region=roomAt(f.x,f.z);
+    const kind=f.type+(deckOf(f)?'@up':'')+(options.regions?'@'+region.id:'');
     if(!use||used.has(kind))return [];
     if(f.id!==perch&&space&&!space.approach(ground||at,f))return [];
     used.add(kind);
     const visits=layout.memories?.[pet.breed]?.places.find(p=>p.id===f.id)?.n??fav[f.type]??0;
-    return [{id:f.id,type:f.type,room:roomAt(f.x,f.z).id,use,visits,...(deckOf(f)?{deck:1}:{})}];
+    return [{id:f.id,type:f.type,room:region.id,use,visits,...(deckOf(f)?{deck:1}:{})}];
   });
-  const must=limit>12?['fridge','desk','sofa','tree']:[];
+  const must=limit>12?['fridge','desk','sofa','tree','aquarium','tv','basket','mirror']:[];
   const picked=ranked.slice(0,limit);
-  // Keep the four recognizable anchors available to the model even when a
+  // Keep recognizable anchors available to the model even when a
   // larger home pushes a distant anchor beyond the compact scene window.
   for(const type of must){
     const item=ranked.find(f=>f.type===type);
@@ -897,8 +901,45 @@ function choices(layout,pet,at,limit=12,now=Date.now(),perch,options={}){
   }
   return picked;
 }
+// Landmarks use a separate namespace above the largest furniture id.
+// Never save them as items, or send arbitrary coordinates to the model.
+const siteNames=Object.freeze({
+  10000001:'一楼窗边',10000002:'二楼窗边',10000003:'河边浅滩',10000004:'花园',
+  10000005:'客厅',10000006:'卧室',10000007:'厨房',10000008:'书房',10000009:'花草茶室'
+});
+function shoreOpen(weather){
+  return !(weather?.snowRate>.02||weather?.ground?.snow>.05||weather?.rainRate>.14||weather?.tempC<13||weather?.windSpeed>12);
+}
+function sites(layout,weather){
+  return Object.keys(siteNames).map(Number).filter(id=>
+    (id!==10000002||layout.plan?.stairs)&&(id!==10000003||shoreOpen(weather)));
+}
+function siteRoute(space,from,id,weather){
+  if(!sites(space.layout,weather).includes(id))return;
+  const aims=[];
+  if(id===10000001||id===10000002){
+    const deck=id===10000002?1:0;
+    for(const win of windows)for(const d of [.75,1.18,1.54]){
+      const p={x:win.x+win.nx*d,z:win.z+win.nz*d,deck};
+      aims.push({...p,face:{x:win.x,z:win.z}});
+    }
+  }else if(id===10000003){
+    // Stay to the right of the bridge. Fishing, reeds and the jetty
+    // occupy the opposite bank of the path.
+    for(const x of [3.61,4.65,5.67])aims.push({x,z:21.19,face:{x,z:22.3}});
+  }else{
+    const room=rooms[id===10000004?5:id-10000005];
+    const [x,z]=room.focus,p=space.anchor({x,z});
+    if(p&&roomAt(p.x,p.z)===room)aims.push(p);
+  }
+  for(const point of aims.sort((a,b)=>gap(from,a)-gap(from,b))){
+    if(!space.free(point))continue;
+    const route=space.route(from,point,.06);
+    if(route)return {point,route};
+  }
+}
 function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,sound,space,ground}={}){
-  const items=choices(layout,pet,at,30,now,perch,{space,ground});
+  const items=choices(layout,pet,at,32,now,perch,{space,ground,regions:true});
   const local=comfort(layout,at,pet,weather).air;
   for(const info of items){
     const f=layout.items.find(i=>i.id===info.id);
@@ -922,7 +963,7 @@ function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,s
   if(candidates.length)interest.candidates=candidates;
   const near=layout.items.filter(f=>deckOf(f)===deckOf(at)&&gap(f,at)<1.94&&f.id!==perch)
     .sort((a,b)=>gap(a,at)-gap(b,at)).slice(0,4).map(f=>f.id);
-  return {room:roomAt(at.x,at.z).id,deck:deckOf(at),local,perch,ownerActivity,items,interest,near,story,sound};
+  return {room:roomAt(at.x,at.z).id,deck:deckOf(at),local,perch,ownerActivity,items,sites:sites(layout,weather),interest,near,story,sound};
 }
 // Respond to the scent or sound left by an owner, without taking over
 // their task. Called at most once for each recent household activity.
@@ -939,7 +980,10 @@ function investigate(layout,state,activity,at,random=Math.random){
     return item&&random()<chance?{item}:null;
   }
   const cooking=activity.kind==='cook';
-  const chance=(cooking?.43:.21)+(curious?.19:0)+(dog?.11:0)+(cooking&&stats.fullness<55?.21:0);
+  const special=pet.breed==='tuxedo'&&activity.crop==='cotton'||
+    pet.breed==='siamese'&&activity.crop==='corn'||pet.breed==='calico'&&plots[activity.slot]&&activity.crop==='daisy'||
+    dog&&activity.crop==='carrot';
+  const chance=(cooking?.43:.21)+(activity.favorite?.27:0)+(special?.33:0)+(curious?.19:0)+(dog?.11:0)+(cooking&&stats.fullness<55?.21:0);
   if(random()>=Math.min(.974,chance+(cooking&&pet.breed==='orange'?.23:0)))return null;
   if(cooking||activity.kind==='craft'){
     const objects=cooking?['dish','pantry','fridge']:['wool','cushion','nest'];
@@ -949,7 +993,7 @@ function investigate(layout,state,activity,at,random=Math.random){
   }
   const plot=Number.isInteger(activity.slot)?plots[activity.slot]:null;
   if(!plot||gap(at,plot)>10.7)return null;
-  return {plot,gesture:activity.kind==='waterPlants'&&!dog?'look':'sniff'};
+  return {plot,gesture:special&&!dog||activity.kind==='waterPlants'&&!dog?'look':'sniff'};
 }
 // The sleep clock still decides when a nap starts. This is only the
 // choice of a safe resting place in the few seconds after the first yawn.
@@ -989,10 +1033,11 @@ function pause(state,random=Math.random,weather){
   const pace={lazy:1.48,lively:.79,goofy:.92,mischievous:.75,tsundere:1.21,glutton:1.18};
   const energy=stats.energy<39?1.5:stats.boredom>68?.74:1;
   const night=weather?.isDay===false;
-  const rest=(night?33+random()*39:11+random()*16)*(pace[pet.personality]||1)*energy;
-  return clamp(rest,night?25:9,night?105:47);
+  const mood=stats.mood<35?1.22:stats.mood>78?.91:1;
+  const rest=(night?33+random()*39:6.4+random()*10.1)*(pace[pet.personality]||1)*energy*mood;
+  return clamp(rest,night?25:4.9,night?105:39);
 }
-function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}={}){
+function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now(),avoid=[]}={}){
   const sky=habits.sky(weather);
   const {pet,stats}=state,calm=stats.energy<43||state.sick;
   const fav=layout.likes[pet.breed]||{};
@@ -1015,6 +1060,11 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
     if(use==='drink')w=stats.hydration<39?4.1:.65;
     if(f.type==='dish')w*=stats.fullness<42?3.8:pet.personality==='glutton'?1.6:.68;
     if(stats.boredom>58&&!calm&&['fish','climb','ball','hide'].includes(use))w*=1.94;
+    if(!calm&&weather?.isDay!==false){
+      if(['aquarium','tv','mirror','tree','basket','ball'].includes(f.type))w*=stats.mood>54?1.72:1.28;
+      if(['rest','soft','warm'].includes(use)&&stats.energy>52&&habits.likes(pet.breed,f.type)<2)w*=.69;
+    }
+    if(avoid.includes(f.id))w*=.058;
     if(!calm||['rest','soft','warm','tent'].includes(use))w*=habits.weight(layout,pet,f,now,sky);
     if(['glutton','lazy'].includes(pet.personality)&&['rest','soft','tent'].includes(use))w*=1.81;
     w*=appeal(layout,f,pet,weather,use);
@@ -1027,6 +1077,6 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now()}
   return null;
 }
 return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,comfort,appeal,stones,pause,investigate,affordance,gap,
-  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,
+  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,siteNames,sites,siteRoute,shoreOpen,
   capacity,landmarks,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,sillPlant};
 });

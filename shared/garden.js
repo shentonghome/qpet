@@ -303,7 +303,7 @@ function info(h){
       .map(b=>({id:b.id,name:b.name,species:b.species,favorite:tastes[b.id]}))},
     pots,nursery:home.nursery.map(p=>progress(p,now)),bowls,
     stock:{...g.stock},firsts:{...g.firsts},petName:pet.name,crops:unlocked?[...crops,twin]:crops,recipes:recipes.filter(r=>r.id!=='starVase'||stars).map(r=>({...r,
-      favorite:favorite(pet.breed,r.id),suitable:r.kind!=='meal'||edible(r,species),
+      favorite:favorite(pet.breed,r.id),tastedAt:g.tastings?.[pet.breed]?.[r.id]||0,suitable:r.kind!=='meal'||edible(r,species),
       claimed:r.kind==='place'&&all.some(item=>item.type===r.id)})),
     world:config.littleWorld,wearing:state.outfit?.head==='wreath',
     placed:layout.items.some(f=>f.type==='hammock')};

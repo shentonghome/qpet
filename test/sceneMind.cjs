@@ -11,6 +11,27 @@ const {estimate}=require('../main/context');
 const now=new Date(2026,11,28,12,40).getTime();
 const outside={condition:'雪',tempC:-5,windSpeed:27,latitude:12.74896,longitude:42.1378,city:'PRIVATE'};
 let turns=0;
+{
+  const state=core.createState('siamese'),data=Homes.load(null,'siamese',now);
+  const layout=data.habitat,fish=layout.items.find(f=>f.type==='aquarium');
+  const far={...fish,id:layout.nextId++,x:6.18,z:18.62};
+  layout.items.push(far);
+  const original=H.sense(layout,state.pet,{x:0,z:.4},{now,weather:outside});
+  original.items=original.items.filter(f=>f.id!==far.id);
+  const raw={focused:[far.id,'PRIVATE']};
+  const first=Scene.observe(data,state,original,raw,outside,now);
+  assert.equal(first.items[0].id,far.id);
+  assert.equal(first.items[0].room,'garden');
+  assert(first.items.some(f=>f.id===fish.id));
+  assert(!first.sites.includes(10000003));
+  const req=requestBody('chat',state,now,{contextSize:8192},'去看看那边的鱼','','',{home:first});
+  const body=JSON.parse(req.messages[1].content.split('\n')[0]);
+  assert.deepEqual(body.居家感知.镜头中心,[far.id]);
+  assert.doesNotMatch(JSON.stringify(req.messages),/PRIVATE|6\.18|18\.62/);
+  far.x+=.35;
+  assert(Scene.changed(first,Scene.observe(data,state,original,raw,outside,now),far.id));
+  assert(!Scene.changed(first,Scene.observe(data,state,original,raw,outside,now),fish.id));
+}
 for(const p of core.BREEDS){
   const other=p.id==='shiba'?'siamese':'shiba', state=core.createState(p.id), data=Homes.load(null,p.id,now);
   const layout=data.habitat,life=data.household[layout.kind];

@@ -628,6 +628,13 @@ export function poseRig(rig, p, t, phase, motion) {
       foot.x *= 1 - 0.138 * settle;
       foot.z += (isFront ? -0.14 : 0.127) * settle;
     }
+    // One quick paw at the actual aquarium plane. Leave the pad radius
+    // outside the glass and let the ordinary elbow solver own the bend.
+    if(isFront&&s===p.tankSide&&p.tankTap){
+      foot.lerp(V(s*.75,p.tankHeight,p.tankReach),p.tankTap);
+      orient.slerp(angles(-1.37,s*.14,s*.13),p.tankTap);
+      raise=max(raise,p.tankTap);
+    }
     if(isFront && p.cradle) {
       // Bring the wrists around the sides of the stuffed toy, preserving
       // contact at the elbow. Keep this upstream of the normal IK solve.

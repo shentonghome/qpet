@@ -110,7 +110,7 @@
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(['update','enterAdmin','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto','providerPage'].includes(key))native[key](id,op);
+      if(['update','enterAdmin','adminData','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto','providerPage'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -230,8 +230,12 @@
   }
   async function testHome(op,password) {
     const denied={ok:false,reason:'denied'},failure={ok:false,reason:'storage'};
-    if(!sheet||!session.config.debugUnlocked||changingHome||!native.enterAdmin||
-       (op==='enter'?!!parked:op!=='leave'||!parked))return denied;
+    if(!settingsVisible()||!session.config.debugUnlocked||changingHome||!native.enterAdmin||
+       (op==='enter'?!!parked:!parked))return denied;
+    if(op!=='enter'&&op!=='leave'&&op!=='reset'){
+      if(!['arm-clear','arm-reset','cancel','clear'].includes(op))return denied;
+      return (await askHost('adminData',op))?.ok?{ok:true}:denied;
+    }
     changingHome=true;
     let authenticated=false;
     const panel=sheet;
@@ -253,7 +257,9 @@
         parked={session,at:Date.now()};
         session=test;
       } else {
-        if(!session.persist(true))return failure;
+        if(op==='reset'){
+          if(!(await askHost('adminData',op))?.ok)return failure;
+        }else if(!session.persist(true))return failure;
         session.invalidateMind();
         native.leaveAdmin();
         session=parked.session;
@@ -561,6 +567,8 @@
       const dismiss=doc=>{
         const dialog=doc?.querySelector('#confirmAdoption[open]')||doc?.querySelector('dialog[open]');
         if(!dialog)return false;
+        if(dialog.id==='moveIn'){dialog.querySelector('#moveInLater')?.click();return true;}
+        if(dialog.id==='adminClear'){dialog.querySelector('#clearCancel')?.click();return true;}
         if(!dialog.querySelector('#adoptConfirm:disabled,#adminEnter:disabled'))dialog.close();
         return true;
       };

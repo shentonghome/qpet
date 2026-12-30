@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const release=require('./release');
 const {hashFile,applyDelta}=require('./updateDelta');
-const {bytes,transfer,regular,enough,codeOf,fault}=require('./updateTransfer');
+const {bytes,transfer,regular,enough,codeOf,fault,leg,routed}=require('./updateTransfer');
 const MB=1024**2;
 const clean=file=>fs.promises.unlink(file).catch(e=>{if(e.code!=='ENOENT')throw e;});
 const tag=/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/;
@@ -108,16 +108,28 @@ class Updates {
   }
   pause(){if(this.operation){this.stop='PAUSED';this.operation.abort();}}
   async readInfo(signal){
-    const raw=await bytes(this.request,release.endpoint,signal,MB);
-    try{return release.describe(JSON.parse(raw),this.version,this.suffix);}
-    catch{throw fault('MANIFEST');}
+    const discover=(endpoint,limit,timeout,parse)=>leg(signal,timeout,async attempt=>{
+      const raw=await bytes(this.request,endpoint,attempt,limit);
+      try{return parse(raw);}catch{throw fault('MANIFEST');}
+    });
+    // Read both indexes concurrently. A missing, stale or invalid mirror
+    // must not disable the original GitHub path.
+    const [github,mirror]=await Promise.allSettled([
+      discover(release.endpoint,MB,10500,raw=>release.describe(JSON.parse(raw),this.version,this.suffix)),
+      discover(release.mirrorEndpoint,131072,5000,
+        raw=>release.mirrorIndex(this.key||release.publicKey(),raw,this.version,this.suffix))
+    ]);
+    signal.throwIfAborted();
+    const info=release.routes(github.value,mirror.value);
+    if(!info)throw github.reason;
+    return info;
   }
   async signed(info,signal){
-    const get=async a=>{
-      const raw=await bytes(this.request,a.url,signal,a.size);
+    const get=a=>routed(a,signal,async(url,attempt)=>{
+      const raw=await bytes(this.request,url,attempt,a.size);
       if(raw.length!==a.size)throw fault('SHORT');
       try{return release.validAsset(a,raw);}catch{throw fault('MANIFEST');}
-    };
+    });
     const sums=await get(info.sums);
     const sig=await get(info.signature);
     try{release.trusted(this.key||release.publicKey(),info,sums,sig);}catch{throw fault('MANIFEST');}

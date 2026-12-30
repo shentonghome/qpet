@@ -91,6 +91,7 @@ final class PetSession {
     private volatile String snapshot;
     private volatile String outgoing;
     private final AdminRoom admin;
+    private int hostGeneration;
     private boolean checkingAdmin;
     private final RoomVault vault;
     private final ModelGateway model;
@@ -464,6 +465,7 @@ final class PetSession {
     }
 
     private void setPaused(boolean value) {
+        if(value)admin.cancelHold();
         boolean resuming=paused&&!value;
         paused = value;
         // Attaching to the overlay and its first screen-state callback can both
@@ -808,6 +810,8 @@ final class PetSession {
     }
 
     private void release() {
+        hostGeneration++;
+        admin.leave();
         audioHandoff.close();
         if(pageCheck!=null)ui.removeCallbacks(pageCheck);
         pageCheck=null;
@@ -843,7 +847,27 @@ final class PetSession {
         },"QPet admin login").start();
     }
 
+    // Android's own Clear storage operation also terminates the overlay,
+    // scheduled jobs and old process, with no delayed save on shutdown.
+    private synchronized boolean clearApplication() {
+        android.app.ActivityManager manager=app.getSystemService(android.app.ActivityManager.class);
+        if(manager==null || !manager.clearApplicationUserData())return false;
+        locked=true;
+        snapshot="null";
+        return true;
+    }
+
     final class Host {
+        private final int generation=hostGeneration;
+        @JavascriptInterface public void adminData(int id,String op) {
+            ui.post(()->{
+                if(generation!=hostGeneration || !inRoom() || checkingAdmin){hostResult(id,null);return;}
+                try {
+                    boolean ok=admin.maintain(op,PetSession.this::clearApplication);
+                    hostResult(id,new JSONObject().put("ok",ok));
+                } catch(RuntimeException|JSONException failed) { hostResult(id,null); }
+            });
+        }
         @JavascriptInterface public void enterAdmin(int id,String password) {
             ui.post(()->requestAdmin(id,password));
         }

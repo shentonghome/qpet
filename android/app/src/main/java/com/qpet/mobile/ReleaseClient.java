@@ -32,6 +32,8 @@ import org.json.JSONObject;
 final class ReleaseClient {
     static final String REPO="https://github.com/shentonghome/qpet";
     private static final String LATEST="https://api.github.com/repos/shentonghome/qpet/releases/latest";
+    private static final String CNB="https://cnb.cool/HyperTu-Studio/QPet/-/";
+    private static final String MIRROR=CNB+"git/raw/main/latest.json";
     private static final String SUMS="SHA256SUMS.txt";
     private static final int MB=1024*1024;
     private final Context app;
@@ -44,7 +46,7 @@ final class ReleaseClient {
     private String version,digest;
     private int size;
     private volatile boolean trusted;
-    private JSONObject listing;
+    private JSONObject listing,mirror;
     private long until=Long.MAX_VALUE;
     private String stage="check",reason="";
     private boolean delta;
@@ -155,7 +157,10 @@ final class ReleaseClient {
     static boolean host(URL url) {
         return "https".equals(url.getProtocol()) && url.getPort()==-1 && url.getUserInfo()==null &&
             Arrays.asList("api.github.com","github.com","objects.githubusercontent.com",
-                "release-assets.githubusercontent.com").contains(url.getHost());
+                "release-assets.githubusercontent.com","cnb.cool","asset.cnb.cool").contains(url.getHost());
+    }
+    private static boolean domestic(URL url){
+        return "cnb.cool".equals(url.getHost())||"asset.cnb.cool".equals(url.getHost());
     }
     static String hex(byte[] data) {
         StringBuilder s=new StringBuilder();
@@ -164,16 +169,19 @@ final class ReleaseClient {
     }
     private HttpsURLConnection connect(String address,int offset) throws Exception {
         URL url=new URL(address);
+        boolean cnb=domestic(url);
         for(int i=0;i<4;i++){
             check();
-            require(host(url));
+            require(host(url)&&cnb==domestic(url));
             HttpsURLConnection c=opener.open(url);
             current=c;
             boolean keep=false;
             try{
                 c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(45000);
+                boolean index=LATEST.equals(address)||MIRROR.equals(address);
+                int timeout=index?(cnb||mirror!=null?3500:12000):cnb?12000:15000;
+                c.setConnectTimeout(timeout);
+                c.setReadTimeout(index||cnb?timeout:45000);
                 c.setUseCaches(false);
                 c.setRequestProperty("User-Agent","QPet/updates");
                 c.setRequestProperty("Accept-Encoding","identity");
@@ -266,7 +274,10 @@ final class ReleaseClient {
     }
     private String name(){return "QPet-"+version+"-android.apk";}
     private JSONObject asset(String name,int max) throws Exception {
-        JSONArray assets=listing.getJSONArray("assets");
+        return asset(listing,name,max);
+    }
+    private JSONObject asset(JSONObject source,String name,int max) throws Exception {
+        JSONArray assets=source.getJSONArray("assets");
         JSONObject match=null;
         for(int i=0;i<assets.length();i++){
             JSONObject a=assets.getJSONObject(i);
@@ -279,25 +290,82 @@ final class ReleaseClient {
         require(match!=null);
         return match;
     }
+    private String localSource(String name,int length,String expected){
+        if(mirror==null)return null;
+        try{
+            JSONObject other=asset(mirror,name,length);
+            if(other.getLong("size")==length&&("sha256:"+expected).equals(other.getString("digest")))
+                return CNB+"releases/download/v"+version+"/"+name;
+        }catch(Exception absent){/* Optional, or a different revision. */}
+        return null;
+    }
+    void receive(File target,String name,int length,String expected,Progress progress) throws Exception {
+        String local=localSource(name,length,expected);
+        if(local!=null){
+            try{
+                transfer(target,local,length,expected,progress);
+                return;
+            }catch(Exception failure){
+                check();
+                String code=failed(failure);
+                if("SPACE".equals(code)||"STORAGE".equals(code))throw failure;
+                if("VERIFY".equals(code))remove(target);
+            }
+        }
+        transfer(target,address(name),length,expected,progress);
+    }
     private byte[] get(String name) throws Exception {
         JSONObject a=asset(name,16384);
         ByteArrayOutputStream out=new ByteArrayOutputStream();
-        copy(address(name),out,a.getInt("size"),a.getString("digest").substring(7));
+        int length=a.getInt("size");
+        String expected=a.getString("digest").substring(7);
+        String local=localSource(name,length,expected);
+        if(local!=null){
+            try{
+                copy(local,out,length,expected);
+                return out.toByteArray();
+            }catch(Exception unavailable){check();out.reset();}
+        }
+        copy(address(name),out,length,expected);
         return out.toByteArray();
+    }
+    private JSONObject readIndex(String url,int limit) throws Exception {
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        copy(url,out,limit,null);
+        return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
     }
     JSONObject checkRelease() throws Exception {
         stage="check";
         until=System.currentTimeMillis()+60000;
-        version=null;trusted=false;listing=null;
-        ByteArrayOutputStream out=new ByteArrayOutputStream();
-        copy(LATEST,out,MB,null);
-        return parse(new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)),installedVersion);
+        version=null;trusted=false;listing=null;mirror=null;
+        try{
+            JSONObject signed=mirrorIndex(publicKey(),readIndex(MIRROR,131072));
+            parse(signed,installedVersion);
+            mirror=signed;
+        }catch(Exception unavailable){check();}
+        JSONObject live;
+        try{
+            live=readIndex(LATEST,MB);
+            parse(live,installedVersion);
+        }catch(Exception unavailable){
+            check();
+            if(mirror==null)throw unavailable;
+            live=null;
+        }
+        return choose(live,mirror);
+    }
+    JSONObject choose(JSONObject live,JSONObject signed) throws Exception {
+        int real=live==null?-1:number(live.getString("tag_name").substring(1));
+        int alt=signed==null?-1:number(signed.getString("tag_name").substring(1));
+        mirror=alt>=real?signed:null;
+        return parse(alt>real?signed:live,installedVersion);
     }
     JSONObject parse(JSONObject data,String current) throws Exception {
         String tag=data.getString("tag_name");
         require(!data.getBoolean("draft")&&!data.getBoolean("prerelease")&&tag.startsWith("v"));
         version=tag.substring(1);
         boolean latest=number(version)<=number(current);
+        listing=null;digest=null;size=0;
         String notes=data.optString("body");
         JSONObject result=new JSONObject().put("version",version).put("latest",latest)
             .put("notes",notes.substring(0,Math.min(3200,notes.length())));
@@ -312,22 +380,35 @@ final class ReleaseClient {
         return result;
     }
     static boolean pinned(String pem,String version,byte[] lines,byte[] sig) throws Exception {
+        return verify(pem,"QPet update for shentonghome/qpet v"+version+"\n",lines,sig);
+    }
+    static JSONObject mirrorIndex(String pem,JSONObject index) throws Exception {
+        String payload=index.getString("payload"),signature=index.getString("signature");
+        byte[] bytes=Base64.decode(payload,Base64.DEFAULT);
+        byte[] sig=Base64.decode(signature,Base64.DEFAULT);
+        require(payload.equals(Base64.encodeToString(bytes,Base64.NO_WRAP))&&
+            signature.equals(Base64.encodeToString(sig,Base64.NO_WRAP)));
+        require(verify(pem,"QPet mirror for shentonghome/qpet\n",bytes,sig));
+        return new JSONObject(new String(bytes,StandardCharsets.UTF_8));
+    }
+    private static boolean verify(String pem,String prefix,byte[] lines,byte[] sig) throws Exception {
         byte[] key=Base64.decode(pem.replace("-----BEGIN PUBLIC KEY-----","")
             .replace("-----END PUBLIC KEY-----",""),Base64.DEFAULT);
         Signature verifier=Signature.getInstance("SHA256withRSA");
         verifier.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(key)));
-        verifier.update(("QPet update for shentonghome/qpet v"+version+"\n").getBytes(StandardCharsets.UTF_8));
+        verifier.update(prefix.getBytes(StandardCharsets.UTF_8));
         verifier.update(lines);
         return verifier.verify(sig);
     }
-    private void verifyManifest(byte[] sums,byte[] sig) throws Exception {
-        String pem;
+    private String publicKey() throws IOException {
         try(InputStream in=app.getAssets().open("assets/release-public.pem")){
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             for(int n;(n=in.read())!=-1;)out.write(n);
-            pem=new String(out.toByteArray(),StandardCharsets.US_ASCII);
+            return new String(out.toByteArray(),StandardCharsets.US_ASCII);
         }
-        require(pinned(pem,version,sums,sig));
+    }
+    private void verifyManifest(byte[] sums,byte[] sig) throws Exception {
+        require(pinned(publicKey(),version,sums,sig));
         String text=new String(sums,StandardCharsets.UTF_8);
         require(Arrays.asList(text.split("\n")).contains(digest+"  "+name()));
     }
@@ -362,7 +443,7 @@ final class ReleaseClient {
         if(delta){
             try{
                 reserve(size+bytes-patch.length());
-                transfer(patch,address(patchName),bytes,id,progress);
+                receive(patch,patchName,bytes,id,progress);
                 stage="merging";progress.set(100);
                 UpdateDelta.apply(base,patch,merged,size,digest,this::check);
                 check();
@@ -379,7 +460,7 @@ final class ReleaseClient {
         }
         if(!delta){
             if(!reason.isEmpty()){stage="downloading";progress.set(0);}
-            try{transfer(partial,address(name()),size,digest,progress);}
+            try{receive(partial,name(),size,digest,progress);}
             catch(Exception failure){if("VERIFY".equals(failed(failure)))remove(partial);throw failure;}
             check();
             if(!partial.renameTo(file))throw new IOException("STORAGE");

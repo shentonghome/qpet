@@ -7,6 +7,7 @@ import locale from '../shared/locale.js';
 import local from '../shared/localSession.js';
 import sync from '../shared/saveSync.js';
 import {RiverScene,specimen} from '../mobile/riversideScene.js';
+import {RiverTank,petEyeHeight} from '../mobile/riverTank.js';
 import {finishMaterial} from '../mobile/surfaces.js';
 import {release} from '../mobile/craft.js';
 
@@ -312,6 +313,54 @@ for(const breed of ['siamese','samoyed']){
   view.day.wet=false;view.mats.china.uniforms.season.value=3;
   scene.animate(37,view,{active:false});assert(!scene.flies.visible);
   release(view.room.base);assert.equal(disposed,3);view.mats.china.dispose();view.mats.ink.dispose();
+}
+{
+  const eye=petEyeHeight({breed:'siamese',species:'cat'});
+  assert(eye<petEyeHeight({breed:'husky',species:'dog'}));
+  const tank=new RiverTank(river,eye), records=river.species.filter(f=>f.tank)
+    .map(({id,min,max},i)=>({id,cm:Math.round((min+max)/2),uid:i+1,seed:29+i,at:now}));
+  const another={...records[0],cm:river.fish(records[0].id).max,seed:39,uid:111};
+  const all=[...records,another], before=copy(all);
+  tank.fill(all,another.uid);
+  tank.update(0,844,390);
+  assert.equal(tank.fish.size,12);
+  assert.equal(tank.fish.get(111).rhythm.getZ(1),1);
+  assert.notEqual(tank.fish.get(111).size,tank.fish.get(1).size);
+  const orca=tank.batches.find(b=>b.id==='orca').list[0];
+  for(const b of tank.batches){
+    assert(b.mesh.isInstancedMesh);
+    for(const attr of Object.values(b.mesh.geometry.attributes))assert(attr.array.every(Number.isFinite));
+    if(['bass','reed'].includes(b.id)){
+      const ratio=orca.size/b.list[0].size;assert(ratio>=2&&ratio<=3);
+    }
+  }
+  for(const {uid} of all){
+    const p=tank.position(uid);
+    assert(Math.abs(p.x)<1&&Math.abs(p.y)<1);
+    assert.equal(tank.pick(422*(p.x+1),195*(1-p.y),844,390),uid);
+  }
+  const initial=tank.camera.position.clone(),rot=tank.camera.rotation.clone();
+  tank.selected=1;
+  assert.equal(tank.fish.get(111).rhythm.getZ(1),0);
+  for(let i=0;i<310;i++){
+    tank.update(.1,844,390);
+    assert(tank.camera.rotation.equals(rot));
+    for(const f of tank.fish.values())assert(f.at.z< -3.43&&f.at.y>.39);
+  }
+  tank.rotate(.76,.17);
+  assert(!tank.camera.rotation.equals(rot));
+  tank.update(1,390,844);
+  assert(tank.camera.position.equals(initial));
+  assert.deepEqual(all,before);
+  let freed=0;
+  const count=tank.batches.length;
+  for(const {mesh} of tank.batches)mesh.addEventListener('dispose',()=>freed++);
+  tank.fill([]);
+  assert.equal(freed,count);
+  assert.equal(tank.fish.size,0);
+  assert(tank.batches.some(b=>b.id==='tang'));
+  tank.dispose();
+  assert.equal(tank.scene.children.length,0);
 }
 globalThis.window={QPetLocale:locale};
 await import('../mobile/gardenLabels.js');

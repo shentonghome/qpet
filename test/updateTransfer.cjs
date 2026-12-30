@@ -7,7 +7,7 @@ const os=require('node:os');
 const {Updates}=require('../main/updates');
 const {makeDelta}=require('../scripts/update-delta.cjs');
 const {applyDelta}=require('../main/updateDelta');
-const {assetFor,origin,endpoint,manifest}=require('../main/release');
+const {assetFor,origin,endpoint,manifest,mirrorEndpoint,mirrorPrefix}=require('../main/release');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'qpet-transfer-'));
 const key=crypto.generateKeyPairSync('rsa',{modulusLength:2048});
 const hash=data=>crypto.createHash('sha256').update(data).digest('hex');
@@ -64,6 +64,52 @@ function start(folder,source){
       if(mode==='pause'&&task?.phase==='downloading'&&task.percent>0)job.pause();
     }});
   return job;
+}
+async function domesticRoutes(){
+  const cnb='https://cnb.cool/HyperTu-Studio/QPet/-/releases/download/v'+target+'/';
+  const pathFor=(mode)=>path.join(root,'domestic-'+mode);
+  for(const scenario of ['offline','range','wrong-range','stale','forged','mismatch','newer','delta','damaged','redirect']){
+    const usePatch=scenario==='delta';
+    const listingData=usePatch?smaller:complete;
+    const payload=structuredClone(listingData.info);
+    const github=structuredClone(listingData.info);
+    if(scenario==='stale')payload.tag_name='v'+version;
+    if(scenario==='newer')github.tag_name='v'+version;
+    if(scenario==='mismatch')payload.assets.find(a=>a.name===name).digest='sha256:'+hash('changed');
+    const body=Buffer.from(JSON.stringify(payload));
+    const signed=crypto.sign('sha256',Buffer.concat([Buffer.from(mirrorPrefix),body]),key.privateKey);
+    if(scenario==='forged')signed[5]^=1;
+    const queries=[];
+    const split=usePatch?Math.floor(patch.length/2):65536;
+    const request=async(url,{headers})=>{
+      if(url===mirrorEndpoint)return Response.json({payload:body.toString('base64'),signature:signed.toString('base64')});
+      const mirror=url.startsWith(cnb);
+      if(!mirror&&scenario==='offline')throw Error('GitHub unavailable');
+      if(url===endpoint)return Response.json(github);
+      assert(mirror||url.startsWith(base));
+      const id=url.slice((mirror?cnb:base).length),bytes=listingData.assets.get(id);
+      assert(bytes);
+      if(id===sums||id===sig)return new Response(bytes);
+      queries.push([mirror,headers.Range]);
+      if(mirror&&scenario==='redirect')return Response.redirect('https://asset.cnb.cool.example.org/fake');
+      if(mirror&&scenario==='damaged')return new Response(Buffer.alloc(bytes.length));
+      if(mirror&&['range','wrong-range','delta'].includes(scenario))return new Response(bytes.subarray(0,split));
+      if(headers.Range){
+        const offset=scenario==='wrong-range'?split+1:split;
+        return new Response(bytes.subarray(offset),{status:206,headers:{'Content-Range':'bytes '+offset+'-'+(bytes.length-1)+'/'+bytes.length}});
+      }
+      return new Response(bytes);
+    };
+    const channel=new Updates({version,platform:'win32',arch:'x64',installed:true,key:key.publicKey,request,
+      downloads:root,cache:pathFor(scenario),source:usePatch?path.join(root,'baseline.exe'):null});
+    const result=await channel.start('download',{file:name,version:target});
+    assert(result.downloaded,scenario);
+    assert.deepEqual(fs.readFileSync(channel.path),full);
+    if(scenario==='range'||usePatch)assert.deepEqual(queries,[[true,undefined],[false,'bytes='+split+'-']]);
+    else if(scenario==='wrong-range')assert.deepEqual(queries,[[true,undefined],[false,'bytes='+split+'-'],[false,undefined]]);
+    else if(scenario==='redirect'||scenario==='damaged')assert.deepEqual(queries,[[true,undefined],[false,undefined]]);
+    else assert.deepEqual(queries,[[['offline','newer'].includes(scenario),undefined]]);
+  }
 }
 async function run(){
   const offer={version:target,file:name};
@@ -138,6 +184,7 @@ async function run(){
   const bad=path.join(root,'invalid.qpd');
   fs.writeFileSync(bad,invalid);
   await assert.rejects(applyDelta(src,bad,path.join(root,'bad.exe'),{size:full.length,digest:hash(full)}));
+  await domesticRoutes();
   console.log('Update transfer: interrupted/resumed, stale range, cache recovery, file replacement, space, signature, delta and fallback passed.');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>fs.rmSync(root,{recursive:true,force:true}));

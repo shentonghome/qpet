@@ -21,6 +21,9 @@ const sample=(arr,n=3)=>Array.isArray(arr)?arr.slice(0,n):[];
 const room=id=>H.rooms.find(r=>r.id===id)?.name;
 const breed=id=>known(core.catalog.byId,id)?.name;
 const label=id=>known(H.catalog,id)?.name;
+// A moved sofa can keep the same id and type. Compare its local transform
+// without serializing any room coordinates into model requests or saves.
+const contacts=new WeakMap();
 // Validate at the IPC boundary before retaining anything in the main process.
 function live(raw,layout){
   const {visitor,game,action}=raw||{};
@@ -31,6 +34,7 @@ function live(raw,layout){
   }));
   const activity=known(moments,raw?.activity)?raw.activity:undefined;
   return {guests,activity,destination:item(raw?.destination)?.id,goal:item(raw?.goal)?.id,occupied:sample(raw?.occupied,8).filter(id=>item(id)),
+    focused:sample(raw?.focused,2).filter(id=>item(id)),
     visitor:known(names,visitor?.id)&&known(critter,visitor.state)?
       {id:visitor.id,state:visitor.state,near:visitor.near===true,familiar:visitor.familiar===true}:null,
     game:known(toys,game?.id)&&known(phases,game.phase)?{id:game.id,phase:game.phase,round:count(game.round)}:null,
@@ -43,7 +47,18 @@ function observe(data,state,home,raw,sky,now=Date.now()){
   const life=data.household?.[layout.kind];
   const facts=live(raw,layout);
   const occupied=new Set(facts.occupied);
-  const items=occupied.size?home.items.filter(o=>!occupied.has(o.id)):home.items;
+  const items=home.items.filter(o=>!occupied.has(o.id));
+  // A distant or duplicate furnishing under the lens gets its own entry
+  // even when another chair of the same type already made the shortlist.
+  const selected=[...new Set([facts.action?.item,...facts.focused].filter(Boolean))];
+  for(const id of selected.reverse()){
+    if(occupied.has(id))continue;
+    const at=items.findIndex(o=>o.id===id);
+    if(at>=0){items.unshift(...items.splice(at,1));continue;}
+    const f=layout.items.find(o=>o.id===id),use=H.affordance(f,state.pet,layout,now);
+    if(use)items.unshift({id,type:f.type,room:H.roomAt(f.x,f.z).id,use,deck:H.deckOf(f)});
+  }
+  if(items.length>32)items.length=32;
   const garden=data.garden?.homes?.[layout.kind]&&G.info({config:data,state,now:()=>now});
   const water=!!sky?.ground;
   const climate=sky&&!sky.preview?S.profile(sky):null;
@@ -58,13 +73,19 @@ function observe(data,state,home,raw,sky,now=Date.now()){
       resident:!!life?.residents?.includes(g.breed),count:count(state.friends?.[g.breed]?.count)})),
     objects:layout.items.filter(f=>occupied.has(f.id)||f.id===facts.action?.item||f.id===facts.destination||f.id===facts.goal).map(f=>({id:f.id,type:f.type})),
     bowls:garden?.bowls.map(b=>({qty:b.qty,drink:b.drink,suitable:b.suitable,occupied:occupied.has(b.item)})),
-    garden:garden&&[...garden.plots,...garden.pots].filter(p=>p.id&&(p.ready||p.dry)).map(p=>({
-      id:p.id,dry:p.dry,faded:p.faded,flower:G.crops.find(c=>c.id===p.id)?.group==='flower'})),
+    garden:garden&&[...garden.plots,...garden.pots].flatMap((p,i)=>{
+      if(!p.id)return [];
+      const plot=i<garden.plots.length&&H.plots[i],flower=G.crops.find(c=>c.id===p.id)?.group==='flower';
+      return [{id:p.id,dry:p.dry,faded:p.faded,ready:p.ready,phase:p.phase,flower,
+        location:!plot?'盆栽':plot.z<9?'近门':plot.z>14?'近河':plot.x<0?'西园':'东园'}];
+    }).sort((a,b)=>Number(b.dry)-Number(a.dry)||Number(b.ready)-Number(a.ready)).slice(0,6),
     sky:climate?{temp:fresh?Math.round(climate.tempC):null,wind:climate.windSpeed,rain:climate.rainRate,
       simulated:sky.realWeather===false,season:known({spring:'春',summer:'夏',autumn:'秋',winter:'冬'},sky.season),
       night:sky.isDay===false,virtualTime:sky.realTime===false,
       snow:climate.snowRate,ground:water&&sky.ground.snow>.12,wet:water&&sky.ground.wet>.12}:undefined};
-  return {...home,items,scene};
+  const result={...home,items,scene};
+  contacts.set(result,new Map(layout.items.map(f=>[f.id,[f.type,f.x,f.z,f.q,f.deck||0,f.on||0].join('/')])));
+  return result;
 }
 function company(home){
   const scene=home?.scene;
@@ -83,7 +104,9 @@ function describe(scene){
   const bowls=sample(scene.bowls,6).filter(Boolean).map(b=>[b.drink?'水或汤':'食物',count(b.qty,30),b.occupied?'有伙伴在用':b.suitable?'可用':'不合口味']);
   const garden=sample(scene.garden,4).filter(p=>p?.id).flatMap(p=>{
     const plant=G.crops.find(c=>c.id===p.id);
-    return plant?[[plant.name,p.faded?'花谢':p.dry?'偏干':p.flower?'开花':'成熟']]:[];
+    if(!plant)return [];
+    const phase=p.faded?'花谢':p.ready?(p.flower?'开花':'成熟'):['刚播种','幼苗','长高了',p.flower?'有花苞':'快成熟了'][count(p.phase,3)];
+    return [[plant.name,['盆栽','近门','近河','西园','东园'].includes(p.location)?p.location:'庭院',phase,...(p.dry?['偏干']:[])]];
   });
   const unavailable=sample(scene.occupied,5).map(objectName).filter(Boolean);
   const spots=sample(scene.spots,7).filter(f=>Number.isInteger(f?.id)&&label(f.type)&&known(places,f.air))
@@ -110,7 +133,7 @@ function signature(home){
   return [s.visitor?.id,s.visitor?.state,s.game?.phase,s.action?.kind,s.action?.item,
     s.deck,s.activity,s.destination,s.goal,s.inside?.fire,s.sky?.ground,s.sky?.wet,
     sample(s.guests,2).map(g=>g?.breed).join(','),sample(s.occupied,8).join(','),
-    sample(s.bowls,6).map(b=>b?.qty).join(',')].join('/');
+    sample(s.bowls,6).map(b=>b?.qty).join(','),sample(s.garden,4).map(p=>[p.id,p.phase,+p.dry].join('.')).join(',')].join('/');
 }
 // A chat reply can still be shown when the scene changes. Its motion must
 // never chase a guest that has gone or replace a throw the owner just began.
@@ -125,7 +148,9 @@ function changed(before,after,target){
   if(target){
     if(b.occupied.includes(target))return true;
     const old=before.items?.find(f=>f.id===target),current=after.items?.find(f=>f.id===target);
-    if(old&&current&&(current.type!==old.type||current.use!==old.use||current.deck!==old.deck))return true;
+    if(old&&current&&(current.type!==old.type||current.use!==old.use||!!current.deck!==!!old.deck))return true;
+    if(before.sites?.includes(target)&&!after.sites?.includes(target))return true;
+    if(current&&contacts.has(before)&&contacts.has(after)&&contacts.get(before).get(target)!==contacts.get(after).get(target))return true;
     if(old?.type==='hearth'&&a.inside?.fire!==b.inside?.fire)return true;
   }
   return false;

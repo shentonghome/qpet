@@ -33,12 +33,14 @@ if(op==='init'){
   fs.writeFileSync(file,sealed,{flag:'wx',mode:0o600});
   fs.writeFileSync(pem,keys.publicKey.export({type:'spki',format:'pem'}),{flag:'wx'});
 }
-if(!['init','check','sign'].includes(op))throw Error('Use init once, check, or sign <version> <SHA256SUMS.txt>');
-const input=op==='sign'?manifest(version,fs.readFileSync(checksums)).payload:crypto.randomBytes(32);
+if(!['init','check','sign','mirror'].includes(op))throw Error('Use init once, check, sign <version> <SHA256SUMS.txt> or mirror <version> <verified release folder>');
+const mirror=op==='mirror'?require('./mirror-manifest.cjs').prepare(version,checksums):null;
+const input=mirror?mirror.input:op==='sign'?manifest(version,fs.readFileSync(checksums)).payload:crypto.randomBytes(32);
 const raw=protect(fs.readFileSync(file),'Unprotect');
 const key=crypto.createPrivateKey({key:raw,format:'der',type:'pkcs8'});
 raw.fill(0);
 const signature=crypto.sign('sha256',input,key);
 if(!crypto.verify('sha256',input,publicKey(),signature))throw Error('Public key mismatch');
+if(mirror)require('./mirror-manifest.cjs').save(checksums,mirror.body,signature);
 if(op==='sign')fs.writeFileSync(checksums+'.sig',signature,{flag:'wx'});
 console.log('Verified release key',crypto.createHash('sha256').update(crypto.createPublicKey(key).export({type:'spki',format:'der'})).digest('hex'));

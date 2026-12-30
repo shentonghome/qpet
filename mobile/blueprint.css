@@ -12,19 +12,52 @@
 #room #openBlueprint svg{width:21px;height:21px}
 #room #editHint:has(#studioTidy:not([hidden]))>span{display:none}
 #room #visitList button small{position:absolute;top:5px;right:4px;font-size:10px;color:#356b73;background:#dbede4;padding:1px 3px;border-radius:6px}
+.touch.index #room:has(#moveIn[open])>:not(#moveIn,#worldTitlebar){opacity:0!important;pointer-events:none!important}
+.touch.index.pc-world:has(#moveIn[open]) #toolFx{display:none!important}
+.touch.index.pc-world #moveIn[open] button{cursor:pointer!important}
 .touch.index #room #moveIn{
-  box-sizing:border-box;color:var(--walnut);font:inherit;inset:0;pointer-events:auto;margin:auto;
-  overflow-y:auto;overflow-x:hidden;border:0;max-width:100vw;max-height:100dvh;background:transparent;overscroll-behavior:contain;
-  padding:var(--brow) var(--edge) var(--bottom);touch-action:pan-y
+  box-sizing:border-box;color:var(--walnut);font:inherit;position:fixed;inset:0;pointer-events:auto;margin:0;
+  width:100%;height:100%;max-width:100%;max-height:100%;overflow:hidden;overscroll-behavior:contain;
+  border:0;background:transparent;padding:0;touch-action:none;user-select:none;
 }
-#room #moveIn::backdrop{background:#482e2469}
+#room #moveIn::backdrop{background:transparent}
+#room #moveIn [hidden]{display:none!important}
+#room #moveIn #houseSample{position:absolute;inset:0;cursor:grab!important;touch-action:none}
+#room #moveIn #houseSample:active{cursor:grabbing!important}
+#room #moveIn[data-phase=arrival] #houseSample::before,
+#room #moveIn[data-phase=arrival] #houseSample::after{
+  content:"";position:absolute;inset:-25%;pointer-events:none;
+  background:radial-gradient(ellipse closest-side at 36% 66%,#fffdf3 55%,#fef9ebdc 75%,#fbf8eb00),
+    radial-gradient(ellipse closest-side at 44% 28%,#fffcf6 49%,#fffef9b2 77%,#fdfcfa00),
+    linear-gradient(105deg,#fff6dc,#d1edfbaa 63%,#d4f6ff00 80%);
+  animation:passingClouds 1.45s ease-out forwards;
+}
+#room #moveIn[data-phase=arrival] #houseSample::after{
+  transform:rotate(180deg);animation:passingClouds 1.1s ease-out forwards;
+}
+@keyframes passingClouds{
+  from{translate:0 0;opacity:1}to{translate:-56% 7%;opacity:0}
+}
+#room #moveIn[data-phase=arrival] #houseSample::after{animation-name:passingMist}
+@keyframes passingMist{to{translate:59% -9%;opacity:0}}
 .touch.index #room #moveIn article{
-  padding:clamp(11px,1.65vh,20px);margin:auto;box-sizing:border-box;position:relative;
-  background:var(--paper);border:2px solid #fffaed;border-radius:27px;
-  box-shadow:0 4px 0 #b8724b,0 8px 22px #30211d42,inset 0 0 0 3px #dca47255;touch-action:pan-y;
-  animation:foldOut .24s cubic-bezier(.18,.73,.33,1.09)
+  padding:10px;margin:auto;box-sizing:border-box;position:absolute;bottom:var(--bottom);
+  width:min(366px,calc(100% - 2 * var(--edge)));left:0;right:0;text-align:center;
+  background:linear-gradient(135deg,#fffaf0fa,#ffebc9f7);border:2px solid #fffaed;border-radius:26px;
+  box-shadow:0 3px 0 #b8724b,0 8px 22px #30211d42,inset 0 0 0 2px #dca47255;
 }
-@keyframes foldOut{from{opacity:.4;transform:translateY(9px) scale(.966)}}
+#room #moveIn :is(header,article){transition:opacity .36s,transform .42s}
+.touch.index #room #moveIn:is([data-phase=arrival],[data-phase=entering]) article,
+.touch.index #room #moveIn[data-phase=entering] header{
+  pointer-events:none;visibility:hidden;opacity:0;transform:translateY(18px)
+}
+#room #moveIn[data-phase=arrival] header strong{opacity:0}
+#room #moveIn header{position:absolute;top:var(--brow);left:var(--edge);right:var(--edge);
+  display:flex;align-items:center;gap:8px;pointer-events:none}
+#room #moveIn header strong{padding:9px 15px;border-radius:28px;margin-right:auto;transition:opacity .42s;
+  background:#fffaeaf0;box-shadow:0 2px 4px #39211a30;font-size:15px;line-height:1.24}
+.touch.index #room #moveIn #moveInLater{flex:none;width:41px;height:41px;border-radius:50%;pointer-events:auto}
+#room #moveIn #sampleFloors{pointer-events:auto;margin:0;flex:none;width:max-content}
 .touch.index #room #moveIn button{
   margin:0;display:inline-flex;align-items:center;justify-content:center;min-width:0;gap:5px;min-height:36px;
   background:#fff9e9;border:1px solid #d59d6f4d;border-radius:14px;color:#754536;
@@ -35,39 +68,41 @@
   color:#245661;background:#dceee5;border-color:#568086;box-shadow:inset 0 0 0 1px #51858d,0 2px 0 #548087;
 }
 #room #moveIn :is(button,header) svg{width:22px;height:22px;flex:none}
-#room #moveIn header{display:flex;align-items:center;gap:7px;min-width:0}
-#room #moveIn header strong{margin-right:auto;font-size:clamp(15px,2.1vmin,19px);line-height:1.1}
-.touch.index #room #moveIn header button{width:37px;height:37px;border-radius:50%;flex:none}
-#room #moveIn article{width:min(404px,calc(100vw - 2 * var(--edge)));text-align:center}
-#room #moveIn #chooseHome{margin-left:10px;font-size:18px}
-#room #moveIn :is(#houseOptions,#houseShell){display:flex;justify-content:center;align-items:stretch;gap:8px}
-#room #moveIn #houseShell{margin:12px auto 0;align-items:center;font-size:12px}
-#room #moveIn #houseOptions [data-house]{
-  flex:1;gap:3px;flex-direction:column;padding:5px 3px;font-size:13px
+#room #moveIn :is(#houseOptions,#housePlans,footer){display:flex;gap:8px;align-items:stretch}
+.touch.index #room #moveIn :is(#houseOptions,#housePlans) button{
+  flex:1;min-height:47px;font-weight:700;position:relative;line-height:1.15;
 }
+.touch.index #room #moveIn #houseOptions button{touch-action:none}
+#room #moveIn :is(#houseOptions,#housePlans) button svg{height:30px;width:auto}
 #room #moveIn #houseOptions .suggested::after{
-  content:'★';position:absolute;right:4px;top:4px;color:#c16e24;background:#fff7db;
-  width:18px;height:18px;border:1px solid #dfbc78;border-radius:50%;font-size:13px
+  content:'★';position:absolute;right:-4px;top:-8px;color:#c16e24;background:#fff7db;
+  width:17px;height:17px;border:1px solid #dfbc78;border-radius:50%;font-size:12px;line-height:17px
 }
-#room #moveIn #houseOptions svg{width:auto;height:clamp(35px,6.6dvh,55px);max-width:97%}
-#room #moveIn p{font-size:13px;line-height:1.36;margin:13px 0 10px}
+#room #moveIn p{font-size:13px;line-height:1.36;margin:9px auto 7px;color:#774931}
 #room #moveIn #moveInError{color:#992e2c}
-.touch.index #room #moveIn #moveInConfirm{
-  background:linear-gradient(#bf594c,#a5463a);color:#fffcec;box-shadow:0 2px 0 #763427,inset 0 0 0 1px #feb9a7
+#room #moveIn #houseScope{font-size:12px}
+.touch.index #room #moveIn footer button{min-height:43px;border-radius:18px}
+.touch.index #room #moveIn :is(#tourHome,#moveInConfirm){
+  flex:1;font-size:15px;background:linear-gradient(#bf594c,#a5463a);color:#fffcec;
+  box-shadow:0 2px 0 #763427,inset 0 0 0 1px #feb9a7
 }
-.touch.index #room #moveIn #moveInConfirm{width:100%;min-height:45px;font-size:15px;border-radius:21px}
-#room #moveIn #houseSample{
-  width:100%;height:auto;aspect-ratio:22/15;display:block;flex:none;max-width:100%;
-  background:repeating-linear-gradient(90deg,#81aeb841 0 1px,transparent 1px calc(100% / 44)),
-    repeating-linear-gradient(#81aeb841 0 1px,transparent 1px calc(100% / 30)),#eff5eb;
-  border-radius:9px;box-shadow:0 0 0 1px #a0babc,inset 0 0 15px #73938821;
+@media (orientation:landscape) and (max-height:700px){
+  .touch.index #room #moveIn article{display:flex;padding:6px;gap:8px;align-items:center;width:max-content;
+    max-width:calc(100% - 2 * var(--edge));border-radius:20px}
+  #room #moveIn :is(#houseOptions,#housePlans) button{min-width:90px}
+  #room #moveIn article :is(#houseScope,#moveInError){position:absolute;bottom:100%;left:0;right:0;
+    padding:6px 9px;border-radius:12px;background:#fff5e2}
+  #room #moveIn #houseIntro,#room #moveIn article:has(#moveInError:not([hidden])) #houseScope{display:none}
+  #room #moveIn footer{min-width:144px}
+  #room #moveIn :is(#houseOptions,#housePlans) button svg{height:23px}
 }
-#room #moveIn #houseSample{width:min(100%,46dvh);max-width:100%;margin:10px auto;pointer-events:none}
+@media(prefers-reduced-motion:reduce){
+  #room #moveIn :is(header,article){transition:none}
+}
 html.qpet-level-turn::view-transition-group(root),
 html.qpet-level-turn::view-transition-old(root),
 html.qpet-level-turn::view-transition-new(root){animation-duration:185ms;animation-timing-function:ease-out;pointer-events:none}
 .touch.index #room :is(#floorCycle,#houseScope,#buildCheck,#buildTools,#placement,.plan-stains)[hidden]{display:none!important}
-#room #moveIn #houseScope{border-radius:14px;background:#f7e7c8;margin:7px auto 12px;padding:8px 10px;color:#704631}
 #room #studio #draftSafe{
   position:absolute;pointer-events:none;top:max(10px,var(--safe-top));
   left:max(13px,var(--safe-left));right:max(13px,var(--safe-right));bottom:max(18px,var(--safe-bottom))
@@ -121,11 +156,4 @@ html.qpet-level-turn::view-transition-new(root){animation-duration:185ms;animati
   #room #buildTools .plan-pencils{grid-template-columns:repeat(4,minmax(0,1fr))}
   #room #buildTools .plan-stains{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
   .touch.index #room #studio #buildTools .build-head button{flex-direction:column;padding:4px 2px;font-size:11px}
-  #room #moveIn article{width:min(730px,calc(100vw - 2 * var(--edge) - 21px));display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);gap:6px 13px;align-items:center}
-  #room #moveIn article>*{grid-column:2}
-  #room #moveIn #houseSample{grid-column:1;grid-row:2 / span 5;width:100%;margin:0}
-  #room #moveIn #sampleFloors{grid-column:1;grid-row:1;margin:0 auto}
-  #room #moveIn #houseOptions svg{height:32px}
-  #room #moveIn article p,#room #moveIn #houseScope,#room #moveIn #houseShell{margin:3px auto}
 }
-@media(prefers-reduced-motion:reduce){.touch.index #room #moveIn article{animation:none}}

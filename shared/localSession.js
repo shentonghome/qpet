@@ -274,7 +274,7 @@
       };
       if(plan.friend)return sceneMind.company(this.surroundings()).some(g=>g.breed===plan.friend)
         &&!!this.home.visitFriend?.(plan.friend,land);
-      return this.home.visit(plan.destination,land);
+      return this.home.visit(plan.destination,land,plan.companion,plan.returnHome);
     }
     saveConfig(patch) {
       if(patch?.weather) this.weather=null;

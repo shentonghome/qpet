@@ -114,7 +114,7 @@ export class DesktopRoom {
       };
       if(typeof id==='string'){
         if(!this.house?.visitFriend(id,()=>confirm(true),()=>confirm(false)))confirm(false);
-      }else if(!this.house?.visit(id,()=>confirm(true)))confirm(false);
+      }else if(!this.house?.visit(id,()=>confirm(true),e.companion,e.returnHome,()=>confirm(false)))confirm(false);
     });
   }
   async refresh(payload){

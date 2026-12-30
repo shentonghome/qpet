@@ -21,7 +21,7 @@ export class Orbit {
   }
   rotate(dx, dy, span) {
     this.view.orbitYaw -= dx * TAU / Math.max(205, span * 1.37);
-    this.view.orbitPitch = clamp(this.view.orbitPitch + dy * 2.39 / span, -0.24, 0.93);
+    this.view.orbitPitch = clamp(this.view.orbitPitch + dy * 2.39 / span, this.view.throwing ? -1.3 : -0.24, this.view.throwing ? .66 : 0.93);
   }
   interrupt() {
     if(this.points.size)this.finish?.();

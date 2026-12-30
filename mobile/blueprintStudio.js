@@ -1,5 +1,6 @@
 import {charm} from './charms.js';
-import {BlueprintBoard,stains} from './blueprintBoard.js';
+import {stains} from './blueprintBoard.js';
+import {HouseTour} from './blueprintTour.js';
 import {arrange,auditPlan,selectHouse} from './blueprintDraft.js';
 import {BuildGuide} from './blueprintPreview.js';
 import './blueprintLabels.js';
@@ -40,7 +41,7 @@ function houseIcon(i){
     <path d="M17 33h7v8h-7zM52 33h7v8h-7z" fill="#e0f4ed"/></g>
     ${i===2?'<g stroke="#775137" stroke-linecap="round" stroke-width="3"><path d="m51 48 17-22 5 4-17 22-7 4z" fill="#edb654"/><path d="m64 32 5 4"/></g>':''}</svg>`;
 }
-const choices=(key='house')=>cards.map((style,i)=>`<button type="button" data-${key}="${style}">${houseIcon(i)}<span>${keys[i]}</span></button>`).join('');
+const choices=()=>cards.slice(0,2).map((style,i)=>`<button type="button" data-house="${style}">${houseIcon(i)}<span>${keys[i]}</span></button>`).join('');
 // Keep the numeral stable across locales. Highlight the physical slab as
 // well as the label so the current deck is apparent at a glance.
 function levelMark(deck){
@@ -52,17 +53,27 @@ function levelMark(deck){
 }
 const layout=`
   <dialog id="moveIn" aria-labelledby="chooseHome" hidden>
-    <article>
-      <header><strong id="chooseHome">挑一座新家</strong>${button('moveInLater','返回',charm('cancel'))}</header>
-      <div id="sampleFloors" class="floor-tabs">
+    <div id="houseSample" role="img" aria-label="拖动环看房子"></div>
+    <header>
+      ${button('moveInLater','返回',charm('cancel'))}
+      <strong id="chooseHome">挑一座新家</strong>
+      <div id="sampleFloors" class="floor-tabs" hidden>
         <button type="button" data-sample="0" aria-label="一楼">${levelMark(0)}</button><button type="button" data-sample="1" aria-label="二楼">${levelMark(1)}</button>
       </div>
-      <canvas id="houseSample" width="880" height="600"></canvas>
+    </header>
+    <article>
       <div id="houseOptions">${choices()}</div>
-      <div id="houseShell" hidden><span>小屋外观</span><button type="button" data-shell="cat">猫咪小屋</button><button type="button" data-shell="dog">汪汪小屋</button></div>
+      <div id="housePlans" hidden>
+        <button type="button" data-plan="preset">${charm('home')}<span>拎包入住</span></button>
+        <button type="button" data-plan="empty">${charm('brush')}<span>从空屋开始</span></button>
+      </div>
       <p id="houseIntro"></p><p id="houseScope" hidden></p>
       <p id="moveInError" role="alert" hidden></p>
-      <button type="button" id="moveInConfirm">${charm('paw')}<b>搬进新家</b></button>
+      <footer>
+        <button type="button" id="tourHome"><b>进去看看</b>${charm('next')}</button>
+        <button type="button" id="tourBack" aria-label="小屋外观" hidden>${charm('prev')}</button>
+        <button type="button" id="moveInConfirm" hidden>${charm('paw')}<b>搬进新家</b></button>
+      </footer>
     </article>
   </dialog>`;
 const bar=`
@@ -100,14 +111,16 @@ export class BlueprintStudio{
     this.chooser.oncancel=e=>{e.preventDefault();this.leave();};
     this.chooser.onclick=e=>{
       const b=e.target.closest('button');
-      if(!b||this.saving)return;
+      if(!b||this.saving||this.tour?.status==='entering')return;
       if(b.dataset.house)this.choose(b.dataset.house);
-      if(b.dataset.shell){this.shell=b.dataset.shell;this.choose('empty');}
+      if(b.dataset.plan)this.choose(b.dataset.plan==='empty'?'empty':this.shell,true);
+      if(b.id==='tourHome')this.choose(this.kind,true);
+      if(b.id==='tourBack')this.choose(this.shell,false);
       if(b.dataset.sample!==undefined)this.sampleFloor(+b.dataset.sample);
       if(b.id==='moveInConfirm')this.moveIn();
       if(b.id==='moveInLater')this.leave();
     };
-    this.sample=new BlueprintBoard($('#houseSample'));
+    this.bindTour();
     $('#openBlueprint').onclick=()=>this.start();
     $('#floorCycle').onclick=()=>this.switchLevel(false);
     $('#studioLevel').onclick=e=>{
@@ -134,13 +147,44 @@ export class BlueprintStudio{
       }
     };
   }
+  bindTour(){
+    const scene=this.$('#houseSample'),options=this.$('#houseOptions');
+    let drag;
+    this.chooser.addEventListener('pointerdown',e=>{
+      if(!this.tour||drag||e.button!==0||!e.isPrimary)return;
+      const swipe=options.contains(e.target);
+      if(!swipe&&e.target!==scene)return;
+      drag={x:e.clientX,y:e.clientY,id:e.pointerId,swipe};
+      if(!swipe)scene.setPointerCapture(e.pointerId);
+    });
+    this.chooser.addEventListener('pointermove',e=>{
+      if(!this.tour||drag?.id!==e.pointerId)return;
+      const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(drag.swipe){
+        if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy))options.setPointerCapture(e.pointerId);
+        return;
+      }
+      this.tour.orbit(dx/scene.clientWidth,dy/scene.clientHeight);
+      drag.x=e.clientX;drag.y=e.clientY;
+    });
+    this.chooser.addEventListener('pointerup',e=>{
+      if(drag?.id!==e.pointerId)return;
+      const dx=e.clientX-drag.x;
+      if(drag.swipe&&Math.abs(dx)>33&&Math.abs(dx)>Math.abs(e.clientY-drag.y)&&this.tour?.status==='choose')
+        this.choose(this.shell==='cat'?'dog':'cat');
+      drag=null;
+    });
+    this.chooser.addEventListener('pointercancel',()=>{drag=null;});
+    this.chooser.addEventListener('close',()=>{drag=null;});
+  }
   get level(){return this.d.world.floorChoice??this.d.world.deck??0;}
   update(){
     const {d,h}=this,$=this.$;
     if(this.chooser.open&&(!h.inRoom||this.source!==(this.replacing?d.draft:h.layout)))this.hideChooser();
-    if(!this.chooser.open&&h.inRoom&&h.layout.moveIn&&h.visible&&!d.open&&!d.tray&&!h.game.active&&
+    if(!this.chooser.open&&h.inRoom&&h.layout.moveIn&&h.world.room&&!d.open&&!d.tray&&!h.game.active&&
       !h.book.open&&!h.observing&&!h.photo?.active&&!h.ui.snapshot().config.settingsOpen&&h.ui.ready()&&!this.saving)
       this.showChooser(h.layout.kind);
+    if(this.chooser.open)this.tour.tick(h.dt);
     const stairs=!!(d.open?d.draft:h.layout)?.plan?.stairs;
     const deck=this.level;
     const status=(stairs?2:0)+deck+(d.pending?4:0);
@@ -163,35 +207,41 @@ export class BlueprintStudio{
     this.source=replacing?d.draft:h.layout;
     this.floor=0;
     this.shell=H.styleOf(this.source);
-    $('#chooseHome').textContent=replacing?'预览新户型':'挑一座新家';
-    this.choose(kind);
+    this.tour=new HouseTour(this,replacing);
+    if(this.guide)this.guide.root.visible=false;
+    this.choose(kind,kind==='empty');
     if(!replacing)d.tray=true;
     this.chooser.hidden=false;
     this.chooser.showModal();
-    $('#moveInConfirm').focus({preventScroll:true});
+    $('#moveInLater').focus({preventScroll:true});
   }
   sampleFloor(deck){
     this.floor=deck;
-    this.sample.draw(this.proposal,deck);
+    this.tour.preview(this.proposal,this.inside,deck);
     for(const b of this.$('#sampleFloors').children)b.setAttribute('aria-pressed',String(+b.dataset.sample===deck));
-    this.$('#houseIntro').textContent=deck&&this.kind==='empty'?'虚线内可铺设楼板，搭好楼梯后通行':details[cards.indexOf(this.kind)];
+    this.$('#houseIntro').textContent=deck&&this.kind==='empty'?'虚线内可铺设楼板，搭好楼梯后通行':
+      this.inside?details[cards.indexOf(this.kind)]:'拖动环看房子';
   }
-  choose(kind){
+  choose(kind,inside=false){
     const $=this.$,empty=kind==='empty';
-    this.kind=kind;
+    this.inside=inside;
     if(!empty)this.shell=kind;
-    this.proposal=selectHouse(this.source,this.shell,empty,!this.replacing);
+    if(!this.proposal||kind!==this.kind)this.proposal=selectHouse(this.source,this.shell,empty,!this.replacing);
+    this.kind=kind;
+    if(!inside)this.floor=0;
+    $('#chooseHome').textContent=inside?keys[cards.indexOf(this.shell)]:this.replacing?'预览新户型':'挑一座新家';
+    $('#houseOptions').hidden=$('#tourHome').hidden=inside;
+    $('#tourBack').hidden=$('#sampleFloors').hidden=$('#housePlans').hidden=$('#moveInConfirm').hidden=!inside;
     this.sampleFloor(this.floor);
     for(const b of $('#houseOptions').children){
       b.setAttribute('aria-pressed',String(b.dataset.house===kind));
       b.classList.toggle('suggested',this.source.kind===b.dataset.house);
     }
-    for(const b of $('#houseShell').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.shell===this.shell));
-    $('#houseShell').hidden=!empty;
+    for(const b of $('#housePlans').children)b.setAttribute('aria-pressed',String(b.dataset.plan===(empty?'empty':'preset')));
     const ids=new Set(this.source.items.map(f=>f.id));
     const packed=this.proposal.stored.filter(f=>ids.has(f.id)).length;
     const explain=this.replacing||packed>0||this.source.plan;
-    $('#houseScope').hidden=!explain;
+    $('#houseScope').hidden=!inside||!explain;
     if(explain){
       const house=this.source.kind==='cat'?'仅替换猫宅两层室内':'仅替换狗宅两层室内';
       $('#houseScope').textContent=[tr(house),countText('将收起 {0} 件家具',packed),
@@ -204,12 +254,19 @@ export class BlueprintStudio{
     $('#moveInConfirm b').textContent=this.replacing?(empty?'清空室内':'使用此户型'):empty?'动手创造':'搬进新家';
   }
   leave(){
-    if(this.saving)return;
+    if(this.saving||this.tour?.status==='entering')return;
     const replacing=this.replacing;
     this.hideChooser();
     if(!replacing&&this.h.enabled)this.$('#worldMode').click();
   }
-  hideChooser(){
+  hideChooser(committed=false){
+    this.tour?.dispose();
+    this.tour=null;
+    if(this.guide)this.guide.root.visible=true;
+    if(!committed&&this.d.world.room){
+      const original=this.replacing?this.d.draft:this.h.layout;
+      if(original&&original!==this.d.world.layout)this.d.world.setLayout(original);
+    }
     if(this.chooser.open)this.chooser.close();
     this.chooser.hidden=true;
     this.source=this.proposal=null;
@@ -217,11 +274,11 @@ export class BlueprintStudio{
     this.replacing=false;
   }
   async moveIn(){
-    const {d,h,$,source,proposal,kind}=this;
-    if(this.saving||!source||$('#moveInConfirm').disabled)return;
+    const {d,h,$,source,proposal}=this;
+    if(this.saving||!source||!this.inside||$('#moveInConfirm').disabled)return;
     if(this.replacing){
       if(source!==d.draft)return;
-      this.hideChooser();
+      this.hideChooser(true);
       this.install(proposal,0);
       this.tool('wall');
       this.notice('预览中，点保存后才会入住');
@@ -237,22 +294,24 @@ export class BlueprintStudio{
       $('#moveInError').textContent='没有保存成功，请再试一次';$('#moveInError').hidden=false;
       return;
     }
-    this.hideChooser();
     h.layout=h.api.homeLayout();
+    this.source=h.layout;
     h.api.homeChange?.({op:'daybook',kind:h.layout.kind,breed:h.ui.snapshot().state.pet.breed,id:'moveIn'});
     h.stopRoute('move-in');
     h.walk.setFloor(h.layout,h.walk.space.radius);
     h.recenter();
-    if(!h.inRoom)return;
+    if(!h.inRoom||!this.tour){this.hideChooser();return;}
     d.world.setLayout(h.layout);
     d.ui.foley?.('finish');
+    this.tour.enter();
+  }
+  finishMove(){
+    const {h,d,kind}=this;
+    this.hideChooser(true);
     h.delay=10;
     if(kind==='empty'){
       d.begin();
       if(d.open)this.start();
-    }else{
-      const {state}=h.ui.snapshot();
-      if(!state.sleeping&&!state.sick)h.api.homeMotion('sniff',2.2);
     }
   }
   switchLevel(editing){

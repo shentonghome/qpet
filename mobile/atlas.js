@@ -81,12 +81,12 @@ export function snapshot(h){
   const w=h.world,v=w.view;
   return {layout:h.layout,focus:h.focus,free:w.free,deck:w.deck,floorChoice:w.floorChoice,
     fixed:w.fixed&&{...w.fixed,pivot:w.fixed.pivot.clone()},offset:w.offset.clone(),
-    guest:h.navigator.guest,cinema:h.cinema,view:{zoom:v.zoom,orbitYaw:v.orbitYaw,orbitPitch:v.orbitPitch}};
+    turning:h.navigator.turning,focusing:h.navigator.focusing,guest:h.navigator.guest,cinema:h.cinema,view:{zoom:v.zoom,orbitYaw:v.orbitYaw,orbitPitch:v.orbitPitch}};
 }
 export function restore(h,s){
   if(!s||s.layout!==h.layout)return;
   const w=h.world;
-  h.focus=s.focus;h.cinema=!!s.cinema;h.navigator.guest=s.guest;
+  h.focus=s.focus;h.cinema=!!s.cinema;h.navigator.guest=s.guest;h.navigator.focusing=s.focusing;h.navigator.toggleTurn?.(!!s.turning);
   Object.assign(w,{free:s.free,fixed:s.fixed,deck:s.deck,floorChoice:s.floorChoice});
   w.offset.copy(s.offset);Object.assign(w.view,s.view);
   h.tools.focus();

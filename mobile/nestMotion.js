@@ -3,7 +3,12 @@ import {clamp} from '../renderer/math.js';
 // All axes use the current display orientation. Positive is right / down.
 // Sensor callbacks only change targets. Motion is integrated at render time
 // so a slow sensor doesn't make the scene move in visible steps.
-const axis=v=>Number.isFinite(v)?Math.sign(v)*clamp((Math.abs(v)-.035)/.965):0;
+// Stronger response to small everyday movements, with unchanged end stops.
+function axis(v){
+  if(!Number.isFinite(v))return 0;
+  const t=clamp((Math.abs(v)-.026)/.974);
+  return Math.sign(v)*t*(1.84-.84*t);
+}
 const ease=(v,t,rate,dt)=>Math.abs(v-t)<.00015?t:v+(t-v)*-Math.expm1(-rate*dt);
 
 export class NestMotion {
@@ -84,8 +89,8 @@ export class NestMotion {
     if(!pane)return;
     // Overscan grows before the translation, including at extreme tilt.
     const k=Math.max(this.depth,Math.abs(this.x),Math.abs(this.y));
-    const transform=k&&!pane.hidden?'translate3d('+(-2.35*this.x).toFixed(2)+'%,'+
-      (-1.65*this.y).toFixed(2)+'%,0) scale('+(1+.054*k).toFixed(4)+')':'';
+    const transform=k&&!pane.hidden?'translate3d('+(-4.65*this.x).toFixed(2)+'%,'+
+      (-3.1*this.y).toFixed(2)+'%,0) scale('+(1+.102*k).toFixed(4)+')':'';
     if(this.last!==transform){pane.style.transform=transform;this.last=transform;}
   }
   frame(camera,view){

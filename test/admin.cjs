@@ -11,6 +11,7 @@ const assert=require('node:assert/strict');
 const wait=require('node:timers/promises').setTimeout;
 const core=require('../shared/petCore');
 const {createGate}=require('../main/admin');
+const {createHold}=require('../main/adminData');
 const sample='ABCDEFGHJKLMNPQRSTUVWXYZ';
 const salt=crypto.randomBytes(16);
 const proof={iterations:600000,salt:salt.toString('base64'),
@@ -18,6 +19,13 @@ const proof={iterations:600000,salt:salt.toString('base64'),
 
 async function run() {
   let now=100;
+  const hold=createHold(()=>now),owner={},other={};
+  assert(hold('arm-clear',owner));now+=2100;
+  assert(!hold('clear',other));
+  assert(hold('arm-reset',owner));now+=2100;
+  assert(!hold('clear',owner));
+  assert(hold('arm-clear',owner));now+=9600;
+  assert(!hold('clear',owner));
   const gate=createGate(proof,()=>now);
   for(let i=0;i<4;i++)assert.equal((await gate('no')).reason,'password');
   assert.equal((await gate(sample.slice(0,-1)+'2')).reason,'wait');
@@ -36,13 +44,26 @@ async function run() {
     const pet=core.createState('british','原来的端端');
     pet.life.bond=72;
     fs.writeFileSync(path.join(store,'state.json'),JSON.stringify(pet));
-    for(const phase of ['login','reopen']){
+    for(const phase of ['login','reopen','cleanup','fresh']){
+      if(phase==='cleanup'){
+        fs.writeFileSync(path.join(store,'state.json.pre-update'),'{}');
+        fs.writeFileSync(path.join(store,'secret.json'),'{}');
+        fs.writeFileSync(path.join(store,'export.qpet'),'external');
+        fs.writeFileSync(path.join(tmp,'userData','state.json'),'{}');
+      }
       const p=spawnSync(require('electron'),[__filename],{
         env:{...process.env,QPET_PHASE:phase,QPET_ROOT:tmp},timeout:60000,windowsHide:true,encoding:'utf8'
       });
       if(p.error)throw p.error;
       assert.equal(p.status,0,p.stdout+'\n'+p.stderr);
       assert.ok(fs.existsSync(path.join(tmp,phase+'.ok')));
+      if(phase==='cleanup'||phase==='fresh'){
+        for(const name of ['state.json','state.json.bak','admin/state.json','state.json.pre-update','secret.json'])
+          assert(!fs.existsSync(path.join(store,name)),name);
+        assert(!fs.existsSync(path.join(tmp,'userData','state.json')));
+        assert.equal(fs.readFileSync(path.join(store,'export.qpet'),'utf8'),'external');
+        continue;
+      }
       const normal=JSON.parse(fs.readFileSync(path.join(store,'state.json')));
       const qa=JSON.parse(fs.readFileSync(path.join(store,'admin','state.json')));
       assert.deepEqual(normal.keeper.slots,['british',null,null]);
@@ -60,6 +81,10 @@ async function run() {
 async function check(app,win,phase) {
   win.webContents.setAudioMuted(true);
   const js=(code)=>win.webContents.executeJavaScript(code,true);
+  if(phase==='fresh'){
+    assert.match(win.webContents.getURL(),/welcome\.html$/);
+    return;
+  }
   const initial=await js('qpet.bootstrap()');
   assert.equal(initial.config.debug.admin,false);
   assert.deepEqual(initial.keeper.slots,['british',null,null]);
@@ -131,6 +156,8 @@ async function check(app,win,phase) {
     fs.writeFileSync(path.join(process.env.QPET_CAPTURE,name+'.png'),(await wc.capturePage()).toPNG());
   };
   await until("$('#btnSaveSettings')?.onclick!=null");
+  assert.equal((await ui('qpet.testHome("arm-clear")')).reason,'denied');
+  assert.equal((await ui('qpet.testHome("clear")')).reason,'denied');
   const login=async wrong=>{
     await click('#debugLink');
     await until("!$('#debug').hidden && !$('#adminOpen').hidden");
@@ -153,6 +180,41 @@ async function check(app,win,phase) {
   await login(phase==='login');
   assert.equal((await js('qpet.bootstrap()')).keeper.used,core.BREEDS.length);
   assert.equal(await ui("qpet.backup('')"),false);
+  if(phase==='cleanup'){
+    settings.show();
+    await until("document.visibilityState==='visible'");
+    assert.equal((await js('qpet.testHome("arm-clear")')).reason,'denied');
+    assert.equal((await ui('qpet.testHome("clear")')).reason,'denied');
+    const started=await ui('qpet.testHome("arm-clear")');
+    assert.equal(started.ok,true,JSON.stringify({started,visible:settings.isVisible()}));
+    assert.equal((await ui('qpet.testHome("clear")')).reason,'denied');
+    const open=async scope=>{
+      await click('#debugLink');
+      await until("!$('#testBar').hidden&&!$('#debug').hidden");
+      await click('#adminManage');
+      await click('[data-wipe='+scope+']');
+      await until("$('#adminClear').open&&!$('#clearWarning').hidden");
+      await snap('admin-'+scope);
+    };
+    const key=type=>ui("$('#clearHold').dispatchEvent(new KeyboardEvent('"+type+"',{key:' '}))");
+    await open('clear');
+    await key('keydown');await until("$('#clearHold').classList.contains('holding')");
+    await key('keyup');await wait(2050);
+    assert(await ui("$('#adminClear').open&&!$('#clearHold').classList.contains('holding')"));
+    assert.equal((await ui('qpet.testHome("clear")')).reason,'denied');
+    await click('#clearCancel');
+    await open('reset');
+    await key('keydown');
+    await until("$('#testBadge').hidden&&!$('#family').hidden");
+    assert.equal((await js('qpet.bootstrap()')).state.pet.name,'原来的端端');
+    assert.equal((await ui('qpet.testHome("arm-clear")')).reason,'denied');
+    await login(false);
+    assert.notEqual(await ui("$('#inName').value"),'测试小狗');
+    await open('clear');
+    await key('keydown');
+    await wait(5500);
+    throw Error('Expected a relaunch into the fresh profile');
+  }
   if(phase==='reopen'){
     assert.equal(await ui("$('#inName').value"),'测试小狗');
     await click('#returnHome');
@@ -187,7 +249,17 @@ else {
   // is exercised separately by the desktop and presence tests.
   Object.defineProperty(powerMonitor,'getSystemIdleState',{value:()=> 'active'});
   const tmp=process.env.QPET_ROOT,phase=process.env.QPET_PHASE;
-  assert.ok(tmp && ['login','reopen'].includes(phase));
+  assert.ok(tmp && ['login','reopen','cleanup','fresh'].includes(phase));
+  assert.equal(fs.realpathSync(path.dirname(tmp)),fs.realpathSync(os.tmpdir()));
+  assert.match(path.basename(tmp),/^qpet-admin-[a-zA-Z0-9]+$/);
+  // The fixture launches a separate fresh process itself. A test must
+  // never relaunch into a user's own profile or require their password.
+  const intercept=()=>{
+    assert.equal(phase,'cleanup');
+    fs.writeFileSync(path.join(tmp,'cleanup.ok'),'ok');
+  };
+  app.relaunch=intercept;
+  assert.equal(app.relaunch,intercept);
   for(const k of ['home','userData','appData','sessionData']) {
     const dir=path.join(tmp,k);
     fs.mkdirSync(dir,{recursive:true});

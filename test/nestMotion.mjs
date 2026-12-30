@@ -23,12 +23,14 @@ for(const fps of [25,30,60,90,120]){
   sample({x:.02,y:.02});
   advance(fps);
   assert.equal(m.x,0);
+  sample({x:.2,y:-.2});
+  assert.ok(m.tx>.3&&m.tx<.33&&m.ty===-m.tx);
   sample({x:1,y:1});
   advance(1);
   assert.ok(m.eyeX<m.headX&&m.headX<0);
   advance(Math.ceil(fps*.3));
   assert.ok(m.x>.95&&m.y>.95);
-  assert.match(m.pane.style.transform,/translate3d\(-2\.[0-9]+%,-1\./);
+  assert.match(m.pane.style.transform,/translate3d\(-4\.[0-9]+%,-[23]\./);
   const pivot=new Vector3(1.4,2.1,-.8),cam=new PerspectiveCamera(26,390/844,.1,100);
   cam.position.copy(pivot).add(new Vector3(4,2,8).setLength(pose.dist*pose.zoom));
   cam.lookAt(pivot);

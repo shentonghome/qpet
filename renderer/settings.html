@@ -419,7 +419,9 @@
       <select id="testPet" hidden aria-label="切换测试伙伴"></select>
       <button class="mini-btn" id="exitPreview">结束预览</button></div>
     <div class="admin-info" id="testBar" hidden>
-      <b>管理员测试档</b><button class="mini-btn" type="button" id="adminExit">返回普通档</button>
+      <b>管理员测试档</b>
+      <button class="mini-btn" type="button" id="adminManage">清理数据</button>
+      <button class="mini-btn" type="button" id="adminExit">返回普通档</button>
     </div>
     <div class="hint" id="labNote">仅预览当前伙伴，不改变成长记录。点选其他动作可直接切换。</div>
     <div class="lab-bar">
@@ -665,6 +667,22 @@
   <input id="adminSecret" type="password" maxlength="80" spellcheck="false" autocapitalize="none" autocomplete="off" autofocus>
   <p id="adminError" role="alert" hidden></p>
   <button id="adminEnter" type="button" class="primary">验证并进入</button>
+</dialog>
+<dialog id="adminClear" class="home-sheet" aria-labelledby="clearTitle">
+  <div class="sheet-row"><h2 id="clearTitle">清理数据</h2><button id="clearBack" aria-label="取消" type="button" autofocus>×</button></div>
+  <div id="clearOptions">
+    <button type="button" class="mini-btn" data-wipe="reset">只重置测试档</button>
+    <button type="button" class="mini-btn" data-wipe="clear">清除本机全部数据</button>
+  </div>
+  <div id="clearWarning" hidden>
+    <p id="clearTest">测试档的伙伴、房屋和记录会永久清除，随后返回普通档。普通档和模型设置会保留。</p>
+    <p id="clearAll">普通档与测试档的全部领养记录、房屋、记忆、设置、模型密钥及缓存都会永久清除。其他设备、已导出的备份和相册不受影响。</p>
+    <p id="clearAndroid">安卓会关闭应用并撤销运行时权限。请重新打开 QPet，从首次领养开始。</p>
+    <p id="clearDesktop">清除后 QPet 会重新启动，回到首次领养。</p>
+    <p role="alert" id="clearError" hidden>未能完成清理，请重新打开调试页面检查。</p>
+    <button type="button" id="clearHold" class="primary"><span>按住 2 秒，松开取消</span></button>
+    <button type="button" id="clearCancel" class="mini-btn">取消</button>
+  </div>
 </dialog>
 <dialog id="keeperDetails" class="home-sheet" aria-labelledby="keeperTitle">
   <div class="sheet-row"><h2 id="keeperTitle">我的陪伴等级</h2><button type="button" data-dismiss aria-label="关闭" autofocus>×</button></div>

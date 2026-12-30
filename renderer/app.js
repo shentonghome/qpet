@@ -1962,15 +1962,15 @@ function bindUi() {
     desktopWorld:()=>!!config.worldActive,
     allowed: (e) => !config.floating && !chatOpen && !radialOpen && !handoff && !yarn?.tools?.open && !yarn?.navigator?.openPanel && !yarn?.navigator?.lapsing && !yarn?.lenses?.immersive && !yarn?.riverside?.active &&
       (config.worldActive || e.pointerType === 'touch' || overPetModel(e.clientX, e.clientY)),
-    empty:e=>yarn?.photo?.active||yarn?.observing||yarn?.inRoom&&!!yarn.navigator?.pick(e.clientX,e.clientY)||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
+    empty:e=>!!yarn?.retrieve?.post||yarn?.photo?.active||yarn?.observing||yarn?.inRoom&&!!yarn.navigator?.pick(e.clientX,e.clientY)||(config.capabilities.touch||config.worldActive)&&!config.floating&&!fingerContact(e.clientX,e.clientY)&&
       !overPetModel(e.clientX,e.clientY)&&!atmosphere?.at(e.clientX,e.clientY,canvas,false),
     tap:e=>yarn?.floorTap?.(e.clientX,e.clientY),
-    pan:(dx,dy)=>yarn?.photo?.active?yarn.photo.pan(dx,dy):yarn?.pan?.(dx,dy),
+    pan:(dx,dy)=>yarn?.retrieve?.post?false:yarn?.photo?.active?yarn.photo.pan(dx,dy):yarn?.pan?.(dx,dy),
     slide:()=>yarn?.photo?.panning,
-    touchPan:()=>yarn?.inRoom&&!yarn.photo?.active&&!yarn.navigator?.turning,
+    touchPan:()=>yarn?.inRoom&&!yarn.retrieve?.post&&!yarn.photo?.active&&!yarn.navigator?.turning,
     anchor:single=>{
       if(!yarn?.inRoom||yarn?.photo?.active)return;
-      if(single)yarn.world.lockPivot();
+      if(single&&!yarn.navigator?.focusing&&!yarn.retrieve?.post)yarn.world.lockPivot();
       yarn.navigator?.endPan();
     },
     center:()=>yarn?.photo?.active?yarn.photo.center():yarn?.recenter?.(),

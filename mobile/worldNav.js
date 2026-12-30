@@ -189,6 +189,7 @@ export class WorldNav{
     if(explain)this.panHint();
   }
   follow(){
+    this.focusing=false;
     this.toggleTurn(false);
     this.guest=null;
     this.endPan();
@@ -342,7 +343,11 @@ export class WorldNav{
   focus(id){
     const h=this.h,w=h.world;
     const zoom=(this.atlas.prior?.view.zoom??(!h.focus&&!w.free?w.view.zoom:this.followZoom))||1;
+    const prior=!w.free&&!h.focus&&!h.cinema?{orbitYaw:w.view.orbitYaw,orbitPitch:w.view.orbitPitch}:null;
     h.recenter();
+    if(prior)Object.assign(w.view,prior);
+    this.focusing=true;
+    this.toggleTurn(true);
     // From a roof shot, the crosshair must bring the animal back into
     // view. Preserve ordinary zoom levels for changing the followed pet.
     w.view.zoom=zoom>1.73?1.5:Math.max(.62,zoom);

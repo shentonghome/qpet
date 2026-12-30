@@ -1,6 +1,7 @@
 // Each walker has its own gait, turn rate and jumping sequence. Guests can
 // reserve a place on the floor, never a copy of the primary actor's pose.
 import {Journey} from './journey.js';
+import {bookSeat} from './seatPlaces.js';
 
 const H=globalThis.QPetHabitat;
 const angles=[0,.57,-.57,1.18,-1.18,1.97,-1.97,2.58,-2.58,Math.PI];
@@ -161,7 +162,9 @@ export class CompanyWalk{
     const origin=floorAt(w);
     const space=!route&&this.floor(w,this.peers(m));
     const plan=map=>item?map.approach(origin,item):map.route(origin,p,.09);
-    const path=route||plan(space)||(space!==w.space&&plan(w.space));
+    const place=bookSeat(w,item,use,this.peers(m),space||w.space);
+    if(place===null)return false;
+    const path=place?.route||route||plan(space)||(space!==w.space&&plan(w.space));
     if(!path)return false;
     const goal=path.at(-1)||origin;
     if(this.occupied(m,goal))return false;
@@ -169,7 +172,7 @@ export class CompanyWalk{
     if(!w.follow(p,item,use,species,()=>{
       m.stalled=0;m.target=null;
       arrive?.(m);
-    },{swift,slow,stalk,route:path,yaw:yaw??(face?bearing(goal,face):undefined)}))return false;
+    },{swift,slow,stalk,route:path,seat:place?.seat,yaw:yaw??(face?bearing(goal,face):undefined)}))return false;
     m.target={x:goal.x,z:goal.z,item:item?.id,...(goal.deck?{deck:1}:{})};
     m.stalled=0;
     return true;

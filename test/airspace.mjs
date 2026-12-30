@@ -43,18 +43,18 @@ const trial=(at,frames,stick,throttle=0,wind={})=>{
 };
 // Clear the door, then brush the jamb with a wing while the fuselage
 // still fits. A reflection must not trap the opposite tip in the frame.
-const straight=trial(p(0,1.13,2),96,[0,0]);
+const straight=trial(p(0,1.13,2),238,[0,0]);
 assert(!straight.hits.length&&straight.g.p.z>5.6);
 for(const x of [-1.4,-.94,.94,1.4]){
-  const {g,hits}=trial(p(x,1.13,2),96,[0,0]);
+  const {g,hits}=trial(p(x,1.13,2),238,[0,0]);
   assert.deepEqual(hits,['wall']);
   assert(!g.stopped&&g.p.z<1.5&&Math.abs(g.yaw)>3);
   g.launch();
   assert(!g.bumps&&!g.rebound&&!g.hit(g.p));
 }
-const orbit=new Glider(field);orbit.reset(p(6.1,.86,13.4),0);
+const orbit=new Glider(field);orbit.reset(p(6.1,.86,13.78),0);
 let sweep=0;
-for(let i=0;i<192;i++){
+for(let i=0;i<388;i++){
   assert(!orbit.advance(1/60,1,0));
   const radius=Math.hypot(orbit.p.x-5,orbit.p.z-14);
   assert(radius>.97&&radius<1.26,'circle the trunk below its canopy');
@@ -67,12 +67,12 @@ const trim=trial(outdoors(),35,[0,-.15]),cruise=trial(outdoors(),35,[0,0]);
 assert(dive.g.speed>cruise.g.speed&&cruise.g.speed>climb.g.speed);
 assert(Math.abs(trim.g.pitch)<.1&&dive.g.pitch<-.84&&climb.g.pitch>.82);
 const fast=trial(outdoors(),60,[0,0],1).g,slow=trial(outdoors(),60,[0,0],-1).g;
-assert(fast.speed>4.9&&slow.speed<1.1);
+assert(fast.speed>4.9&&slow.speed<.8&&cruise.g.speed<1.25);
 const peak=fast.speed;
 fast.advance(1/60,0,0);
-assert(fast.speed<peak&&fast.speed>peak-.15,'smooth throttle release');
+assert(fast.speed<peak&&fast.speed>peak-.19,'smooth throttle release');
 for(let i=0;i<90;i++)fast.advance(1/60,0,0);
-assert(fast.speed>2.6&&fast.speed<2.67);
+assert(fast.speed>1.17&&fast.speed<1.26);
 const indoors=trial(p(0,1.3,-.8),60,[0,0],1).g;
 assert(indoors.speed<3&&indoors.speed>2.75);
 const headwind={windSpeed:20,windDirection:180};

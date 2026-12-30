@@ -422,7 +422,7 @@ export class Lenses{
   }
   flyby(){
     const g=this.glider,p=g.p,h=this.h;
-    if(g.age<.55||h.age<(this.nextPass||0)||g.speed<1.52)return;
+    if(g.age<.55||h.age<(this.nextPass||0)||g.stopped)return;
     const state=h.ui.snapshot().state;
     const residents=[{actor:h.actor,walk:h.walk,pet:state.pet},...h.company.others];
     let target,best=2.95;
@@ -444,7 +444,7 @@ export class Lenses{
     this.nextPass=h.age+1.26;
     a.actor.interestCue={life:1.84,side:Math.sign(rel)||1,yaw:rel,nod:clamp((p.y-head.y)/Math.max(.1,d),-.84,.95)};
     if(!w.moving){
-      const catchable=curious&&!w.perch&&!w.at.stair&&p.y<w.at.y+.84&&d<1.05&&Math.abs(rel)<1.45&&p.y>=w.at.y&&
+      const catchable=g.speed>=1.52&&curious&&!w.perch&&!w.at.stair&&p.y<w.at.y+.84&&d<1.05&&Math.abs(rel)<1.45&&p.y>=w.at.y&&
         !a.inMeeting&&!(a.pet&&h.effect)&&Math.random()<.39;
       if(catchable){
         this.capture={who:a,start:h.age,paw:rel<0?'pawR':'pawL'};g.stopped=true;

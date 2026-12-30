@@ -15,7 +15,7 @@ function request(world, s, kind, config, now, { text, event, phase, occasion, la
     contextSize: Math.min(128000, Math.max(2048, Number(contextSize) || 8192)) };
   const body = model.requestBody(kind, s, now, llm, text, event, latency, { home, phase, occasion });
   return {
-    kind, home, phase, llm, messages: body.messages, maxTokens: body.limit,
+    kind, home, phase, llm, text, messages: body.messages, maxTokens: body.limit,
     owner: s, lastOwnerAt: s.lastOwnerAt, breed: s.pet.breed, serial: world.serial
   };
 }
@@ -30,7 +30,7 @@ function resolve(turn, content, now, seconds, phase) {
   if (turn.phase === 'focused' || turn.phase === 'away') phase = turn.phase;
   // The attention clock can be as short as five seconds. As on mobile,
   // let the pet finish crossing the house before expiring its destination.
-  const plan = model.performance(content, turn.owner, turn.kind, now, Math.max(45, seconds), turn.llm, turn.home, phase);
+  const plan = model.performance(content, turn.owner, turn.kind, now, Math.max(45, seconds), turn.llm, turn.home, phase, turn.text);
   if (!plan) throw Error('无有效的小窝回应');
   plan.reply = dialogue.petLine(plan.reply, turn.breed);
   return plan;
@@ -69,6 +69,7 @@ function dispatch(world, turn, plan, host) {
   if (world.busy||scene.changed(turn.home,world.sense(),plan.destination))
     return { action: null, notice: !!plan.reply };
   const item = turn.home.items.find(f => f.id === plan.destination);
+  const site=turn.home.sites?.includes(plan.destination)&&world.sense()?.sites?.includes(plan.destination);
   if(plan.friend&&available()&&scene.company(world.sense()).some(g=>g.breed===plan.friend)){
     const accepted=world.requestVisit(plan.friend,plan.windowEnd,()=>{
       if(!valid()||!available())return;
@@ -77,14 +78,14 @@ function dispatch(world, turn, plan, host) {
     });
     if(accepted)return {traveling:true,action:'walk',notice:!!plan.reply};
   }
-  if (item && available() && world.sense()?.items.some(f => f.id === item.id && f.type === item.type)) {
-    const accepted = world.requestVisit(item.id, plan.windowEnd, () => {
+  if (available() && (site||item&&world.sense()?.items.some(f => f.id === item.id && f.type === item.type))) {
+    const accepted = world.requestVisit(plan.destination, plan.windowEnd, () => {
       // Returning false explicitly opts into the object's built-in pose.
       // An invalidated request must never trigger that fallback on arrival.
       if (!valid() || !available()) return;
       const next = timeline(world, turn, plan, now(), seconds, true);
       return next ? start(next, true) : false;
-    });
+    },plan.companion,plan.returnHome);
     if (accepted) return { traveling: true, action: 'walk', notice: !!plan.reply };
   }
   const next = timeline(world, turn, plan, now(), seconds, false);

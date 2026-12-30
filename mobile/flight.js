@@ -169,7 +169,7 @@ export class Glider {
     this.pitch=0;
   }
   reset(p,yaw){
-    this.p=p;this.yaw=yaw;this.pitch=-.062;this.speed=2.78;this.bank=0;
+    this.p=p;this.yaw=yaw;this.pitch=-.062;this.speed=1.1;this.bank=0;
     this.turn=0;this.age=0;this.rebound=0;this.stopped=false;this.bumps=0;this.lastHit=-9;
   }
   advance(dt,x,y,wind={},throttle=0){
@@ -194,17 +194,19 @@ export class Glider {
     // Roll into the turn. Keep fine corrections gentle near centre, and
     // let a faster plane carve a wider arc at the same bank angle.
     this.bank+=(roll-this.bank)*(1-Math.exp(-dt*10.6));
-    this.turn+=(-(bank+this.bank)*1.66*clamp(2.5/speed,.66,1.22)-turn)*(1-Math.exp(-dt*10));
+    this.turn+=(-(bank+this.bank)*1.66*clamp(speed/2.65,.36,1)*clamp(2.6/speed,.66,1)-turn)*(1-Math.exp(-dt*10));
     const angle=dt*(turn+this.turn)*.5;
     this.yaw=wrap(yaw+angle);
     this.rebound=Math.max(0,this.rebound-dt);
     this.pitch+=(climb-pitch)*(1-Math.exp(-dt*(this.rebound?.72:6)));
     const indoor=inside(p,.12)&&p.y<this.space.roof;
-    const cruise=indoor?1.94:2.6;
+    const cruise=indoor?.91:1.18;
     const tilt=(pitch+this.pitch)*.5;
-    const v=cruise+throttle*(throttle<0?cruise-.88:indoor?.86:2.58)-.85*tilt;
-    this.speed+=(clamp(v,.77,indoor?3.02:5.75)-this.speed)*(1-Math.exp(-dt*2.65));
+    const v=cruise+throttle*(throttle<0?cruise-.62:indoor?2.02:4.18)-.85*tilt;
+    this.speed+=(clamp(v,.59,indoor?3.02:5.75)-this.speed)*(1-Math.exp(-dt*2.65));
     const s=(speed+this.speed)*.5,forward=s*Math.cos(tilt),bearing=yaw+angle*.5;
+    const windLimit=Math.min(1,forward*.64/Math.max(.001,Math.hypot(windX,windZ)));
+    windX*=windLimit;windZ*=windLimit;
     b.x=p.x+dt*(forward*Math.sin(bearing)+(indoor?0:windX));
     b.y=p.y+dt*s*Math.sin(tilt);
     b.z=p.z+dt*(forward*Math.cos(bearing)+(indoor?0:windZ));
@@ -234,6 +236,6 @@ export class Glider {
         this.yaw=yaw;this.pitch=pitch;this.bank=bank;this.stopped=true;
       }
     }
-    this.speed=1.56;this.rebound=.35;return impact;
+    this.speed=Math.min(this.speed,1.12);this.rebound=.35;return impact;
   }
 }

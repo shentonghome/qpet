@@ -6,6 +6,12 @@
 
 安卓使用已安装的 APK 作为旧包。Linux 可以使用当前 AppImage。其他桌面版本在下载目录或上次应用内下载的位置查找同名官方安装包。缺少旧包或对应差分附件时直接下载完整包。旧版客户端仍可照常更新到支持差分的版本。
 
+**国内下载**
+
+从 0.16.0 起，应用可以读取 [HyperTu-Studio/QPet](https://cnb.cool/HyperTu-Studio/QPet) 的签名索引。索引不可用或签名不符时继续使用 GitHub。两个来源发布进度不同时，选择可验证的较新版本，同一文件的长度与摘要都匹配才会共用下载进度。客户端无需登录 CNB。
+
+镜像复用 GitHub 正式发行的六个包、可用差分、SHA256SUMS.txt 及其签名。使用仓库发行页相同版本标签，逐个回读核对后，维护者可在原签名设备上用 `node scripts/release-key.cjs mirror <版本> <已校验发行目录>` 生成 `mirror/latest.json`，只把生成的公开文件作为 CNB 主分支根目录的 latest.json 提交。私钥留在签名设备上。若版本未同步，继续使用 [GitHub 正式发布页](https://github.com/shentonghome/qpet/releases/latest)。
+
 **发布差分附件**
 
 先准备两个相邻正式版本的六个完整包、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.sig`。在仓库根目录运行以下命令，按实际版本号替换参数。默认输入目录为 `dist/github-v<版本号>/`。

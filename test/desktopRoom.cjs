@@ -113,8 +113,12 @@ async function check(win,errors){
   assert.equal(win.isAlwaysOnTop(),false);
   assert.equal(win.isResizable(),true);
   if((await snap()).data.habitat.moveIn){
-    await wait('document.querySelector("#moveIn[open] #moveInConfirm")');
+    await wait('document.querySelector("#moveIn[open][data-phase=choose]")');
     await shot('move-in');
+    await click('#tourHome');
+    await wait('document.querySelector("#moveIn[open][data-phase=inside]")');
+    await frame();
+    await shot('move-in-inside');
     await click('#moveInConfirm');
     await wait('!document.querySelector("#moveIn[open]")');
   }
@@ -430,6 +434,8 @@ async function check(win,errors){
     const newHome=await snap();
     assert.equal(newHome.data.habitat.kind,'dog');
     if(newHome.data.habitat.moveIn){
+      await wait('document.querySelector("#moveIn[open][data-phase=choose]")');
+      await click('#tourHome');
       await click('#moveIn[open] #moveInConfirm');
       await wait('!document.querySelector("#moveIn[open]")');
     }

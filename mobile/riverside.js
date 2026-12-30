@@ -1,7 +1,7 @@
 import {V,clamp,smooth} from '../renderer/math.js';
 import {release} from './craft.js';
 import {RiverScene,specimen} from './riversideScene.js';
-import {RiverTank,tankSize} from './riverTank.js';
+import {RiverTank,petEyeHeight} from './riverTank.js';
 
 const t=x=>window.qpetI18n.t(x);
 const rarity=f=>t(['普通鱼','少见鱼','稀有鱼'][f.rarity]);
@@ -63,6 +63,11 @@ export class Riverside{
       if(e.key==='Escape'&&e.type==='keydown'){
         e.preventDefault();e.stopPropagation();this.back();return;
       }
+      if(this.tankView&&e.type==='keydown'&&this.register.hidden&&e.key.startsWith('Arrow')){
+        this.tankView.rotate((Number(e.key==='ArrowLeft')-Number(e.key==='ArrowRight'))*.063,
+          (Number(e.key==='ArrowUp')-Number(e.key==='ArrowDown'))*.063);
+        e.preventDefault();e.stopPropagation();return;
+      }
       if(this.tankView||this.guideOpen||this.landed||e.code!=='Space'||e.repeat||
          e.target.closest?.('button')&&e.target!==this.handle)return;
       e.preventDefault();e.stopPropagation();
@@ -72,8 +77,9 @@ export class Riverside{
     wrap.addEventListener('pointerdown',e=>{
       if(this.tankView){
         if(e.isPrimary&&e.button===0&&!e.target.closest('button,.tank-record,.tank-register')){
-          const uid=this.tankView.pick(e.clientX,e.clientY,innerWidth,innerHeight);
-          if(uid)this.showFish(uid);
+          this.gaze={id:e.pointerId,x:e.clientX,y:e.clientY,
+            uid:this.tankView.pick(e.clientX,e.clientY,innerWidth,innerHeight)};
+          e.preventDefault();wrap.setPointerCapture(e.pointerId);
         }
         return;
       }
@@ -84,6 +90,15 @@ export class Riverside{
       }
     });
     wrap.addEventListener('pointermove',e=>{
+      const g=this.gaze;
+      if(g&&g.id===e.pointerId){
+        const dx=e.clientX-g.x,dy=e.clientY-g.y;
+        if(!g.turning&&dx*dx+dy*dy<25)return;
+        const scale=1.17/Math.min(innerWidth,innerHeight);
+        this.tankView.rotate(dx*scale,dy*scale);
+        g.turning=true;g.x=e.clientX;g.y=e.clientY;
+        return;
+      }
       const p=this.drag;
       if(!p?.aim||p.id!==e.pointerId)return;
       const k=Math.max(82,Math.min(167,Math.min(innerWidth,innerHeight)*.344));
@@ -92,11 +107,23 @@ export class Riverside{
       this.showWater();
     });
     for(const type of ['pointerup','pointercancel','lostpointercapture']){
-      wrap.addEventListener(type,e=>this.drop(e.pointerId,type!=='pointerup'));
+      wrap.addEventListener(type,e=>{
+        const g=this.gaze;
+        if(g&&g.id===e.pointerId){
+          this.gaze=null;
+          if(type!=='pointerup'||g.turning||this.busy)return;
+          if(!this.register.hidden)this.indexFish();
+          else if(g.uid!==undefined)this.showFish(g.uid);
+          else this.record.hidden=!this.record.hidden;
+          return;
+        }
+        this.drop(e.pointerId,type!=='pointerup');
+      });
     }
     this.hide=()=>{
       if(!this.active)return;
       if(document.hidden){
+        this.gaze=null;
         if(this.drag)this.drop(this.drag.id,true);
         this.awaySince=Date.now();
       }else{
@@ -104,7 +131,7 @@ export class Riverside{
         this.awaySince=null;
       }
     };
-    this.blur=()=>{if(this.drag)this.drop(this.drag.id,true);};
+    this.blur=()=>{this.gaze=null;if(this.drag)this.drop(this.drag.id,true);};
     this.leave=()=>this.close();
     document.addEventListener('visibilitychange',this.hide);
     window.addEventListener('pagehide',this.leave);
@@ -540,16 +567,18 @@ export class Riverside{
     }
     this.guideOpen=false;
     this.tankSite=site;
-    this.tankView=new RiverTank(this.api);
+    this.tankView=new RiverTank(this.api,petEyeHeight(this.info));
     w.classList.add('river-underwater');
     w.classList.remove('river-reading','river-aiming');w.hidden=false;w.tabIndex=-1;
     w.setAttribute('aria-label',t('看鱼'));w.replaceChildren();
     const top=el('div','river-top');
     const exit=button('river-exit',t('返回'),()=>this.back(),icon('<path d="M14 7 5 16l9 9M5 16h22"/>'));
     exit.append(el('span','',t('返回')));
-    this.pageButtons=el('div','tank-pages');
+    const hint=el('div','tank-gaze');
+    hint.innerHTML=icon('<path d="m7 12-4 4 4 4M25 12l4 4-4 4M12 7l4-4 4 4M12 25l4 4 4-4"/><circle cx="16" cy="16" r="4"/>');
+    hint.setAttribute('aria-hidden','true');
     this.tankIndex=button('tank-index',t('鱼群记录'),()=>this.indexFish(),journal);
-    top.append(exit,this.pageButtons,this.tankIndex);
+    top.append(exit,hint,this.tankIndex);
     this.cursor=el('div','tank-pointer');
     this.cursor.setAttribute('aria-hidden','true');
     this.record=el('div','tank-record');
@@ -557,6 +586,7 @@ export class Riverside{
     this.register=el('div','tank-register');this.register.hidden=true;
     w.append(top,this.cursor,this.record,this.register);
     this.showFish(uid||this.info.river.tank.at(-1)?.uid);
+    this.record.hidden=!uid&&!!this.info.river.tank.length;
     this.tankView.update(0,innerWidth,innerHeight);this.movePointer();
     w.focus({preventScroll:true});return true;
   }
@@ -565,18 +595,10 @@ export class Riverside{
     this.register.hidden=true;this.record.hidden=false;
     const tank=this.info.river.tank;
     const index=Math.max(0,tank.findIndex(v=>v.uid===uid)),entry=tank[index];
-    const page=Math.floor(index/tankSize),count=Math.ceil(tank.length/tankSize);
-    const offset=page*tankSize;
-    const next=amount=>this.showFish(tank[((page+amount+count)%count)*tankSize].uid);
-    const pages=this.pageButtons;pages.replaceChildren();
-    if(count>1)pages.append(button('',t('上一缸'),()=>next(-1),icon('<path d="m20 8-8 8 8 8"/>')));
-    pages.append(el('strong','',t('鱼缸')+(count>1?' '+(page+1)+' / '+count:'')));
-    if(count>1)pages.append(button('',t('下一缸'),()=>next(1),icon('<path d="m12 8 8 8-8 8"/>')));
-    if(this.tankPage!==page){
-      this.tankView.fill(tank.slice(offset,offset+tankSize),entry?.uid);
-      this.tankPage=page;
-    }
-    this.tankView.selected=entry?.uid;
+    if(this.tankResidents!==tank){
+      this.tankView.fill(tank,entry?.uid);
+      this.tankResidents=tank;
+    }else this.tankView.selected=entry?.uid;
     this.record.replaceChildren();
     this.tankIndex.disabled=!entry;
     if(!entry){
@@ -605,7 +627,7 @@ export class Riverside{
     const old=this.tankView;
     const result=await this.request('riverFree',{uid:entry.uid,id:entry.id});
     if(!this.tankView||this.tankView!==old)return;
-    this.tankPage=null;
+    this.tankResidents=null;
     const backup=this.info.river.tank.at(-1)?.uid;
     this.showFish(result?backup:entry.uid);
     if(result)this.sfx('riverSplash');
@@ -613,10 +635,12 @@ export class Riverside{
   }
   movePointer(){
     const at=this.tankView.position(this.tankView.selected);
-    this.cursor.hidden=!at||!this.register.hidden;
+    this.cursor.hidden=!at||!this.register.hidden||this.record.hidden;
     if(this.cursor.hidden)return;
-    this.cursor.style.transform='translate3d('+(innerWidth*(1+at.x)/2-6)+'px,'+
-      (innerHeight*(1-at.y)/2-Math.min(68,innerHeight*.078))+'px,0)';
+    const x=innerWidth*(1+at.x)/2,y=innerHeight*(1-at.y)/2-Math.min(54,innerHeight*.064);
+    const dir=x<9?90:x>innerWidth-9?-90:y<12?180:0;
+    this.cursor.style.transform='translate3d('+(clamp(x,10,innerWidth-10)-6)+'px,'+
+      clamp(y,12,innerHeight-20)+'px,0) rotate('+dir+'deg)';
   }
   indexFish(){
     if(this.busy)return;
@@ -635,14 +659,14 @@ export class Riverside{
       b.setAttribute('aria-pressed',String(v.uid===this.tankView.selected));
       const record=el('div','tank-data');
       record.append(el('strong','',t(f.name)+' · '+size(v)),el('span','',date(v)));
-      b.append(record,el('small','',t('鱼缸')+' '+(1+Math.floor(i/tankSize))));
+      b.append(record,el('small','','#'+(i+1)));
       list.append(b);
     }
     list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }
   leaveTank(){
     this.tankView?.dispose();this.tankView=null;
-    this.tankPage=null;this.tankSite=null;
+    this.gaze=null;this.tankResidents=null;this.tankSite=null;
     this.wrap.classList.remove('river-underwater');
   }
   aquarium(w){

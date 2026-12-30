@@ -11,6 +11,7 @@ const {greetDistance}=await import('../mobile/companyPlay.js');
 const {invitePeers,homePlay,interests,socialScene,endMeeting}=await import('../mobile/companyLife.js');
 const {inviteTag,playStats}=await import('../mobile/companyTag.js');
 const {Journey}=await import('../mobile/journey.js');
+const {accepts}=await import('../mobile/sharedOuting.js');
 const {Calls}=await import('../mobile/invitation.js');
 const {PetAnimator}=await import('../renderer/animator.js');
 const {Group}=await import('../renderer/three.js');
@@ -37,7 +38,7 @@ function testHouse(id,view=0,size=.89){
     ui:{stage:()=>true,ready:()=>true,free:()=>true,toast(){},snapshot:()=>({state,config,llm:{busy:true}})},
     game:{},book:{},tools:{tell(){},closeTray(){}},delay:999,feet:{emit(){}},
     world:{group,yaw:view,offset:{set(){}}},
-    life:{stop(){home.effect=null;},choose(){},listen(){},start(){return false;}},
+    life:{stop(){home.effect=null;},finish(){this.stop();},choose(){},listen(){},start(){return false;}},
     api:{homeIntent(){},homeMind:()=>true,homeLayout:()=>layout,homeMotion(id){a.action=id;return true;},
       social:v=>social.push(v),visitPlace:()=>true,household:()=>({residents:[],dropIns:false})}
   });
@@ -187,17 +188,20 @@ try{
     call({x:0,z:-1.4},true);
     for(const m of guests)c.goodbye(m);
     until(()=>!c.others.length,62);
-    // An occupied sofa only has one landing. A call should bring the
-    // host alongside it without evicting a resting visitor.
+    // Keep the first seat and the visitor's exit clear. A second pet
+    // should settle alongside it on the other cushion.
     const visitor=join(breeds[(i+6)%15]);
     const seat=h.layout.items.find(f=>f.type==='sofa');
     visitor.wish=null;visitor.due=Infinity;
     assert.ok(c.to(visitor,null,{item:seat,use:'rest',swift:true}),detail());
     until(()=>!visitor.walk.moving);
     assert.equal(visitor.walk.perch?.id,seat.id,detail());
+    const visitorSeat={...visitor.walk.at};
     assert.ok(h.invite(seat));
     until(()=>!w.moving&&!h.calls.pending);
-    assert(!w.perch&&H.gap(w.at,seat)<2,detail());
+    assert.equal(w.perch?.id,seat.id,detail());
+    assert.deepEqual(visitor.walk.at,visitorSeat);
+    assert.ok(H.gap(w.at,visitor.walk.at)>.795&&H.gap(w.ground,visitor.walk.ground)>.795,detail());
     assert.equal(visitor.walk.perch?.id,seat.id,detail());
     c.goodbye(visitor);
     until(()=>!c.others.length,62);
@@ -289,6 +293,96 @@ try{
     assert(invitePeers(c,b,m,'nose'));
     endMeeting(c);
     assert(!b.inMeeting&&!m.inMeeting&&!c.meeting);
+  }
+  for(const [species,breed] of [['cat','american'],['dog','husky']]){
+    const {join,c,h,w,until,detail}=testHouse(breed,0,1);
+    const mates=[join('siamese'),join('calico')];
+    const table={id:86,type:'longtable',q:0,x:0,z:8};
+    h.layout={...h.layout,items:[table]};
+    for(const [i,j] of [w,...mates.map(m=>m.walk)].entries()){
+      j.setFloor(h.layout,.3);j.at={x:i===0?0:i===1?-1.6:1.6,y:0,z:10.6};
+    }
+    for(const m of mates){m.wish=null;m.due=Infinity;}
+    if(species==='cat')assert.ok(h.move(table));
+    for(const m of mates)assert.ok(c.to(m,null,{item:table,use:'perch'}),detail());
+    until(()=>!w.moving&&mates.every(m=>!m.walk.moving));
+    const positions=mates.map(m=>m.walk);
+    if(species==='cat')positions.push(w);
+    else assert.equal(H.affordance(table,h.ui.snapshot().state.pet,h.layout),'sniff');
+    assert.equal(new Set(positions.map(w=>w.at.x)).size,positions.length,detail());
+    for(const j of positions){
+      assert.equal(j.perch?.id,table.id,detail());
+      const restored=new Journey(h.layout,.3);
+      restored.restore(j.contact(),'cat');
+      assert.deepEqual(restored.at,j.at);
+      assert.deepEqual(restored.ground,j.ground);
+    }
+    if(species==='cat'){
+      assert.ok(h.move(null,{x:0,z:12}));
+      until(()=>!w.moving);
+      assert(!w.perch);assert.ok(mates.every(m=>m.walk.perch?.id===table.id));
+    }
+  }
+  for(const type of ['tv','aquarium','shore']){
+    const {join,h,w,a,until,detail,frame}=testHouse('siamese',0,1);
+    const m=join('british');
+    m.wish=null;m.due=Infinity;
+    m.record.sleeping=true;
+    assert(!accepts(m,true,()=>0));
+    m.record.sleeping=false;
+    assert(accepts(m,true,()=>0));
+    const site={id:88,type,x:0,z:6,q:0,...(type==='tv'?{y:1.33}:{})};
+    h.layout={...h.layout,items:type==='shore'?[]:[site]};
+    for(const j of [w,m.walk])j.setFloor(h.layout,.29);
+    const z=type==='shore'?19:9;
+    w.at={x:type==='shore'?3.6:0,y:0,z};
+    m.walk.at={x:type==='shore'?2.29:1.29,z,y:0};
+    h.world.t=1.2;
+    let reached=0;
+    const roll=Math.random;
+    Math.random=()=>0;
+    try{assert(h.visit(type==='shore'?10000003:site.id,()=>{reached++;return true;},m.breed),type+detail());}
+    finally{Math.random=roll;}
+    assert(m.outing,detail());
+    assert.equal(reached,0);
+    until(()=>!w.moving&&!m.walk.moving);
+    assert.equal(reached,1);
+    frame();
+    assert(a.habitatGesture?.watching&&m.actor.habitatGesture?.watching,detail());
+    assert(h.effect.outing===m.outing.group);
+    assert(H.gap(w.at,m.at)>.8&&H.gap(w.at,m.at)<1.95);
+    h.interrupt();frame();
+    assert(!m.outing&&!m.actor.habitatGesture?.watching);
+  }
+  {
+    const {h,w,frame,until,detail}=testHouse('devon',0,1);
+    const plan=H.blueprint.preset('cat',true);
+    H.blueprint.staircase(plan,{x:2,z:-2},{x:2,z:-2});
+    h.layout={...h.layout,items:[],plan};w.setFloor(h.layout,.285);
+    w.at={x:0,z:1,y:0};
+    const start={...w.at};
+    let arrived=0;
+    assert(h.visit(10000002,()=>{arrived++;return true;},null,true));
+    let stairs=false;
+    while(w.moving&&h.age<40){frame();if(w.at.stair)stairs=true;}
+    assert(stairs&&w.at.deck===1&&arrived===1,detail());
+    assert(H.windows.some(f=>H.gap(w.at,f)<1.7));
+    until(()=>!h.effect&&!w.moving);
+    assert(!w.at.deck&&H.gap(w.at,start)<.09,detail());
+    assert(!H.siteRoute(w.space,start,10000003,{snowRate:.21}));
+    assert(!H.siteRoute(w.space,start,10000003,{tempC:8}));
+  }
+  {
+    const {h,w,join,c,until,detail}=testHouse('siamese',0,1);
+    const a=join('tuxedo'),b=join('devon');
+    h.layout={...h.layout,items:[]};
+    for(const j of [w,a.walk,b.walk])j.setFloor(h.layout,.29);
+    for(const m of [a,b]){m.wish=null;m.due=Infinity;m.socialAt=Infinity;}
+    w.at={x:0,z:4,y:0};
+    a.walk.at={x:0,z:7,y:0};b.walk.at={x:1.36,z:7,y:0};
+    assert(invitePeers(c,a,b,'circle'));
+    until(()=>!c.meeting);
+    assert.equal(c.friendships?.get('devon/tuxedo')?.last,'circle',detail());
   }
 }finally{Math.random=old;}
 console.log('Company: '+visits+' guests, '+calls+' calls, '+frames+' frames, nearest roots '+min.toFixed(3)+' m.');

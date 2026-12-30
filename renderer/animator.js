@@ -619,13 +619,13 @@ export class PetAnimator {
     p.tilt += 0.026 * this.curiousW * Math.sin(2.16 * t);
     if(this.nestMotion){
       const m=this.nestMotion;
-      p.pendantLean=.12*m.sway;
+      p.pendantLean=.18*m.sway;
       if(!lockFace&&!this.touch&&!this.chatOpen&&!this.mods.sleeping){
-        p.gazeX=clamp(p.gazeX+.14*m.eyeX,-.235,.235);
-        p.gazeY=clamp(p.gazeY+.085*m.eyeY,-.17,.17);
-        p.look+=.146*m.headX;
-        p.nod-=.082*m.headY;
-        p.tilt-=.044*m.headX;
+        p.gazeX=clamp(p.gazeX+.19*m.eyeX,-.235,.235);
+        p.gazeY=clamp(p.gazeY+.114*m.eyeY,-.17,.17);
+        p.look+=.216*m.headX;
+        p.nod-=.109*m.headY;
+        p.tilt-=.066*m.headX;
         p.earL+=.13*Math.max(0,-m.ear);
         p.earR+=.13*Math.max(0,m.ear);
       }
@@ -722,6 +722,25 @@ export class PetAnimator {
         const phase=age*11.6;
         p.digReach+=.6*k*Math.cos(phase);p.digLift+=.57*k*Math.sin(phase);
         p.nod+=.31*k;p.bow+=.22*k;p.sway+=.023*k*Math.sin(phase);
+      }else if(use==='screen'){
+        const {yaw,up,tap,reach,mirror,tv}=this.habitatGesture;
+        p.look=lerp(p.look,yaw*.82,k);
+        p.gazeX=lerp(p.gazeX,yaw*1.18,k);
+        p.gazeY=lerp(p.gazeY,up,k);
+        p.nod=lerp(p.nod,-up*.88,k);
+        p.earL+=.16*k*Math.cos(age*2.1);p.earR+=.16*k*Math.sin(age*2.7);
+        p.tilt+=k*(mirror?.19:tv?.068:.045)*Math.sin(age*1.32);
+        p.pupil+=k*.155;
+        if(tap>0){
+          const weight=k*tap;
+          p.riseOnHinds=weight*.62;
+          p.tankTap=weight;
+          p.tankSide=this.habitatGesture.paw;
+          const unit=this.avatar.dimensions().step;
+          p.tankReach=clamp(reach/unit-.312,1.12,1.89);
+          p.tankHeight=clamp(.539/unit,2.68,3.19);
+          p.shift-=.152*weight*p.tankSide;
+        }
       }else if(use==='fish'&&this.habitatGesture.river){
         // A companion watches from dry ground. Keep glances in pet-local
         // space so a cast to either side never twists the shoulders.

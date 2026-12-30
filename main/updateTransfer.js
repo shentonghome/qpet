@@ -2,6 +2,7 @@
 const fs=require('node:fs');
 const {hashFile}=require('./updateDelta');
 const allowed=new Set(['api.github.com','github.com','release-assets.githubusercontent.com','objects.githubusercontent.com']);
+const domestic=new Set(['cnb.cool','asset.cnb.cool']);
 const fault=code=>Object.assign(Error(code),{reason:code});
 function codeOf(error){
   if(error?.reason)return error.reason;
@@ -10,10 +11,11 @@ function codeOf(error){
   return 'NETWORK';
 }
 async function response(request,url,signal,from=0){
+  const hosts=new URL(url).hostname==='cnb.cool'?domestic:allowed;
   for(let i=0;i<4;i++){
     signal.throwIfAborted();
     const u=new URL(url);
-    if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.has(u.hostname))break;
+    if(u.protocol!=='https:'||u.username||u.password||u.port||!hosts.has(u.hostname))break;
     const headers={'User-Agent':'QPet/updates','Accept-Encoding':'identity',
       Accept:u.hostname==='api.github.com'?'application/vnd.github+json':'application/octet-stream'};
     if(from)headers.Range='bytes='+from+'-';
@@ -26,6 +28,39 @@ async function response(request,url,signal,from=0){
     return r;
   }
   throw fault('VERIFY');
+}
+// Each leg has a short idle timeout, separate from the user's pause or
+// cancellation and the longer overall watchdog. A live download may take
+// much longer. Always close the file before trying the same range elsewhere.
+async function leg(signal,timeout,run){
+  const controller=new AbortController();
+  let timer;
+  const abort=()=>controller.abort();
+  const touch=()=>{
+    clearTimeout(timer);
+    timer=setTimeout(abort,timeout);
+  };
+  signal.throwIfAborted();
+  signal.addEventListener('abort',abort,{once:true});
+  touch();
+  try{
+    const result=await run(controller.signal,touch);
+    controller.signal.throwIfAborted();
+    return result;
+  }finally{
+    clearTimeout(timer);
+    signal.removeEventListener('abort',abort);
+  }
+}
+async function routed(asset,signal,run){
+  if(!asset.mirror)return run(asset.url,signal,()=>{});
+  try{
+    return await leg(signal,14000,(s,touch)=>run(asset.mirror,s,touch));
+  }catch(error){
+    signal.throwIfAborted();
+    if(['STORAGE','SPACE'].includes(codeOf(error)))throw error;
+    return run(asset.url,signal,()=>{});
+  }
 }
 async function bytes(request,url,signal,limit){
   const r=await response(request,url,signal);
@@ -54,7 +89,19 @@ async function enough(dir,required){
   const space=await fs.promises.statfs(dir);
   if(space.bsize*space.bavail<required)throw fault('SPACE');
 }
-async function transfer({request,asset,filename,signal,progress,restart,refresh}){
+async function transfer(options){
+  const {asset,filename,signal,refresh}=options;
+  return routed(asset,signal,async(url,attempt,touch)=>{
+    refresh();
+    try{
+      return await receive({...options,asset:{...asset,url},signal:attempt,refresh:()=>{refresh();touch();}});
+    }catch(error){
+      if(codeOf(error)==='VERIFY'&&await regular(filename))await fs.promises.unlink(filename);
+      throw error;
+    }
+  });
+}
+async function receive({request,asset,filename,signal,progress,restart,refresh}){
   let offset=(await regular(filename))?.size||0;
   if(offset>asset.size){await fs.promises.unlink(filename);offset=0;restart('CHANGED');}
   const needed=asset.size-offset;
@@ -102,4 +149,4 @@ async function transfer({request,asset,filename,signal,progress,restart,refresh}
   signal.throwIfAborted();
   if(await hashFile(filename,signal)!==asset.digest)throw fault('VERIFY');
 }
-module.exports={bytes,transfer,regular,enough,codeOf,fault};
+module.exports={bytes,transfer,regular,enough,codeOf,fault,leg,routed};

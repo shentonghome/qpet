@@ -66,16 +66,16 @@ class DesktopWorld{
       weather,story:this.story,sound:this.heard?.until>Date.now()?this.heard.id:undefined});
     return Scene.observe(this.data,state,home,this.scene,weather);
   }
-  requestVisit(id,windowEnd,callback){
+  requestVisit(id,windowEnd,callback,companion,returnHome){
     const {state}=this.host.current();
     const friend=typeof id==='string';
     if(!this.active||this.busy||state?.sick||state?.sleeping||!this.host.connected()||
         !Number.isFinite(windowEnd)||windowEnd<=Date.now()||
         (friend?!Scene.company(this.sense()).some(g=>g.breed===id):
-        !Number.isInteger(id)||!this.sense()?.items.some(item=>item.id===id)))return false;
+        !Number.isInteger(id)||!(this.sense()?.sites?.includes(id)||this.sense()?.items.some(item=>item.id===id))))return false;
     const token=++this.sequence;
     this.arrival={id,token,callback,until:Math.min(windowEnd,Date.now()+45000),breed:state.pet.breed};
-    this.host.send({type:'visit',token,id,serial:this.serial});
+    this.host.send({type:'visit',token,id,serial:this.serial,...(companion?{companion}:{}),...(returnHome?{returnHome:true}:{})});
     return true;
   }
   finishVisit({token,success,id,withMemory}){
@@ -90,6 +90,10 @@ class DesktopWorld{
       if(!peer||peer.pose==='sleep')return false;
       this.occupied=false;
       return job.callback()?{ok:true}:false;
+    }
+    if(this.sense()?.sites?.includes(id)){
+      this.occupied=false;
+      return job.callback()==null?false:{ok:true};
     }
     if(!approach(item,state.pet))return false;
     this.occupied=false;
