@@ -1,0 +1,71 @@
+name: QPet 0.16.2 Android upgrade from 0.16.0
+on:
+  push:
+    branches: ['qpet-ship-v0162-2']
+permissions:
+  contents: read
+jobs:
+  backfill:
+    if: github.event.created && github.repository == 'shentonghome/qpet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      SOURCE: 90a00126c0fae9cdcf67231221121c1738f58de3
+      ASSET: QPet-0.16.2-android.apk.from-0.16.0.qpd
+      EXPECTED: 299cb664c5780b0689f7eca29fb4d2734235bd7c3c5391748fcd6b8324a3f9f8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify original version and download the two public signed APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/android-delta.yml'
+          test "$GITHUB_REF_NAME" = 'qpet-ship-v0162-2'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v0.16.0" --jq .sha)" = cdd1f25d61df39a4100a7f73e61717526b1a1a60
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v0.16.2" --jq .sha)" = "$SOURCE"
+          for v in 0.16.0 0.16.2; do
+            gh release download "v$v" --repo "$GITHUB_REPOSITORY" -p "QPet-$v-android.apk" -p 'SHA256SUMS.txt*' -D "bundles/$v"
+          done
+      - name: Verify signatures, rebuild direct patch and check the exact result
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const r=require('./main/release'),{makeDelta}=require('./scripts/update-delta.cjs');
+          const {hashFile,applyDelta}=require('./main/updateDelta');
+          async function checked(version){
+            const name='QPet-'+version+'-android.apk',dir='bundles/'+version+'/',src=dir+name;
+            const file={name,digest:await hashFile(src),size:fs.statSync(src).size};
+            r.trusted(r.publicKey(),{version,file},fs.readFileSync(dir+'SHA256SUMS.txt'),fs.readFileSync(dir+'SHA256SUMS.txt.sig'));
+            return {file,src};
+          }
+          (async()=>{
+            const old=await checked('0.16.0'),next=await checked('0.16.2');
+            const read=fs.readFileSync,patch=process.env.ASSET;
+            const bytes=makeDelta(read(old.src),read(next.src));
+            assert.equal(bytes.length,152375);assert(bytes.length<next.file.size*.8);
+            fs.writeFileSync(patch,bytes,{flag:'wx'});
+            assert.equal(await hashFile(patch),process.env.EXPECTED);
+            await applyDelta(old.src,patch,'result.apk',next.file);
+            assert(read('result.apk').equals(read(next.src)));
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          NODE
+      - name: Append only the verified additional patch to v0.16.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/releases/504031691"
+          gh api "$api" > before.json
+          jq -e --arg sha "$SOURCE" --arg name "$ASSET" '.tag_name=="v0.16.2" and .target_commitish==$sha and .draft==false and .prerelease==false and .immutable!=true and (.assets|length)==14 and all(.assets[]; .name!=$name)' before.json
+          echo "$EXPECTED  $ASSET" | sha256sum -c -
+          gh release upload v0.16.2 "$ASSET" --repo "$GITHUB_REPOSITORY"
+          gh api "$api" > after.json
+          jq -e --slurpfile before before.json --arg name "$ASSET" --arg hash "sha256:$EXPECTED" '(.id==$before[0].id) and ([.assets[]|select(.name!=$name)|{id,name,digest,size}]|sort_by(.name))==([$before[0].assets[]|{id,name,digest,size}]|sort_by(.name)) and ([.assets[]|select(.name==$name and .state=="uploaded" and .digest==$hash and .size==152375)]|length)==1' after.json
