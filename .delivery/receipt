@@ -1,2 +1,10 @@
 source=57f789328f40cc0a1c4520a4c1b08a10e66c6fe0
 run=52687689147
+start success
+check success
+windows success
+mac success
+linux success
+publish=failure
+see run=52687689147
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":null,"failed":[],"name":"publish"}]
