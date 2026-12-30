@@ -38,14 +38,32 @@ public class TiltSensorTest {
         assertTrue(f.down<-0.7f);
     }
 
-    @Test public void fallbackOnlyListensDuringPlay() {
+    @Test public void suppressesIdleFramesAndRecalibratesAfterRotation() {
+        TiltSensor.Filter f = new TiltSensor.Filter();
+        assertTrue(f.update(0,7,7,Surface.ROTATION_0,false));
+        assertTrue(f.reset);
+        for(int i=0;i<150;i++)
+            assertFalse(f.update(0.02f,7.02f,7.01f,Surface.ROTATION_0,false));
+        assertTrue(f.update(-2,7,7,Surface.ROTATION_0,false));
+        assertFalse(f.reset);
+        assertTrue(f.right>0);
+        for(int i=0;i<30;i++) f.update(0,7,7,Surface.ROTATION_0,false);
+        assertEquals(0,f.right,0);
+        assertFalse(f.update(0,7,7,Surface.ROTATION_0,false));
+        assertTrue(f.update(6,1,7,Surface.ROTATION_90,false));
+        assertTrue(f.reset);
+        assertEquals(0,f.right,0);
+        assertEquals(0,f.down,0);
+    }
+
+    @Test public void fallbackOnlyListensWhenRequested() {
         Application app=RuntimeEnvironment.getApplication();
         SensorManager manager=app.getSystemService(SensorManager.class);
         Sensor accel=ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER);
         shadowOf(manager).addSensor(accel);
         TiltSensor.Output output = new TiltSensor.Output(){
             public int rotation(){return 0;}
-            public void onTilt(float x,float y){}
+            public void onTilt(float x,float y,boolean reset){}
         };
         TiltSensor tilt=new TiltSensor(app,output);
         assertTrue(tilt.available());

@@ -129,10 +129,10 @@ final class PetSession {
             @Override public int rotation() {
                 return web == null || web.getDisplay() == null ? 0 : web.getDisplay().getRotation();
             }
-            @Override public void onTilt(float right, float down) {
+            @Override public void onTilt(float right, float down, boolean reset) {
                 if (web == null || paused || overlay != null || activity == null) return;
                 web.evaluateJavascript("window.QPetSurface && window.QPetSurface.tilt(" +
-                        right + "," + down + ")", null);
+                        right + "," + down + "," + reset + ")", null);
             }
         });
         prefs = app.getSharedPreferences("companions", Context.MODE_PRIVATE);

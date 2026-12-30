@@ -617,6 +617,19 @@ export class PetAnimator {
     p.pupil += 0.226 * attention;
     p.earBack -= 0.103 * attention;
     p.tilt += 0.026 * this.curiousW * Math.sin(2.16 * t);
+    if(this.nestMotion){
+      const m=this.nestMotion;
+      p.pendantLean=.12*m.sway;
+      if(!lockFace&&!this.touch&&!this.chatOpen&&!this.mods.sleeping){
+        p.gazeX=clamp(p.gazeX+.14*m.eyeX,-.235,.235);
+        p.gazeY=clamp(p.gazeY+.085*m.eyeY,-.17,.17);
+        p.look+=.146*m.headX;
+        p.nod-=.082*m.headY;
+        p.tilt-=.044*m.headX;
+        p.earL+=.13*Math.max(0,-m.ear);
+        p.earR+=.13*Math.max(0,m.ear);
+      }
+    }
     if (this.vitals.inertia > 0 && !lockFace) {
       const factor = 1 - 0.87 * this.vitals.inertia;
       p.yaw *= factor;

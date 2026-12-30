@@ -10,7 +10,7 @@ import { tracks } from './music.js';
 import { adoptionSheet } from './adoption.js';
 import { installPickers } from './picker.js';
 
-import {makerReady} from './maker.js';
+import {makerReady,makerComposed} from './maker.js';
 
 installPickers();
 const core = window.QPetCore;
@@ -39,6 +39,7 @@ const bio = {
   shiba:['我想坐得远一点。嗯，就隔你一只爪子那么远。','secret_look','gaze','wink'],
   yorkie:['风吹乱我的蝴蝶结了吗？帮我看看，左边还是右边好看？','parade','head_tilt','wave']
 };
+if(touch)await makerComposed();
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;

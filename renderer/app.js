@@ -1,4 +1,5 @@
-import {maker,makerReady} from './maker.js';
+import {maker,makerReady,makerComposed,makerFinished} from './maker.js';
+import {setupNestGreeting} from './nestGreeting.js';
 import {firstQuality} from './deviceQuality.js';
 import { Nook } from './nook.js';
 import {giftNotice} from './keepsakeAlbum.js';
@@ -414,7 +415,7 @@ function carryMotion(dx,dy){
 // gestures. The overlay fits the current pose without borrowing its zoom,
 // pan or the previous host's interpolated shooting distance.
 const homeView = { theta: 0.62, phi: 1.24, dist: 12.3, tx: 0.35, ty: 1.88, tz: 0.05 };
-const overlayView={...homeView,zoom:1,orbitYaw:0,orbitPitch:0};
+const overlayView={...homeView,zoom:1,orbitYaw:0,orbitPitch:0,fullBody:true};
 let camCur=homeView;
 const orbit = new Orbit(homeView);
 const pointer = { x: 0, y: 0 };
@@ -2508,6 +2509,7 @@ async function boot() {
   keeper=b.keeper;
   config = b.config;
   maker({config,state});
+  if(config.capabilities.touch)await makerComposed();
   configureExperience();
   breeds = b.breeds;
   tools = Array.isArray(b.tools) ? b.tools : [];
@@ -2562,6 +2564,8 @@ async function boot() {
       },
       menu:mobileMenu,chat:openChat,hud:showHud,hideHud,hideToolFx,interact:requestInteraction,toast:showToast,scene,
       view:homeView,carryMotion,guide,floatContact,floatTap,
+      manualView:()=>!!(orbit.active||dragState||rightPress||chatOpen||radialOpen||guide.open||
+        shortcuts?.open||nook.opened||document.getElementById('maker')),
       present:()=>presenceCtx.surprisesReady!==false&&!presenceCtx.away&&!document.hidden&&!config.paused&&!config.docked,
       snapshot:()=>({state,config,weather:worldSky(),llm:llmStatus,keeper,simple:budget.simple,actor:animator,camera}),
       stage:(renderOnly=false)=>!!animator&&!parcel&&!guide.meeting&&!handoff&&!playdate&&!previewTimer&&!lab.active&&!nook.friend&&
@@ -2592,7 +2596,12 @@ async function boot() {
   loadPet(state.pet.breed);
   if(newlyAdopted)firstMeeting();
   else if (!config.hintGestureSeen)guide.start(config);
-  if (!newlyAdopted&&!state.sleeping) {
+  if(config.capabilities.touch){
+    await makerFinished();
+    setupNestGreeting({api:qpet,ui:roomUi,core,newlyAdopted,play:receiveAction,bubble:showBubble,
+      quiet:()=>platform.night(prefs),busy:()=>!!(yarn?.visible||yarn?.active||atmosphere?.feature||
+        $('#bubble').classList.contains('show'))});
+  }else if (!newlyAdopted&&!state.sleeping) {
     setTimeout(() => {
       const br = breedOf(state.pet.breed);
       const greet = br.species === 'dog' ? '汪！主人好呀～' : '喵～主人好呀！';

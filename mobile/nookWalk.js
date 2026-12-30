@@ -1,6 +1,7 @@
 import {clamp,smooth} from '../renderer/math.js';
 import {discard,fade,group,mount} from '../renderer/miniatures.js';
 import {scenery} from '../renderer/scenery.js';
+import {NestMotion} from './nestMotion.js';
 
 const travel=new Set(['wander','run']);
 const calm=new Set(['idle','stand','sit','loaf','loaf_paws','lie','company','daze','chin_rest','look']);
@@ -12,6 +13,7 @@ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
 export class NookWalk{
   constructor(h,ui,random=Math.random){
     this.h=h;this.ui=ui;this.random=random;
+    this.motion=h.api.trackParallax?new NestMotion(h.api,random):null;
     this.places=new Map();this.delay=13+random()*18;
     this.time=0;this.alpha=0;
   }
@@ -71,7 +73,13 @@ export class NookWalk{
   before(a,dt){
     const h=this.h,{state:s,config:c}=this.ui.snapshot();
     a.nookAt=null;
-    if(h.enabled||c.floating||c.paused||c.docked||!this.ui.stage(true)||h.retrieve?.active){
+    a.nestMotion=null;
+    const off=h.enabled||c.floating||c.paused||c.docked||!this.ui.stage(true)||h.retrieve?.active;
+    const tilt=!!(this.motion&&!off&&c.capabilities?.tilt&&!c.settingsOpen&&!document.hidden&&
+      c.experience.nestParallax&&!h.reducePeek&&!h.book.open&&!h.photo?.active&&
+      !c.conserve&&!(c.thermal>=3)&&c.experience.quality!=='battery'&&!a.lastPose?.closeUp);
+    if(this.motion&&!tilt)this.motion.step(0,false);
+    if(off){
       this.cancel();return;
     }
     const breed=s.pet.breed;
@@ -88,6 +96,16 @@ export class NookWalk{
       this.ui.free()&&this.ui.stage()&&!window.QPetPlatform.night(c.experience)&&
       !(s.behavior?.source==='llm'&&s.behavior.endsAt>Date.now());
     const plan=this.outing;
+    if(tilt){
+      const manual=this.ui.manualView()||!!a.touch||a.carried>.01;
+      const curious=available&&!plan&&calm.has(a.action)&&Math.abs(this.ui.view.orbitYaw||0)<.9;
+      const sniff=this.motion.step(dt,true,manual,curious,s.pet,!!this.place);
+      a.nestMotion=this.motion;
+      if(sniff&&this.h.api.homeMotion('sniff',2.55)!==false){
+        this.delay=Math.max(this.delay,8);
+        return;
+      }
+    }
     if(plan){
       if(!available||plan.breed!==breed||plan.place!==this.place){
         this.cancel();
@@ -156,6 +174,7 @@ export class NookWalk{
       look:clamp(j.yaw*.4,-.5,.5)*(1-turn)*tip+.39*interest,gaze:-.17*tip+.43*interest};
   }
   frame(camera){
+    this.motion?.frame(camera,this.ui.view);
     if(!this.layer)return;
     const h=this.h,c=this.ui.snapshot().config;
     const show=!h.enabled&&!c.floating&&!c.paused&&!c.docked&&this.ui.stage(true)&&
@@ -165,13 +184,13 @@ export class NookWalk{
     this.alpha=Math.min(1,this.alpha+dt*2.25);
     const motion=h.reducePeek?0:this.time;
     const limit=Math.min(1.3,Math.max(0,1/camera.aspect-1)*.7);
-    this.swing(motion,limit,Math.min(.90,Math.max(0,camera.aspect-1)*.61));
+    this.swing(motion,limit,Math.min(.90,Math.max(0,camera.aspect-1)*.61),this.motion);
     // Set the near and far ornaments behind the whiskers. The glass pane is
     // a separate CSS layer, so the physical pieces and coat stay in focus.
     mount(this.layer,camera,Math.max(26,Math.min(51,camera.position.length()+8)));
     const offset=this.layer.scale.x;
-    this.layer.translateX(-offset*.058*Math.sin(this.ui.view.orbitYaw||0));
-    this.layer.translateY(offset*.042*Math.sin(this.ui.view.orbitPitch||0));
+    this.layer.translateX(offset*(.045*(this.motion?.x||0)-.058*Math.sin(this.ui.view.orbitYaw||0)));
+    this.layer.translateY(offset*(.042*Math.sin(this.ui.view.orbitPitch||0)-.033*(this.motion?.y||0)));
     fade(this.layer,this.alpha*(c.experience.quality==='battery'?.64:.88));
   }
 }

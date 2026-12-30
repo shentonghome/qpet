@@ -273,6 +273,12 @@ export function framePet(camera, animator, dt, view) {
     view.tz + d * Math.cos(view.theta)
   );
   camera.lookAt(view.tx, view.ty, view.tz);
+  // A phone can be sent to the overlay halfway through a nose greeting.
+  // Keep its live pose but never inherit a cinematic crop in the tiny view.
+  if(view.fullBody){
+    camera.userData.focus=null;
+    return;
+  }
   // Leave the full-body fit running in the background. A close-up is
   // attached to the moving cheek, so interruptions can ease back out.
   const close = p.closeUp * (1 - smooth(0.04, 0.96, Math.hypot(Math.sin(yaw * 0.5) * 2, view.orbitPitch || 0)));

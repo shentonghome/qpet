@@ -18,6 +18,7 @@ import {daylight,outsideLight} from '../renderer/daylight.js';
 function attachNest(api,ui,nook) {
   const backdrop=document.createElement('div');
   backdrop.id='nestBackdrop';
+  if(nook.motion)nook.motion.pane=backdrop;
   backdrop.setAttribute('aria-hidden','true');
   document.body.prepend(backdrop);
   let shown=null,minute=-1;

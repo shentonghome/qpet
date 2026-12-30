@@ -193,6 +193,7 @@ app.whenReady().then(async()=>{
   w.show();
   await until("document.querySelectorAll('#choices button').length===15");
   await until("document.querySelector('#preview').dataset.breed==='siamese'");
+  await until("!document.querySelector('#maker')");
   assert.equal(await js("!!document.body.dataset.parcel"),false);
   assert.ok(await js('qpetI18n.lang===QPetLocale.deviceLanguage(navigator.languages)'));
   await js(`(()=>{

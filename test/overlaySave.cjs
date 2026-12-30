@@ -34,7 +34,7 @@ function launch(data,{eager=false,quiet=true}={}){
   let live,saved=data,fail=null,clock,pace;
   const events={},docEvents={};
   const count={writes:0,attempts:0,encodes:0,bytes:0,changes:0,commits:0};
-  const movements=[];
+  const movements=[],gravity=[];
   const write=(text,commit)=>{
     count.attempts++;
     if(fail==='throw')throw Error('bridge unavailable');
@@ -54,14 +54,16 @@ function launch(data,{eager=false,quiet=true}={}){
     QPetCore:core,QPetLocal:{...local,LocalSession:MobileSession},
     QPetScroll:require('../shared/scroll'),QPetPlatform:require('../shared/platform'),
     QPetClimate:require('../shared/climate'),QPetHomes:require('../shared/homes'),
-    QPetHost:{environment:()=>JSON.stringify(surface),load:()=>data,
+    QPetHost:{environment:()=>JSON.stringify(surface),load:()=>data,trackGravity:on=>gravity.push(on),
       store:s=>write(s,false),commitHome:s=>write(s,true)},
+    dispatchEvent(){},
     addEventListener(key,listener){events[key]=listener;}
   };
   window.parent=window;
-  const document={body:{dataset:{},classList:{toggle(){},contains(){return false;}}},
+  const document={body:{dataset:{},classList:{toggle(){},contains(){return false;}},appendChild(){}},
+    createElement:()=>({remove(){}}),
     hidden:false,querySelector:()=>null,addEventListener(key,listener){docEvents[key]=listener;}};
-  bridge.runInNewContext({window,document,Date,performance,clearTimeout,
+  bridge.runInNewContext({window,document,Date,performance,clearTimeout,Event,
     JSON:{parse:JSON.parse,stringify(value){
       if(value?.companions&&value?.state)count.encodes++;
       return JSON.stringify(value);
@@ -75,17 +77,75 @@ function launch(data,{eager=false,quiet=true}={}){
   if(quiet)api.companionMode('purr');
   api.onState(()=>count.changes++);
   api.onAction(p=>movements.push(p.actionId));
-  return {api,live,count,movements,room:()=>JSON.parse(saved),fail:value=>{fail=value;},
+  return {api,live,count,movements,gravity,tilt:window.QPetSurface.tilt,room:()=>JSON.parse(saved),fail:value=>{fail=value;},
     run(n){for(let i=0;i<n;i++){assert(clock);now+=pace;clock();}},
     surface(change){window.QPetSurface.set({...Object.assign(surface,change)});},
     hidden(on){document.hidden=on;docEvents.visibilitychange();},
     close(){events.pagehide();},active:()=>!!clock};
 }
 
+async function checkTilt(data){
+  const f=launch(data),{api,gravity}=f;
+  const nook=[],toy=[];
+  api.onParallax(({x,y,reset})=>nook.push([x,y,reset]));
+  api.onTilt(({x,y})=>toy.push([x,y]));
+  assert.equal(api.homeMode(),false,'cold start always shows the nook');
+  const furniture=api.homeLayout().items;
+  assert(!api.trackParallax(true));
+  f.surface({floating:false});
+  assert.deepEqual(gravity,[],'no sensor');
+  f.surface({tilt:true});
+  assert(api.trackParallax(true));
+  assert.deepEqual(gravity,[true],'one registration');
+  f.tilt(.8,-2);f.tilt(Infinity,.1);f.tilt(.2,.3,true);
+  assert.deepEqual(nook,[[.8,-1,false],[0,0,true]]);
+  assert(!toy.length);
+  for(const [key,value,normal] of [
+    ['paused',true,false],['floating',true,false],['locked',true,false],
+    ['focused',false,true],['conserve',true,false],['thermal',3,0],['tilt',false,true]
+  ]){
+    f.surface({[key]:value});
+    assert.equal(gravity.at(-1),false,key);
+    const n=nook.length;
+    f.tilt(.6,.6);
+    assert.equal(nook.length,n,'ignore stale event during '+key);
+    f.surface({[key]:normal});
+    assert.equal(gravity.at(-1),true,key);
+  }
+  f.hidden(true);f.hidden(false);
+  api.openSettings();api.closeSettings();
+  assert.deepEqual(gravity.slice(-4),[false,true,false,true]);
+  await api.saveConfig({experience:{quality:'battery'}});
+  assert(!api.trackParallax(true));
+  await api.saveConfig({experience:{quality:'fine',tilt:false}});
+  assert(api.trackParallax(true),'toy and nook preferences are independent');
+  await api.saveConfig({experience:{nestParallax:false,tilt:true}});
+  assert(!api.trackParallax(true));
+  await api.saveConfig({littleWorld:true,experience:{nestParallax:true}});
+  f.surface({floating:true});f.surface({floating:false});
+  assert.equal(api.homeMode(),true,'returning from overlay preserves mode');
+  assert.deepEqual(api.homeLayout().items,furniture);
+  assert(!api.trackParallax(true));
+  api.connectHome({inRoom:true});
+  assert(api.playYarn(true,0,'yarn',furniture.find(v=>v.type==='basket').id));
+  const n=nook.length;
+  f.tilt(.44,-.9);
+  assert.deepEqual(toy,[[.44,-.9]]);
+  assert.equal(nook.length,n);
+  api.playYarn(false);
+  assert.equal(gravity.at(-1),false);
+  await api.saveConfig({littleWorld:false});
+  assert(api.trackParallax(true));
+  f.close();
+  assert.equal(gravity.at(-1),false);
+  console.log('Nook: cold vs warm entry, tilt filters, energy, lifecycle and exclusive toy handoff passed.');
+}
+
 async function check(){
   Date.now=()=>now;
   Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   const data=family();
+  await checkTilt(data);
   assert(Buffer.byteLength(data)>125000);
   const trial=eager=>{
     const f=launch(data,{eager,quiet:false});
@@ -175,6 +235,9 @@ async function check(){
   }
   {
     const f=launch(data);
+    f.surface({floating:false});
+    await f.api.saveConfig({littleWorld:true});
+    f.surface({floating:true});
     f.run(13);
     const garden={op:'plant',slot:2,id:'pumpkin'};
     assert.equal(f.api.gardenAct(garden).ok,false,'no remote planting in the overlay');
@@ -189,6 +252,9 @@ async function check(){
   }
   {
     const f=launch(data);
+    f.surface({floating:false});
+    await f.api.saveConfig({littleWorld:true});
+    f.surface({floating:true});
     f.live.config.garden.stock.pumpkinMeal=2;
     f.run(13);
     const meal={op:'serve',id:'pumpkinMeal'};

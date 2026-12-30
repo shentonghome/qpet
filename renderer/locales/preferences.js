@@ -6,6 +6,7 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 互动音量|Interaction sounds|触れ合いの音|상호작용 음량|Sonidos de juego|Sons de jeu
 叫声音量|Pet calls|鳴き声の音量|울음소리 음량|Voz de la mascota|Voix du compagnon
 远景毛玻璃|Background blur|背景のぼかし|배경 흐림|Desenfoque del fondo|Flou d’arrière-plan
+轻倾设备，感受小窝景深|Tilt for a sense of depth in the nook|傾けておうちに奥行きを出す|기기를 기울여 보금자리에 입체감 주기|Inclina el dispositivo para dar profundidad al nido|Incliner l’appareil pour donner du relief au nid
 轻柔|Subtle|ほんのり|은은하게|Suave|Léger
 明显|Strong|しっかり|진하게|Intenso|Prononcé
 小窝立体摆件|3D keepsakes|おうちの立体小物|보금자리 입체 장식|Adornos 3D|Décorations en 3D

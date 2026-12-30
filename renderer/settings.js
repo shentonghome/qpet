@@ -926,6 +926,7 @@ async function boot() {
     }
     if(qpet.windowSignals)setupWindowSignals(qpet,config);
     $('#tiltRow').hidden = !config.capabilities.tilt;
+    $('#nestParallaxRow').hidden = !config.capabilities.tilt;
     $('[data-tab=brain]').hidden = !config.capabilities.remoteChat;
     $('[data-tab=desktop]').textContent = '小窝';
     $('#snapRow').hidden = $('#dockingHelp').hidden = !config.capabilities.overlay;

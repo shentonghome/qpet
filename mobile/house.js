@@ -752,9 +752,14 @@ export class House {
     }
     const intro=this.ui.guide?.space;
     const reset=c.floating||c.paused||c.docked||this.book.open;
+    // Leave the ears below the top controls on short landscape phones.
+    // Reuse the temporary projection so orbit, camera mode and overlay zoom
+    // remain independent of this margin.
+    const rail=!reset&&!this.enabled&&this.nookWalk&&!this.photo?.active&&
+      innerWidth>innerHeight&&innerHeight<=520;
     if(!intro||reset||this.statusSpace)this.introductionTime=0;
-    if(intro||this.statusSpace||this.cardX||this.cardY||this.cardScale!==1){
-      const inset=this.statusSpace||intro;
+    if(intro||this.statusSpace||rail||this.cardX||this.cardY||this.cardScale!==1){
+      const inset=this.statusSpace||intro||(rail?{x:11,y:-10,scale:.935}:null);
       // The parcel camera ends centred. While the card fades in, carry that
       // view into the measured gap without a cut (also on a wide screen).
       const entering=intro&&!reset&&!this.statusSpace&&!this.reducePeek&&this.introductionTime<1;

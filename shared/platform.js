@@ -69,7 +69,7 @@
     voice:true, quietStart:'22:00',quietEnd:'08:00', standMinutes:30,waterMinutes:60,
     sound: true, purr: true, purrVolume:46, voiceVolume:100, effectVolume:100, ambiance:true, ambianceVolume:24, volume: 100, autoVoice: true, quietNight: false,
     music: true, musicVolume: 90, score: 'auto', chimes: true, replies: true,
-    systemEvents: true, listenAlong: true, tilt: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
+    systemEvents: true, listenAlong: true, tilt: true, nestParallax: true, fingerOnly: false, modelInvitation: true, lastInvitationAt: 0,
     quality:'fine',worldQuality:'fine',floatingQuality:'fine',qualityPending:true, scenery: true, visitors: true, snap: true, voiceCaptions:false,
     remindStand: true, remindWater: true, remindCare: true, souvenirs:true
   });

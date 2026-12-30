@@ -185,36 +185,41 @@ export function scenery(layer, breed, {welcome=false,stage=false,nest=false,simp
     obj.material.userData.level=0.88;
     drifts.push({obj,r});
   }
-  return (t,extension=0,width=0)=>{
+  return (t,extension=0,width=0,motion=null)=>{
+    const roll=motion?.sway||0,tilt=motion?.y||0;
     const toolbar=nest?.25*(1-smooth(0,.61,extension)):0;
     keepsake?.(t,extension,width,toolbar);
     if(miniature){
       miniature.position.set(.716+width,-.721-extension*.83,-.085);
-      miniature.rotation.y=-.27+.067*sin(t*.68);
-      miniature.rotation.x=.127;
+      miniature.rotation.y=-.27+.067*sin(t*.68)-.14*roll;
+      miniature.rotation.x=.127+.08*tilt;
     }
     accents.forEach((o,i)=>{
-      o.position.x=(i?1:-1)*(.735+width);
+      o.position.x=(i?1:-1)*(.735+width)+.041*roll;
       o.position.y=(i?(nest?-.392+.09*(1-smooth(0,.61,extension)):-.544):-.638)-extension*.84;
       o.userData.halo.position.set(o.position.x,o.position.y,-.107);
       o.rotation.set(0.13+0.2*sin(0.86*t+i),0.17*cos(t+i),breed==='devon'?t*1.721:frosty?t*0.19:0.319*sin(i+1.182*t));
+      o.rotation.z+=.19*roll;
+      o.rotation.x+=.14*tilt;
     });
     chains.forEach((o,i)=>{
       o.position.x=Math.sign(o.position.x)*(.845+width);
-      o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i);
+      o.position.y=.827+extension;o.rotation.z=0.134*sin(t*1.581+i)+.20*roll;
     });
     glints.forEach(({jewel,light,y},i)=>{
       const s=t*2.27+2.05*i;
       jewel.position.y=light.position.y=y+0.04*sin(s*0.44);
       jewel.scale.setScalar((i%3===1?0.051:0.029)*(0.75+0.24*cos(s)));
       jewel.rotation.z=0.35*sin(s*0.54);
-      light.scale.setScalar(0.79+0.31*cos(s));
+      light.scale.setScalar(0.79+0.31*cos(s)+.23*roll*(i?1:-1));
     });
     drifts.forEach(({obj,r},i)=>{
       const u=(i*0.3819+t*(0.091+0.027*cos(i)))%1;
       const v=smooth(0,0.18,u)*smooth(1,0.764,u);
       obj.position.set((i%2?1:-1)*(0.37+0.435*Math.abs(sin(i*1.28+u*3))+0.093*cos(t+i)),0.94-1.796*u,0.01+i*0.01);
       obj.scale.set(r*v,(frosty?r:r*1.76)*v,0.473*r*v);
+      obj.position.x+=roll*(.055+.012*i);
+      obj.position.y-=tilt*(.028+.007*i);
       obj.rotation.set(i+t*0.51,i*0.35+t,cos(t*0.84+i*0.536)*1.397);
     });
   };

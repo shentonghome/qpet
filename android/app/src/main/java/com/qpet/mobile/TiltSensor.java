@@ -7,12 +7,12 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.view.Surface;
 
-/** In-room toy only. No samples are persisted. Android's sensor frame is
+/** Shared by the nook and the rolling toy. No samples are persisted. Android's sensor frame is
  * fixed to the physical device, even when the activity changes orientation. */
 final class TiltSensor implements SensorEventListener {
     interface Output {
         int rotation();
-        void onTilt(float right, float down);
+        void onTilt(float right, float down, boolean reset);
     }
     private final Output output;
     private final SensorManager sensors;
@@ -51,7 +51,7 @@ final class TiltSensor implements SensorEventListener {
         last = now;
         if (filter.update(event.values[0], event.values[1], event.values[2],
                 output.rotation(), sensor.getType()==Sensor.TYPE_ACCELEROMETER)) {
-            output.onTilt(filter.right, filter.down);
+            output.onTilt(filter.right, filter.down, filter.reset);
         }
     }
 
@@ -59,6 +59,7 @@ final class TiltSensor implements SensorEventListener {
         private int orientation = -1;
         private float baselineX, baselineY, filteredX, filteredY;
         float right, down;
+        boolean reset;
 
         private static float bounded(float a) {
             float magnitude = Math.max(0, Math.abs(a)-0.029f);
@@ -75,11 +76,12 @@ final class TiltSensor implements SensorEventListener {
                 case Surface.ROTATION_270: r = -y; d = -x; break;
                 default: r = -x; d = y;
             }
-            // Neutral is the actual reading when play starts, including
+            // Neutral is the actual reading on entry, resume or rotation, including
             // upright phones. The Z component keeps pitch responsive there.
             float slope = r/length;
             float pitch = (float)Math.atan2(d,z);
-            if (orientation != rotation) {
+            reset = orientation != rotation;
+            if (reset) {
                 orientation = rotation;
                 filteredX = baselineX = slope;
                 filteredY = baselineY = pitch;
@@ -88,8 +90,14 @@ final class TiltSensor implements SensorEventListener {
             filteredX += (slope-filteredX)*k;
             float delta = pitch-filteredY;
             filteredY += (float)Math.atan2(Math.sin(delta),Math.cos(delta))*k;
-            right = bounded(filteredX-baselineX);
-            down = bounded(filteredY-baselineY);
+            float nextRight = bounded(filteredX-baselineX);
+            float nextDown = bounded(filteredY-baselineY);
+            // No JS calls for idle devices. Compare with the last delivered
+            // angle so small, deliberate movements accumulate. Always send rest.
+            if (!reset && Math.abs(nextRight-right)<0.005f && Math.abs(nextDown-down)<0.005f
+                    && (nextRight!=0 || right==0) && (nextDown!=0 || down==0)) return false;
+            right = nextRight;
+            down = nextDown;
             return true;
         }
     }

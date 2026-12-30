@@ -459,6 +459,7 @@ export function poseRig(rig, p, t, phase, motion) {
   }
   ribbon.getWorldPosition(throat.value);
   charm.rotation.z =
+    (p.pendantLean||0) +
     0.053 * sin(t * 2.16) +
     0.335 * p.tilt +
     0.087 * wave * sin(t * 6.51) +

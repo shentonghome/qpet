@@ -48,6 +48,7 @@
     remoteChat:surface.platform==='android'&&typeof native.modelRequest==='function',
     tilt:!!surface.tilt && typeof native.trackGravity==='function'});
   let playing=false, incoming=null, sealed=null;
+  let wantsParallax=false, sensorOwner='';
   const versionTap=platform.unlockClicks();
   let lab=false;
   let guestVisit=null, visitSequence=0, parked=null, changingHome=false;
@@ -71,6 +72,7 @@
     if (key === 'config') {
       value = config();
       setRefresh();
+      syncGravity();
     }
     if(key==='reset'&&parked&&value?.changed)value={...value,changed:false,reset:true};
     if (key === 'ui' && value?.type === 'break' && surface.docked) native.notice();
@@ -169,6 +171,25 @@
     });
   }
   let session,link=null;
+  // Only one in-app activity can use motion at a time. Releasing the listener
+  // also discards the previous grip's neutral angle before the next scene.
+  function syncGravity() {
+    const prefs=session.config.experience;
+    const visible=session.state && surface.tilt && typeof native.trackGravity==='function' &&
+      !document.hidden && !surface.paused && !surface.locked && !surface.floating &&
+      !surface.docked && surface.focused!==false && !settingsVisible();
+    let next='';
+    if (visible && playing && prefs.tilt) next='toy';
+    if (visible && !playing && wantsParallax && !session.config.littleWorld &&
+        prefs.nestParallax && !surface.conserve && (surface.thermal||0)<3 && prefs.quality!=='battery') next='nest';
+    if (next===sensorOwner) return;
+    const previous=sensorOwner;
+    sensorOwner=next;
+    if (previous) native.trackGravity(false);
+    if (next) native.trackGravity(true);
+    if (previous==='nest') send('parallax',{x:0,y:0,reset:true});
+    if (previous==='toy') send('gravity',{x:0,y:0});
+  }
   let highRefresh;
   function setRefresh(){
     if(surface.floating||surface.paused||!native.highRefresh){highRefresh=undefined;return;}
@@ -182,6 +203,9 @@
   }
   try {
     session=loadRoom();
+    // Cold entry opens the nook. Surface changes (home, overlay, rotation)
+    // reuse the live session and its current world, layout and pet positions.
+    if (session.state) session.config.littleWorld=false;
     const prefs=session.config.experience;
     if(prefs.followSystem)prefs.language=platform.systemLanguage(surface.locales?.split(','));
     const w=session.config.weather;
@@ -508,7 +532,13 @@
       send('update',value);
     },
     result(id,data){callbacks.get(id)?.(data);},
-    tilt(x,y) { if (playing && !surface.paused && !surface.floating) send('gravity',{x,y}); },
+    tilt(x,y,reset=false) {
+      if (!sensorOwner || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      x=reset?0:Math.min(1,Math.max(-1,x));
+      y=reset?0:Math.min(1,Math.max(-1,y));
+      if (sensorOwner==='toy') send('gravity',{x,y});
+      else send('parallax',{x,y,reset:!!reset});
+    },
     error(message) { send('ui',{type:'notice',text:message}); },
     importReady() {
       if (session.state || !window.intro?.chooseBackup) return;
@@ -811,13 +841,21 @@
     auditioning:on=>send('ui',{type:'audition',on:!!on}),
     setChatOpen: value=>{ chatOpen=value;contact(); },
     onTilt:listen('gravity'),
+    onParallax:listen('parallax'),
+    trackParallax(enabled) {
+      if (wantsParallax!==!!enabled) {
+        wantsParallax=!!enabled;
+        syncGravity();
+      }
+      return sensorOwner==='nest';
+    },
     playYarn(enabled,hits=0,mode='yarn',id) {
       if (mode!=='yarn'||enabled&&(!dwelling?.inRoom||surface.locked||sheet||session.state.sleeping||
           session.state.sick||session.state.doze||session.state.stats.energy<16))return false;
       if (playing===enabled)return enabled;
       if (enabled&&!session.startToy(id))return false;
       playing=enabled;
-      if (caps().tilt) native.trackGravity(playing && session.config.experience.tilt);
+      syncGravity();
       if (!enabled)session.endToy(hits);
       return playing;
     },
@@ -861,11 +899,14 @@
   showSurface(surface);
 
   window.addEventListener('pagehide',()=>{
+    wantsParallax=playing=false;
+    syncGravity();
     clearInterval(tickTimer);
     session.persist(true);
     if(parked)native.leaveAdmin();
   });
   document.addEventListener('visibilitychange',()=>{
+    syncGravity();
     if(document.hidden){pauseContacts();session.invalidateMind();session.persist();}
     else lastContact=Date.now();
     paceSession();

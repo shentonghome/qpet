@@ -163,6 +163,17 @@ for (const { id } of core.BREEDS) {
     framePet(camera, actor, 1 / 30, view);
   }
   const p = actor.lastPose;
+  // Switching to a mini window mid-greeting must use the same full-body
+  // framing as the exact pose without a close-up cue.
+  const mini=new PerspectiveCamera(26,88/112,.1,80);
+  const previous=p.closeUp;
+  p.closeUp=0;
+  framePet(mini,actor,1/30,{fullBody:true});
+  const expected=mini.position.clone();
+  p.closeUp=1;
+  framePet(mini,actor,1/30,{fullBody:true});
+  assert.ok(expected.distanceTo(mini.position)<1e-6,id);
+  p.closeUp=previous;
   assert.ok(Math.abs(view.theta) < 0.02 && Math.abs(p.look) < 0.085 && Math.abs(p.yaw) < 0.025, id);
   unique.add([p.tilt, p.headZ, p.close, p.wag, p.jaw].map((v) => v.toFixed(3)).join(':'));
   if (id === 'husky') assert.ok(p.jaw > 0.38 && p.smile > 1 && p.tongue === 0);
