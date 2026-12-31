@@ -56,7 +56,7 @@
             this.otherPets[id]={pausedAt: Number(slot.pausedAt)||stamp,petState:slot.petState};
         this.keeper=keeper.open(data.keeper,data.state,this.otherPets);
         this.activate(core.sanitizeState(data.state));
-        this.decay(stamp);
+        this.decay(stamp,true);
       }
     }
     activate(s) {
@@ -567,13 +567,13 @@
         score:step.score&&{id:step.score,until:Math.min(now+120000,step.brain?.windowEnd||now+45000)}});
       return true;
     }
-    decay(now) {
+    decay(now,absent=false) {
       const s=this.state;
       core.visit(s,now);
       const recent=this.config.weather.enabled&&this.fetchedAt>0&&
         now-this.fetchedAt<Math.max(60,this.config.weather.refreshMinutes*2)*60000;
-      core.applyDecay(s,now,homes.climate(this.config,s.pet.breed,this.home?.inRoom,recent?this.weather?.tempC:undefined));
-      core.maybePoop(s,now);
+      core.careTick(s,now,homes.climate(this.config,s.pet.breed,this.home?.inRoom,recent?this.weather?.tempC:undefined),absent);
+      if(!absent)core.maybePoop(s,now);
       this.lastDecay=now;
       if (s.sleeping && s.stats.energy>=97 && now-s.sleepSince>60000 && !s.waitToWake) {
         const wake=core.applyAction(s,'wake',now,{silent:true,natural:true});
@@ -684,6 +684,7 @@
         this.nextAction=now+1900;
       }
       if (!visible) {
+        this.careHidden=true;
         this.checkBreak(now,false);
         return;
       }
@@ -691,7 +692,8 @@
       if (now-this.lastDecay>=10000 || now<this.lastDecay) {
         const sleeping=s.sleeping,sick=s.sick,mess=s.poop?.has;
         s.roomC=this.room();
-        this.decay(now);
+        this.decay(now,!!this.careHidden||presence.away);
+        this.careHidden=false;
         this.broadcast(floating&&sleeping===s.sleeping&&sick===s.sick&&mess===s.poop?.has);
       }
       this.checkBreak(now,ownerActive);

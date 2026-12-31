@@ -68,8 +68,8 @@ function start(folder,source){
 async function domesticRoutes(){
   const cnb='https://cnb.cool/HyperTu-Studio/QPet/-/releases/download/v'+target+'/';
   const pathFor=(mode)=>path.join(root,'domestic-'+mode);
-  for(const scenario of ['offline','range','wrong-range','stale','forged','mismatch','newer','delta','damaged','redirect']){
-    const usePatch=scenario==='delta';
+  for(const scenario of ['offline','range','wrong-range','stale','forged','mismatch','newer','delta','damaged','redirect','broken-delta-offline','broken-delta-resume']){
+    const usePatch=scenario==='delta'||scenario.startsWith('broken-delta-');
     const listingData=usePatch?smaller:complete;
     const payload=structuredClone(listingData.info);
     const github=structuredClone(listingData.info);
@@ -91,6 +91,19 @@ async function domesticRoutes(){
       assert(bytes);
       if(id===sums||id===sig)return new Response(bytes);
       queries.push([mirror,headers.Range]);
+      if(scenario==='broken-delta-offline'&&id===delta){
+        if(!mirror)throw Error('secondary unavailable');
+        return new Response(Buffer.alloc(bytes.length));
+      }
+      if(scenario==='broken-delta-resume'&&id===delta&&!headers.Range){
+        if(mirror)return new Response(Buffer.alloc(bytes.length));
+        let sent=false;
+        return new Response(new ReadableStream({pull(controller){
+          if(sent)throw Error('disconnected mid-transfer');
+          sent=true;
+          controller.enqueue(bytes.subarray(0,split));
+        }}));
+      }
       if(mirror&&scenario==='redirect')return Response.redirect('https://asset.cnb.cool.example.org/fake');
       if(mirror&&scenario==='damaged')return new Response(Buffer.alloc(bytes.length));
       if(mirror&&['range','wrong-range','delta'].includes(scenario))return new Response(bytes.subarray(0,split));
@@ -102,10 +115,17 @@ async function domesticRoutes(){
     };
     const channel=new Updates({version,platform:'win32',arch:'x64',installed:true,key:key.publicKey,request,
       downloads:root,cache:pathFor(scenario),source:usePatch?path.join(root,'baseline.exe'):null});
-    const result=await channel.start('download',{file:name,version:target});
+    let result=await channel.start('download',{file:name,version:target});
+    if(scenario==='broken-delta-resume'){
+      assert.equal(result.code,'NETWORK');
+      assert.deepEqual(fs.readFileSync(channel.patch),patch.subarray(0,split));
+      result=await channel.start('resume');
+    }
     assert(result.downloaded,scenario);
     assert.deepEqual(fs.readFileSync(channel.path),full);
-    if(scenario==='range'||usePatch)assert.deepEqual(queries,[[true,undefined],[false,'bytes='+split+'-']]);
+    if(scenario==='broken-delta-offline')assert.deepEqual(queries,[[true,undefined],[false,undefined],[true,undefined]]);
+    else if(scenario==='broken-delta-resume')assert.deepEqual(queries,[[true,undefined],[false,undefined],[true,'bytes='+split+'-']]);
+    else if(scenario==='range'||usePatch)assert.deepEqual(queries,[[true,undefined],[false,'bytes='+split+'-']]);
     else if(scenario==='wrong-range')assert.deepEqual(queries,[[true,undefined],[false,'bytes='+split+'-'],[false,undefined]]);
     else if(scenario==='redirect'||scenario==='damaged')assert.deepEqual(queries,[[true,undefined],[false,undefined]]);
     else assert.deepEqual(queries,[[['offline','newer'].includes(scenario),undefined]]);

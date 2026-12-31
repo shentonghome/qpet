@@ -52,14 +52,23 @@ async function leg(signal,timeout,run){
     signal.removeEventListener('abort',abort);
   }
 }
-async function routed(asset,signal,run){
+async function routed(asset,signal,run,filename){
   if(!asset.mirror)return run(asset.url,signal,()=>{});
   try{
     return await leg(signal,14000,(s,touch)=>run(asset.mirror,s,touch));
   }catch(error){
     signal.throwIfAborted();
     if(['STORAGE','SPACE'].includes(codeOf(error)))throw error;
-    return run(asset.url,signal,()=>{});
+    try{
+      return await run(asset.url,signal,()=>{});
+    }catch(backup){
+      signal.throwIfAborted();
+      // Retry a valid partial from the backup. Only choose the signed
+      // full file if the rejected delta left nothing to resume.
+      if(filename&&asset.name?.endsWith('.qpd')&&codeOf(error)==='VERIFY'&&
+        codeOf(backup)==='NETWORK'&&!(await regular(filename))?.size)throw error;
+      throw backup;
+    }
   }
 }
 async function bytes(request,url,signal,limit){
@@ -99,7 +108,7 @@ async function transfer(options){
       if(codeOf(error)==='VERIFY'&&await regular(filename))await fs.promises.unlink(filename);
       throw error;
     }
-  });
+  },filename);
 }
 async function receive({request,asset,filename,signal,progress,restart,refresh}){
   let offset=(await regular(filename))?.size||0;

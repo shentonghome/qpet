@@ -450,21 +450,27 @@
   // Event times are real dates. Only unmet needs and elapsed sleep pause
   // when another companion is on the desktop.
   const careTimers = { feed: 'lastMealAt', water: 'lastDrinkAt', bathe: 'lastBatheAt' };
-  function resumeCare(state, pausedAt, now = Date.now()) {
-    const gap = Math.max(0, now - pausedAt);
+  // Exclude only the part of the absence after the last real care action.
+  // A call to feed or clean can arrive between resuming and the next tick.
+  function pauseNeeds(state, from, now) {
+    const gap = Math.max(0, now - from);
     state.restMs ||= {};
     for (const key of Object.values(careTimers)) {
-      state.restMs[key] = (state.restMs[key] || 0) + gap;
+      const age = Math.max(0, now - state[key]);
+      state.restMs[key] = Math.min(age, (state.restMs[key] || 0) + gap);
     }
+    if (state.awakeSince) state.awakeSince = Math.min(now, state.awakeSince + gap);
+    if (state.poop?.has) state.poop.at = Math.min(now, state.poop.at + gap);
+    state.lastPoopAt = Math.min(now, state.lastPoopAt + gap);
+    state.lastTick = now;
+  }
+  function resumeCare(state, pausedAt, now = Date.now()) {
+    const gap = Math.max(0, now - pausedAt);
+    pauseNeeds(state, pausedAt, now);
     mind.pause(state, gap);
     if (state.awakeUntil > pausedAt) state.awakeUntil += gap;
     state.shyUntil = state.approachedUntil = 0;
-    for (const key of ['awakeSince', 'sleepSince']) {
-      if (state[key]) state[key] = Math.min(now, state[key] + gap);
-    }
-    if (state.poop?.has) state.poop.at += gap;
-    state.lastPoopAt += gap;
-    state.lastTick = now;
+    if (state.sleepSince) state.sleepSince = Math.min(now, state.sleepSince + gap);
   }
   function activeHours(state, key, now) {
     return hoursSince(state[key] + (state.restMs?.[key] || 0), now);
@@ -2728,6 +2734,21 @@
     if (state.recentEvents.length > 16) state.recentEvents.shift();
   }
 
+  // Active hosts tick about every ten seconds. A missed minute and a half
+  // also covers a suspended process with no final visibility callback.
+  // Keep crops, mail, birthdays and room positions on their own clocks.
+  function careTick(state, now, climate, absent = false) {
+    const from = state.lastTick;
+    if (!Number.isFinite(from) || from <= 0 || from > now) state.lastTick = now;
+    else if (absent || now - from >= 90000) {
+      pauseNeeds(state, from, now);
+      if (state.sleeping) {
+        state.stats.energy = clamp(state.stats.energy + 16 * (now - from) / 3600000);
+      }
+    }
+    return applyDecay(state, now, climate);
+  }
+
   function applyDecay(state, now, climate) {
     now = now || Date.now();
     if (!state.lastTick) state.lastTick = now;
@@ -3789,6 +3810,7 @@
     temperamentPrompt,
     pacedSeconds,
     resumeCare,
+    careTick,
     GREETING_MS: 6400,
     catalog,monthDay,validDay,specialDay,pendingOccasion,celebrate,personalize,
     PARTS,

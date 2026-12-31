@@ -79,6 +79,21 @@ const labels=sheets.flatMap(([,cols,rows,ids])=>{
 assert.deepEqual(labels.sort(),Object.keys(H.catalog).sort());
 assert.equal(tile('no-such-thing'),'');
 for(const type of labels)assert.match(tile(type),/background-position/);
+// A translated catalogue must still distinguish items such as the ordinary
+// play ball and the bouncy fetch ball after a save is restored.
+await import('../shared/commonLabels.js');
+for(const name of ['labels','gardenLabels','scrapbookLabels','studioLabels','worldLabels'])
+  await import('../mobile/'+name+'.js');
+for(const lang of Object.keys(locale.names)){
+  const seen=new Map();
+  for(const type of labels){
+    const title=H.catalog[type].name;
+    const text=locale.translate(title,lang).trim();
+    assert(text&&(lang==='zh-CN'||text!==title),lang+' missing '+type);
+    assert(!seen.has(text),lang+' '+type+' shares its title with '+seen.get(text));
+    seen.set(text,type);
+  }
+}
 const terrace={...baseline,items:[...baseline.items,{id:999,type:'bench',x:16,z:1.4,q:1,color:3}]};
 assert.deepEqual(selectHouse(terrace,'dog',true).items.find(f=>f.id===999),terrace.items.at(-1));
 for(const kind of ['cat','dog'])for(const deck of [0,1])for(const type of ['tv','shelf','clock','print']){

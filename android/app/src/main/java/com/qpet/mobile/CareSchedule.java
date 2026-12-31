@@ -6,8 +6,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 
-/** Read-only estimate of the active animal. Decay matches petCore.applyDecay.
- * No background engine advances the save or creates a new illness or mess. */
+/** Meal and water times offer an optional check-in at the pet's usual pace.
+ * Offline needs stay paused. Only a saved mess or illness can trigger those alerts. */
 final class CareSchedule {
     static final long MINUTE=60000, HOUR=60*MINUTE, NONE=Long.MAX_VALUE;
     final String breed, name, family;

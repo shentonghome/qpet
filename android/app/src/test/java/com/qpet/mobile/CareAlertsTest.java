@@ -85,7 +85,7 @@ public final class CareAlertsTest {
         care.check(room.toString(),now,true);
         Notification n=shadowOf(notes).getNotification(CareAlerts.NOTE);
         assertNotNull(n);
-        assertTrue(n.extras.getString(Notification.EXTRA_TEXT).contains("吃点东西、喝点水"));
+        assertEquals("有空给图图添点粮、换碗水吧。",n.extras.getString(Notification.EXTRA_TEXT));
         assertFalse(n.publicVersion.extras.getString(Notification.EXTRA_TEXT).contains("图图"));
         care.foreground(room.toString());
         assertNull(shadowOf(notes).getNotification(CareAlerts.NOTE));

@@ -166,6 +166,30 @@ public final class UpdateTransferTest {
             else assertNull(received[0].getRequestProperty("Range"));
         }
     }
+    @Test public void damagedMirrorDeltaWithOfflineBackupRequestsFullFile() throws Exception {
+        Context app=RuntimeEnvironment.getApplication();
+        byte[] bytes="delta".getBytes(StandardCharsets.UTF_8);
+        String filename="QPet-5.5.0-android.apk.from-5.4.0.qpd";
+        JSONObject data=listing("5.5.0",bytes);
+        data.getJSONArray("assets").put(new JSONObject().put("name",filename).put("size",bytes.length)
+            .put("state","uploaded").put("digest","sha256:"+digest(bytes))
+            .put("browser_download_url",ReleaseClient.REPO+"/releases/download/v5.5.0/"+filename));
+        int[] calls={0,0};
+        ReleaseClient job=new ReleaseClient(app,url->{
+            if("cnb.cool".equals(url.getHost())){
+                calls[0]++;
+                return new Reply(url,200,new byte[bytes.length],null);
+            }
+            calls[1]++;
+            throw new IOException("NETWORK");
+        });
+        job.choose(null,data);
+        File target=new File(app.getCacheDir(),"rejected-delta");
+        IOException failure=assertThrows(IOException.class,()->job.receive(target,filename,bytes.length,digest(bytes),p->{}));
+        assertEquals("VERIFY",job.failed(failure));
+        assertArrayEquals(new int[]{1,1},calls);
+        assertFalse(target.exists());
+    }
     @Test public void deltaBindsSourceAndSignedTarget() throws Exception {
         File dir=RuntimeEnvironment.getApplication().getCacheDir();
         File source=new File(dir,"old.apk"),patch=new File(dir,"test.qpd"),result=new File(dir,"test.apk");

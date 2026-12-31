@@ -301,6 +301,7 @@ final class ReleaseClient {
     }
     void receive(File target,String name,int length,String expected,Progress progress) throws Exception {
         String local=localSource(name,length,expected);
+        boolean invalidPatch=false;
         if(local!=null){
             try{
                 transfer(target,local,length,expected,progress);
@@ -309,10 +310,22 @@ final class ReleaseClient {
                 check();
                 String code=failed(failure);
                 if("SPACE".equals(code)||"STORAGE".equals(code))throw failure;
-                if("VERIFY".equals(code))remove(target);
+                if("VERIFY".equals(code)){
+                    remove(target);
+                    invalidPatch=name.endsWith(".qpd");
+                }
             }
         }
-        transfer(target,address(name),length,expected,progress);
+        try{
+            transfer(target,address(name),length,expected,progress);
+        }catch(Exception failure){
+            check();
+            // A corrupt mirror delta must still fall back to the complete
+            // signed APK when the secondary host is unavailable.
+            if(invalidPatch&&target.length()==0&&"NETWORK".equals(failed(failure)))
+                throw new IOException("VERIFY",failure);
+            throw failure;
+        }
     }
     private byte[] get(String name) throws Exception {
         JSONObject a=asset(name,16384);

@@ -50,7 +50,7 @@ window.QPetLocale.register(`
 一起玩衔回|Play fetch|持ってきて遊び|가져오기 놀이|Lanzar y traer|Jouer à rapporter
 布艺小鸟|Plush bird|布の小鳥|헝겊 새|Ave de trapo|Oiseau en tissu
 软飞盘|Soft disc|ソフトディスク|소프트 원반|Disco suave|Disque souple
-弹力球|Bouncy ball|弾むボール|탱탱볼|Pelota|Balle
+弹力球|Bouncy ball|弾むボール|탱탱볼|Pelota saltarina|Balle rebondissante
 生起炉火|Light the fire|暖炉に火をつける|벽난로 켜기|Encender el fuego|Allumer le feu
 打开窗户|Open the window|窓を開ける|창문 열기|Abrir la ventana|Ouvrir la fenêtre
 邻居来访|Garden visitors|庭のお客さん|정원 손님|Visitas al jardín|Visiteurs du jardin

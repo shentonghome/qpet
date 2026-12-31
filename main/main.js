@@ -3769,14 +3769,15 @@ function schedulerTick() {
   const now = Date.now();
   if(!SMOKE&&app.isPackaged&&!envLocked&&!quitting)updater?.tick();
   if(!SMOKE&&meetingNow(now)&&!envLocked&&petWindowVisible())return;
-  const info = core.applyDecay(state, now, require('../shared/homes').climate(
-    desktopWorld.data, state.pet.breed, desktopWorld.active, weather.current(config.weather,now)?.tempC));
+  const absent = envLocked || presenceInfo.away || !petWindowVisible();
+  const info = core.careTick(state, now, require('../shared/homes').climate(
+    desktopWorld.data, state.pet.breed, desktopWorld.active, weather.current(config.weather,now)?.tempC),absent);
   const env = ownerPresenceEnv(now);
   const message = breakClock.tick(now, !!(env.ownerActiveSince && win?.isVisible() && !carePaused), config.experience);
   if (message) deliverBreak(message);
   if (state.heat && now - state.heat.at > 240000) state.heat = null;
   if (state.intent && state.intent.until <= now) state.intent = null;
-  if (!carePaused && core.maybePoop(state, now)) {
+  if (!absent && !carePaused && core.maybePoop(state, now)) {
     core.pushEvent(state, (state.pet.name || core.NAMES[state.pet.breed]) + '在角落里拉便便了', now);
     memAdd(
       'event',
@@ -4604,24 +4605,7 @@ function applyDecayOnBoot() {
   ensureMemory();
   if (!state.counters || state.counters.date !== todayStr())
     state.counters = { date: todayStr(), drags: 0, pats: 0 };
-  const info = core.applyDecay(state, now, require('../shared/homes').climate(
-    desktopWorld.data, state.pet.breed, desktopWorld.active, weather.current(config.weather,now)?.tempC));
-  if (info.becameSick) {
-    core.pushEvent(state, state.pet.name + '生病了', now);
-    memory.addItem(
-      state.memory,
-      { kind: 'event', text: (state.pet.name || core.NAMES[state.pet.breed]) + '生病了，身体不舒服', importance: 3 },
-      now
-    );
-  }
-  if (info.recovered) {
-    core.pushEvent(state, state.pet.name + '康复了', now);
-    memory.addItem(
-      state.memory,
-      { kind: 'event', text: (state.pet.name || core.NAMES[state.pet.breed]) + '康复了', importance: 3 },
-      now
-    );
-  }
+  core.careTick(state, now, null, true);
   if (state.sleeping && state.stats.energy >= 97 && now - state.sleepSince > 60000 && !state.waitToWake) {
     core.applyAction(state, 'wake', now, { silent: true, natural: true });
     state.activity = 'idle';
