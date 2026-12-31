@@ -504,6 +504,7 @@ final class PetSession {
         String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
                 + ",\"controlsInsets\":" + (overlay==null && activity!=null ? activity.controlsInsets : "[0,0,0,0]")
                 + ",\"controlsRow\":" + (overlay==null && activity!=null ? activity.controlsRow : "null")
+                + ",\"keyboardVisible\":" + (overlay==null && activity!=null && activity.keyboardVisible)
                 + ",\"refreshRate\":" + (display==null?60:display.refreshRate)
                 + ",\"thermal\":" + (display==null?0:display.thermal)
                 + ",\"locales\":" + JSONObject.quote(owner.getResources().getConfiguration().getLocales().toLanguageTags())

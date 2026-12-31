@@ -36,20 +36,29 @@ const make=(type,text,css)=>{
 export function setupNotebook(api,breed){
   if(!api.notebook)return;
   const panel=$('#memoryBook'),list=$('#memoryEntries'),form=$('#pinForm'),note=$('#newMemory'),status=$('#memoryStatus');
-  let snapshot,ticket=0,busy=false;
+  let snapshot,ticket=0,pending;
   const story=$('#petStory');
+  story.disabled=note.disabled=true;
   const saveStory=value=>snapshot&&change({id:'character',before:snapshot.character,text:value});
   $('#saveStory').onclick=()=>saveStory(story.value);
   $('#defaultStory').onclick=()=>saveStory('');
-  async function change(edit){
-    if(busy)return;
-    const pet=breed(),request=++ticket;
-    if(edit&&pet!==snapshot?.breed)return;
-    busy=true;
+  function change(edit){
+    if(pending||!panel.open||edit&&breed()!==snapshot?.breed)return;
+    const request=++ticket;
+    pending=update(edit,breed(),request).finally(()=>{
+      if(request!==ticket)return;
+      pending=null;
+      panel.removeAttribute('aria-busy');
+      story.disabled=note.disabled=!snapshot;
+    });
+    return pending;
+  }
+  async function update(edit,pet,request){
     panel.setAttribute('aria-busy','true');
+    story.disabled=note.disabled=true;
     try{
       const data=await api.notebook(edit?{...edit,breed:pet}:undefined);
-      if(ticket!==request||!panel.open||pet!==breed())return;
+      if(ticket!==request||!panel.open||pet!==breed())return false;
       if(data?.breed!==pet)throw Error();
       if(!snapshot||edit?.id==='character')story.value=data.character||'';
       story.placeholder=window.qpetI18n.t('可写性格、习惯和过往，也可以留空');
@@ -57,8 +66,11 @@ export function setupNotebook(api,breed){
       if(edit?.id==='add')note.value='';
       status.textContent=edit?'记忆已更新':'';
       render();
-    }catch{status.textContent='暂时无法更新，请重新打开记忆册';}
-    finally{busy=false;panel.removeAttribute('aria-busy');}
+      return true;
+    }catch{
+      if(request===ticket)status.textContent='暂时无法更新，请重新打开记忆册';
+      return false;
+    }
   }
   function entry(row){
     const kind=row.id.split('/')[0];
@@ -131,8 +143,22 @@ export function setupNotebook(api,breed){
   };
   panel.ontoggle=()=>{
     if(panel.open){count=10;change();}
-    else{ticket++;snapshot=null;list.replaceChildren();story.value=note.value=status.textContent='';}
+    else{
+      ticket++;pending=snapshot=null;
+      panel.removeAttribute('aria-busy');
+      story.disabled=note.disabled=true;
+      list.replaceChildren();story.value=note.value=status.textContent='';
+    }
   };
   // Switching to a different companion must not leave the old notes on screen.
   api.onState(s=>{if(snapshot&&s.pet?.breed!==snapshot.breed)panel.open=false;});
+  // Explicit "Save & close" also commits this pet's visible personality
+  // draft. A new memory still needs its own deliberate pin action.
+  return async ()=>{
+    if(!panel.open||panel.hidden)return true;
+    if(pending&&!await pending)return false;
+    if(!snapshot||!panel.open||snapshot.breed!==breed())return true;
+    if(story.value===(snapshot.character||''))return true;
+    return !!await saveStory(story.value);
+  };
 }

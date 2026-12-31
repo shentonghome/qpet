@@ -102,6 +102,10 @@
 .touch.index #room.handheld:not(:lang(zh)) .room-actions #worldMode span{
   font-size:11px;white-space:normal;line-height:1.05;max-height:2.2em;overflow-wrap:anywhere;
 }
+.touch.index #room.handheld:not(:lang(zh)) .room-actions #worldMode svg{
+  width:23px;height:23px;flex-shrink:1;min-height:0;
+}
+.touch.index #room.handheld:not(:lang(zh)) .room-actions #worldMode span{flex:none}
 @media(max-width:400px){
   .touch.index #room.handheld .room-top #seedBox span,
   .touch.index #room.handheld .room-rail #watchWorld[aria-pressed=false] span{display:none}

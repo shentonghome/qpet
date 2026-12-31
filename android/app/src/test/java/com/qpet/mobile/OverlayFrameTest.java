@@ -29,7 +29,10 @@ public final class OverlayFrameTest {
             PetSession.Host host = PetSession.get(owner.get()).new Host();
             assertEquals(LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
                     owner.get().getWindow().getAttributes().layoutInDisplayCutoutMode);
-            for(int[] sample:new int[][]{{45,0,0,22,0},{0,0,53,26,181},{0,44,0,23,0},{0,0,0,0,0}}) {
+            // With gestures hidden, opening/closing the IME changes no safe
+            // edge at all. The settings sheet still needs both transitions.
+            for(int[] sample:new int[][]{{45,0,0,22,0},{0,0,53,26,181},{0,44,0,23,0},
+                    {0,0,0,0,0},{0,0,0,0,181},{0,0,0,0,244},{0,0,0,0,0}}) {
                 var window = new android.view.WindowInsets.Builder()
                         .setInsets(android.view.WindowInsets.Type.displayCutout(),
                                 android.graphics.Insets.of(sample[0],sample[1],sample[2],0))
@@ -42,7 +45,9 @@ public final class OverlayFrameTest {
                 assertEquals(0,room.getPaddingTop());
                 assertEquals(0,room.getPaddingRight());
                 assertEquals(sample[4],room.getPaddingBottom());
-                var safe = new JSONObject(host.environment()).getJSONArray("controlsInsets");
+                var surface = new JSONObject(host.environment());
+                assertEquals(sample[4]>0,surface.getBoolean("keyboardVisible"));
+                var safe = surface.getJSONArray("controlsInsets");
                 assertEquals(sample[1],safe.getInt(0));
                 assertEquals(sample[2],safe.getInt(1));
                 assertEquals(Math.max(0,sample[3]-sample[4]),safe.getInt(2));
@@ -65,6 +70,7 @@ public final class OverlayFrameTest {
                         .setMandatorySystemGestureInsets(android.graphics.Insets.of(0,0,0,40)).build();
                 room.dispatchApplyWindowInsets(window);
                 assertEquals(bottom==420?420:0,room.getPaddingBottom());
+                assertEquals(bottom==420,owner.get().keyboardVisible);
                 assertEquals(bottom==420?"[0,0,0,0]":"[0,0,40,0]",owner.get().controlsInsets);
             }
         }

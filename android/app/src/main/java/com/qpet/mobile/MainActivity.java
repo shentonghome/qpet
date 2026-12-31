@@ -28,6 +28,7 @@ public final class MainActivity extends Activity {
     // only while hosted in the activity, never in its tiny overlay window.
     String controlsInsets = "[0,0,0,0]";
     String controlsRow = "null";
+    boolean keyboardVisible;
     private PetSession session;
     RoomDisplay display;
     private WeatherLocation weather;
@@ -100,9 +101,10 @@ public final class MainActivity extends Activity {
                 Math.max(0,safe.bottom-keyboard) + "," + safe.left + "]";
         String row = Build.VERSION.SDK_INT >= 30 ?
                 topButtonGuards(window, safe, getResources().getDisplayMetrics().density) : "null";
-        if (!next.equals(controlsInsets) || !row.equals(controlsRow)) {
+        if (!next.equals(controlsInsets) || !row.equals(controlsRow) || keyboardVisible != (keyboard > 0)) {
             controlsInsets = next;
             controlsRow = row;
+            keyboardVisible = keyboard > 0;
             if (session!=null) session.refresh();
         }
         if (Build.VERSION.SDK_INT >= 30) return WindowInsets.CONSUMED;

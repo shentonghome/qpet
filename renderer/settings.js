@@ -3,7 +3,7 @@ import {setupNotebook,showDaybook} from './notebook.js';
 import {albumPages,showAlbum,openMailbox} from './keepsakeAlbum.js';
 import '../mobile/gardenLabels.js';
 import {gardenTouchOn,setGardenTouch} from '../mobile/gardenTouch.js';
-let modelDraft;
+let modelDraft,saveNotebook;
 import {icon} from './icons.js';
 import {setupAbout} from './about.js';
 import {setupUsage} from './usage.js';
@@ -600,7 +600,9 @@ function renderWeatherStatus(st) {
   el.replaceChildren(...parts.filter(Boolean).flatMap((word,i)=>i?[' · ',word]:[word]));
 }
 
+let savingSettings=false;
 async function save({ floatAfterSave = false } = {}) {
+  if(savingSettings)return;
   const dates={};
   for(const [field,previous] of [['ownerBirthday',ownerDay()],['petBirthday',petDay(companions[selectedBreed])]]) {
     const input=$('#'+field);
@@ -640,14 +642,23 @@ async function save({ floatAfterSave = false } = {}) {
   const weather=weatherDraft(),wkey=$('#inWeatherKey').value.trim();
   if(wkey||weatherSnapshot!==JSON.stringify(weather))patch.weather=weather;
   if (config.capabilities.passthrough) patch.clickThrough = $('#inClickThrough').checked;
+  const pet=selectedBreed;
+  savingSettings=true;
   try {
     await window.flushPreferences();
+    if(pet!==selectedBreed)return;
     Object.assign(patch,modelDraft());
+    if(saveNotebook&&!await saveNotebook()){
+      $('[data-tab=diary]').click();
+      return toast('暂时无法更新，请重新打开记忆册');
+    }
+    if(pet!==selectedBreed)return;
     if(wkey){
       config=await qpet.setWeatherApiKey(wkey);
       $('#inWeatherKey').value='';
     }
     config = await qpet.saveConfig(patch);
+    if(pet!==selectedBreed)return;
     if(patch.weather)weatherSnapshot=JSON.stringify(weather);
     $('#inApiKey').value='';
     $('#eraseModelKey').checked=false;
@@ -665,6 +676,8 @@ async function save({ floatAfterSave = false } = {}) {
     else qpet.closeSettings();
   } catch (e) {
     toast('保存失败：' + (e.message || e));
+  } finally {
+    savingSettings=false;
   }
 }
 
@@ -1020,7 +1033,7 @@ async function boot() {
     swipePages($('main'),turn.change,undefined,turn);
   }
   modelDraft=connection(qpet,b,watchPanel);
-  setupNotebook(qpet,()=>selectedBreed);
+  saveNotebook=setupNotebook(qpet,()=>selectedBreed);
   const openPage=page=>{
     if(page==='profile'){
       if(state?.pet?.breed!==selectedBreed)choosePet(state.pet.breed);

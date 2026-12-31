@@ -24,6 +24,33 @@ body.touch.welcome {
 body.touch.settings {padding-inline:var(--safe-left) var(--safe-right)}
 body.touch.settings .wrap header {padding-top:max(5px,var(--safe-top))}
 body.touch.settings .wrap footer {padding-bottom:max(12px,var(--safe-bottom))}
+/* A landscape IME can leave less than 150px. Move the two sheet
+   controls beside the page, never cover an input with a fixed footer. */
+@media(max-height:280px){
+  html[data-ime] body.touch.settings .wrap {
+    display:grid;grid-template-columns:minmax(0,1fr) clamp(93px,22vw,154px);
+    grid-template-rows:minmax(40px,1fr) minmax(46px,1fr);
+    padding-block:var(--safe-top) var(--safe-bottom);box-sizing:border-box;
+  }
+  html[data-ime] body.touch.settings .wrap>main {
+    grid-area:1/1/3/2;padding-inline:12px;padding-block:6px 16px;
+  }
+  html[data-ime] body.touch.settings .wrap>nav,
+  html[data-ime] body.touch.settings .wrap>header>:not(#btnClose),
+  html[data-ime] body.touch.settings .wrap>footer>:not(#btnSaveSettings) {display:none}
+  html[data-ime] body.touch.settings .wrap>header,
+  html[data-ime] body.touch.settings .wrap>footer {
+    grid-column:2;min-width:0;justify-content:center;padding:2px 5px;border:none;
+  }
+  html[data-ime] body.touch.settings #btnClose {margin:0;width:40px;height:40px}
+  html[data-ime] body.touch.settings #btnSaveSettings {
+    width:100%;min-width:0;white-space:normal;padding:5px;line-height:1.15;min-height:40px;
+  }
+  html[data-ime] body.touch.settings #memoryBook #petStory {
+    height:clamp(54px,calc(100vh - var(--safe-top) - 26px),96px);
+    min-height:0;resize:none;
+  }
+}
 @media(max-height:520px){
   body.touch.settings .wrap header {padding-top:max(2px,var(--safe-top))}
   body.touch.settings .wrap footer {padding-bottom:max(8px,var(--safe-bottom))}

@@ -300,6 +300,53 @@ app.whenReady().then(async()=>{
   await until("!document.querySelector('#settingsSheet')");
   await click('#quickSwitch');
   await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#memoryBook[open]:not([aria-busy]) #petStory')?.placeholder");
+  // Android may resize before or after dispatching the IME inset. The focused
+  // text, close button and save button must stay usable without another swipe.
+  const frame="document.getElementById('settingsSheet').contentDocument";
+  const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
+  for(const [width,height,first] of [[640,145,true],[568,158,false]]){
+    await resize(width,320);
+    await inside("$('#petStory').focus()");
+    if(first)await resize(width,height);
+    await change({controlsInsets:[8,40,0,2],keyboardVisible:true});
+    if(!first)await resize(width,height);
+    await until(frame+".documentElement.hasAttribute('data-ime')");
+    const visible=await inside(`['#petStory','#btnClose','#btnSaveSettings'].map(sel=>{
+      const el=$(sel),r=el.getBoundingClientRect(),v=d.defaultView;
+      return [sel,r.width>0 && r.height>=38 && r.left>=2 && r.top>=7 && r.right<=v.innerWidth-39 &&
+        r.bottom<=v.innerHeight+1 && el.contains(d.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+        [r.x,r.y,r.width,r.height,v.innerWidth,v.innerHeight]];
+    })`);
+    assert.ok(visible.every(v=>v[1]),JSON.stringify(visible));
+    assert.equal(await inside("d.activeElement.id"),'petStory');
+    if(first){
+      await snap('profile-keyboard');
+      await change({controlsInsets:[0,0,0,0],keyboardVisible:false});
+      await resize(width,320);
+      assert.ok(await inside("!d.documentElement.hasAttribute('data-ime') && $('nav').offsetHeight>0"));
+    }
+  }
+  // A failed write keeps the draft, then a double tap commits exactly once.
+  await inside(`(()=>{
+    const api=d.defaultView.qpet,original=api.notebook;
+    d.attempts=0;
+    api.notebook=edit=>edit?.id==='character'&&++d.attempts===1?Promise.resolve(null):original(edit);
+    $('#petStory').value='喜欢晒太阳';
+    $('#newMemory').value='这句话还没点记下来';
+    $('#btnSaveSettings').click();
+  })()`);
+  await until(frame+".querySelector('#memoryStatus').textContent && !"+frame+".querySelector('#petStory').disabled");
+  assert.equal(await inside("$('#petStory').value"),'喜欢晒太阳');
+  assert.equal((await api('notebook()')).character,'');
+  await inside("(window.lastNotebookDocument=d,$('#btnSaveSettings').click(),$('#btnSaveSettings').click())");
+  await until("!document.querySelector('#settingsSheet')");
+  assert.equal(await js("(()=>{const n=window.lastNotebookDocument.attempts;delete window.lastNotebookDocument;return n})()"),2);
+  await change({controlsInsets:[0,0,0,0],keyboardVisible:false});
+  await resize(390,825);
+  await click('#quickSwitch');
+  await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#memoryBook[open]:not([aria-busy]) #petStory')?.placeholder");
+  assert.equal(await inside("$('#petStory').value"),'喜欢晒太阳');
+  assert.ok(!(await api('notebook()')).rows.some(r=>r.id.startsWith('pin/')));
   await js("(()=>{const d=document.querySelector('#settingsSheet').contentDocument;d.querySelector('#petStory').value='慢热，但是亲人';d.querySelector('#saveStory').click()})()");
   await until("document.querySelector('#settingsSheet').contentDocument.querySelector('#memoryStatus').textContent");
   assert.equal((await api('notebook()')).character,'慢热，但是亲人');
@@ -629,9 +676,7 @@ app.whenReady().then(async()=>{
   assert.ok((await api('getState()')).blanket);
   await change({controlsInsets:[59,0,19,0]});
   await click('#roomPreferences');
-  const frame="document.getElementById('settingsSheet').contentDocument";
   await until(frame+".getElementById('btnSaveSettings')?.onclick");
-  const inside=expr=>js("(()=>{const d="+frame+"; const $=s=>d.querySelector(s); return "+expr+"})()");
   assert.ok(await inside(`$('#btnClose').getBoundingClientRect().top>=59 &&
     $('#btnSaveSettings').getBoundingClientRect().bottom<=innerHeight-19 &&
     d.defaultView.innerHeight===innerHeight`),'fresh settings sheet inherits edges while covering the screen');
@@ -1175,9 +1220,13 @@ app.whenReady().then(async()=>{
   await snap('second');
   await click('#roomPreferences');
   await until(frame+".querySelector('#breedGrid .active')?.dataset.id==='british'");
+  await inside("($('[data-tab=diary]').click(),$('#memoryBook').open=true)");
+  await until(frame+".querySelector('#memoryBook[open]:not([aria-busy]) #petStory:not(:disabled)')?.placeholder");
+  await inside("($('#petStory').value='未保存的端端草稿',$('[data-tab=family]').click())");
   await inside("($('#breedGrid [data-id=orange]').click(),$('#btnSaveSettings').click())");
   await until("!document.querySelector('#settingsSheet')");
   assert.equal(JSON.parse(save).state.pet.name,'柚子');
+  assert.equal(JSON.parse(save).state.character||'','','a previous profile draft must not follow the new pet');
   assert.equal(await js("!!document.body.dataset.parcel"),false);
   assert.match(await nestImage(),/places\/orange\.webp/);
   await w.loadURL('about:blank');

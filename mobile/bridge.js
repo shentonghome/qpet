@@ -11,6 +11,34 @@
     // Drop listeners when the sheet closes so a destroyed document cannot
     // continue receiving ticks from the live companion.
     const off = [];
+    // The keyboard changes the WebView's height before or after insets
+    // arrive. Keep the focused control inside the notebook's scrollport
+    // without moving the outer pet camera or scrolling on every keystroke.
+    let fitFrame;
+    function revealField() {
+      cancelAnimationFrame(fitFrame);
+      fitFrame=requestAnimationFrame(()=>{
+        const field=document.activeElement;
+        if(!field?.matches('textarea,input:not([type=checkbox]):not([type=range]):not([type=radio])'))return;
+        const main=field.closest('.wrap > main');
+        if(!main||!main.clientHeight)return;
+        const r=field.getBoundingClientRect(),box=main.getBoundingClientRect();
+        if(r.top<box.top+5||r.bottom>box.bottom-5){
+          const pad=Math.max(0,(main.clientHeight-r.height)/2);
+          main.scrollTop+=r.top-box.top-pad;
+        }
+      });
+    }
+    window.addEventListener('resize',revealField);
+    document.addEventListener('focusin',revealField);
+    const insetChange=new MutationObserver(revealField);
+    insetChange.observe(document.documentElement,{attributes:true,attributeFilter:['data-ime']});
+    off.push(()=>{
+      insetChange.disconnect();
+      window.removeEventListener('resize',revealField);
+      document.removeEventListener('focusin',revealField);
+      cancelAnimationFrame(fitFrame);
+    });
     window.qpet = { ...api };
     for (const name of ['onConfig','onState','onProgress','onUpdate','onOpenUpdate','onReleaseNotice','onLlm','onPresence'])
       window.qpet[name] = cb => off.push(api[name](cb));
@@ -41,7 +69,10 @@
       if (Number.isFinite(pixels)) style.setProperty(key,Math.ceil(Math.max(pixels,0)/density)+'px');
       else style.removeProperty(key);
     });
-    if(doc!==document)return;
+    if(doc!==document){
+      doc.documentElement.toggleAttribute?.('data-ime',!!surface.keyboardVisible&&!surface.floating);
+      return;
+    }
     // The two tap groups can straddle a punch hole. Reserve three 44px
     // buttons with 5px gaps on each side. A wider or off-centre notch
     // falls back to the fully safe row, as do older hosts.
@@ -372,7 +403,8 @@
       surface.focused!==data.focused;
     const previous=surface;
     surface=data;
-    if(switched || sides.some((_,i)=>previous.controlsInsets?.[i]!==data.controlsInsets?.[i]) ||
+    if(switched || previous.keyboardVisible!==data.keyboardVisible ||
+      sides.some((_,i)=>previous.controlsInsets?.[i]!==data.controlsInsets?.[i]) ||
       String(previous.controlsRow)!==String(data.controlsRow))fitSurface();
     if(window.intro&&(!session.state||document.body.classList.contains('welcome')))
       window.dispatchEvent(new Event('qpet-audio-surface'));
