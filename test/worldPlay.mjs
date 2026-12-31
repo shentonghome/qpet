@@ -2,10 +2,26 @@ import assert from 'node:assert/strict';
 import H from '../shared/habitat.js';
 import {PerspectiveCamera,Vector3} from '../renderer/three.js';
 import {ThrowStation} from '../mobile/throwStation.js';
-import {workAt,sweep} from '../mobile/gardenBrush.js';
+import {workAt,sweep,startHarvest} from '../mobile/gardenBrush.js';
 globalThis.QPetHabitat=H;
 const {discoveries}=await import('../mobile/gardenFinds.js');
 const {pullAim,flight}=await import('../mobile/toss.js');
+// A lifted ripe marker can be nearer the preceding crop than its own soil.
+for(const pitch of [32,53,120]){
+  const lift=Math.min(34,pitch*.46);
+  const points=Array.from({length:6},(_,slot)=>{
+    const groundY=80+Math.floor(slot/3)*pitch;
+    return [slot,{cx:40+60*(slot%3),groundY,cy:groundY-lift,ready:true}];
+  });
+  for(const [i,b] of points){
+    assert.equal(startHarvest(points,b.cx,b.groundY),undefined);
+    const start=startHarvest(points,b.cx,b.cy-2);
+    assert.equal(start.slot,i);
+    assert.equal(b.cy-2+start.lift,b.groundY);
+    b.ready=false;
+    assert.equal(startHarvest(points,b.cx,b.cy),undefined);
+  }
+}
 let launches=0;
 for(const [width,height] of [[390,844],[844,390],[760,520]])for(const deck of [0,1]){
   const camera=new PerspectiveCamera(26,width/height,.1,500);

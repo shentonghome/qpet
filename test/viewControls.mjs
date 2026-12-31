@@ -114,4 +114,23 @@ drag(0,40);assert.ok(orbit.view.orbitYaw<last);assert.equal(anchors,2);
 canvas.pointerdown(event(0,130,1));canvas.pointerdown(event(0,180,2));
 document.pointermove(event(0,244,2));document.pointerup(event(0,244,2));document.pointerup(event(0,130,1));
 assert.ok(orbit.view.zoom<1);assert.equal(taps,1);assert.equal(anchors,2);
+// A harvest bubble can land under either finger on a wide shot. One
+// finger still belongs to the button. A second finger owns both touches.
+const pin=(x,id)=>({...event(0,x,id),target:{closest:selector=>selector==='[data-orbit-pin]'}});
+panMode=true;
+document.pointerdown(pin(180,2));
+assert(!orbit.active);
+document.pointerup(pin(180,2));
+assert.equal(orbit.points.size,0);
+const initialPans=pans;
+for(const markerFirst of [false,true]){
+  orbit.reset();
+  if(markerFirst)document.pointerdown(pin(180,2));
+  canvas.pointerdown(event(0,130,1));
+  if(!markerFirst)document.pointerdown(pin(180,2));
+  document.pointermove(event(0,244,2));document.pointermove(event(0,70,1));
+  document.pointerup(event(0,244,2));document.pointerup(event(0,70,1));
+  assert.equal(orbit.view.zoom,.62);
+  assert.equal(pans,initialPans);assert.equal(taps,1);assert.equal(orbit.points.size,0);
+}
 console.log('View controls:',cases,'centres, two floors, cutaways, no eye jumps, pan then orbit, tap, pinch, cancel and pat precedence passed.');

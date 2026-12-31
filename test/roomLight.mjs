@@ -146,11 +146,38 @@ full();
 delete globalThis.document;
 const horizon=room.room.base.getObjectByName('Woodland and stepping stones');
 assert(horizon);
+// The hill, hamlets, trees and boats share a single indexed draw, and
+// no prop may stick into the editable terraces or the reveal of the gate.
+function checkBackdrop(mesh,coast){
+  assert(mesh.isMesh&&mesh.geometry.index.array instanceof Uint16Array);
+  const g=mesh.geometry,{position,kind,crown}=g.attributes;
+  assert(g.index.array.every(i=>i<position.count));
+  const waters=new Set(),hulls=new Set();
+  let mountain=false;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i),y=position.getY(i),k=kind.getX(i);
+    assert(Number.isFinite(x+y+z));
+    if(Math.abs(x)<=33&&z>=-13&&z<=29)assert(k===0&&y<-1.41);
+    if(k===6)waters.add(Math.sign(x)+','+Math.sign(z));
+    if(k===5)hulls.add(crown.getX(i));
+    if(y>13&&k===0)mountain=true;
+  }
+  assert.equal(mountain,!coast);
+  if(coast){
+    assert.equal(waters.size,4,'water must cover all four corners');
+    assert(hulls.size>=10,'sails and liners keep a shared phase per hull');
+  }else{
+    assert.equal(waters.size,0);
+    const field=mesh.material.uniforms.grove.value.image.data;
+    assert(field.some((v,i)=>i%4===2&&v>132),'a winding trail connects the hamlets');
+  }
+}
+checkBackdrop(horizon,false);
 let freed=0;
 horizon.material.uniforms.grove.value.addEventListener('dispose',()=>freed++);
 room.setLayout(H.fresh('dog'));
 assert.equal(freed,1);
-assert(room.room.base.getObjectByName('Cliffside and beacons'));
+checkBackdrop(room.room.base.getObjectByName('Cliffside and beacons'),true);
 // A short pinch from either landing must already show a complete roof.
 // Check projection on both finished buildings, including portrait phones.
 const vertex=new T.Vector3(),projection=new T.Matrix4();

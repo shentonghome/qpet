@@ -152,7 +152,7 @@ async function check(win,errors){
     for(const f of layout.items.filter(f=>H.catalog[f.type].category!==5))
       assert.ok(keys.includes('object'+f.id),'map omits '+f.type+' '+f.id);
     assert.equal(keys.filter(k=>k.startsWith('window')).length,H.windows.length*(layout.plan?.stairs?2:1));
-    assert.equal(keys.filter(k=>k.startsWith('plot')).length,H.plots.length);
+    assert.deepEqual(keys.filter(k=>k.startsWith('plot')).sort(),H.gardenBeds.map(b=>'plot'+b.slots[0]).sort());
     assert.equal(keys.filter(k=>k==='pier').length,1);
     await click('#atlasItems [data-point="object'+item.id+'"]');
     await wait('document.querySelector("#room.map-place #atlasShade[hidden]")');
@@ -292,12 +292,12 @@ async function check(win,errors){
     assert.ok(await js('document.querySelector("#gardenBook").open'));
     await checkTitle();
     await shot('garden');
-    await click('[data-plot="0"]');
-    await click('[data-op="harvest"]');
+    await click('[data-plot="0"][data-op="harvest"]');
     await click('[data-op="plant"][data-id="carrot"]');
-    await click('[data-op="water"]');
+    await click('[data-plot="0"][data-op="plant"]');
+    await click('[data-plot="0"][data-op="water"]');
     await wait('!document.querySelector("#gardenBook").hasAttribute("aria-busy")');
-    await click('[data-garden-tab="kitchen"]');
+    await click('.gf [data-garden-tab="kitchen"]');
     await click('[data-recipe="pumpkinMeal"]');
     await click('[data-op="craft"]');
     await wait('!document.querySelector("#gardenBook").hasAttribute("aria-busy")');
@@ -329,9 +329,10 @@ async function check(win,errors){
     await click('#everyday');await click('#viewModes');
     await wait('document.querySelector("#autoFilm[aria-pressed=false]")');
     await click('#viewSheet header button');
-    await click('#places');
-    await wait('document.querySelector("#zoneTiles [data-zone]")&&document.querySelector("#roomCalendar")?.textContent.trim()');
-    await shot('rooms');await click('#placesClose');
+    assert.ok(await js("!document.querySelector('#placeSheet,#roomCalendar,#zoneTiles')"));
+    await click('#worldBag');
+    await wait('document.querySelector("#gardenBook[open][data-page=bag]")');
+    await shot('inventory');await click('#gardenClose');
     const basket=layout.items.find(f=>f.type==='basket'&&!f.deck&&f.z<3.6);
     assert.ok(basket&&!layout.items.some(f=>f.type==='wool'),'starter rooms keep loose yarn in the basket');
     const toyArgs={serial:world.serial,start:true,mode:'yarn',id:basket.id};
@@ -412,8 +413,7 @@ async function check(win,errors){
     await click('[data-cat="6"]');await click('[data-walls="5"]');
     await click('#studioCancel');
     assert.equal((await snap()).data.habitat.walls,2);
-    await click('#places');
-    await click('[data-zone="0"]');
+    await click('#findPet');
     await frame();
     assert.ok(await js("qpet.adoptSlot({slot:1,breed:'golden',name:'松饼',confirmed:true})"));
     await wait('document.querySelector("#roomProfile b").innerText==="松饼"');

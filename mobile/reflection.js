@@ -207,14 +207,18 @@ export class FloorMirror{
       return this.frustum.intersectsBox(this.bounds);
     };
     return overlaps(8.42,-7.62,3.65)||!plane&&(
-      this.u.fall.value.z>.005&&overlaps(8.55,3.55,21.53)||
+      this.u.fall.value.z>.005&&globalThis.QPetHabitat.terraces.some(([l,r,back])=>{
+        this.bounds.min.set(l,-.1,back);
+        this.bounds.max.set(r,.1,globalThis.QPetHabitat.bounds.f);
+        return this.frustum.intersectsBox(this.bounds);
+      })||
       !!view.riverBanks&&overlaps(10.3,21.35,25.91));
   }
   capture(renderer,view,casters,generation){
     const u=this.u,level=u.quality.value,source=view.camera,info=u.echoInfo.value;
     const {x,y,z}=view.eye;
     const inside=Math.abs(x)<8.4&&z>-7.6&&z<3.6;
-    const upper=view.wasSolid?inside:view.deck===1&&view.aim.z<3.6;
+    const upper=view.wasSolid?inside:view.deck===1&&!globalThis.QPetHabitat.outside(view.aim);
     const plane=upper&&view.room.loft&&y>3.04?3:0;
     const range=view.wasSolid?Math.max(y,0):view.range;
     const economical=view.conserve;

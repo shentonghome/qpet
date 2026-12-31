@@ -258,8 +258,8 @@ async function check(w, app, phase, getMenu, press) {
     }
     assert.ok(await js("document.getElementById('firstSteps').querySelector('b').textContent.includes("+JSON.stringify(b.state.pet.name.slice(0,9))+")"));
     await snap(w, 'guide');
-    for (let i=0; i<4; i++) {
-      assert.equal(await js("document.querySelector('#firstSteps [data-connect]').hidden"),i!==3);
+    for (let i=0; i<1; i++) {
+      assert.ok(await js("document.querySelector('#firstSteps [data-connect]').hidden"));
       const title = await js(`(() => {
         const panel = document.querySelector('#firstSteps');
         const r = panel.getBoundingClientRect();
@@ -272,6 +272,7 @@ async function check(w, app, phase, getMenu, press) {
     }
     assert.ok((await api('bootstrap()')).config.hintGestureSeen);
     assert.ok(await js("document.getElementById('firstSteps').hidden"));
+    assert.ok(await js("!document.getElementById('firstCare').hidden&&document.getElementById('firstCare').dataset.goal==='pat'"));
     return;
   }
   assert.ok(b.config.hintGestureSeen);

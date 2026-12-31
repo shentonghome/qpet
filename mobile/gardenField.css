@@ -1,0 +1,224 @@
+/* Pick and plant directly on the scene. The desktop title bar stays live. */
+#room #ripePlants{position:absolute;inset:0;pointer-events:none;z-index:3}
+#room:not(.little-world) #ripePlants,body:is(.floating,.docked,.arranging) #ripePlants{display:none!important}
+#room #ripePlants .ripe-pin{
+  position:absolute;top:0;left:0;display:grid;place-items:center;width:42px;height:42px;
+  padding:3px;border:2px solid #fff8da;border-radius:50%;background:#fff9e9;touch-action:none;
+  pointer-events:auto;box-shadow:0 0 0 1.4px #b87836,0 4px 7px #48271860;transition:none;
+}
+#room .ripe-pin svg{width:31px;height:31px}
+#room .ripe-pin:after{
+  content:"";position:absolute;left:calc(50% - 6px);bottom:-13px;border:6px solid transparent;border-top-color:#fff8da;
+}
+#room .ripe-pin span{
+  position:absolute;bottom:-4px;right:-6px;padding:1px 5px;font:800 12px system-ui;
+  color:#fff;border:1px solid #fff6d2;background:#bb4b2f;border-radius:14px;
+}
+#room #gardenBook.gb-open-field[open]{
+  --gt:max(9px,var(--tap-top,var(--safe-top,0px)));--gb:max(12px,var(--safe-bottom,0px));
+  --gl:max(10px,var(--safe-left,0px));--gr:max(10px,var(--safe-right,0px));
+  display:block;inset:var(--titlebar,0px) 0 0;width:100%;height:calc(100% - var(--titlebar,0px));
+  max-width:none;max-height:none;background:none;padding:0;margin:0;border:0;border-radius:0;
+  box-shadow:none;overflow:hidden;animation:none;touch-action:none;outline:none;transform:none;
+}
+#room #gardenBook.gb-open-field::backdrop{background:none;backdrop-filter:none}
+#room #gardenBook.gb-open-field>:not(.gf,#worldTitlebar),#gardenBook:not(.gb-open-field) .gf,
+#room #gardenBook .gf [hidden]{display:none!important}
+body.tending-field #room>:not(#gardenBook,#worldTitlebar),body.tending-field :is(#toast,#invitation,.poop-btn){visibility:hidden!important}
+#gardenBook .gf{
+  position:absolute;inset:0;isolation:isolate;overflow:hidden;touch-action:none;user-select:none;
+  font-weight:750;--paper-light:linear-gradient(160deg,#fffdf0,#fff3d3 65%,#f7d8a1);
+  --deep:#255c4d;--wheat:#875427;--float:0 2px 0 #a56134,0 4px 8px #3423063b,inset 0 0 0 2px #fffbea;
+}
+#room #gardenBook .gf button{
+  box-sizing:border-box;position:relative;display:flex;align-items:center;justify-content:center;gap:4px;
+  width:auto;min-width:42px;height:44px;min-height:0;line-height:1.18;letter-spacing:0;
+  border-radius:25px;padding:5px;color:#674532;background:var(--paper-light);
+  border:1.5px solid #9c6b3d;box-shadow:var(--float);font:inherit;font-size:13px;
+  margin:0;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .13s ease;
+}
+#room #gardenBook .gf button:active{transform:scale(.94)}
+#gardenBook .gf-art,#gardenBook .gf-art svg{display:block;width:30px;height:30px;flex:none;pointer-events:none}
+#gardenBook .gf-art svg{width:100%;height:100%}
+#gardenBook .gf-top{
+  position:absolute;top:var(--gt);left:var(--gl);right:var(--gr);display:flex;gap:7px;align-items:center;
+}
+#room #gardenBook .gf :is(.gf-zone,.gf-story){
+  padding-inline:6px 11px;color:#fff8dc;border-color:#f4dfae;background:linear-gradient(#468676,#215950);
+  box-shadow:inset 0 0 0 1.7px #b9ddd3,0 3px 0 #184a36,0 5px 11px #142f2854;
+}
+#room #gardenBook .gf .gf-back .gf-art{width:22px;height:22px}
+#room #gardenBook .gf .gf-zone{flex:none}
+#gardenBook .gf-zone::after,#gardenBook .gf-more:not(.gf-bloom)::after{
+  display:inline-block;content:"";border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);
+  width:6px;height:6px;margin:-3px 2px 0 3px;
+}
+#room #gardenBook .gf .gf-story{margin-left:auto;min-width:0}
+#gardenBook .gf-text{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:30vw}
+#gardenBook .gf .gf-zone .gf-text{max-width:20vw}
+#gardenBook .gf-dot::after{
+  content:"";position:absolute;right:0;top:0;width:9px;height:9px;background:#e75836;border-radius:50%;border:2px solid #fffbdc
+}
+#gardenBook .gf-menu{
+  position:absolute;top:calc(var(--gt) + 54px);left:var(--gl);padding:6px;display:grid;gap:4px;
+  background:#fff5d9;border:2px solid #fffbed;border-radius:20px;box-shadow:var(--float);z-index:4;
+  max-height:calc(100% - var(--gt) - var(--gb) - 64px);overflow:auto;touch-action:pan-y;
+}
+#room #gardenBook .gf .gf-option{justify-content:flex-start;padding:4px 12px;box-shadow:none;border:none;background:none;gap:9px}
+#room #gardenBook .gf .gf-option[aria-pressed=true]{background:#d3e6c4;color:#204b35}
+#gardenBook .gf-n{padding:3px 6px;background:#f19048;color:white;border-radius:50%}
+#gardenBook .gf-tray{
+  position:absolute;bottom:var(--gb);left:50%;transform:translateX(-50%);display:flex;align-items:center;
+  max-width:calc(100% - var(--gl) - var(--gr));gap:6px;justify-content:center;
+}
+#room #gardenBook .gf .gf-seed{
+  flex-direction:column;gap:0;min-width:50px;height:86px;width:clamp(63px,20vw,86px);padding:6px 4px 3px;
+  border:1.5px solid #9e6939;border-radius:9px 9px 15px 15px;
+  background:repeating-linear-gradient(90deg,#edc187 0 2px,#ffdfac 2px 4px) top/100% 6px no-repeat,var(--paper-light)
+}
+#gardenBook .gf-seed .gf-art{width:43px;height:43px}
+#gardenBook .gf-seed .gf-text{
+  max-width:100%;font-size:11px;white-space:normal;text-overflow:clip;overflow-wrap:anywhere;
+  text-align:center;line-height:1.13;
+}
+#room #gardenBook .gf .gf-seed{padding-inline:2px}
+#room #gardenBook .gf .gf-seed:has(.gf-text.long) .gf-art{width:33px;height:33px}
+#gardenBook .gf-seed small{font:700 10.5px/14px system-ui;color:#98633e}
+#room #gardenBook .gf .gf-seed[aria-pressed=true]{
+  transform:translateY(-6px) rotate(-2deg);border-color:#b66621;
+  box-shadow:inset 0 0 0 2px #ec9330,0 0 0 2px #fff9cb,0 4px 0 2px #ad6438,0 7px 12px #58330240;
+}
+#gardenBook .gf-seed[data-locked=true] .gf-art{filter:saturate(.15);opacity:.65}
+#room #gardenBook .gf .gf-more{min-width:41px;width:42px}
+#gardenBook .gf-more:not(.gf-bloom)::after{transform:rotate(-45deg);margin:0 3px 0 0;width:10px;height:10px}
+#gardenBook .gf-notice{
+  position:absolute;bottom:calc(var(--gb) + 105px);left:50%;transform:translateX(-50%);
+  width:max-content;max-width:85%;display:flex;align-items:center;gap:6px;background:#17382edb;color:#fffbde;
+  padding:5px 13px;border-radius:19px;font-size:13px;line-height:1.3;text-align:center;
+  pointer-events:none;box-shadow:0 2px 8px #11291f3b;border:1px solid #f5e0a1;
+}
+#gardenBook .gf-notice .gf-art{width:22px;height:22px}
+#gardenBook .gf-stage{position:absolute;inset:0;pointer-events:none}
+#room #gardenBook .gf .gf-cell{
+  position:absolute;left:-19px;top:-19px;width:38px;min-width:0;height:38px;padding:0;pointer-events:none;
+  border:0;box-shadow:none;background:none;transition:none;
+}
+#gardenBook .gf-cell .gf-art{
+  position:relative;width:clamp(23px,6vmin,34px);height:clamp(23px,6vmin,34px);background:#fffae9;border-radius:50%;
+  border:2px solid #fffae6;box-shadow:0 0 0 1.3px #b6753d,0 3px 4px #583a1c5c;animation:gf-float 2.3s infinite ease-in-out;
+}
+#gardenBook .gf-cell:nth-child(3n+2) .gf-art{animation-delay:-.9s}
+#gardenBook .gf-cell .gf-art:after{
+  content:"";position:absolute;bottom:-5px;left:calc(50% - 4px);border:5px solid transparent;border-top-color:#fffae6;transform:translateY(5px)
+}
+@keyframes gf-float{50%{transform:translateY(-3px)}}
+#gardenBook .gf-fx,#gardenBook .gf-tool{position:absolute;left:-19px;top:-35px;pointer-events:none;z-index:3;filter:drop-shadow(0 2px 1px #5530165e)}
+#gardenBook .gf-fx{margin:-21px 0 0 -15px;display:flex;align-items:center;color:#fffce8;text-shadow:1px 2px 0 #703421}
+#gardenBook .gf-tool .gf-art{width:46px;height:46px}
+#gardenBook .gb-owned{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px;margin-bottom:12px}
+@media(max-width:460px){
+  #room #gardenBook .gf .gf-story{width:44px;padding:4px}
+  #room #gardenBook .gf .gf-story .gf-text{display:none}
+  #gardenBook .gf-top{gap:4px}
+}
+@media(min-aspect-ratio:118/100){
+  #gardenBook .gf-tray{flex-direction:column;left:var(--gl);bottom:50%;transform:translateY(50%);gap:5px;max-height:calc(100% - 22px)}
+  #room #gardenBook .gf .gf-seed{width:80px;height:clamp(55px,21vh,89px)}
+  #gardenBook .gf-seed .gf-art{width:clamp(25px,11vh,43px);height:clamp(25px,11vh,43px)}
+  #room #gardenBook .gf .gf-seed[aria-pressed=true]{transform:translateX(6px) rotate(-2deg)}
+  #gardenBook .gf-top{left:calc(var(--gl) + 96px)}
+  #gardenBook .gf-menu{left:calc(var(--gl) + 96px)}
+  #gardenBook .gf-notice{bottom:var(--gb)}
+  #gardenBook .gf-more:not(.gf-bloom)::after{transform:rotate(45deg)}
+}
+@media(max-height:380px) and (orientation:landscape){
+  #gardenBook .gf-seed small{display:none}
+  #room #gardenBook .gf .gf-seed{height:clamp(47px,20vh,70px)}
+}
+@media(prefers-reduced-motion:reduce){#gardenBook .gf-cell .gf-art{animation:none}}
+
+#room #gardenBook .gb-garden-links.gb-hub{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#room #gardenBook .gb-garden-links.gb-hub button.gb-action{min-width:0;display:flex;flex-direction:column;gap:3px;padding:6px 2px;line-height:1.18;border-radius:15px;font-size:11px}
+html[data-camera-gap] #room #gardenBook .gf .gf-story{width:42px;padding:4px;flex:none}
+html[data-camera-gap] #room #gardenBook .gf .gf-story .gf-text{display:none}
+html[data-camera-gap] #room #gardenBook .gf .gf-top{gap:4px}
+html[data-camera-gap] #room #gardenBook .gf .gf-zone{max-width:91px}
+
+#room #gardenBook .gf .gf-next{
+  position:absolute;max-width:calc(100% - var(--gl) - var(--gr));bottom:calc(var(--gb) + 104px);
+  left:50%;transform:translateX(-50%);font-size:12px;padding:4px 12px 4px 7px;background:#225747;
+  border:2px solid #ffe9b5;box-shadow:0 3px #113f31;color:#fffce3
+}
+#gardenBook .gf-next .gf-art:nth-child(3){border-left:1px solid #f4d38a;padding-left:6px;margin-left:5px}
+#gardenBook .gf-next .gf-text{max-width:none;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+#room #gardenBook .gf .gf-next{height:auto;width:max-content;min-height:44px}
+@media(min-aspect-ratio:118/100){
+  #room #gardenBook .gf .gf-next{left:auto;transform:none;right:var(--gr);bottom:var(--gb)}
+}
+#gardenBook .gf-soil{position:absolute;top:calc(var(--gt) + 53px);right:var(--gr);font:700 12px/1.35 system-ui;border-radius:16px;padding:4px 10px;color:#fff6d5;background:#75432fe8;pointer-events:none}
+#gardenBook .gf-actions{
+  display:flex;gap:6px;position:absolute;bottom:calc(var(--gb) + 103px);right:var(--gr);
+}
+#room #gardenBook .gf .gf-action[aria-pressed=true],
+#room #gardenBook .gf .fe-btn[aria-pressed=true]{
+  color:#fff3c8;background:#327665;border-color:#ffda85;box-shadow:0 2px 0 #113e37,inset 0 0 0 2px #519a88;
+}
+#room #gardenBook .gf .gf-action[aria-pressed=true]::after{
+  content:"";position:absolute;bottom:-3px;width:8px;height:8px;background:#f5c740;border:2px solid #fff8d0;border-radius:50%;
+}
+#gardenBook .gf .gf-dig svg{width:24px;height:24px;margin:3px}
+#room #gardenBook .gf .gf-option{touch-action:pan-y}
+#gardenBook .gf-menu{max-width:calc(100% - var(--gl) - var(--gr) - 12px)}
+#gardenBook .gf.editing-field>:not(.fe,.gf-notice){display:none!important}
+#gardenBook .fe,#gardenBook .fe-map{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#gardenBook .fe-map{pointer-events:none}
+#gardenBook .fe-top,#gardenBook .fe-tools,#gardenBook .fe-groups{
+  position:absolute;display:flex;align-items:center;gap:7px;
+}
+#gardenBook .fe-top{top:var(--gt);left:var(--gl);right:var(--gr)}
+#room #gardenBook .gf .fe-btn[data-field-tool=save]{margin-left:auto;background:#38715c;color:#ffedbf;border-color:#f4cf84}
+#room #gardenBook .gf .fe-btn:disabled{opacity:.55}
+#gardenBook .fe-tools{bottom:var(--gb);left:50%;transform:translateX(-50%)}
+#gardenBook .fe-groups{bottom:calc(var(--gb) + 54px);left:50%;transform:translateX(-50%)}
+#room #gardenBook .fe-groups svg,#room #gardenBook .fe-roots .fe-btn svg{height:30px;width:30px;flex:none}
+#gardenBook .fe-hint{
+  position:absolute;top:calc(var(--gt) + 53px);left:50%;transform:translateX(-50%);
+  background:#193b30db;color:#fff5da;padding:6px 14px;font-size:13px;
+  width:max-content;max-width:80%;border-radius:18px;pointer-events:none;
+}
+#gardenBook .fe-roots{
+  position:absolute;inset:calc(var(--gt) + 52px) var(--gr) auto var(--gl);margin-inline:auto;z-index:3;
+  max-width:370px;max-height:calc(100% - var(--gt) - var(--gb) - 124px);
+  overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:5px;
+  background:#fdf4d9;touch-action:pan-y;padding:8px;border-radius:15px;
+}
+#room #gardenBook .gf .fe-roots .fe-btn{height:auto;box-shadow:none;touch-action:pan-y;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+#gardenBook .gf-notice{z-index:2}
+@media(max-aspect-ratio:118/100){
+  #room #gardenBook .gf .gf-next,#gardenBook .gf-notice{bottom:calc(var(--gb) + 154px)}
+  #gardenBook .gf.editing-field .gf-notice{bottom:calc(var(--gb) + 110px)}
+}
+@media(max-width:365px){
+  #room #gardenBook .gf .gf-top button{min-width:39px;padding-inline:4px}
+  #room #gardenBook .gf .gf-top .gf-zone{min-width:0;flex:0 1 auto}
+  #gardenBook .gf-zone .gf-art{display:none}
+  #gardenBook .gf-top .gf-zone .gf-text{max-width:40px}
+  #gardenBook .gf-zone::after{margin-left:0}
+}
+@media(max-width:460px){
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) #gardenBook .gf-zone .gf-art{display:block}
+  html:not(:lang(zh)):not(:lang(ja)):not(:lang(ko)) #gardenBook .gf-zone .gf-text{display:none}
+  #room #gardenBook .gf .gf-option .gf-text{max-width:50vw;white-space:normal;text-overflow:clip}
+}
+@media(min-aspect-ratio:118/100){
+  #gardenBook .gf-actions{flex-direction:column;bottom:50%;transform:translateY(50%)}
+  #gardenBook .fe-groups{flex-direction:column;bottom:50%;transform:translateY(50%);left:var(--gl)}
+  #gardenBook .gf-soil{top:auto;bottom:var(--gb);left:calc(var(--gl) + 95px);right:auto}
+  #gardenBook .gf.editing-field .gf-notice{bottom:calc(var(--gb) + 54px)}
+  #room #gardenBook .gf .gf-next{max-width:calc(100% - var(--gl) - var(--gr) - 110px)}
+  #gardenBook .gf:has(.gf-next:not([hidden])) .gf-soil,
+  #gardenBook .gf:has(.gf-notice:not([hidden])) .gf-soil{display:none}
+}
+@media(max-height:390px) and (orientation:landscape){
+  #room #gardenBook .gf .gf-seed:has(.gf-text.long) .gf-art{width:24px;height:24px}
+}

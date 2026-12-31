@@ -120,30 +120,14 @@
   position:absolute;bottom:calc(var(--bottom) + 86px);z-index:6;left:50%;transform:translateX(-50%);
   pointer-events:none;padding:6px 13px;border-radius:16px;font-size:12px;background:#472d2ccc;color:#fff3d8;
 }
-#placeSheet,#studio{position:absolute;inset:0;z-index:26}
-#placeSheet{background:#39212440;display:grid;align-items:end}
-.place-page,.drawer{
+#studio{position:absolute;inset:0;z-index:26}
+.drawer{
   background:var(--paper);border:2px solid #fffcdf;box-shadow:0 0 0 2px #b877529c,0 -7px 28px #51251327;
   border-radius:32px 32px 0 0;border-bottom:0;padding:12px 16px var(--bottom);
   width:min(100%,560px);margin-inline:auto;max-height:89vh;overflow:auto;
   animation:linen-up .25s ease-out both;
 }
 @keyframes linen-up{from{transform:translateY(28px);opacity:.25}to{transform:translateY(0);opacity:1}}
-.place-page header{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px}
-.place-page header strong{font-size:18px}
-#roomCalendar:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:12px;color:#604438;margin:3px 0 11px}
-#roomCalendar time{font-variant-numeric:tabular-nums}
-#roomCalendar span:first-child{font-weight:700;color:#974933}
-#roomCalendar span:last-child{color:#356873}
-.place-page h3{font-size:15px;margin:17px 0 8px}
-#zoneTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
-.touch.index #room #zoneTiles button{
-  flex-direction:column;min-height:94px;gap:2px;color:#734637;
-  background:#ebc79d47;box-shadow:inset 0 2px 3px #6c432a25,0 1px #fff9eb;border-radius:17px;
-}
-.touch.index #room #zoneTiles button[aria-pressed=true]{background:#ffe2a6;box-shadow:inset 0 0 0 2px #d49657,0 1px #fff9eb}
-#zoneTiles button svg{position:absolute;top:4px;right:4px;width:19px;height:19px}
-#zoneTiles button span{font-size:13px}
 .touch.index #room #visitList #viewArea{gap:9px;background:#ffedca}
 #visitList :is(#viewArea,#goArea) span{white-space:normal;max-width:105px;line-height:1.1}
 .touch.index #room #waypoint{max-width:min(65%,420px);text-align:center;line-height:1.38}
@@ -158,7 +142,8 @@
   display:inline-block;width:69px;height:61px;flex:none;pointer-events:none;
   background-image:url('./tiles.webp');background-repeat:no-repeat;background-size:800% 400%;
 }
-#room .tile.craft-tile{background-image:url('./studioTiles.webp');background-size:400% 300%}
+#room .tile.studioTiles{background-image:url('./studioTiles.webp');background-size:400% 300%}
+#room .tile.householdTiles{background-image:url('./householdTiles.webp');background-size:400% 400%}
 #catalog .tile+span+svg{
   position:absolute;left:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd569;
 }
@@ -167,11 +152,6 @@
 #studio>*{pointer-events:auto}
 #studio #studioRedo svg{transform:scaleX(-1)}
 #studio :is(#studioRedo,#studioUndo):disabled{opacity:.47}
-#room .place-page #viewRoof{
-  color:#763e26;font-size:12px;margin-left:auto;margin-right:12px;gap:4px;
-  background:#ffdf9f;max-width:45%;border-radius:18px;padding-inline:10px;
-}
-#room .place-page #viewRoof svg{width:21px;flex:none}
 .visit-mode{display:flex;padding:4px;background:#be916429;border-radius:18px;margin-block:14px 7px;gap:5px}
 .touch.index #room .visit-mode button{flex:1;min-height:34px;font-size:13px;line-height:1.16;border-radius:15px}
 .touch.index #room .visit-mode button[aria-pressed=true]{background:#fff9e9;color:#8b3e24;box-shadow:0 2px 3px #84382c44}
@@ -191,6 +171,17 @@
 #studio #catalog em{height:13px;width:13px;border:2px solid #fff4d2;position:absolute;left:6px;top:6px;border-radius:50%;background:var(--sample)}
 #studio [data-cat].filled::after{content:"";width:6px;height:6px;border-radius:50%;background:#e78b42;margin-left:3px}
 .touch.index #room #angleTools{display:flex;gap:6px;align-items:center;min-height:36px;max-width:368px;margin:4px auto 3px}
+.touch.index #room #wallTools:not([hidden]){
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;padding-block:3px;
+  color:#71412f;font-size:13px;font-variant-numeric:tabular-nums
+}
+.touch.index #room #wallTools button{
+  display:grid;place-items:center;background:var(--enamel);box-shadow:var(--sticker);width:37px;height:37px;
+  border-radius:50%;padding:6px;color:#7a4836;touch-action:manipulation;
+}
+#wallTools svg{width:21px;height:21px}
+#wallTools button:disabled{opacity:.4}
+#wallTools #wallHeight{font-weight:600;color:#366764}
 .touch.index #room #angleTools button{
   flex:none;height:33px;min-width:33px;border-radius:17px;padding:3px 7px;color:#81513c;
   background:#f4d6a4;font-size:19px;touch-action:manipulation;
@@ -221,6 +212,7 @@
   .touch.index #room #studio #furnitureTools button:not(.paintStrip button){min-width:34px;height:34px}
 }
 @media(min-aspect-ratio:5/4){
+  #wallTools b{display:none}
   #studio #spotHint{left:34%;max-width:59%}
   .touch.index #room #studio #angleTools{gap:3px;flex-wrap:wrap;justify-content:center}
   .touch.index #room #studio #angleTools input{min-width:55px}
@@ -228,7 +220,7 @@
 #draftPad{position:absolute;inset:0;touch-action:none}
 .craftbar,.zone-select,#furnitureTools,.paintStrip{display:flex;align-items:center;gap:6px}
 .craftbar{position:absolute;top:var(--brow);left:var(--edge);right:var(--edge);margin:auto;max-width:600px;justify-content:space-between}
-.touch.index #room :is(.craftbar,.place-page header,#furnitureTools) button:not(.paintStrip button){
+.touch.index #room :is(.craftbar,#furnitureTools) button:not(.paintStrip button){
   padding:4px;min-width:39px;height:39px;gap:3px;border-radius:20px;
   background:var(--enamel);box-shadow:var(--sticker);
 }
@@ -268,7 +260,7 @@
 .touch.index.arranging #room :is(.room-games,.room-rail,.room-top,.room-actions),
 .touch.index.arranging :is(.bubble,.poop-btn,#emote,.zzz,#invitation),
 .touch.index #room:not(.little-world) :is(#furnish,#places,#overview,#watchWorld),
-.touch.index:is(.docked,.floating,.playing-yarn,[data-parcel]) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint,#placeSheet,#studio),
+.touch.index:is(.docked,.floating,.playing-yarn,[data-parcel]) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint,#studio),
 .touch.index:has(#settingsSheet.lab) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint),
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(.room-actions,.room-games,.room-rail),
 .touch.index:has(#firstSteps:not([hidden])) #room :is(.room-rail,.room-games){display:none!important}
@@ -338,9 +330,20 @@
 
 /* Handheld devices keep a reserved area for the pet. Room tools live by
    the scene selector, while care and the status portrait stay by the thumb. */
+.touch.index #room.handheld{
+  /* Opposite screen edges are independent: a left camera cutout must
+     never move the care strip on the right. No % of a long phone edge. */
+  --rail-right:max(9px,var(--safe-right));
+  --bottom:max(10px,var(--safe-bottom));
+}
+.touch.index #room.handheld .room-top{
+  left:max(10px,var(--tap-left,var(--safe-left)));
+  right:max(10px,var(--tap-right,var(--safe-right)));
+  top:max(10px,var(--tap-top,var(--safe-top)));max-width:none;
+}
 .touch.index #room.handheld .room-top,
 .touch.index #room.handheld .room-rail{
-  gap:clamp(5px,1.8vw,11px);pointer-events:none;
+  gap:clamp(5px,1.4vw,9px);pointer-events:none;
 }
 .touch.index #room.handheld :is(.room-top,.room-rail) button{
   pointer-events:auto;min-height:44px;min-width:44px;gap:4px;padding:0 9px;font-size:12px;
@@ -350,6 +353,39 @@
 .touch.index #room.handheld .room-top #seedBox{min-width:44px;width:auto;padding:0 8px}
 .touch.index #room.handheld .room-top #seedBox span{display:block}
 .touch.index #room.handheld .room-top #roomHeart{min-width:44px;flex-shrink:0}
+.touch.index #room.handheld .room-top #seedBox.harvest{background:linear-gradient(#fffce2,#ffdc83);color:#774523}
+.touch.index #room.handheld .room-top #places{max-width:min(18vw,105px)}
+/* Six independent targets, split by the camera. Keep familiar glyphs,
+   accessible labels and a real centre gap even during language changes. */
+html[data-camera-gap] .touch.index #room.handheld .room-top{gap:5px}
+html[data-camera-gap] .touch.index #room.handheld .room-top :is(#seedBox,#places,#roomHeart){
+  flex:0 0 44px;min-width:44px;padding:0;
+}
+html[data-camera-gap] .touch.index #room.handheld .room-top :is(#seedBox,#places,#roomHeart) span,
+html[data-camera-gap] .touch.index #room.handheld .room-top #places i{display:none}
+html[data-camera-gap] .touch.index #room.handheld .room-top #places svg{display:block;width:25px;height:25px}
+@media(max-width:454px){
+  .touch.index #room.handheld.little-world .room-top #seedBox{padding:0;width:44px;flex-shrink:0}
+  .touch.index #room.handheld.little-world .room-top #seedBox span{display:none}
+}
+@media(max-width:393px){
+  .touch.index #room.handheld.little-world .room-top #roomHeart{padding:0;min-width:44px}
+  .touch.index #room.handheld.little-world .room-top #roomHeart span{display:none}
+}
+@media(max-width:352px){
+  .touch.index #room.handheld .room-top #places{flex:0 0 44px;padding:0}
+  .touch.index #room.handheld .room-top #places :is(i,span){display:none}
+  .touch.index #room.handheld .room-top #places svg{display:block;width:25px;height:25px}
+}
+@media(max-width:454px){
+  /* Keep the two less obvious Chinese labels inside their hit targets. */
+  .touch.index:lang(zh) #room.handheld.little-world .room-top :is(#seedBox,#places){
+    flex:0 0 44px;flex-direction:column;gap:0;padding:0 0 2px;
+  }
+  .touch.index:lang(zh) #room.handheld.little-world .room-top :is(#seedBox,#places) svg{display:block;width:23px;height:23px}
+  .touch.index:lang(zh) #room.handheld.little-world .room-top :is(#seedBox,#places) span{display:block;font-size:10.5px;line-height:12px}
+  .touch.index:lang(zh) #room.handheld.little-world .room-top #places i{display:none}
+}
 .touch.index #room.handheld .room-top #roomHeart span,
 .touch.index #room.handheld .room-rail #furnish span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .touch.index #room.handheld:not(.observing) .room-rail{
@@ -362,7 +398,8 @@
 .touch.index #room.handheld .room-rail #places i{flex-shrink:0}
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden),#firstSteps:not([hidden])) #room.handheld :is(#worldMode,#seedBox){display:none}
 .touch.index #room.handheld .room-actions{
-  width:min(calc(100% - var(--edge) * 2),432px);left:50%;right:auto;transform:translateX(-50%);
+  width:min(calc(100% - max(9px,var(--safe-left)) - var(--rail-right)),432px);
+  left:calc((100% + max(9px,var(--safe-left)) - var(--rail-right)) / 2);right:auto;transform:translateX(-50%);
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) clamp(62px,18vw,76px) repeat(2,minmax(0,1fr));
   padding:5px 6px 6px;gap:clamp(3px,1.2vw,8px);
   border-radius:39px;bottom:var(--bottom);overflow:visible;
@@ -474,11 +511,11 @@
   .touch.index:not(.pc-world) #hud .bar{height:8px}
 }
 @media(orientation:landscape) and (max-height:520px){
-  .touch.index #room.handheld .room-top{right:calc(var(--edge) + 81px);left:var(--edge);max-width:none}
+  .touch.index #room.handheld .room-top{right:calc(var(--rail-right) + 76px)}
   .touch.index #room.handheld:not(.observing) .room-rail{left:var(--edge);max-width:calc(50vw - 36px)}
   .touch.index #room.handheld .room-actions{
     --cell:clamp(44px,calc((100vh - 66px - var(--safe-top) - var(--safe-bottom)) / 5),61px);
-    right:var(--edge);top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2);left:auto;bottom:auto;transform:translateY(-50%);
+    right:var(--rail-right);top:calc((100% + var(--safe-top) - var(--safe-bottom)) / 2);left:auto;bottom:auto;transform:translateY(-50%);
     width:68px;padding:5px;gap:4px;grid-template-columns:1fr;grid-auto-rows:var(--cell);
   }
   .touch.index #room.handheld .room-actions :is(button,#roomMenu,#roomFeed,#roomChat){
@@ -491,7 +528,7 @@
   .touch.index #room.handheld #roomProfile::after{top:calc(50% - 8px);right:auto;left:-4px;transform:rotate(-90deg)}
   .touch.index #room.handheld #roomProfile[aria-expanded=true]::after{transform:rotate(90deg)}
   .touch.index:not(.pc-world):not(.floating) #hud{
-    right:calc(var(--edge) + 84px);top:50%;bottom:auto;left:auto;transform:translateY(-50%);
+    right:calc(max(9px,var(--safe-right)) + 78px);top:50%;bottom:auto;left:auto;transform:translateY(-50%);
     width:clamp(240px,30%,325px);max-height:calc(100% - var(--brow) - var(--bottom));
   }
   .touch.index:not(.pc-world) #hud .row .lb{width:5.95em}

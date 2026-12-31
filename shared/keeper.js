@@ -71,10 +71,10 @@
       const text=item==='letter'&&languages.includes(r.lang)&&letterText(r.text);
       return {breed,event,item,season,voice,at,...text?{text,lang:r.lang}:{}};
     }
-    for(const r of list(raw?.gifts).slice(-1000)){
+    for(const r of list(raw?.gifts)){
       const clean=entry(r);
       if(clean&&validDay(r.day)&&r.day>(book.gifts.at(-1)?.day||0))
-        book.gifts.push({...clean,day:r.day,kept:r.kept===true});
+        book.gifts.push({...clean,day:r.day,kept:r.kept===true,read:r.read!==false,claimed:r.claimed!==false});
     }
     for(const r of list(raw?.pending).slice(0,total)){
       const clean=entry(r);
@@ -128,23 +128,32 @@
     const p=ready(h,s,now,enabled);
     if(!p||now-p.at<18000||now-s.lastOwnerAt<5500)return null;
     const before=h.album,day=dayKey(now);
-    const gift={...p,day,kept:false};
-    // Keep a separate inbox per pet. An unpinned note never evicts a
-    // treasured one, even if the album is full.
-    const older=before.gifts.filter(g=>g.breed===p.breed&&!g.kept).slice(-2);
-    const gifts=before.gifts.filter(g=>g.breed!==p.breed||g.kept||older.includes(g));
-    if(gifts.length>=1000)return null;
+    const gift={...p,day,kept:false,read:false,claimed:p.item==='letter'};
+    const gifts=before.gifts;
     h.album={...before,gifts:[...gifts,gift],pending:before.pending.filter(q=>q!==p)};
     if(save()===false){h.album=before;return null;}
     return gift.item;
   }
   function keep(h,edit,save){
     const gift=h?.album?.gifts.find(g=>g.breed===edit?.breed&&g.day===edit?.day);
-    if(!gift||typeof edit.kept!=='boolean')return false;
-    const was=gift.kept;
-    gift.kept=edit.kept;
-    if(save()===false){gift.kept=was;return false;}
-    return true;
+    if(!gift)return false;
+    const was={...gift};
+    if(edit.op==='read')gift.read=true;
+    else if(edit.op==='claim'&&gift.claimed===false)gift.claimed=true;
+    else if((!edit.op||edit.op==='keep')&&typeof edit.kept==='boolean')gift.kept=edit.kept;
+    else return false;
+    try{if(save()!==false)return true;}catch{}
+    Object.assign(gift,was);return false;
+  }
+  function inbox(h,garden,inventory,edit,save){
+    const mail=inventory?.sharing?.letters||[],keeps=h?.album?.gifts||[];
+    const count=()=>keeps.filter(m=>m.read===false||m.claimed===false).length+
+      mail.filter(m=>m.read===false||m.claimed===false).length;
+    if(edit?.op==='count')return {count:count()};
+    const result=!edit?'ok':edit.mailId?garden.editLetter(inventory,edit,save):keep(h,edit,save)?'ok':'failed';
+    const rows=mail.map(l=>({...l,mealName:garden.recipe(l.id)?.name,
+      giftName:garden.supplies.find(s=>s.id===l.gift)?.name}));
+    return {result,count:count(),messages:[...keeps.map(r=>({...r})),...rows].sort((a,b)=>b.at-a.at)};
   }
   function journal(h){
     const {stamps,badges,gifts}=h.album;
@@ -196,6 +205,7 @@
     if(raw!==undefined){
       const {version,slots,xp10,days,today:t}=raw;
       const ledger={version,slots:slots.slice(),xp10,days,today:{...t,counts:{...t.counts},last:{...t.last}},album:album(raw.album,slots)};
+      if(raw.intro)ledger.intro=lessons.filter(step=>Array.isArray(raw.intro)&&raw.intro.includes(step));
       expand(ledger);
       return ledger;
     }
@@ -222,12 +232,22 @@
     slots[slot]=breed;
     return {...h,slots};
   }
+  const lessons=['begin','pet','pat','menu','care','link','estate','seed','flower','river','harvest','craft','end'];
+  function learn(h,step,save){
+    if(!h||step!=='resume'&&!lessons.includes(step))return false;
+    if(h.intro?.includes(step))return true;
+    const before=h.intro;
+    h.intro=step==='resume'?[...new Set(['begin',...(before||[])])].filter(k=>k!=='end'):[...(before||[]),step];
+    try{if(save()!==false)return true;}catch{}
+    if(before)h.intro=before;else delete h.intro;
+    return false;
+  }
   function summary(h,now=Date.now()) {
     const level=levelAt(h.xp10),cap=capacity(level),base=thresholds[level-1];
     const next=level===maxLevel?null:thresholds[level];
     const nextSlot=cap<total?unlockLevel(cap+1):null;
     const t=dayKey(now)>h.today.day?today():h.today;
-    return { level,maxLevel,xp:h.xp10/10,base,next,
+    return { level,maxLevel,intro:h.intro?.slice(),xp:h.xp10/10,base,next,
       slots:h.slots.slice(),total,used:h.slots.filter(Boolean).length,
       examples:['feed','water','play','chat','touch'].map(id=>groups[id][0]),
       nextSlot,goal:nextSlot?thresholds[nextSlot-1]:null,days:h.days,
@@ -278,6 +298,6 @@
     if(!result.action && request)return null;
     return request==='scoop'?'scoop':result.action||'chat';
   }
-  return {open,check,summary,reserve,reward,interaction,chat,levelAt,thresholds:Object.freeze(thresholds),
-    initial,capacity,maxLevel,dayKey,meet,offer,deliver,keep,journal,letterTurn,finishLetter};
+  return {open,check,summary,learn,reserve,reward,interaction,chat,levelAt,thresholds:Object.freeze(thresholds),
+    initial,capacity,maxLevel,dayKey,meet,offer,deliver,keep,journal,inbox,letterTurn,finishLetter};
 });

@@ -41,6 +41,25 @@
       if (Number.isFinite(pixels)) style.setProperty(key,Math.ceil(Math.max(pixels,0)/density)+'px');
       else style.removeProperty(key);
     });
+    if(doc!==document)return;
+    // The two tap groups can straddle a punch hole. Reserve three 44px
+    // buttons with 5px gaps on each side. A wider or off-centre notch
+    // falls back to the fully safe row, as do older hosts.
+    const row=surface.controlsRow;
+    let split=false;
+    if(!surface.floating && Array.isArray(row) && row.length===5 && row.every(Number.isFinite)){
+      let [top,left,right,start,end]=row.map(px=>Math.max(0,px/density));
+      if(end>start){
+        const roomLeft=start-Math.max(left,10),roomRight=innerWidth-end-Math.max(right,10);
+        const clearance=Math.min(roomLeft,roomRight);
+        if(clearance<148)top=Math.max(top,(surface.controlsInsets?.[0]||0)/density);
+        else if(clearance<282)split=true;
+      }
+      [top,left,right].forEach((px,i)=>style.setProperty('--tap-'+['top','left','right'][i],Math.ceil(px)+'px'));
+    }else{
+      for(const side of ['top','left','right'])style.removeProperty('--tap-'+side);
+    }
+    doc.documentElement.toggleAttribute?.('data-camera-gap',split);
   }
   fitControls(document);
   const platform = window.QPetPlatform;
@@ -110,7 +129,7 @@
         callbacks.delete(id);
         try{ resolve(raw?JSON.parse(raw):null); }catch{resolve(null);}
       });
-      if(['update','enterAdmin','adminData','modelRequest','dictate','careNotices','authorizeRouter','exportPhoto','providerPage'].includes(key))native[key](id,op);
+      if(['update','enterAdmin','adminData','modelRequest','careNotices','authorizeRouter','exportPhoto','providerPage'].includes(key))native[key](id,op);
       else native[key](id);
     });
   }
@@ -353,7 +372,8 @@
       surface.focused!==data.focused;
     const previous=surface;
     surface=data;
-    if(switched || sides.some((_,i)=>previous.controlsInsets?.[i]!==data.controlsInsets?.[i]))fitSurface();
+    if(switched || sides.some((_,i)=>previous.controlsInsets?.[i]!==data.controlsInsets?.[i]) ||
+      String(previous.controlsRow)!==String(data.controlsRow))fitSurface();
     if(window.intro&&(!session.state||document.body.classList.contains('welcome')))
       window.dispatchEvent(new Event('qpet-audio-surface'));
     const languageChange=data.locales!==previous.locales&&session.config.experience.followSystem;
@@ -435,7 +455,7 @@
       sheet=document.createElement('iframe');
       sheet.id='settingsSheet';
       sheet.title='陪伴手册';
-      sheet.src='./settings.html'+(tab==='brain'?'#brain':tab==='update'?'#update':'');
+      sheet.src='./settings.html'+(['brain','update','profile','inbox'].includes(tab)?'#'+tab:'');
       document.body.appendChild(sheet);
       contact();
       send('config');
@@ -519,6 +539,12 @@
   window.QPetSurface = {
     set:showSurface,
     fitControls,
+    gardenTouch:typeof native.gardenTouch==='function' ? kind=>{
+      if(document.hidden || surface.floating || surface.docked || surface.paused || surface.locked ||
+        surface.focused===false || parked || changingHome || settingsVisible())return false;
+      native.gardenTouch(kind);
+      return true;
+    }:undefined,
     dismissFloatMenu:()=>send('dismissFloatMenu'),
     requestFrame,
     noticeMotion(code){
@@ -567,6 +593,8 @@
       const dismiss=doc=>{
         const dialog=doc?.querySelector('#confirmAdoption[open]')||doc?.querySelector('dialog[open]');
         if(!dialog)return false;
+        if(dialog.id==='mailbox'){dialog.dispatchEvent(new Event('cancel',{cancelable:true}));return true;}
+        if(dialog.id==='gardenBook'){dialog.dispatchEvent(new Event('cancel',{cancelable:true}));return true;}
         if(dialog.id==='moveIn'){dialog.querySelector('#moveInLater')?.click();return true;}
         if(dialog.id==='adminClear'){dialog.querySelector('#clearCancel')?.click();return true;}
         if(!dialog.querySelector('#adoptConfirm:disabled,#adminEnter:disabled'))dialog.close();
@@ -727,6 +755,12 @@
       if(!report)throw Error('读取失败');
       return {...window.QPetUsage.aggregate(report.rows,Date.now(),link?.config.llm.model),unsaved:!!report.unsaved};
     },
+    inbox:async edit=>{
+      if(!session.state||surface.locked||surface.floating||surface.paused||(!settingsVisible()&&edit?.op!=='count'))return null;
+      const reply=window.QPetKeeper.inbox(session.keeper,window.QPetGarden,session.config.garden,edit,()=>session.persist(true));
+      if(edit&&reply.result==='ok')session.broadcast();
+      return reply;
+    },
     album:async edit=>{
       if(!settingsVisible()||!session.state||surface.locked||surface.floating||surface.paused)return null;
       if(edit&&!window.QPetKeeper.keep(session.keeper,edit,()=>session.persist(true)))return null;
@@ -787,6 +821,7 @@
       return false;
     },
     markHintSeen:async()=>{session.saveConfig({hintGestureSeen:true});return config();},
+    learn:async step=>!surface.locked&&window.QPetKeeper.learn(session.keeper,step,()=>session.persist(true)),
     showGuide:()=>{closeSettings();send('ui','guide');},
     adoptSlot: async info=>!!sheet && session.adoptSlot(info),
     testHome,
@@ -817,11 +852,6 @@
       }
     },
     interact: async (id,part)=>session.interact(id,part),
-    dictate:(op,lang)=>{
-      if(!chatOpen||surface.floating||sheet||surface.paused||!native.dictate)return null;
-      if(op==='start')return askHost('dictate',lang?'start:'+lang:'start');
-      native.dictate(0,op==='stop'?'stop':'cancel');
-    },
     chat: async text=>session.chat(text),
     invite:async id=>{
       if(guestVisit||surface.paused||surface.docked||surface.floating&&!surface.tablet)return null;

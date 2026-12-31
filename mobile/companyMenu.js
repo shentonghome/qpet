@@ -131,6 +131,7 @@ export class CompanyMenu{
       if(watch===id)who.append(el('small','watching','正在观察'));
       row.append(portrait(id),who);
       const actions=el('div','visit-actions');
+      if(current)actions.append(tab('伙伴档案','profile',id));
       if(current||m&&!m.leaving){
         const follow=tab('原地跟随','follow',id);
         follow.disabled=current?!watch:watch===id;
@@ -174,7 +175,9 @@ export class CompanyMenu{
     this.busy=true;
     try{
       this.message('');
-      if(op==='visits'||op==='mine'){
+      if(op==='profile'){
+        this.close();c.home.api.openSettings('profile');
+      }else if(op==='visits'||op==='mine'){
         this.section=op;this.list.scrollTop=0;this.render();
       }else if(op==='follow'){
         const h=c.home;

@@ -18,7 +18,7 @@ function viewport(d){
 }
 function pan(d,x,z){
   const off=d.world.editShift;
-  off.x=clamp(x,B.left-d.zone.x,B.right-d.zone.x);
+  off.x=clamp(x,(d.world.floorChoice?B.left:H.bounds.l)-d.zone.x,(d.world.floorChoice?B.right:H.bounds.r)-d.zone.x);
   off.z=clamp(z,B.back-d.zone.z,(d.world.floorChoice?B.front:H.bounds.f)-d.zone.z);
 }
 
@@ -62,7 +62,7 @@ export function bindStudio(d,pad){
     const hit=world.homePoint(drag.x,drag.y);
     const step=(n,min,max,v)=>clamp(delta*v,Math.min(0,min-n),Math.max(0,max-n));
     if(!hit)return;
-    const dx=step(hit.x,B.left,B.right,dir.x);
+    const dx=step(hit.x,d.world.floorChoice?B.left:H.bounds.l,d.world.floorChoice?B.right:H.bounds.r,dir.x);
     const dz=step(hit.z,B.back,d.world.floorChoice?B.front:H.bounds.f,dir.z);
     if(!dx&&!dz)return;
     pan(d,off.x+dx,off.z+dz);
@@ -82,7 +82,7 @@ export function bindStudio(d,pad){
   pad.onwheel=e=>{
     if(!d.open||d.drag)return;
     e.preventDefault();
-    const off=world.editShift;
+    const off=world.wallView||world.editShift;
     off.zoom=clamp(off.zoom*Math.exp(clamp(e.deltaY*(e.deltaMode?.08:.0016),-.31,.31)),.25,d.plans.open?3.2:1.65);
   };
   pad.onpointerdown=e=>{
@@ -103,9 +103,12 @@ export function bindStudio(d,pad){
       drag.stroke=[p];d.plans.preview(drag.stroke);return;
     }
     if(e.button!==1&&!d.plans?.open){
-      const target=world.pick(x,y);
+      const target=world.wallView?null:world.pick(x,y);
       const wasActive=d.pending||(!target&&d.selection);
-      if(!wasActive&&target)d.select(target);
+      if(!wasActive&&target){
+        d.select(target);
+        if(world.wallView)return;
+      }
       if(d.selection){
         const f=d.selection;
         drag.before=f;drag.source=d.pending?.source;
@@ -124,9 +127,9 @@ export function bindStudio(d,pad){
     const x=e.clientX,y=e.clientY;
     points.set(e.pointerId,{x,y});
     if(before){
-      const after=status(),off=world.editShift,delta=world.range*.46/innerHeight;
+      const after=status(),off=world.wallView||world.editShift,delta=world.range*.46/innerHeight;
       off.zoom=clamp(off.zoom*before.r/after.r,.25,d.plans.open?3.2:1.65);
-      pan(d,off.x-(after.x-before.x)*delta,off.z-(after.y-before.y)*delta);
+      if(!world.wallView)pan(d,off.x-(after.x-before.x)*delta,off.z-(after.y-before.y)*delta);
       return;
     }
     const drag=d.drag;
@@ -142,7 +145,7 @@ export function bindStudio(d,pad){
     }else if(drag.grab&&(drag.move||Math.hypot(x-drag.x,y-drag.y)>=4)){
       if(!drag.move){
         drag.move=true;
-        if(world.editShift)drag.safe=viewport(d);
+        if(world.editShift&&!world.wallView)drag.safe=viewport(d);
       }
       place(drag,x,y);
     }

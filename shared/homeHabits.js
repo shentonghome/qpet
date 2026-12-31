@@ -1,9 +1,9 @@
 // Domestic preferences are tied to a pet, not the save slot's current occupant.
 // The same small vocabulary feeds offline choices, gestures and the model view.
 (function(root,make){
-  if(typeof module==='object'&&module.exports)module.exports=make(require('./catalog'));
-  else root.QPetHomeHabits=make(root.QPetCatalog);
-})(globalThis,function(catalog){
+  if(typeof module==='object'&&module.exports)module.exports=make(require('./catalog'),require('./blueprint').outside);
+  else root.QPetHomeHabits=make(root.QPetCatalog,p=>root.QPetBlueprint.outside(p));
+})(globalThis,function(catalog,outside){
 'use strict';
 const profiles={
   siamese:['守在窗边找斑鸠，爱追着鱼影看，在阳光下眯眼。',{table:11,aquarium:12,bath:4,rug:3.2}],
@@ -32,9 +32,11 @@ function weight(layout,pet,f,now,sky){
   const corner=memory?.places.find(p=>p.id===f.id);
   let w=likes(id,f.type);
   if(id==='american'&&news(layout,now)?.includes(f.id))w*=5;
-  if(id==='samoyed'&&f.z>=3.6)w*=sky==='snow'?3.1:1.55;
-  if(sky==='rain'&&f.z>=3.6)w*=.34;
-  if(id==='husky'&&sky==='snow'&&f.z>=3.6)w*=2;
+  if(outside(f)){
+    if(id==='samoyed')w*=sky==='snow'?3.1:1.55;
+    if(sky==='rain')w*=.34;
+    if(id==='husky'&&sky==='snow')w*=2;
+  }
   if(id==='siamese'&&f.type==='table'&&!byWindow(f))w*=.24;
   if(corner)w*=1+Math.min(7,corner.n)*.056+(corner.period===period(now)?.29:0);
   if(recent>=0)w*=[.25,.51,.71,.91][recent];
@@ -251,7 +253,7 @@ function scene(breed,item){
   const row=routines[breed];
   const id=Object.hasOwn(row,item.type)?row[item.type]:item.type==='mirror'?'reflection':undefined;
   if(id==='sill'&&!byWindow(item))return;
-  if(id==='meadow'&&item.z<3.6)return;
+  if(id==='meadow'&&!outside(item))return;
   return id;
 }
 function availableScene(breed,item,weather){

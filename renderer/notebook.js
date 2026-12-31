@@ -24,8 +24,8 @@ export function showDaybook(breed,book){
   }
   show(active<0?pages.length-1:active);
 }
-const title={pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程',pattern:'反复提到'};
-const limit={pin:120,summary:1200,segment:500,chat:300,owner:12,cue:20,date:10};
+const title={event:'一起做过的事',pin:'一直记着',summary:'旧事摘要',segment:'旧事摘要',chat:'聊天片段',owner:'对你的称呼',cue:'约定口令',date:'日程',pattern:'反复提到'};
+const limit={event:300,pattern:40,pin:120,summary:1200,segment:500,chat:300,owner:12,cue:20,date:10};
 const make=(type,text,css)=>{
   const node=document.createElement(type);
   if(css)node.className=css;
@@ -37,6 +37,10 @@ export function setupNotebook(api,breed){
   if(!api.notebook)return;
   const panel=$('#memoryBook'),list=$('#memoryEntries'),form=$('#pinForm'),note=$('#newMemory'),status=$('#memoryStatus');
   let snapshot,ticket=0,busy=false;
+  const story=$('#petStory');
+  const saveStory=value=>snapshot&&change({id:'character',before:snapshot.character,text:value});
+  $('#saveStory').onclick=()=>saveStory(story.value);
+  $('#defaultStory').onclick=()=>saveStory('');
   async function change(edit){
     if(busy)return;
     const pet=breed(),request=++ticket;
@@ -47,6 +51,8 @@ export function setupNotebook(api,breed){
       const data=await api.notebook(edit?{...edit,breed:pet}:undefined);
       if(ticket!==request||!panel.open||pet!==breed())return;
       if(data?.breed!==pet)throw Error();
+      if(!snapshot||edit?.id==='character')story.value=data.character||'';
+      story.placeholder=window.qpetI18n.t('可写性格、习惯和过往，也可以留空');
       snapshot=data;
       if(edit?.id==='add')note.value='';
       status.textContent=edit?'记忆已更新':'';
@@ -61,16 +67,12 @@ export function setupNotebook(api,breed){
     const cancel=make('button','取消','paperEdit'),remove=make('button','忘记这条','paperEdit');
     const input=make(kind==='date'||kind==='owner'||kind==='cue'?'input':'textarea');
     body.translate=input.translate=false;
-    if(kind==='pattern'){
-      caption.append(' × '+row.count);
-      remove.onclick=()=>change({id:row.id,before:row.text,at:row.at,text:''});
-      header.append(caption,remove);
-      el.append(header,body);
-      for(const sample of row.examples||[]){
-        const source=make('small',sample);source.translate=false;el.append(source);
-      }
-      return el;
-    }
+    if(kind==='pattern')caption.append(' × '+row.count);
+    const pin=make('button','珍藏','paperEdit');
+    pin.onclick=()=>change({id:'add',text:row.text});
+    const pinAllowed=['event','chat','pattern'].includes(kind)&&row.text.length<=120&&
+      !snapshot.rows.some(r=>r.id.startsWith('pin/')&&r.text===row.text)&&
+      snapshot.rows.filter(r=>r.id.startsWith('pin/')).length<8;
     input.maxLength=limit[kind];
     input.autocomplete='off';
     input.setAttribute('aria-label',window.qpetI18n.t(title[kind]));
@@ -85,8 +87,15 @@ export function setupNotebook(api,breed){
     if(input.tagName==='TEXTAREA')input.rows=kind==='summary'?5:3;
     const save=text=>change({id:row.id,before:row.text,at:row.at,occasion:row.occasion,text});
     const close=()=>{
-      edit.textContent='修改';header.replaceChildren(caption,edit);
+      edit.textContent='修改';header.replaceChildren(caption,...(pinAllowed?[pin]:[]),edit);
       el.replaceChildren(header,body);
+      if(row.examples?.length){
+        const details=make('details');details.append(make('summary','查看片段'));
+        for(const sample of row.examples){
+          const source=make('small',sample);source.translate=false;details.append(source);
+        }
+        el.append(details);
+      }
     };
     edit.onclick=()=>{
       if(el.contains(input)){
@@ -122,7 +131,7 @@ export function setupNotebook(api,breed){
   };
   panel.ontoggle=()=>{
     if(panel.open){count=10;change();}
-    else{ticket++;snapshot=null;list.replaceChildren();note.value=status.textContent='';}
+    else{ticket++;snapshot=null;list.replaceChildren();story.value=note.value=status.textContent='';}
   };
   // Switching to a different companion must not leave the old notes on screen.
   api.onState(s=>{if(snapshot&&s.pet?.breed!==snapshot.breed)panel.open=false;});

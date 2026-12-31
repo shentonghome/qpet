@@ -9,6 +9,8 @@ const H=globalThis.QPetHabitat;
 const tr=s=>globalThis.qpetI18n?.t(s)||s;
 const limit=(x,a,b)=>Math.max(a,Math.min(b,x));
 const palette={fire:'flame',bird:'bird',window:'wind',clock:'timer'};
+const beds={crop:['菜地','carrot'],flower:['花圃','daisy'],fiber:['手作园','cotton']};
+const pointArt=p=>p.group?gardenIcon(beds[p.group][1]):art(p.kind);
 const typeArt={hearth:'fire',bed:'sleep',nest:'sleep',kennel:'sleep',strawNest:'sleep',basket:'toy',waterBowl:'water',water:'water',
   birdBowl:'bird',clock:'clock',aquarium:'fish',dish:'feed',shareBasket:'feed',flowerpot:'farm',vase:'farm',starVase:'farm'};
 const art=k=>k==='toy'?basketIcon:palette[k]?glyph(palette[k]):k==='farm'?gardenIcon('plots'):k==='sleep'||k==='feed'?icon(k):
@@ -19,16 +21,18 @@ const art=k=>k==='toy'?basketIcon:palette[k]?glyph(palette[k]):k==='farm'?garden
 export function points(layout,spot,sky){
   const out=[];
   if(spot)out.push({key:'pier',name:'钓鱼',kind:'pier',x:spot.x,y:.39,z:spot.z,deck:0});
-  for(let i=0;i<H.plots.length;i++){
-    const p=H.plots[i];
-    out.push({key:'plot'+i,name:'小农场',kind:'farm',x:p.x,z:p.z,y:.16,deck:0,index:i+1});
+  const fields=H.fields(layout);
+  for(const p of fields.gardenBeds){
+    const center=p.edges?fields.plots[p.slots.reduce((a,b)=>H.gap(fields.plots[a],p)<H.gap(fields.plots[b],p)?a:b)]:p;
+    out.push({key:'plot'+p.slots[0],name:beds[p.group][0],kind:'farm',group:p.group,
+      x:center.x,z:center.z,y:.16+(fields.plots[p.slots[0]].y||0),deck:0,size:Math.max(p.w,p.d)});
   }
   for(const f of layout.items){
     const c=H.catalog[f.type];
     if(!c||c.category===5)continue;
     const kind=typeArt[f.type]||(H.looseToy?.(f)?'toy':'home');
     out.push({key:'object'+f.id,id:f.id,name:c.name,kind,x:f.x,z:f.z,deck:H.deckOf(f),
-      y:H.baseY(f)+(f.y||0)+c.h*.63,size:Math.max(c.w,c.d,c.h)});
+      y:H.baseY(f)+H.relief(f.x,f.z)+(f.y||0)+c.h*.63,size:Math.max(c.w,c.d,c.h)});
   }
   for(const deck of layout.plan?.stairs?[0,1]:[0]){
     H.windows.forEach((s,i)=>out.push({key:'window'+deck+'-'+i,name:H.windowGap(sky,s,deck)>.5?'关上窗户':'打开窗户',
@@ -44,7 +48,10 @@ export function points(layout,spot,sky){
 export function clusters(list,width,height,margin){
   const buckets=new Map(),roomArt={bedroom:'sleep',living:'fire',porch:'fish',studio:'clock',kitchen:'feed'};
   for(const p of list){
-    const key=p.kind==='pier'?'pier':p.area.id!=='garden'?p.area.id:p.key.startsWith('plot')?'farm':'garden';
+    // Each real bed gets a pin. A very short split-screen view combines
+    // them into a three-choice list instead of overlapping touch targets.
+    const key=p.kind==='pier'?'pier':p.area.id!=='garden'?p.area.id:
+      p.group?(height-margin.top-margin.bottom<176?'farm':p.key):'garden';
     if(!buckets.has(key))buckets.set(key,[]);
     buckets.get(key).push(p);
   }
@@ -53,20 +60,25 @@ export function clusters(list,width,height,margin){
     const mean=k=>Math.round(items.reduce((sum,p)=>sum+p[k],0)/items.length);
     const x=limit(mean('left'),margin.left,width-margin.right),y=limit(mean('top'),margin.top,height-margin.bottom);
     const icon=items.find(p=>p.kind===roomArt[key])||items.find(p=>p.kind!=='home'&&p.kind!=='window')||items[0];
-    const name=key==='farm'?'小农场':key==='pier'?'钓鱼':items[0].area.name;
+    const name=key==='farm'?'小农场':items[0].group||key==='pier'?items[0].name:items[0].area.name;
     groups.push({key,items,name,icon,x,y,cx:x,cy:y});
   }
   const rows=groups.filter(g=>g.key!=='pier').sort((a,b)=>a.cx-b.cx);
   for(const [i,g] of rows.entries()){
     const right=i>=Math.ceil(rows.length/2);
     const offset=limit(Math.min(width,height)*.19,58,132);
-    const outer=Math.min(width/2-margin.left,Math.min(width,height)*.54);
+    const outer=Math.min(width/2-(right?margin.right:margin.left),height*.8);
     const lane=Math.min(outer,Math.max(outer*.79,Math.abs(g.cx-width/2)+offset));
     g.x=Math.round(width/2+(right?lane:-lane));
     g.right=right;
   }
   const pier=groups.find(g=>g.key==='pier');
-  if(pier)pier.y=Math.min(height-margin.bottom,pier.cy+24);
+  if(pier){
+    pier.y=Math.min(height-margin.bottom,pier.cy+24);
+    // Turning the island sideways can project the pier onto another pin.
+    pier.x=limit(pier.x,Math.max(...rows.filter(g=>!g.right).map(g=>g.x+56)),
+      Math.min(...rows.filter(g=>g.right).map(g=>g.x-56)));
+  }
   for(const side of [false,true]){
     const col=rows.filter(g=>g.right===side).sort((a,b)=>a.y-b.y);
     const gap=Math.min(52,(height-margin.top-margin.bottom)/Math.max(1,col.length-1));
@@ -153,7 +165,7 @@ export class Atlas{
         const title=document.createElement('strong');title.textContent=key;title.translate=false;body.append(title);last=key;
       }
       const name=tr(p.name)+(p.index?' '+p.index:'');
-      const b=button(name,art(p.kind),()=>this.go(p));
+      const b=button(name,pointArt(p),()=>this.go(p));
       b.dataset.point=p.key;b.translate=false;
       const span=document.createElement('span');span.textContent=name;b.append(span);body.append(b);
     }
@@ -175,12 +187,14 @@ export class Atlas{
     h.root.classList.remove('map-open');h.root.classList.add('map-place');
     h.focus=false;w.floorChoice=w.deck=p.deck;
     const ratio=w.camera.aspect,half=Math.tan(w.camera.fov*Math.PI/360);
-    const size=p.kind==='pier'?4:p.kind==='farm'?3.1:p.kind==='window'?2.98:Math.max(2.24,(p.size||1)*1.58);
+    const size=p.kind==='pier'?4:p.group?p.size*1.33:p.kind==='window'?2.98:Math.max(2.24,(p.size||1)*1.58);
     const distance=Math.max(2.46,size/(Math.min(1,ratio)*half*2));
     w.view.orbitYaw=w.view.orbitPitch=0;
     w.view.zoom=1;
+    // Look into the western bed from the path, clear of the cherry crown.
     Object.assign(w.fixed,{pivot:V(p.x,p.y,p.z),distance,zoom:1,deck:p.deck,near:1.45,locked:true,
-      subject:p.id?w.furniture.get(p.id):null,yaw:p.yaw??(p.kind==='pier'?Math.PI:-.14),pitch:p.kind==='window'?.26:p.kind==='farm'?.97:.64});
+      subject:p.id?w.furniture.get(p.id):null,yaw:p.yaw??(p.kind==='pier'?Math.PI:p.group==='flower'?.12:-.14),
+      pitch:p.kind==='window'?.26:p.group?1.24:p.kind==='farm'?.97:.64});
     w.offset.set(0,0,0);h.tools.focus();
     h.navigator.tip(p.name,1600);
   }
@@ -210,14 +224,24 @@ export class Atlas{
       w.group.localToWorld(v.set(p.x,p.y,p.z)).project(camera);
       p.left=(1+v.x)*innerWidth*.5;p.top=(1-v.y)*innerHeight*.5;
     }
-    const groups=clusters(this.entries,innerWidth,innerHeight,{left:43,right:43,top:innerHeight<440?79:102,bottom:48});
+    // Reading inline host values doesn't force layout. A 180° turn can
+    // move the cutout to the other side without changing viewport size.
+    const style=document.documentElement.style;
+    const inset=side=>parseFloat(style.getPropertyValue('--safe-'+side))||0;
+    const short=innerWidth>innerHeight&&innerHeight<=520;
+    const top=short?parseFloat(style.getPropertyValue('--tap-top')):NaN;
+    const groups=clusters(this.entries,innerWidth,innerHeight,{
+      left:Math.max(40,32+inset('left')),right:Math.max(40,32+inset('right')),
+      top:Math.max(short?76:102,(Number.isFinite(top)?top:inset('top'))+66),
+      bottom:Math.max(40,22+inset('bottom'))
+    });
     const signature=groups.map(g=>g.items.map(p=>p.key).join(':')).join(',');
     if(signature!==this.signature){
       this.signature=signature;
       this.pins.replaceChildren(...groups.map((g,i)=>{
         const p=g.icon,n=g.items.length;
         const name=n===1?tr(p.name):tr(g.name)+' · '+n;
-        const b=button(name,'<i aria-hidden="true"></i>'+art(p.kind)+(n>1?'<b>'+n+'</b>':''),()=>{
+        const b=button(name,'<i aria-hidden="true"></i>'+(n===1?pointArt(p):art(p.kind))+(n>1?'<b>'+n+'</b>':''),()=>{
           const group=this.groups[i];
           if(group.items.length===1)this.go(group.items[0]);else this.list(group.items,group);
         });

@@ -88,7 +88,7 @@ export class PawTrail{
         const spot=host?u.feet?.value?.[paw]:actor.rig.legs[paw].foot.getWorldPosition(this.foot)
           .sub(this.parent.position).divideScalar(this.parent.scale.x);
         if(!spot||!Number.isFinite(spot.x)||!Number.isFinite(spot.z))continue;
-        const {x,z}=spot,out=z>3.6;
+        const {x,z}=spot,out=globalThis.QPetHabitat.outside(spot);
         if(out&&wet){feet.wet=powder?1:clamp((view.moisture??1)*1.4,.16,1);feet.snow=powder;}
         if(feet.wet<.075)continue;
         const {surface,y}=groundAt(layout,spot);

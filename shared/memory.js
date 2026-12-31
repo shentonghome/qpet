@@ -235,40 +235,66 @@
     });
     put('summary',mem.summary,mem.summaryAt);
     (mem.segments||[]).forEach((v,i)=>put('segment/'+i,v,mem.summaryAt));
+    const events=(mem.items||[]).filter(it=>['event','touch','care'].includes(it.kind)&&it.ok===true&&it.actionId&&
+      (it.importance>=2||it.count>=2)&&it.text&&it.text.length<=120);
+    const seen=new Set(mem.pins||[]);
+    for(const it of events.reverse()){
+      if(seen.has(it.text))continue;
+      put('event/'+it.id,it.text,it.t);seen.add(it.text);
+      if(seen.size>=(mem.pins?.length||0)+5)break;
+    }
     for(const item of (mem.items||[]).filter(it=>['chat_user','chat_pet'].includes(it.kind)).reverse())
-      put('chat/'+item.id,item.text,item.t);
-    return {breed:s.pet.breed,rows,occasion:s.appointment?.event};
+      if(!mem.pins?.includes(item.text))put('chat/'+item.id,item.text,item.t);
+    return {breed:s.pet.breed,rows,character:s.character||'',occasion:s.appointment?.event};
   }
   function revise(s,op,now,day,commit=()=>true){
     if(!s?.memory||op?.breed!==s.pet?.breed||typeof op?.id!=='string'||typeof op.text!=='string')return false;
+    if(op.id==='character'){
+      const value=op.text.trim();
+      if(op.before!==(s.character||'')||value.length>360||/[\u0000-\u0008\u000b-\u001f]/.test(value))return false;
+      const pet=s.pet,character=s.character,memory=s.memory;
+      mind.character(s,value);
+      s.memory=sanitizeMemory(memory);
+      try{if(commit()!==false)return true;}catch{}
+      s.pet=pet;s.memory=memory;
+      if(character)s.character=character;else delete s.character;
+      return false;
+    }
     const lookup=notebook(s,day),row=lookup.rows.find(o=>o.id===op.id);
     if(op.id!=='add'&&(!row||row.text!==op.before||row.at!==op.at))return false;
     const [kind,index]=op.id.split('/');
-    const max={add:120,pin:120,chat:300,segment:500,summary:1200,owner:12,cue:20,date:10,pattern:0};
+    const max={add:120,pin:120,chat:300,segment:500,summary:1200,owner:12,cue:20,date:10,pattern:40,event:300};
     const text=op.text.trim();
     if(!Object.hasOwn(max,kind)||text.length>max[kind]||/[\u0000-\u0008\u000b-\u001f]/.test(text))return false;
     const before={memory:s.memory,preferences:s.preferences,promises:s.promises,appointment:s.appointment,appointments:s.appointments};
     const m=sanitizeMemory(s.memory),n=Number(index);
     if(m.review){
       if(kind==='pattern')m.review.notes.splice(n,1);
-      else if(kind==='chat')m.review.notes=m.review.notes.filter(note=>!note.refs.includes(n));
-      else m.review.notes=[];
+      else if(kind==='chat'||kind==='event')m.review.notes=m.review.notes.filter(note=>!note.refs.includes(n));
+      else if(kind!=='add'&&kind!=='pin')m.review.notes=[];
     }
     switch(kind){
-      case 'pattern':break;
+      case 'pattern':
+        if(text){
+          if((m.pins||[]).length>=8||m.pins?.includes(text))return false;
+          (m.pins||=[]).push(text);
+        }
+        break;
       case 'add':
         if(!text||(m.pins||[]).length>=8||m.pins?.includes(text))return false;
         (m.pins||=[]).push(text);
         break;
       case 'pin':
+        if(text&&m.pins.some((p,i)=>p===text&&i!==n))return false;
         if(text)m.pins[n]=text;else m.pins.splice(n,1);
         break;
       case 'summary':m.summary=text;break;
       case 'segment':
         if(text)m.segments[n]=text;else m.segments.splice(n,1);
         break;
+      case 'event':
       case 'chat':{
-        const i=m.items.findIndex(it=>it.id===n&&it.t===op.at&&it.text===op.before&&['chat_user','chat_pet'].includes(it.kind));
+        const i=m.items.findIndex(it=>it.id===n&&it.t===op.at&&it.text===op.before&&(kind==='chat'?['chat_user','chat_pet']:['event','touch','care']).includes(it.kind));
         if(i<0)return false;
         if(text)m.items[i].text=text;else m.items.splice(i,1);
         break;
@@ -294,6 +320,22 @@
         s.promises=text?s.promises.map((p,i)=>i===n?{...p,cue:text,at:now}:p):s.promises.filter((_,i)=>i!==n);
         break;
       default:return false;
+    }
+    if(['chat','event','pattern','owner','cue','pin'].includes(kind)&&row&&text!==row.text){
+      // A corrected source invalidates derived summaries, never unrelated
+      // conversations that happen to contain the same word or nickname.
+      const source=kind==='chat'||kind==='event';
+      if(source||kind==='pattern'||m.summary?.includes(row.text))m.summary='';
+      m.segments=m.segments.filter(v=>!source&&kind!=='pattern'&&!v.includes(row.text));
+      // Pinned copies shadow exact duplicates in the notebook. Forget the
+      // shadowed line as well, so removing a pin cannot expose it again.
+      if(kind==='pin'||kind==='event'){
+        const removed=new Set(m.items.filter(it=>it.text===row.text&&
+          (kind==='pin'||['event','touch','care'].includes(it.kind))).map(it=>it.id));
+        m.items=m.items.filter(it=>!removed.has(it.id));
+        if(m.review)m.review.notes=m.review.notes.filter(v=>!v.refs.some(id=>removed.has(id)));
+      }
+      if(m.review)m.review.notes=m.review.notes.filter(v=>v.quote!==row.text);
     }
     s.memory=m;
     try{if(commit()!==false)return true;}catch{}

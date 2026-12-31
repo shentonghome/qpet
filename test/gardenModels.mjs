@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {Scene,MeshBasicMaterial} from '../renderer/three.js';
+import {Scene,Box3,MeshBasicMaterial} from '../renderer/three.js';
 import {buildPet,disposePet} from '../renderer/petModel.js';
 import {PetAnimator} from '../renderer/animator.js';
 import core from '../shared/petCore.js';
@@ -12,6 +12,54 @@ const {Supper}=await import('../mobile/supper.js');
 const {release}=await import('../mobile/craft.js');
 const mats={china:new MeshBasicMaterial(),ink:new MeshBasicMaterial()};
 const beds=new GrowingBeds(mats);
+// A sweep may cross several former islands. A seam is a change of slot
+// only, never a gap in the ground, a plank, a new normal or a cursor.
+assert.deepEqual(H.gardenBeds.flatMap(b=>b.slots).sort((a,b)=>a-b),Array.from({length:26},(_,i)=>i));
+const close=(a,b)=>assert(Math.abs(a-b)<1e-5,a+' vs '+b);
+for(const bed of H.gardenBeds){
+  assert.equal(bed.cols*bed.rows,bed.slots.length);
+  for(const [i,id] of bed.slots.entries()){
+    const row=Math.floor(i/bed.cols),col=i%bed.cols,p=H.plots[id];
+    close(p.x,bed.x-bed.w/2+(col+.5)*bed.dx);close(p.z,bed.z-bed.d/2+(row+.5)*bed.dz);
+    const g=beds.plots[id].g;
+    const geo=g.children[0].geometry;
+    const w=geo.parameters.widthSegments+1,h=geo.parameters.heightSegments+1;
+    assert(new Box3().setFromObject(g).max.y<.126);
+    for(const across of [false,true]){
+      if(across?col===0:row===0)continue;
+      const other=beds.plots[bed.slots[i-(across?1:bed.cols)]].g.children[0].geometry;
+      for(let k=0;k<(across?h:w);k++){
+        const v=across?w*k:k,u=across?v+w-1:v+w*(h-1);
+        close(geo.attributes.position.getY(v),other.attributes.position.getY(u));
+        for(const key of ['color','normal'])for(const component of ['getX','getY','getZ'])
+          close(geo.attributes[key][component](v),other.attributes[key][component](u));
+      }
+    }
+  }
+}
+for(const kind of ['cat','dog']){
+  const home=H.clean(H.fresh(kind));
+  assert.equal(home.stored.length,0);
+  const floor=new H.Floor(home,.36);
+  for(const p of H.plots){
+    assert(floor.route({x:0,z:.4},p,1.36));
+    assert(!floor.free({x:p.x,z:p.z+p.offset}));
+  }
+}
+const previous={version:1,kind:'cat',items:[
+  {id:99,type:'table',x:6.3,z:8.35,q:0,color:2},
+  {id:100,type:'vase',x:5.9,z:8.35,q:0,on:99,color:0},
+  {id:101,type:'flowerpot',x:4.15,z:7.95,q:0,color:3}
+]};
+assert.deepEqual(H.clean(H.clean(previous)).stored,previous.items);
+const fullRoom=H.clean({...previous,stored:Array.from({length:H.capacity},(_,i)=>({
+  id:500+i,x:0,z:0,type:'cushion',q:0,color:0
+}))});
+assert.equal(fullRoom.stored.length,H.capacity);
+assert.deepEqual(fullRoom.items.map(o=>o.id),[99,100,101]);
+assert.equal(fullRoom.items[1].on,99);
+close(fullRoom.items[1].x,fullRoom.items[0].x-.4);
+assert.deepEqual(H.clean(fullRoom),fullRoom);
 let count=0,peak=0,bites=0;
 function geometry(mesh){
   let vertices=0,signature=0;
@@ -50,9 +98,22 @@ for(const spec of garden.crops){
 }
 assert(unique.size>=16);
 beds.set(H.plots.map(()=>({id:null,phase:0})));
+const soil=beds.plots[0].g.children[0].geometry.attributes.color;
+const center=(soil.count-1)/2,original=soil.getX(center);
+beds.set([{id:'corn',phase:0,moisture:1}]);
+assert(soil.getX(center)<original*.6);
+const shoot=beds.plots[0].crop;
+beds.update(28,0);
+assert(shoot.scale.y<.6);
+beds.update(28.15,0);assert(shoot.scale.y>1);
+beds.update(29,0);assert.equal(shoot.scale.y,1);
+assert(new Box3().setFromObject(shoot).max.y>.24);
+beds.set([{id:null,phase:0}]);
+close(soil.getX(center),original);
+assert(!shoot.parent);
 beds.rain(8,31);
 beds.update(32,8);assert(beds.water.visible);
-beds.update(33,-1);assert(!beds.water.visible&&!beds.selected.visible);
+beds.update(33,-1);assert(!beds.water.visible&&!beds.selected);
 release(beds.root);beds.material.dispose();
 // A favourite soup beats a fountain just a few steps nearer. A thirsty
 // companion should not walk to the far end of the yard to find one.

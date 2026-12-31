@@ -18,7 +18,22 @@ const seat=new Set(['rest','tent','perch','soft','hide','climb','warm','high']);
 const other=new Set(['sniff','gaze','listen','fish']);
 const sharedKey=(a,b)=>[a.breed,b.breed].sort().join('/');
 const range=(a,b)=>H.gap(a,b)+(same(a,b)?0:5);
-const free=m=>!(m.fetch||m.wish||m.outing||m.leaving||m.walk.moving||m.walk.perch||m.record.sleeping||m.record.sick);
+const reserved=new Set(['eat','drink','sniff_food','sleep','dream','nap','paws_sleep','belly','doze','dig','nod_off',
+  'lie','loaf','loaf_paws','chin_rest','curl','sunbathe','belly_sun','lovie','groom','sick','wake']);
+export function engaged(m){
+  const s=m.record;
+  return !!(m.fetch||m.outing||m.leaving||m.walk.perch||m.walk.inTray||m.at.stair||s.sleeping||
+    s.sick||s.doze||s.waking||s.preferences?.quiet||m.actor.mods?.sleeping||m.actor.habitatGesture?.guest||
+    reserved.has(m.actor.action));
+}
+const free=m=>!m.wish&&!m.walk.moving&&!engaged(m);
+function host(h){
+  const record=h.ui.snapshot().state;
+  return {owner:true,record,walk:h.walk,actor:h.actor,breed:record.pet.breed,dog:!!h.actor.rig.S.dog,
+    get at(){return h.walk.at;},
+    play:(action,seconds)=>h.api.homeMotion(action,seconds)
+  };
+}
 
 export function interests(c,m,random=Math.random){
   const h=c.home,pet=m.record.pet;
@@ -32,6 +47,7 @@ export function interests(c,m,random=Math.random){
     const use=H.affordance(f,pet,h.layout);
     if(!(seat.has(use)||other.has(use)))continue;
     const rest=seat.has(use);
+    if(rest&&!H.canRest(h.layout,f,pet,weather))continue;
     if(use==='warm'&&weather?.fireLit===false)continue;
     if((use==='high'||use==='climb')&&tired)continue;
     let weight=H.appeal(h.layout,f,pet,weather,use);
@@ -58,6 +74,9 @@ export function explore(c,m){
     const {item,use,rest}=choice;
     const arrive=()=>{
       m.lastSpot=item.id;
+      if(rest&&!H.canRest(h.layout,m.at,m.record.pet,h.ui.snapshot().weather)){
+        m.play('sniff',1.6);m.due=h.age+1.6;return;
+      }
       const stay=rest?(shy(m)?22:13)+Math.random()*11:4+Math.random()*4;
       const action=rest?(use==='climb'||use==='high'?'look':m.dog?'lie':'loaf'):
         use==='sniff'?'sniff':use==='fish'?'look':'listen';
@@ -80,6 +99,7 @@ export function explore(c,m){
 function tableSeats(c,a,b){
   const h=c.home;
   const tables=h.layout.items.filter(f=>['table','desk','box'].includes(f.type)&&same(f,a.at)&&
+    Math.min(H.gap(a.at,f),H.gap(b.at,f))<3.8&&
     ![h.walk.perch?.id,h.trip?.item,...c.supports].includes(f.id));
   tables.sort((x,y)=>H.gap(x,a.at)+H.gap(x,b.at)-H.gap(y,a.at)-H.gap(y,b.at));
   for(const f of tables)for(const across of [true,false]){
@@ -190,11 +210,13 @@ export function invitePeers(c,a,b,kind){
     Object.assign(group,table);
   }else{
     const stay=kind==='rest';
-    if(stay&&!H.appeal(h.layout,a.at,a.record.pet,h.ui.snapshot().weather,'rest'))return false;
+    if(stay&&!H.canRest(h.layout,a.at,a.record.pet,h.ui.snapshot().weather))return false;
     const yaw=stay?a.walk.heading+Math.PI/2:bearing(a.at,b.at);
-    const distance=kind==='ball'?1.83:kind==='circle'?1.36:stay?.97:1.03;
+    const distance=Math.max(a.walk.space.radius+b.walk.space.radius+.27,
+      kind==='ball'?1.83:kind==='circle'?1.36:stay?.97:kind==='tap'?.93:1.03);
     const p=c.place(b,a.at,{yaw,distance,sight:true,spread:false});
     if(!p||occupiedBallLane(c,a,b,a.at,p))return false;
+    if(stay&&!H.canRest(h.layout,p,b.record.pet,h.ui.snapshot().weather))return false;
     group.sides=[{...a.at},p];
     if(kind==='circle'){
       // The inviter stays put. Test an entire circuit before moving the
@@ -229,11 +251,7 @@ export function invitePeers(c,a,b,kind){
 export function homePlay(c,m){
   const h=c.home;
   if(c.meeting||c.nextHome>h.age||h.walk.moving||h.effect||h.lenses?.driving||h.riverside?.active)return false;
-  const record=h.ui.snapshot().state;
-  const a={owner:true,record,walk:h.walk,actor:h.actor,breed:record.pet.breed,dog:!!h.actor.rig.S.dog,
-    get at(){return h.walk.at;},
-    play:(action,seconds)=>h.api.homeMotion(action,seconds)
-  };
+  const a=host(h);
   if(energy(a)<34||energy(m)<30||mood(a)<27||mood(m)<27)return false;
   const previous=c.friendships?.get(sharedKey(a,m));
   const bond=familiarity(m);
@@ -264,15 +282,19 @@ export function endMeeting(c,completed=false){
     const history=c.friendships||=new Map(),key=sharedKey(a,b);
     history.set(key,{count:(history.get(key)?.count||0)+1,last:pair.kind});
   }
-  c.nextMeet=age+(completed?13:6)+Math.random()*12;
+  c.nextMeet=age+(completed?12:6)+Math.random()*7;
+  c.socialAfter=age+(completed?10:7.2);
   if(a.owner)c.nextHome=age+(completed?26:11)+Math.random()*13;
 }
 function meet(c,dt){
   const h=c.home,g=c.meeting,{lead:a,guest:b,kind}=g;
+  if(a.owner)a.record=h.ui.snapshot().state;
   if(h.age>g.start+39||!same(a.at,b.at)||g.members.some(m=>m.leaving||m.fetch||m.wish||
-    m.walk.perch||!m.owner&&!c.others.includes(m))||g.table&&g.table!==h.layout.items.find(f=>f.id===g.table.id)){
+    m.walk.perch||m.record.sleeping||m.record.sick||m.record.doze||!m.owner&&!c.others.includes(m))||
+    g.table&&g.table!==h.layout.items.find(f=>f.id===g.table.id)){
     endMeeting(c);return;
   }
+  if(kind==='offer'){answer(c,g,dt);return;}
   if(kind==='tag'){stepTag(c,g,dt,moveMember,endMeeting);return;}
   if(g.run){chase(c,g,dt);return;}
   if(g.members.some(m=>m.walk.moving))return;
@@ -282,6 +304,7 @@ function meet(c,dt){
     if(kind==='hide'){g.cover=g.sides.slice();g.peek=0;a.play('loaf_paws',2);b.play('listen',3);}
     if(kind==='ball'){a.play('sit',11);b.play('sit',11);}
     if(kind==='nose'){a.play('sniff',2.5);b.play('listen',2);}
+    if(kind==='tap'){a.play('listen',1.8);b.play('head_tilt',2.1);}
     if(kind==='circle'){a.play(a.dog?'play_bow':'listen',2.2);b.play('sniff',2.1);}
     if(kind==='rest'){a.play(a.dog?'lie':'loaf',14);b.play(b.dog?'lie':'loaf_paws',14);}
   }
@@ -292,6 +315,13 @@ function meet(c,dt){
     return;
   }
   turnTo(a.walk,b.at,dt);turnTo(b.walk,a.at,dt);
+  if(kind==='tap'){
+    if(!g.tapped&&t>.88){g.tapped=true;a.play('flex_paw',1.72);b.play('look',1.7);}
+    if(!g.answer&&t>2.61){g.answer=true;b.play('flex_paw',1.66);a.play('head_tilt',2.02);}
+    if(!g.blink&&t>4.4){g.blink=true;a.play('slow_blink',1.75);b.play('sniff',1.74);}
+    if(t>6.15)endMeeting(c,true);
+    return;
+  }
   if(kind==='circle'){
     if(t>.83&&g.lane.length){
       const p=g.lane.shift();
@@ -339,23 +369,126 @@ function meet(c,dt){
   if(t>4.87)endMeeting(c,true);
 }
 
+function willing(m){
+  const s=m.record.stats;
+  return free(m)&&energy(m)>=30&&mood(m)>=27&&(s.fullness??75)>=29&&(s.hydration??75)>=31;
+}
+
+// Keep the first reaction local. An animal in another room can later
+// visit of its own accord, but can't start playing through the wall.
+function nearby(a,b){
+  const d=H.gap(a.at,b.at);
+  return same(a.at,b.at)&&Math.abs(a.at.y-b.at.y)<.28&&
+    d<=2.29+a.walk.space.radius+b.walk.space.radius&&
+    d>a.walk.space.radius+b.walk.space.radius+.04&&a.walk.space.clear(a.at,b.at);
+}
+
+function sayHello(c,a,b,bond,last,roll){
+  const h=c.home;
+  const eager=m=>(lively(m)?1.4:shy(m)?.58:1)+energy(m)*.005+mood(m)*.003;
+  const first=roll()*(eager(a)+eager(b))<eager(a)?a:b,second=first===a?b:a;
+  let variant=socialScene(a,b,bond,last,roll);
+  if(!a.dog&&!b.dog&&variant==='hide'&&last!=='tap')variant='tap';
+  if(a.dog!==b.dog&&variant===last&&variant==='nose')variant='circle';
+  const interest=Math.min(.96,.41+eager(second)*.2+bond*.19-(shy(second)?.17:0));
+  const group={kind:'offer',variant,lead:a,guest:b,members:[a,b],first,second,interest,roll,
+    start:h.age,elapsed:0,layout:h.layout,phase:'notice'};
+  for(const m of group.members){
+    m.inMeeting=true;m.facing=null;
+    const other=m===a?b:a;
+    const side=Math.sin(bearing(m.at,other.at)-m.walk.heading)<0?-1:1;
+    m.actor.interestCue={life:1.35,side,yaw:.29*side,nod:.21};
+  }
+  c.meeting=group;
+}
+
+function answer(c,g,dt){
+  const {lead:a,guest:b,first,second,roll}=g,h=c.home,t=g.elapsed+=dt;
+  if(h.layout!==g.layout||!nearby(a,b)||g.members.some(m=>!willing(m)))return endMeeting(c);
+  turnTo(first.walk,second.at,dt);
+  if(t>.25)turnTo(second.walk,first.at,dt);
+  if(t>.37&&g.phase==='notice'){
+    first.play(first.dog?'play_bow':'head_tilt',1.69);
+    second.play('listen',1.33);
+    g.phase='ask';
+  }
+  if(t>1.48&&g.phase==='ask'){
+    const log=c.responses??={accepted:0,declined:0};
+    if(roll()>g.interest){
+      g.phase='decline';log.declined++;
+      first.play('listen',1.8);second.play(second.dog?'head_tilt':'slow_blink',2.22);
+    }else{
+      g.phase='answer';log.accepted++;
+      second.play(second.dog?'play_bow':'sniff',1.42);
+    }
+  }
+  if(g.phase==='decline'){
+    if(t>2.2)turnTo(second.walk,point(second.at,second.at.x-first.at.x,second.at.z-first.at.z),dt*.53);
+    if(t>3.46)endMeeting(c);
+    return;
+  }
+  if(g.phase!=='answer'||t<2.55)return;
+  c.meeting=null;
+  const fallback=a.dog||b.dog||g.variant==='hide'?'nose':'tap';
+  if(!invitePeers(c,a,b,g.variant)&&(g.variant===fallback||!invitePeers(c,a,b,fallback))){
+    c.meeting=g;endMeeting(c);return;
+  }
+  // Preserve the invitation's identity and timing throughout the scene.
+  Object.assign(g,c.meeting,{phase:'play'});
+  c.meeting=g;
+}
+
+function watchFriends(c){
+  const g=c.meeting;
+  if(!g)return;
+  for(const m of c.others){
+    if(m.inMeeting||!free(m)||!g.members.some(n=>nearby(m,n)))continue;
+    const at=g.runner?.at||g.lead.at;
+    m.lookUntil=c.home.age+1.61;
+    m.due=Math.max(m.due,m.lookUntil);
+    m.facing=at;
+    m.play(m.dog?'listen':'look',2.8);
+  }
+}
+
+export function encounter(c,roll=Math.random){
+  const h=c.home,age=h.age;
+  if(!c.others.length||c.meeting||c.busy||c.request||age<c.nextMeet||age<c.socialAfter||h.refuge?.task||h.welcome||
+     h.tools.open||h.game.active||h.book.open||h.lenses?.immersive||h.calls.pending||h.retrieve?.active||
+     h.riverside?.active||h.supper?.busy||h.supper?.table||h.world.homecoming||h.layout.moveIn)return false;
+  const owner=host(h),s=owner.record;
+  const guests=c.others.filter(m=>age-m.joined>2.4&&!(m.socialAt>age)&&!(m.lookUntil>age)&&willing(m));
+  if(!guests.length)return false;
+  const available=!h.effect&&!h.guests?.current&&!s.pendingOffer&&!h.busy&&h.ui.free()&&
+    !(s.behavior?.source==='llm'&&s.behavior.endsAt>Date.now())&&!(c.nextHome>age)&&
+    !s.preferences?.quiet&&willing(owner);
+  const group=available?[owner,...guests]:guests;
+  const choices=[];
+  for(let i=0;i<group.length-1;i++)for(const b of group.slice(i+1)){
+    const a=group[i];
+    if(!nearby(a,b))continue;
+    const history=c.friendships?.get(sharedKey(a,b));
+    const bond=Math.min(1,(history?.count||0)*.18+(familiarity(a)+familiarity(b))*.36);
+    const pace=(lively(a)||lively(b)?.18:0)-(shy(a)&&shy(b)?.18:0);
+    const chance=.53+bond*.17+pace+(Math.min(energy(a),energy(b))-58)*.003+
+      (Math.min(mood(a),mood(b))-48)*.002-Math.max(0,H.gap(a.at,b.at)-1.27)*.12;
+    choices.push({a,b,bond,chance,history,priority:chance+roll()*.54-(history?.count||0)*.12});
+  }
+  const next=choices.sort((x,y)=>y.priority-x.priority)[0];
+  if(!next||roll()>next.chance)return false;
+  const {a,b,bond,history}=next;
+  if(history?.last==='tag'||!inviteTag(c,a,b,bond,roll))sayHello(c,a,b,bond,history?.last,roll);
+  watchFriends(c);
+  return true;
+}
+
 export function peerLife(c,dt,quiet){
   const h=c.home,age=h.age;
   if(quiet||h.tools.open||h.game.active||h.book.open||h.retrieve?.active||h.riverside?.active||h.supper?.busy||h.supper?.table||
-     h.lenses?.driving||h.calls.pending||c.busy&&!c.meeting?.lead.owner){
+     h.lenses?.driving||h.calls.pending||c.busy&&!c.meeting?.lead.owner||h.refuge?.task||h.welcome){
     endMeeting(c);return;
   }
   if(c.meeting){meet(c,dt);return;}
-  if(age<(c.nextMeet||0)||c.others.length<2)return;
-  c.nextMeet=age+3.7;
-  const [a,b]=c.others;
-  if(age-Math.max(a.joined,b.joined)<10||!free(a)||!free(b)||!same(a.at,b.at))return;
-  if(Math.min(mood(a),mood(b))<27||Math.min(energy(a),energy(b))<18)return;
-  const history=c.friendships?.get(sharedKey(a,b));
-  const bond=Math.min(1,(history?.count||0)*.19+(familiarity(a)+familiarity(b))*.24);
-  const chance=.53+bond*.24+(lively(a)||lively(b)?.16:0)-(shy(a)&&shy(b)?.18:0)-Math.min(.35,H.gap(a.at,b.at)*.026);
-  if(Math.random()>chance)return;
-  if(history?.last!=='tag'&&inviteTag(c,a,b,bond))return;
-  const scene=socialScene(a,b,bond,history?.last);
-  if(!invitePeers(c,a,b,scene)&&scene!=='nose')invitePeers(c,a,b,'nose');
+  if(age<(c.nextMeet||0)||!c.others.length)return;
+  if(!encounter(c))c.nextMeet=age+1.29;
 }

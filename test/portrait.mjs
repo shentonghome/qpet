@@ -4,10 +4,35 @@ import platform from '../shared/platform.js';
 import {FrameBudget,SurfaceFrames,styleFor,foregroundRate,overlayRatio,overlayCadence,reflexInMotion} from '../renderer/frameBudget.js';
 import {stagePixelRatio} from '../renderer/framing.js';
 import {daylight,outsideLight} from '../renderer/daylight.js';
+import {WeatherRoom} from '../renderer/weatherRoom.js';
 import {PortraitLens,portraitSamples} from '../renderer/portraitLens.js';
 import {firstQuality,preferredQuality} from '../renderer/deviceQuality.js';
 import {firmament,lighting} from '../mobile/daySky.js';
 import * as T from '../renderer/three.js';
+
+{
+  const previous={},group=new T.Group(),camera=new T.PerspectiveCamera(),scene=new T.Scene();
+  let current=previous,compiled=0,disposed=0,available=false,fail=false;
+  const lens=Object.assign(Object.create(PortraitLens.prototype),{renderer:{
+    getRenderTarget:()=>current,setRenderTarget:value=>current=value,
+    extensions:{has:name=>available&&name==='KHR_parallel_shader_compile'},
+    compile(g,c,s){
+      assert.equal(g,group);assert.equal(c,camera);assert.equal(s,scene);
+      assert.equal(current.width,1);
+      current.addEventListener('dispose',()=>disposed++);
+      compiled++;
+      if(fail)throw Error('driver stopped');
+    }
+  }});
+  assert.equal(lens.compileBatch(scene,camera,group,true),false);
+  assert.equal(compiled,0);
+  available=true;
+  assert.equal(lens.compileBatch(scene,camera,group,true),true);
+  assert.equal(current,previous);
+  fail=true;
+  assert.throws(()=>lens.compileBatch(scene,camera,group,true),/driver stopped/);
+  assert.equal(current,previous);assert.equal(disposed,2);
+}
 
 const upgrade=platform.preferences({quality:'fine'});
 assert(!upgrade.qualityPending);
@@ -39,6 +64,34 @@ for(const condition of ['无雨','无雪','no rain','no snow'])assert.equal(dayl
 assert(daylight('sleet',12).snow&&daylight('showers',12).rain);
 assert.equal(daylight({condition:'rain',rainRate:0},12).wet,false);
 assert(daylight({condition:'clear',snowRate:1},12).snow);
+{
+  // Android may skip onPause when reparenting the live surface. Never
+  // allocate a full window for a forecast that arrives in overlay mode.
+  let t=0,disposed=0,notices=0;
+  const windowLight=new WeatherRoom({},()=>t);
+  const pet={action:'sit',triggerNotice:()=>notices++};
+  const forecast=condition=>({floating:true,weather:{enabled:true},
+    weatherStatus:{hasData:true,fetchedAt:Date.now(),data:{condition}}});
+  windowLight.configure({floating:false});
+  windowLight.pin('rain');
+  windowLight.current={kind:'rain',brief:false,dispose:()=>disposed++};
+  windowLight.weight=1;
+  for(const [condition,kind] of [['小雪','snow'],['阵雨','rain'],['大雪','snow']]){
+    t+=3;
+    windowLight.configure(forecast(condition));
+    assert.deepEqual(windowLight.advance(pet,.1),{weather:kind,weatherBrief:false,immersive:false});
+    assert.equal(windowLight.current,null);
+    assert.equal(pet.skylight,0);
+  }
+  assert.equal(disposed,1);
+  assert.equal(notices,0);
+  windowLight.configure({...forecast('小雪'),floating:false});
+  windowLight.current={kind:'snow',brief:true,dispose:()=>disposed++};
+  assert(windowLight.advance(pet,.1).weatherBrief);
+  assert.equal(notices,1);
+  windowLight.clear();
+  assert.equal(disposed,2);
+}
 assert.equal(upgrade.worldQuality,'fine');
 assert.equal(upgrade.floatingQuality,'fine');
 const prefs=platform.preferences(upgrade,{quality:'battery',worldQuality:'ultra',floatingQuality:'auto'});

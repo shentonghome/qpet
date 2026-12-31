@@ -15,8 +15,6 @@ import { preparePlace } from './scenery.js';
 import {tales} from './tales.js';
 import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
-import { dictation } from './dictation.js';
-let cancelDictation;
 import { Parcel } from './parcel.js';
 import { Guide } from './guide.js';
 import { Orbit } from './orbit.js';
@@ -837,6 +835,13 @@ function loop(timestamp = 0) {
     firstFrame = false;
     makerReady();
     qpet.firstFrame?.();
+    if(mobile&&!world&&!floating&&typeof requestIdleCallback==='function'){
+      requestIdleCallback(()=>{
+        if(!yarn?.inRoom&&yarn?.world&&!config.floating&&!config.paused&&!config.docked&&
+          !config.conserve&&!(config.thermal>=2)&&!document.hidden)
+          lens.prepareFinish(scene,camera,yarn.world,styleFor(prefs,config,true));
+      },{timeout:1800});
+    }
   }
   if (pet&&!floating&&!yarn?.visible) screenShadow.draw(animator.lastPose,camera);
   if(pet&&firstPrint)clearPrint();
@@ -1520,6 +1525,10 @@ function answerGame(hit){
 }
 async function requestInteraction(id,part){
   const res=await qpet.interact(id,part);
+  if(res?.ok&&!res.refused&&!config.floating){
+    if(['pat','pet'].includes(id))guide.mark(id);
+    if(['feed','water'].includes(id))guide.mark('care');
+  }
   if(res?.notice&&res.reply){
     if(id==='pom')nextThrow=null;
     if(props)props.pending=null;
@@ -1702,6 +1711,7 @@ async function openRadialMenu(press) {
     height: height + 'px'
   });
   radialOpen = true;
+  guide.mark('menu');
   onResize();
   const rm = $('#radialMenu');
   rm.style.setProperty('--menu-scale', scale);
@@ -1823,13 +1833,12 @@ function openChat() {
   qpet.setChatOpen(true);
   $('#chatbar').classList.remove('hidden');
   const input = $('#chatInput');
-  if(!$('#chatbar').classList.contains('voice-only'))input.focus();
+  input.focus();
   refreshHover();
 }
 
-function closeChat(keepCaption=false) {
+function closeChat() {
   if (!chatOpen) return;
-  cancelDictation?.(keepCaption);
   chatOpen = false;
   animator?.setChatOpen(false);
   qpet.setChatOpen(false);
@@ -1838,19 +1847,18 @@ function closeChat(keepCaption=false) {
   refreshHover();
 }
 
-async function sendChat(spoken) {
+async function sendChat() {
   if (sendBusy) return;
   const input = $('#chatInput');
-  const byVoice = typeof spoken === 'string';
-  const text = byVoice ? spoken : input.value.trim();
-  const sent = () => { if (!byVoice) input.value=''; };
+  const text = input.value.trim();
+  const sent = () => { input.value=''; };
   if (!text) return;
   const commandText=platform.commandText(text);
-  if(nook.command(commandText)){sent();closeChat(byVoice);return;}
+  if(nook.command(commandText)){sent();closeChat();return;}
   const visitor = invitedVisitor(commandText,state.pet.breed);
   if (visitor) {
     sent();
-    closeChat(byVoice);
+    closeChat();
     if (state.sleeping) showToast('让它先睡一会儿，醒了再一起看吧');
     else if(yarn?.inRoom&&yarn.guests){
       if(yarn.guests.invite(visitor))sound.music.activity('visitor',true);
@@ -1879,9 +1887,9 @@ async function sendChat(spoken) {
       if (result.action==='walk' || result.reply.length>20) showBubble(result.reply,0,result.source==='llm');
       else showToast(result.reply,result.source==='llm');
     }
-    if (result?.action==='lovie') closeChat(byVoice);
+    if (result?.action==='lovie') closeChat();
     if (result?.cue === 'purr') {
-      closeChat(byVoice);
+      closeChat();
       if (!prefs.sound || !prefs.purr || !prefs.volume)
         showToast('可以在「陪伴偏好」中打开声音和呼噜声');
       else if (config.docked || config.paused || state.preferences?.quiet || core.mind.senses(state).quiet)
@@ -1895,7 +1903,7 @@ async function sendChat(spoken) {
     sendBusy = false;
     $('#chatSend').disabled = false;
     input.placeholder = ph;
-    if (chatOpen&&!byVoice&&!$('#chatbar').classList.contains('voice-only')) input.focus();
+    if (chatOpen) input.focus();
   }
 }
 
@@ -1913,7 +1921,7 @@ function overPetModel(x, y) {
 function computeInteractive(target, x, y) {
   if(shortcuts&&(shortcuts.open||!shortcuts.tray.hidden))return true;
   if (nook.opened || orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
-  if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#skipParcel,#invitation,#bubble.heartbeat')) return true;
+  if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#firstCare,#skipParcel,#invitation,#bubble.heartbeat')) return true;
   if (target && target.id === 'stage') return overPetModel(x, y);
   return false;
 }
@@ -2250,7 +2258,6 @@ function bindUi() {
   });
 
   if(!config.capabilities.touch) $('#hud').addEventListener('click',hideHud);
-  cancelDictation=dictation(qpet,()=>config,showToast,sendChat,()=>chatOpen&&!sendBusy&&!config.floating);
   $('#chatSend').onclick = sendChat;
   $('#chatInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
@@ -2373,7 +2380,6 @@ function bindIpc() {
   });
   qpet.onAction(receiveAction);
   qpet.onConfig((c) => {
-    if (c.paused || c.floating || (config?.experience.voiceCaptions && !c.experience.voiceCaptions)) cancelDictation?.();
     const worldChanged=!!config.worldActive!==!!c.worldActive;
     const surfaceChanged=!!config.floating!==!!c.floating||!!config.conserve!==!!c.conserve;
     if(c.paused||worldChanged||config.floating!==c.floating||c.settingsOpen)cancelTap();
@@ -2401,6 +2407,7 @@ function bindIpc() {
     clearGain();
     lastCare=careSample(state);
     if(p.keeper)keeper=p.keeper;
+    if(p.keeper&&p.reset)guide.restore(p.keeper,config);
     if(p.reset){slotNotice=null;$('#slotUnlock').hidden=true;}
     configureExperience();
     if (Array.isArray(p.tools)) tools = p.tools;
@@ -2456,7 +2463,7 @@ function bindIpc() {
     if (what?.type === 'notice') return showToast(what.text);
     if (what === 'guide') {
       dismissFromBlur();
-      guide.start(config);
+      guide.start(config,null,true);
       return;
     }
     if (what?.type === 'break') {
@@ -2508,6 +2515,7 @@ async function boot() {
   lastCare=careSample(state);
   keeper=b.keeper;
   config = b.config;
+  guide.restore(keeper,config);
   maker({config,state});
   if(config.capabilities.touch)await makerComposed();
   configureExperience();
@@ -2547,6 +2555,7 @@ async function boot() {
       choose:()=>shortcuts.choose(),
       switchCompanion:(breed,outfit)=>shortcuts.switchTo(breed,outfit),
       enterRoom(){
+        if(guide.open&&!guide.meeting)guide.finish();
         nook.end();
         if(joining||playdate)finishVisit();
         // A desktop / nook visitor belongs to the camera it was made for.
@@ -2596,6 +2605,7 @@ async function boot() {
   loadPet(state.pet.breed);
   if(newlyAdopted)firstMeeting();
   else if (!config.hintGestureSeen)guide.start(config);
+  else guide.hint();
   if(config.capabilities.touch){
     await makerFinished();
     setupNestGreeting({api:qpet,ui:roomUi,core,newlyAdopted,play:receiveAction,bubble:showBubble,

@@ -14,15 +14,18 @@ const {Ramble}=await import('../mobile/ramble.js');
 {
   const pages=[];
   const house=Object.assign(Object.create(House.prototype),{
-    enabled:true,ui:{ready:()=>true},game:{},tools:{},walk:{moving:true},
+    enabled:true,layout:{},ui:{snapshot:()=>({config:{}}),ready:()=>true},game:{},tools:{},walk:{moving:true},
+    gardenInfo:()=>({plots:[],pots:[]}),
     calls:{cancel(){}},book:{show:name=>pages.push(name)},
     api:{homeIntent:()=>assert.fail('a walk in progress should keep its intent')}
   });
   house.openPouch();
+  house.openPouch('bag');
   house.tools.open=true;
   house.openPouch();
   house.tools.open=false;
   house.enabled=false;
+  house.openPouch('bag');
   house.openPouch();
   assert.deepEqual(pages,['plots','bag']);
   // Releasing the top controls in landscape cannot move the overlay.

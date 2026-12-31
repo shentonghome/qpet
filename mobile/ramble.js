@@ -58,7 +58,8 @@ export class Ramble{
       const dir=yaw+d;
       const point={x:start.x+Math.sin(dir)*distance*factor,z:start.z+Math.cos(dir)*distance*factor,...(start.deck?{deck:1}:{})};
       if(!w.space.clear(start,point)||other.some(m=>H.deckOf(m.at)===H.deckOf(start)&&H.gap(m.at,point)<.91))continue;
-      if(out&&point.z>start.z+.15||this.lastWarm?.shelter&&h.ui.snapshot().weather?.rainRate>.12&&point.z>4)continue;
+      if(out&&Math.hypot(point.x,point.z-3)>Math.hypot(start.x,start.z-3)+.15||
+        this.lastWarm?.shelter&&h.ui.snapshot().weather?.rainRate>.12&&H.outside(point,4))continue;
       if(h.move(null,point,()=>{
         const next=afterTray?'groom':dog(state.pet)?'sniff':swift?'look_back':this.roll()<.51?'listen':'stretch';
         h.api.homeMotion(next,next==='groom'?4.72:3.08);
@@ -77,7 +78,7 @@ export class Ramble{
     const retreat=!current.shelter&&(current.damp||current.cold||current.hot);
     if(!retreat&&(!warming||current.fire||this.roll()>.54))return false;
     const occupied=h.company?.blocked||h.company?.supports||[];
-    const spots=h.layout.items.filter(f=>f.z<=3.6&&f.id!==w.perch?.id&&!occupied.includes(f.id)&&
+    const spots=h.layout.items.filter(f=>!H.outside(f)&&f.id!==w.perch?.id&&!occupied.includes(f.id)&&
       (['bed','sofa','nest','cushion','mat'].includes(f.type)||warming&&f.type==='hearth'));
     const score=f=>(warming&&f.type==='hearth'?19:0)-H.gap(w.at,f)-(H.deckOf(f)===H.deckOf(w.at)?0:3);
     for(const f of spots.sort((a,b)=>score(b)-score(a)).slice(0,4)){

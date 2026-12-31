@@ -108,15 +108,20 @@ export function wetWindow(mats,bays){
 // devices draw a smaller prefix without creating a bald half of the lawn.
 export function meadow(mats,rng){
   const p=new Craft(mats,'blade');
+  const {l,r,f}=H.bounds;
   const shades=[0x83ab4f,0x618e46,0x99bd5b,0xb2ce61,0x72a452,0x558949].map(c=>new T.Color(c));
   for(let tuft=0;tuft<10908;tuft++){
-    const x=rng()*16.98-8.49,z=3.63+18*rng();
+    // Reserve half of the existing blade budget near the front path. Mix
+    // in the side terraces so the low-setting prefix still covers all beds.
+    const x=tuft%2?l+rng()*(r-l):rng()*16.8-8.4;
+    const back=Math.abs(x)<=8.4?3.63:H.terraces.find(([a,b])=>a<=x&&x<=b)[2];
+    const z=back+rng()*(f-back);
     const inPath=H.stones.some(s=>{
       const a=x-s.x,b=z-s.z;
       return ((a*s.cos-b*s.sin)/.474)**2+((b*s.cos+a*s.sin)/.261)**2<1;
     });
-    if(inPath||H.plots.some(b=>Math.abs(x-b.x)<.68&&Math.abs(z-b.z)<.49))continue;
-    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>21.35||Math.abs(x)>8.25?1.55:1);
+    if(inPath)continue; // The live grass mask follows editable fields.
+    const height=(.038+.063*rng()**2)*(.87+.21*Math.sin(2.7*x+z*5))*(z>f-.25||Math.abs(x)>r-.21?1.55:1);
     for(let j=0;j<3;j++){
       const a=rng()*TAU,dx=Math.cos(a),dz=Math.sin(a);
       const w=.006+rng()*.013,h=height*(.8+.46*rng());
@@ -171,7 +176,7 @@ export function borders(mats,rng){
   };
   for(let i=0;i<101;i++){
     const a=rng();
-    const x=i%3!==0?(i%2?-1:1)*(8.67+.18*rng()):-8.39+16.78*a;
+    const x=i%3!==0?(i%2?-1:1)*(H.bounds.r+.27+.18*rng()):-8.39+16.78*a;
     const z=i%3!==0?3.82+17.64*a:26.1+.27*rng();
     if(Math.abs(x)<.83)continue;
     const r=.187+.308*rng();
@@ -195,15 +200,16 @@ export function air(mats){
   const r=()=>((state=state*16807%2147483647)/2147483647);
   for(let i=0;i<count;i++){
     let x=r()*22-11,z=r()*36-10;
-    if(i%3===0){x=r()*16.8-8.4;z=3.79+17.74*r();}
+    if(i%2===0){x=(i%4?-1:1)*(8.55+r()*(H.bounds.r-7.8));z=H.bounds.b+r()*(H.bounds.f-H.bounds.b);}
+    else if(i%3===0){x=r()*16.8-8.4;z=3.79+17.74*r();}
     else if(Math.abs(x)<8.55&&z>-7.69&&z<3.77)z=-7.94-r()*1.86;
     seed.push(x,r()*7.2,z);indices.push(i);
   }
   geo.setAttribute('position',new T.Float32BufferAttribute(seed,3));geo.setIndex(indices);geo.computeBoundingSphere();
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,toneMapped:false,
-    uniforms:{time:u.time,climate:u.climate,sun:u.sun,fall:u.fall,wind:u.wind,home:u.home},
+    uniforms:{time:u.time,climate:u.climate,sun:u.sun,fall:u.fall,wind:u.wind,home:u.home,extent:{value:H.bounds.r+1}},
     vertexShader:`
-      uniform float time,sun;
+      uniform float time,sun,extent;
       uniform vec4 climate,fall,wind;
       uniform vec3 home;
       varying vec4 kind;
@@ -235,7 +241,7 @@ export function air(mats){
         float room=1.-smoothstep(-.34,.07,max(abs(home.x)-8.4,abs(home.z+2.)-5.6));
         float range=length((modelViewMatrix*vec4(home,1.)).xyz)/length(modelMatrix[0].xyz);
         visible*=1.-room*(1.-smoothstep(7.,17.,range))*(1.-smoothstep(-.53,.03,distance-range));
-        visible*=1.-smoothstep(-.06,.05,max(abs(q.x)-10.5,abs(q.z-8.4)-18.26));
+        visible*=1.-smoothstep(-.06,.05,max(abs(q.x)-extent,abs(q.z-8.4)-18.26));
         float lean=dot(vec2(viewMatrix[0].x,viewMatrix[2].x),wind.xy)*wind.z;
         kind=vec4(r,visible,rain,lean);
       }`,

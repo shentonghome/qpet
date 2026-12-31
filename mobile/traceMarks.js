@@ -108,7 +108,7 @@ function makeDen(mats,breed,item,site,layout){
   if(y===null){
     // For the small round beds place it *beside* the nest, not on its rim.
     const d=H.catalog[item.type],options=[[d.w*.44,d.d/2+.112],[-d.w*.43,d.d/2+.122],[d.w/2+.113,0],[-d.w/2-.111,0]];
-    const blocks=[...H.walls,...H.doors,...H.plots,...layout.items.filter(f=>f!==item&&H.solid(f)).map(H.box)];
+    const blocks=[...H.walls,...H.doors,...H.fields(layout).plots,...H.landmarks,...layout.items.filter(f=>f!==item&&H.solid(f)).map(H.box)];
     const at=options.find(([a,b])=>{
       const q=H.local(item,a,b),margin=.087;
       if(q.x<H.bounds.l+margin||q.x>H.bounds.r-margin||q.z<H.bounds.b+margin||q.z>H.bounds.f-margin)return false;

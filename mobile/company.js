@@ -5,10 +5,11 @@ import {playStats} from './companyTag.js';
 import {CompanyMenu} from './companyMenu.js';
 import {HouseholdSign} from './companySign.js';
 import {atPlay,playTogether,endPair,familiarity,greetDistance} from './companyPlay.js';
-import {explore,peerLife,endMeeting,homePlay} from './companyLife.js';
+import {explore,peerLife,endMeeting,engaged} from './companyLife.js';
 import {Footfalls} from './footfalls.js';
 import {floorLift} from './floorContact.js';
 import {contactFrame} from './companyContact.js';
+import {shelterGuest} from './refuge.js';
 import {PetGallery} from '../renderer/gallery.js';
 import {PetAnimator} from '../renderer/animator.js';
 import {Group} from '../renderer/three.js';
@@ -65,12 +66,18 @@ export class Company extends CompanyWalk{
   get together(){
     const h=this.home;
     if(!this.others.length||h.tools.open||h.book.open||h.game.active||h.walk.inTray||h.effect?.script&&!h.effect.outing)return null;
-    const a=h.walk.at,peers=this.others.filter(m=>same(a,m.at)&&H.gap(a,m.at)<(m===this.pair?.guest?2.9:2.35));
+    const a=h.walk.at;
+    const peers=this.others.filter(m=>same(a,m.at)&&!m.leaving&&
+      H.gap(a,m.at)<(m.inMeeting&&this.meeting?.lead.owner?4.8:m===this.pair?.guest?2.9:2.35));
     if(!peers.length)return null;
     const group=[a,...peers.map(m=>m.at)];
     const mid=(k)=>group.reduce((sum,p)=>sum+p[k],0)/group.length;
     const anchor={x:mid('x'),y:mid('y')+.33,z:mid('z')};
-    return {anchor,radius:Math.max(...group.map(p=>H.gap(anchor,p)))+.476,members:group};
+    const radius=Math.max(...group.map((p,i)=>{
+      const w=i?peers[i-1].walk:h.walk;
+      return H.gap(anchor,p)+Math.max(.53,w.space.radius*1.98);
+    }));
+    return {anchor,radius,members:group,playing:!!(this.pair||this.meeting?.lead.owner)};
   }
   peer(id){return this.others.find(m=>m.breed===id);}
   async refresh(){
@@ -408,7 +415,8 @@ export class Company extends CompanyWalk{
         if(!host.perch&&!w.perch&&d>=1.16&&d<=2.52&&w.space.clear(host.at,m.at)){
           this.request=null;this.pair=atPlay(h,m,'ball');
         }else this.finish();
-      }else if(kind==='greet'&&this.ready(m)&&H.gap(host.at,m.at)<1.28){
+      }else if(kind==='greet'&&this.ready(m)&&H.gap(host.at,m.at)<1.28&&
+          (m.invited||!(this.socialAfter>h.age)&&!(m.socialAt>h.age))){
         this.pair=atPlay(h,m,'greet');
       }else m.play('sniff',3.3);
       return;
@@ -417,7 +425,8 @@ export class Company extends CompanyWalk{
   }
   ready(m){
     const h=this.home;
-    return same(m.at,h.walk.at)&&!this.busy&&!h.busy&&!h.walk.perch&&!m.walk.perch&&!h.effect&&!h.retrieve?.active&&!h.riverside?.active&&
+    return same(m.at,h.walk.at)&&!this.meeting&&!this.busy&&!h.busy&&!h.walk.perch&&!m.walk.perch&&!h.effect&&!h.retrieve?.active&&!h.riverside?.active&&
+      !h.welcome&&!h.refuge?.task&&!engaged(m)&&!engaged({record:h.ui.snapshot().state,actor:h.actor,walk:h.walk,at:h.walk.at})&&
       h.walk.space.clear(h.walk.at,m.at)&&
       !quiet(h)&&h.ui.free()&&groundPose.has(h.actor.action);
   }
@@ -429,16 +438,17 @@ export class Company extends CompanyWalk{
     const outside=!standIn.shelter&&(standIn.damp||standIn.cold||standIn.frost);
     if(outside&&explore(this,m))return;
     if(quiet(h)||h.ui.snapshot().state.sleeping){m.play(m.dog?'lie':'loaf',14);return;}
-    if(this.ready(m)&&d<1.22&&!(m.socialAt>h.age)){
-      if(homePlay(this,m))return;
+    if(this.ready(m)&&d<1.22&&!(m.socialAt>h.age)&&!(this.nextHome>h.age)&&!(this.socialAfter>h.age)){
       const bond=familiarity(m);
       m.socialAt=h.age+28-bond*11;
-      const nap=!outside&&(m.record.stats.energy<35||m.record.previous!=='nap'&&
+      const nap=!outside&&H.canRest(h.layout,h.walk.at,h.ui.snapshot().state.pet,weather)&&
+        (m.record.stats.energy<35||m.record.previous!=='nap'&&
         Math.random()<.14+.24*bond+(m.record.pet.personality==='lazy'?.18:0));
       this.pair=atPlay(h,m,nap?'nap':'mimic');return;
     }
     if(Math.random()<(m.resident?.73:.54)&&explore(this,m))return;
-    if(!(m.socialAt>h.age)&&(d>2.1||Math.random()<.19+.3*familiarity(m))){m.wish='greet';this.follow(m);}
+    if(!this.meeting&&!(m.socialAt>h.age)&&!(this.socialAfter>h.age)&&
+      (d>2.1||Math.random()<.19+.3*familiarity(m))){m.wish='greet';this.follow(m);}
     else m.play(pick(m.dog?['head_tilt','listen','sniff','lie']:['slow_blink','listen','loaf_paws','groom']),8);
   }
   member(m,dt){
@@ -457,8 +467,10 @@ export class Company extends CompanyWalk{
       m.target=m.docked=null;m.due=h.age+.6;
     }
     const watching=!m.fetch&&!m.leaving&&(h.retrieve?.active||h.riverside?.active);
+    if(!watching)shelterGuest(this,m);
     const dining=!m.fetch&&!m.inMeeting&&h.supper?.guest?.(m,dt);
-    if(!m.fetch&&!dining&&!m.inMeeting&&!watching&&!m.leaving&&!m.wish&&!this.busy&&!(m.socialAt>h.age)&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
+    if(!m.fetch&&!dining&&!m.inMeeting&&!watching&&!m.leaving&&!m.wish&&!this.busy&&!this.meeting&&
+      !engaged(m)&&!(m.socialAt>h.age)&&!(this.socialAfter>h.age)&&!quiet(h)&&H.gap(w.at,h.walk.at)>4.8&&m.joined+5<h.age&&
       !(m.retry>h.age)&&!w.moving)m.wish='greet';
     if(w.moving){
       if(this.proceed(m,dt)){
@@ -527,7 +539,7 @@ export class Company extends CompanyWalk{
       this.gatherUntil=Math.min(this.gatherUntil,h.age+4.2);
     }
     if(this.pair&&!playTogether(h,this.pair,dt))this.finish();
-    if(this.others.length>1||this.meeting)peerLife(this,dt,quiet(h));
+    if(this.others.length||this.meeting)peerLife(this,dt,quiet(h));
     for(const m of this.others)this.member(m,dt);
     // A familiar face at the gate asks first. Neither an unseen invitation
     // nor quiet hours can start a visit or wake a sleeping pet.

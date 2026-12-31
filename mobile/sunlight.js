@@ -8,7 +8,7 @@ import {FloorMirror} from './reflection.js';
 export class Sunlight{
   constructor(mats){
     this.mats=mats;this.u=mats.china.uniforms;
-    this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,80);
+    this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,96);
     this.camera.layers.enable(29);
     this.lamp=new T.PerspectiveCamera(153,1,.061,3.02);
     this.lamp.up.set(0,0,1);
@@ -134,12 +134,13 @@ export class Sunlight{
       u.sunDepth.value=this.target.depthTexture;
     }
     const cam=this.camera;
-    cam.position.set(dx,dy,-1.08).normalize().multiplyScalar(38).add(this.focus);
+    cam.position.set(dx,dy,-1.08).normalize().multiplyScalar(46).add(this.focus);
     cam.lookAt(this.focus);cam.updateMatrixWorld(true);
     const v=cam.matrixWorldInverse.elements;
     // Fit the long garden as well as both floors. The orthographic extent
     // depends on sunlight only; turning the main camera never shifts it.
-    const radius=i=>Math.ceil(10.89*Math.abs(v[i])+4.65*Math.abs(v[4+i])+18.61*Math.abs(v[8+i])+.48);
+    const extent=globalThis.QPetHabitat.bounds.r+1.4;
+    const radius=i=>Math.ceil(extent*Math.abs(v[i])+4.65*Math.abs(v[4+i])+18.61*Math.abs(v[8+i])+.48);
     cam.right=radius(0);cam.left=-cam.right;cam.top=radius(1);cam.bottom=-cam.top;
     cam.updateProjectionMatrix();
     u.toSun.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);

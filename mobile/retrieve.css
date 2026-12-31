@@ -1,4 +1,4 @@
-.touch.index.retrieving #room :is(.room-rail,.room-games,.room-actions,.room-top,.day-buttons,#waypoint,#placeSheet,#studio,#endSky),
+.touch.index.retrieving #room :is(.room-rail,.room-games,.room-actions,.room-top,.day-buttons,#waypoint,#studio,#endSky),
 .touch.index.retrieving :is(.poop-btn,#invitation,#emote) {display:none!important}
 #fetchGame {
   --walnut:#744126;--vanilla:#fff7e0;

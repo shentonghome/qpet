@@ -196,6 +196,35 @@ export class PortraitLens{
     const smallW=Math.max(2,Math.ceil(w/5)),smallH=Math.max(2,Math.ceil(h/5));
     this.a=buffer(smallW,smallH,type);this.b=buffer(smallW,smallH,type);
   }
+  // Submit the first room programs together on parallel WebGL drivers.
+  // A tiny off-screen target matches the linear colour space of the room.
+  compileBatch(scene,camera,group,linear){
+    const r=this.renderer;
+    if(!r.compile||!r.extensions.has('KHR_parallel_shader_compile'))return false;
+    const previous=r.getRenderTarget();
+    const small=linear&&!this.frame?buffer(1,1,T.UnsignedByteType):null;
+    try{
+      if(linear)r.setRenderTarget(this.frame||small);
+      r.compile(group,camera,scene);
+      return true;
+    }finally{
+      if(linear)r.setRenderTarget(previous);
+      small?.dispose();
+    }
+  }
+  // During a first greeting the house is not built yet. Queue only shaders
+  // for materials we already own, without generating the terrain or rendering it.
+  prepareFinish(scene,camera,room,quality){
+    if(this.warmed||this.prepared||!room?.mats)return;
+    this.prepared=true;
+    const {china,ink,glass}=room.mats;
+    const group=new T.Group(),geometry=new T.BufferGeometry();
+    for(const material of [china,ink,glass,room.dome?.material,room.motes?.material,room.petals?.material]){
+      if(material)group.add(new T.Mesh(geometry,material));
+    }
+    this.compileBatch(scene,camera,group,this.supported&&quality!=='battery');
+    geometry.dispose();
+  }
   draw(scene,camera,{room,weather,hour,quality='auto',mobile=false,floating=false}={}){
     const r=this.renderer,day=room?.day||daylight(weather,hour);
     const rich=quality==='ultra'||quality==='fine',economy=quality==='battery';
@@ -208,6 +237,10 @@ export class PortraitLens{
     }else u.set((day.wet?.61:day.night?.91:day.dusk?1.14:.93)*(economy?.67:1),day.night?1:day.wet?.31:0,0,0);
     if(room)windowKey.value.set(day.key,day.height??(day.dusk?.69:1),-1.08).normalize();
     else windowKey.value.set(day.key,day.dusk?.46:.67,-.4).normalize();
+    if(room?.room&&!this.warmed){
+      this.warmed=true;
+      this.compileBatch(scene,camera,room.group,enabled);
+    }
     room?.sunlight.capture(r,room);
     if(!enabled){
       if(this.frame)this.free();

@@ -35,8 +35,11 @@ for (const file of fs.readdirSync(web, {recursive:true})) {
   if (fs.statSync(path.join(web,file)).isFile() && !files.has('assets/'+file.split(path.sep).join('/')))
     throw Error('Missing packaged file: '+file);
 }
-for (const file of ['assets/vosk-model-small-cn-0.22/am/final.mdl','lib/arm64-v8a/libvosk.so',
-  'lib/arm64-v8a/libjnidispatch.so','assets/notices/Apache-2.0.txt','classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
+for (const file of files) {
+  if (/vosk|libjnidispatch\.so$|notices\/Voice\.txt$|\/dictation\.js$/i.test(file))
+    throw Error('Unexpected speech recognition file: '+file);
+}
+for (const file of ['classes.dex','AndroidManifest.xml','assets/node_modules/three/build/three.module.min.js',
   'assets/assets/sounds/pawsteps.wav','assets/assets/sounds/purr.mp3','assets/assets/music/court.mp3',
   'assets/renderer/places.js','assets/renderer/careLevels.js','assets/renderer/icons.js',
   ...require('../shared/petCore.js').BREEDS.map(({id})=>'assets/renderer/places/'+id+'.webp'),
@@ -54,7 +57,7 @@ for (const file of ['assets/vosk-model-small-cn-0.22/am/final.mdl','lib/arm64-v8
   'assets/mobile/company.css','assets/mobile/scrapbook.css','assets/mobile/retrieve.css','assets/mobile/studioTiles.webp',
   'assets/mobile/growing.js','assets/mobile/surfaces.js','assets/shared/habitat.js','assets/shared/homeHabits.js','assets/shared/traces.js',
   'assets/renderer/portraitLens.js','assets/mobile/lookingGlass.js','assets/mobile/traces.js','assets/shared/scroll.js',
-  'assets/notices/Voice.txt','assets/mobile/rolling.js','assets/shared/climate.js','assets/renderer/flight.js',
+  'assets/mobile/rolling.js','assets/shared/climate.js','assets/renderer/flight.js',
   'assets/mobile/footfalls.js','assets/renderer/pawTiming.js','assets/renderer/pawSounds.js','assets/renderer/worldSound.js',
   'assets/renderer/actor.js','assets/mobile/labels.js',
   'assets/mobile/yarn.js','assets/renderer/index.html','assets/renderer/welcome.html'])

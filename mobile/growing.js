@@ -1,52 +1,8 @@
 import * as T from '../renderer/three.js';
 import {Craft,release} from './craft.js';
+import {makeFurrows,roots} from './furrows.js';
 const H=globalThis.QPetHabitat;
-const leaves=['#668f4c','#60985e','#a7c565','#8db950'];
-function border(mats,i){
-  const p=new Craft(mats,'wood'), {w,d}=H.plots[i];
-  p.b(0,.067,0,w-.06,.118,d-.06,'#864a30',.055);
-  for(const s of [-1,1]){
-    p.b(0,.089,s*(d/2-.039),w,.178,.076,'#c37a43',.017);
-    p.b(s*(w/2-.037),.083,0,.074,.166,d-.1,'#b47145',.021);
-    for(const a of [-1,1]){
-      p.b(s*(w/2-.046),.1,a*(d/2-.049),.098,.2,.098,'#8d4b33',.014);
-      p.e(s*(w/2-.045),.122,a*(d/2+.002),.029,.029,.018,'#dba65d');
-    }
-  }
-  const earth=p.tints.length;
-  p.surface='grass';
-  for(let j=-1;j<2;j++)p.e(0,.124,j*.247,w*.881,.109,.275,'#9c5b39');
-  for(let j=0;j<45;j++){
-    const x=.495*Math.sin(j*1.67),z=.325*Math.cos(j*.86);
-    p.e(x,.157,z,.033,.038,.055,j%4?'#ab6744':'#da9364');
-  }
-  const end=p.tints.length;
-  const marker=p;
-  marker.surface='wood';
-  marker.b(-.476,.28,-.316,.041,.4,.055,'#f0c583',0,0,0,-.065);
-  const labelStart=p.tints.length;
-  marker.b(-.47,.453,-.321,.28,.169,.045,'#ffffff',.017,0,0,-.065);
-  const labelEnd=p.tints.length;
-  for(let j=0;j<=i%4;j++)marker.e(-.474+.047*(j-(i%4)*.5),.45,-.293,.032,.057,.013,'#874132');
-  const g=p.group();
-  const color=g.children[0].geometry.attributes.color;
-  const original=color.array.slice(earth,end);
-  const sign=color.array.slice(labelStart,labelEnd);
-  g.label=group=>{
-    const c=new T.Color(group==='crop'?'#ffdb98':group==='flower'?'#ffa798':'#a7c9dd');
-    for(let j=0;j<sign.length;j+=3){
-      color.array[labelStart+j]=sign[j]*c.r;
-      color.array[labelStart+j+1]=sign[j+1]*c.g;
-      color.array[labelStart+j+2]=sign[j+2]*c.b;
-    }
-    color.needsUpdate=true;
-  };
-  g.moisten=v=>{
-    for(let i=0;i<original.length;i++)color.array[earth+i]=original[i]*(1-.38*v);
-    color.needsUpdate=true;
-  };
-  return g;
-}
+const leaves=['#70b332','#519e43','#b6e045','#92c633'];
 const TAU=Math.PI*2;
 const bloomColor={
   daisy:['#fff3d8','#fffdf2','#f1a72b'],sunflower:['#ff9f19','#ffd44d','#7e4420'],
@@ -104,7 +60,7 @@ function corolla(p,x,y,z,id,r,slope,faded){
 function flowering(p,id,x,z,j,h,phase,dry){
   const faded=phase===5,tall=id==='snapdragon',bell=id==='bluebell',flax=id==='flax';
   const down=dry||faded;
-  const r=flax?.078:id==='sunflower'?.197:id==='daisy'||id==='twinDaisy'?.123:.152;
+  const r=flax?.115:id==='sunflower'?.223:id==='daisy'||id==='twinDaisy'?.169:.19;
   const head=[x+.034*j,h,z+(down?.071:0)];
   const bud=phase===3;
   const stem=flax?'#9d9944':down?'#8b8c4e':'#5f873a';
@@ -117,8 +73,8 @@ function flowering(p,id,x,z,j,h,phase,dry){
   }
   if(phase<3)return;
   if(bud){
-    p.e(...head,.084,.118,.084,bloomColor[id][0]);
-    p.e(head[0],h-.035,head[2],.093,.072,.093,'#74994e');
+    p.e(...head,.168,.198,.168,bloomColor[id][0]);
+    p.e(head[0],h-.059,head[2],.157,.108,.155,'#74994e');
     return;
   }
   if(tall){
@@ -139,7 +95,7 @@ function flowering(p,id,x,z,j,h,phase,dry){
       p.e(tip[0],y-.12,tip[2],.024,.063,.024,'#ffe185');
     }
   }else{
-    const angle=down?-.31:id==='sunflower'?.33:1.02-j*.16;
+    const angle=down?-.31:id==='sunflower'?.78-j*.09:1.02-j*.16;
     corolla(p,...head,id,r,angle,faded);
     if(flax||id==='daisy'||id==='twinDaisy'){
       const b=[x-.11,h-.119,z+.061];
@@ -153,14 +109,15 @@ function heritage(p,id,x,z,j,h,phase,dry){
     foliage(p,x,z,.043,.225,6,.28,dry,'fan',j);
     if(phase<3)return;
     p.surface='glaze';
-    const r=phase===3?.059:.086;
+    const r=phase===3?.076:.112;
     for(let k=0;k<9;k++){
       const a=k*TAU/9;
-      p.e(...point(x,z,r*1.5,a,r),r*1.83,r*2.75,r*2.07,phase===3?'#aca339':k%3?'#ef922c':'#ffb045',0,a);
+      p.e(...point(x,z,r*1.47,a,r*.9),r*1.72,r*2.97,r*1.94,phase===3?'#a2b23e':k%3?'#f6821b':'#ffae2c',0,a);
     }
     p.surface='leaf';
     p.stick([x,r*2.6,z],[x+.024,r*3.59,z-.018],.022,'#768545');
     p.blade([x,r*3.21,z],[x+.139,r*3.73,z+.01],soil,.117,'#86a950');
+    if(phase===4)p.cord([[x,.327,z],[x-.067,.357,z-.019],[x-.111,.342,z+.018],[x-.061,.332,z+.044]],.006,'#93a641',false,8);
     return;
   }
   if(id==='cotton'){
@@ -186,17 +143,30 @@ function fruiting(p,id,x,z,j,h,phase,dry){
   const grown=phase>=3,ripe=phase===4;
   if(id==='turnip'||id==='carrot'||id==='potato'){
     const carrot=id==='carrot',yam=id==='potato';
+    if(grown&&carrot){
+      const roll=j===0?.22:-.15,width=ripe?.234:.154,cap=ripe?.16:.108;
+      const u=x-roll*.116,v=z-.022,skin=ripe?'#ff7b20':'#e0b955';
+      p.c(x,cap*.45,z+.019,width*.57,cap*1.58,width*.57,skin,1.59,14,-.32,0,roll);
+      p.e(u,cap,v,width,width*.78,width,skin,-.32,0,roll);
+      if(ripe){
+        p.distant=true;
+        for(let i=0;i<3;i++)p.e(u+.019*(i%2?1:-1),cap-.024+i*.033,v+.111-.008*Math.abs(i-1),
+          .088,.013,.021,i===1?'#c96a28':'#ffb548',.02,0,roll);
+        p.distant=false;
+      }
+      foliage(p,u,v,cap+.046,.178,8,1.37,dry,'rush',j*.88);
+      return;
+    }
     if(grown){
-      if(carrot)p.c(x,.036,z,.18,.166,.18,ripe?'#fa832d':'#f1b466',1.076);
-      else if(yam){
+      if(yam){
         for(const s of [-1,1])p.e(x+.071*s,.046,z+.027*s,.147,.167,.265,ripe?'#995169':'#b98083',0,s*.51,.14);
       }else{
-        p.e(x,.017,z,.202,.19,.202,'#fff1d0');
-        p.e(x,.071,z,.189,.129,.189,ripe?'#df4d6d':'#f6938a');
+        p.e(x,.042,z,.251,.216,.251,'#fff1d0');
+        p.e(x,.105,z,.248,.154,.248,ripe?'#df4d6d':'#f6938a');
       }
     }
-    const y=grown?.099:.046;
-    foliage(p,x,z,y,carrot?.102:yam?.191:.157,carrot?8:6,carrot?1.92:yam?.49:1.03,dry,carrot?'rush':'fan',j);
+    const y=grown?.136:.046;
+    foliage(p,x,z,y,carrot?.188:yam?.191:.171,6,carrot?1.21:yam?.49:1.03,dry,'fan',j);
   }else if(id==='corn'){
     p.stick([x,0,z],[x,h,z],.018,'#749842');
     for(let k=0;k<6;k++){
@@ -205,12 +175,17 @@ function fruiting(p,id,x,z,j,h,phase,dry){
     }
     if(!grown)return;
     const side=j<0?-1:1,dx=x+.067*side;
-    p.e(dx,.337,z,.119,.25,.124,ripe?'#f9be2b':'#c9ca6e',0,0,-.18*side);
-    if(ripe)for(let i=0;i<5;i++){
-      const yy=.26+i*.036;
-      for(let k=-1;k<=1;k++)p.e(dx+k*.034+side*(i-2)*.006,yy,z+.052,
-        .037,.034,.025,k?'#ffe173':'#ffce50');
+    p.e(dx,.337,z+.041,.18,.32,.18,ripe?'#f8af22':'#c7ce66',0,0,-.18*side);
+    if(ripe){
+      p.distant=true;
+      for(let i=0;i<6;i++)for(let k=-2;k<=2;k++){
+        const y=.231+i*.044,a=k*.51,r=.083*(1-.035*(i-2)**2);
+        p.e(dx+side*(y-.337)*.18+r*Math.sin(a),y-.013*Math.sin(a),z+.045+r*Math.cos(a),
+          .046,.05,.045,(i+k)%2?'#ffe878':'#ffce50');
+      }
+      p.distant=false;
     }
+    for(const s of [-1,1])p.blade([dx,.181,z+.099],[dx+.131*s,.416,z+.087],soil,.087,'#8db445','rush');
     for(let i=-1;i<2;i++)p.stick([x,h,z],[x+.038*i,h+.094-.025*Math.abs(i),z+.021*i],.005,'#ecc467');
   }else if(id==='rice'){
     for(let k=-3;k<=3;k++){
@@ -246,10 +221,14 @@ function fruiting(p,id,x,z,j,h,phase,dry){
       const dx=x+.081*side,y=.147+.032*side;
       p.stick([x,.037,z],[dx,y+.047,z+.084],.008,'#528742');
       if(!ripe){corolla(p,dx,y,z+.087,'daisy',.073,.79,false);continue;}
-      p.e(dx,y,z+.089,.127,.142,.128,'#e3424b',.1,0,.27*side);
-      foliage(p,dx,z+.089,y+.057,.063,4,.027,false,'leaf',.43);
-      for(let i=-1;i<2;i++)p.e(dx+.027*i,y+.009-.028*Math.abs(i),z+.148,
-        .012,.021,.009,'#ffdc8b');
+      p.e(dx,y,z+.089,.163,.193,.166,side>0?'#f33e46':'#d73249',.1,0,.27*side);
+      foliage(p,dx,z+.089,y+.074,.078,5,.041,false,'leaf',.43);
+      p.distant=true;
+      for(let i=0;i<7;i++){
+        const a=i*TAU/7;
+        p.e(dx+.047*Math.sin(a),y+.046*Math.cos(a),z+.157,.016,.024,.016,'#fff3b1');
+      }
+      p.distant=false;
     }
   }
 }
@@ -257,22 +236,50 @@ function shoots(mats,row,phase,single=false){
   const p=new Craft(mats,'leaf'),id=row.id,dry=row.dry;
   if(!id)return p.group();
   for(let j=single?0:-1;j<=(single?0:1);j++){
-    const x=j*.349,z=single?0:j?.061:-.137;
+    const [x,z]=single?[0,0]:roots[j+1];
+    if(!single){
+      // Freshly turned ridges show the planted slot even when the seed
+      // leaves are still side-on to the camera.
+      p.surface='grass';
+      p.e(x,-.009,z,.424,.162,.371,phase<2?'#b8622d':'#a5582b',0,j*.36);
+      p.distant=true;
+      for(let i=0;i<4;i++)p.e(x+.179*Math.cos(i*1.61),.041,z+.143*Math.sin(i*1.76),
+        .056,.044,.061,i%2?'#efa85c':'#b26430');
+      p.distant=false;
+      p.surface='leaf';
+    }
+    const start=p.p.length;
     const h=({sunflower:.69,snapdragon:.584,bluebell:.547,rose:.446,daisy:.38,twinDaisy:.38,flax:.591,corn:.646,
       pea:.478,rice:.431,cotton:.367}[id]||.448)+.048*Math.sin(17*j);
-    if(phase===0){
-      p.e(x,.017,z,.092,.055,.113,'#ddb472',.13,j*1.65);
-      p.e(x+.049,.011,z-.028,.061,.052,.071,'#794228');
+    if(phase<2){
+      const tip=phase===0?.168:.209;
+      p.stick([x,-.012,z],[x,tip,z],.012,dry?'#95974e':'#6ea232');
+      for(let k=0;k<(phase===0?2:4);k++){
+        const a=.041+j*.451+k*(phase===0?Math.PI:2.4),len=phase===0?.205:.219;
+        const color=dry?'#b6aa4b':['#c0fc43','#87e122','#75c332','#489744'][k];
+        p.blade([x,tip-k*.022,z],[x+len*Math.cos(a),tip+(dry?-.064:.091)-.023*k,z+len*Math.sin(a)],
+          soil,phase===0?.179:.183,color,'fan');
+      }
+      if(phase===0)p.e(x+.043,.071,z+.045,.088,.068,.068,'#ffcf5f',0,j*1.65);
       continue;
     }
-    if(phase===1){
-      p.stick([x,0,z],[x,.057,z],.01,'#84ab43');
-      foliage(p,x,z,.054,.113,2,.61,dry,'leaf',j*.5+1.19);
-      continue;
+    if(phase===2&&!single){
+      foliage(p,x,z,.083,.191,4,.687,dry,'fan',j+.76);
+      if(id==='carrot')p.e(x,.089,z,.141,.126,.146,'#f4ad48');
     }
     if(bloomColor[id])flowering(p,id,x,z,j,h,phase,dry);
     else if(id==='pumpkin'||id==='cotton')heritage(p,id,x,z,j,h,phase,dry);
     else fruiting(p,id,x,z,j,h,phase,dry);
+    if(!single){
+      // Scale about each root, never the centre of the whole cell. Three
+      // neighbouring plants must remain on their own side of the furrow.
+      const scale=id==='pumpkin'||id==='sunflower'?1.09:id==='pea'||id==='rice'?1.29:1.19;
+      for(let k=start;k<p.p.length;k+=3){
+        p.p[k]=x+(p.p[k]-x)*scale;
+        p.p[k+1]*=scale;
+        p.p[k+2]=z+(p.p[k+2]-z)*scale;
+      }
+    }
   }
   return p.group();
 }
@@ -280,24 +287,11 @@ function shoots(mats,row,phase,single=false){
 // Geometry changes only as a plant passes a growth stage. The time value
 // also keeps a plot growing after a pause, reload or a trip to the overlay.
 export class GrowingBeds{
-  constructor(mats){
+  constructor(mats,layout){
     this.mats=mats;
     this.root=new T.Group();
-    this.plots=H.plots.map(({x,z},idx)=>{
-      const g=border(mats,idx);
-      g.position.set(x,0,z);
-      this.root.add(g);
-      return {g};
-    });
-    // Warm enamel corners distinguish the bed selected in the notebook.
-    const gleam=new Craft(mats,'lit');
-    for(const a of [-1,1])for(const b of [-1,1]){
-      gleam.b(.542*a,0,.426*b,.21,.021,.044,'#ffe67e',.009);
-      gleam.b(.612*a,0,.352*b,.046,.021,.19,'#fff6be',.009);
-    }
-    this.selected=gleam.group();
-    this.selected.visible=false;
-    this.root.add(this.selected);
+    this.emerging=new Set();
+    this.setLayout(layout);
     this.water=new T.Group();
     const drop=new T.SphereGeometry(.023,7,6);
     const material=new T.MeshBasicMaterial({color:'#beeffc',toneMapped:false});
@@ -306,43 +300,76 @@ export class GrowingBeds{
     this.root.add(this.water);
     this.material=material;
   }
+  setLayout(layout){
+    const signature=layout?.field?JSON.stringify(layout.field):'preset';
+    if(this.signature===signature)return;
+    this.signature=signature;
+    if(this.ground)release(this.ground);
+    this.fields=H.fields(layout);
+    this.ground=new T.Group();
+    this.root.add(this.ground);
+    this.emerging.clear();
+    this.lanterns=[];
+    this.plots=makeFurrows(this.mats,this.ground,this.fields,this.lanterns);
+    if(this.water)this.water.visible=false;
+  }
   set(data,info){
     this.info=info;
     data.forEach((row,i)=>{
       const plot=this.plots[i];
       if(!plot)return;
       const stage=row.phase??(row.ready?4:row.progress>.55?2:1);
+      const replanted=!!plot.id!==!!row.id;
       if(plot.id!==row.id||plot.stage!==stage||plot.dry!==row.dry){
+        // Leave a restored farm still, but let an individual seed spring out
+        // of the soil the instant a finger crosses its cell.
+        this.emerging.delete(plot);
+        if(row.id&&plot.crop&&(plot.stage!==stage||replanted)){
+          plot.burst=replanted?.64:.29;
+          plot.start=null;
+          this.emerging.add(plot);
+        }
         if(plot.crop)release(plot.crop);
         plot.crop=shoots(this.mats,row,stage);
-        plot.crop.position.y=.171;
+        plot.crop.position.set(0,.07,plot.offset);
+        plot.crop.rotation.y=.064*Math.sin(i*19.42);
         plot.g.add(plot.crop);plot.id=row.id;plot.stage=stage;plot.dry=row.dry;
       }
       const wet=Math.round((row.moisture||0)*10)/10;
-      if(plot.group!==row.group){plot.group=row.group;plot.g.label(row.group);}
-      if(plot.wet!==wet){plot.wet=wet;plot.g.moisten(wet);}
-      const scale=stage===2?.45+.49*row.progress:stage===3?.84+.14*row.progress:1;
-      plot.crop.scale.set(1,scale*(row.dry?.83:1),1);
+      if(plot.wet!==wet||replanted){plot.wet=wet;plot.moisten(wet,!!row.id);}
+      const progress=row.progress||0;
+      const scale=stage===2?.691+.362*progress:stage===3?.83+.14*progress:1;
+      plot.height=scale*(row.dry?.83:1);
+      if(!this.emerging.has(plot))plot.crop.scale.y=plot.height;
       plot.ready=row.ready;
     });
   }
   rain(index,t){
-    const p=H.plots[index];
+    const p=this.fields.plots[index];
     if(!p)return;
-    this.water.position.set(p.x,0,p.z);
+    this.water.position.set(p.x,p.y||0,p.z+p.offset);
     this.until=t+1.7;this.water.visible=true;
   }
-  update(t,slot){
-    const p=H.plots[slot];
-    this.selected.visible=!!p;
-    if(p)this.selected.position.set(p.x,.24+.012*Math.sin(t*3.4),p.z);
+  update(t){
+    for(let i=0;i<this.lanterns.length;i++){
+      const lamp=this.lanterns[i],angle=t*1.98+4.21*i;
+      lamp.rotation.x=-.723+.073*Math.sin(angle);
+      lamp.rotation.z=.098*Math.sin(1.58*angle);
+    }
+    for(const plot of this.emerging){
+      plot.start??=t;
+      const progress=Math.min(1,Math.max(0,(t-plot.start)/.356));
+      const bounce=1-plot.burst*Math.cos(progress*7.4)*(1-progress)**2;
+      plot.crop.scale.y=plot.height*bounce;
+      if(progress===1)this.emerging.delete(plot);
+    }
     // The same wind field as the orchard bends only leaf and stem vertices.
     // Root positions must stay anchored even when the gust changes direction.
     if(!this.water.visible)return;
     if(t>this.until){this.water.visible=false;return;}
     this.water.children.forEach((drop,i)=>{
       const y=((this.until-t)*1.85+i*.215)%1;
-      drop.position.set(.5*Math.sin(i*4.18),.223+.87*y,.28*Math.cos(8.37*i));
+      drop.position.set(.5*Math.sin(i*4.18),.091+.87*y,.28*Math.cos(8.37*i));
       drop.scale.set(.71,(.27+y)*1.89,.71);
     });
   }

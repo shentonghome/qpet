@@ -50,7 +50,7 @@ function put(type,x,z){
   return id;
 }
 const pet=()=>session.config.garden.homes.cat;
-const pot=put('flowerpot',4.15,7.95);
+const pot=put('flowerpot',4.15,10.45);
 const table=session.config.habitat.items.find(o=>o.type==='table');
 const vase=put('vase',table.x+.4,table.z);
 assert.equal(session.config.habitat.items.find(i=>i.id===vase).on,table.id);
@@ -153,7 +153,18 @@ no('shareMeal',{...share,to:'siamese'});no('shareMeal',{...share,gift:'wreath'})
 reject=true;no('shareMeal',share);reject=false;
 const oldCotton=stock('cotton');
 ok('shareMeal',share);no('shareMeal',share);
-assert.equal(stock('cotton'),oldCotton+1);assert.equal(stock('tunaMeal'),8);
+assert.equal(stock('cotton'),oldCotton);assert.equal(stock('tunaMeal'),8);
+const receipt={...info().sharing.letters[0],op:'claim'};
+const claim=(req,save=()=>session.persist(true))=>G.editLetter(session.config.garden,req,save);
+assert.equal(claim(receipt,()=>false),'failed');
+assert.equal(stock('cotton'),oldCotton);
+assert.equal(claim(receipt),'ok');reload();
+assert.equal(claim(receipt),'claimed');
+assert.equal(stock('cotton'),oldCotton+1);
+const legacy=copy(session.config.garden);
+delete legacy.sharing.letters[0].mailId;
+delete legacy.sharing.letters[0].claimed;
+assert(G.clean(legacy,now).sharing.letters[0].claimed);
 assert.equal(info().sharing.letters.length,1);assert(info().sharing.unlocked);
 assert(!info().sharing.stars);
 ok('plant',{id:'twinDaisy',slot:4});
@@ -211,11 +222,24 @@ for(let i=0;i<27;i++){
 }
 reload();
 assert.equal(stock('gardenMeal'),0);
-assert.equal(info().sharing.letters.length,24);
-assert.equal(info().sharing.letters[0].at,now-23000);
+assert.equal(info().sharing.letters.length,27);
+assert.equal(info().sharing.letters[0].at,now-26000);
 assert.equal(info().sharing.contacts.shiba.n,1);
 assert.equal(info().sharing.contacts.american.n,25);
 assert(info().recipes.some(r=>r.id==='starVase'));
+assert.equal(gifts.reduce((sum,k,i)=>sum+stock(k)-initial[i],0),0);
+const pending=info().sharing.letters;
+const first=pending[0];
+const reserve=stock(first.gift);
+session.config.garden.stock[first.gift]=999;
+assert.equal(claim({...first,op:'claim'}),'full');assert(!info().sharing.letters[0].claimed);
+session.config.garden.stock[first.gift]=reserve;
+for(const l of pending){
+  assert.equal(claim({...l,op:'read'}),'ok');
+  assert.equal(claim({...l,op:'claim'}),'ok');
+  assert.equal(claim({...l,op:'claim'}),'claimed');
+}
+reload();
 assert.equal(gifts.reduce((sum,k,i)=>sum+stock(k)-initial[i],0),27);
 // The last corn slot belongs to the feeder until its visitor eats.
 Object.assign(session.config.garden.stock,{corn:999,gardenMeal:1});

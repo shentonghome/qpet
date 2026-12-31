@@ -86,6 +86,16 @@ for(const breed of core.BREEDS){
   // fabricated "look" should swallow the room's interaction after chat.
   const chosen=run(s,proposal('aquarium',[]));
   assert.equal(chosen.destination,fish);
+  const askFish=(item,list,stock=0,owner='我们去看看小鱼，再来找我吧。')=>performance(
+    JSON.stringify({reply:'出发啦',destination:item,steps:['look']}),s,'chat',midday,45,{},
+    {...home,items:list,scene:{tankStock:stock}},'present',owner);
+  const tub={type:'bath',id:981,room:'living'},options=[...home.items,tub];
+  assert.equal(askFish(981,[tub]).destination,undefined);
+  assert.equal(askFish(981,options,2).destination,fish);
+  assert.equal(askFish(fish,options).destination,undefined);
+  assert.equal(askFish(0,options,2).destination,undefined);
+  assert.equal(askFish(981,options,1,'别去看鱼，我们去看看浴缸。').destination,981);
+  assert.equal(askFish(981,options,1,'Shall we go watch the fish?').destination,fish);
   assert.deepEqual(chosen.steps,[]);
   const chat=performance(JSON.stringify({reply:'去看看',destination:fish,steps:[]}),s,'chat',midday,45,{},home);
   assert.equal(chat.reply,'去看看');

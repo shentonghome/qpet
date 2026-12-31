@@ -6,6 +6,9 @@ import {gardenBuffer,visitors} from '../renderer/gardenSounds.js';
 import {listenAt} from '../renderer/surroundings.js';
 import {loadDoves} from '../renderer/doveSounds.js';
 import {readFile} from 'node:fs/promises';
+import * as T from '../renderer/three.js';
+import {cascade} from '../mobile/cascade.js';
+import {release} from '../mobile/craft.js';
 
 globalThis.QPetHabitat=H;
 const prefs=platform.preferences({ambiance:true,ambianceVolume:100,purrVolume:46,music:false});
@@ -32,6 +35,39 @@ const thaw=listenAt(house,{...sky,rainRate:0});
 assert.equal(thaw.layers[1][1],0);
 assert.ok(thaw.accents.some(a=>a.id==='drip'));
 const morning={...sky,rainRate:0,windSpeed:6,windGust:11,condition:'sunshine',season:'spring',hour:7};
+// Each landmark stays in the two reserved outcrops, keeps the path
+// between them clear, and borrows the room clock and existing sound bed.
+for(const kind of ['cat','dog']){
+  const china=new T.ShaderMaterial({uniforms:{time:{value:5.4}}});
+  const landmark=cascade({china},kind);
+  assert.equal(landmark.children.length,2);
+  const [rocks,water]=landmark.children;
+  assert.equal(rocks.material,china);
+  assert.equal(water.material.uniforms.time,china.uniforms.time);
+  assert.equal(water.material.uniforms.coast.value,Number(kind==='dog'));
+  for(const {geometry:g} of landmark.children){
+    const pos=g.attributes.position;
+    assert(g.index.count/3<61000);
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      assert(Number.isFinite(y));
+      assert(x>=-28.4&&x<=-16.4&&z>=-12&&z<=-4.6||x>=-26&&x<=-22&&z>=-1&&z<=3);
+    }
+  }
+  const layer=(x,yaw=0)=>{
+    const world={room:{kind},range:4,aim:{x,z:-6.7},yaw};
+    const sound=listenAt({...house,world},morning);
+    assert.equal(sound.exposure,1);
+    return sound.layers.find(([id])=>id===(kind==='dog'?'surf':'spring'));
+  };
+  assert(layer(-21)[1]>layer(-10)[1]*2);
+  assert(layer(-21)[2]*layer(-21,Math.PI)[2]<0);
+  let disposed=0;
+  water.material.addEventListener('dispose',()=>disposed++);
+  release(landmark);
+  assert.equal(disposed,1);
+  china.dispose();
+}
 const song=()=>listenAt(house,morning);
 assert.deepEqual(song().birds.map(b=>b.id),['finch','woodDove','warbler','cuckoo']);
 assert.equal(song().layers.find(([id])=>id==='surf')[1],0);

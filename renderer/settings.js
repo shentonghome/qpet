@@ -1,7 +1,8 @@
 import {connection,autoSave,fillResonance} from './connection.js';
 import {setupNotebook,showDaybook} from './notebook.js';
-import {albumPages,showAlbum} from './keepsakeAlbum.js';
+import {albumPages,showAlbum,openMailbox} from './keepsakeAlbum.js';
 import '../mobile/gardenLabels.js';
+import {gardenTouchOn,setGardenTouch} from '../mobile/gardenTouch.js';
 let modelDraft;
 import {icon} from './icons.js';
 import {setupAbout} from './about.js';
@@ -61,12 +62,6 @@ function toast(text) {
 let companions = {};
 let keeper;
 let album,albumRequest=0;
-async function keepSouvenir(edit){
-  const id=++albumRequest;
-  const updated=await qpet.album(edit).catch(()=>null);
-  if(!updated)return toast('保存失败');
-  if(id===albumRequest){album=updated;updatePage();}
-}
 const drafts=new Map();
 const family=setupHome({select:choosePet,adopt:newCompanion});
 function diaryDate(date,options){
@@ -157,8 +152,7 @@ function updatePage() {
   $('#memoryBook').hidden=!qpet.notebook||selectedBreed!==state.pet.breed;
   $('#diaryBody').hidden = !info.days;
   showDaybook(b.id,albumPages(album,b.id,info.daybook));
-  showAlbum(album,b.id,keepSouvenir);
-  showGardenLetters(config.garden?.sharing,b.id);
+  showAlbum(album,b.id);
   if (!info.days) return;
   const form=info.physique;
   $('#physique').hidden=!form;
@@ -199,34 +193,6 @@ function updatePage() {
     list.append(item);
   }
   if (!info.journal.length) list.textContent = '第一次一起吃饭、玩耍、聊天，都值得记下来。';
-}
-function showGardenLetters(history,breed){
-  let page=$('#gardenLetters');
-  if(!history?.contacts){
-    page?.remove();return;
-  }
-  if(!page){
-    page=document.createElement('details');
-    page.id='gardenLetters';
-    page.className='weather-box';
-    page.translate=false;
-    $('#journal').before(page);
-  }
-  const {t}=window.qpetI18n;
-  const people=Object.values(history.contacts);
-  const stars=people.length>=3||people.some(c=>c.guest||c.liked&&c.n>=2);
-  const label=document.createElement('summary'),unlocks=document.createElement('p');
-  label.textContent=t('爪印回信')+' · '+t('附近的伙伴')+' '+people.length;
-  unlocks.textContent=t('已解锁双色雏菊')+' · '+t(stars?'已解锁星月花瓶':'招待来客或分享给三位邻居，可解锁星月花瓶。');
-  page.replaceChildren(label,unlocks);
-  for(const letter of history.letters.slice().reverse()){
-    if(letter.from!==breed)continue;
-    const entry=document.createElement('p'),who=breeds.find(b=>b.id===letter.to)?.name;
-    const date=diaryDate(new Date(letter.at),{month:'short',day:'numeric'});
-    entry.textContent=date+' · '+t(who||'附近的伙伴')+' ×'+letter.qty+' · '+
-      t(letter.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。');
-    page.append(entry);
-  }
 }
 // Reformat existing entries in place. This must never reset an unsaved
 // name, birthday, outfit or a selection in the language picker.
@@ -910,6 +876,12 @@ async function boot() {
   }
   if (config.capabilities.touch) {
     $('#fingerRow').hidden = false;
+    if(typeof window.parent.QPetSurface?.gardenTouch==='function'){
+      $('#gardenTouchRow').hidden=false;
+      const field=$('#gardenTouch');
+      field.checked=gardenTouchOn();
+      field.onchange=()=>setGardenTouch(field.checked);
+    }
     if(qpet.carePreferences){
       const inputs=[...document.querySelectorAll('[data-care]')];
       $('#careAlerts').hidden=false;
@@ -1049,6 +1021,16 @@ async function boot() {
   }
   modelDraft=connection(qpet,b,watchPanel);
   setupNotebook(qpet,()=>selectedBreed);
+  const openPage=page=>{
+    if(page==='profile'){
+      if(state?.pet?.breed!==selectedBreed)choosePet(state.pet.breed);
+      $('[data-tab=diary]').click();
+      $('#memoryBook').open=true;
+      $('main').scrollTop=0;
+    }else if(page==='inbox')openMailbox(qpet,companions,location.hash==='#inbox');
+  };
+  qpet.onOpenPage?.(openPage);
+  openPage(location.hash.slice(1));
   $('#btnSaveSettings').onclick = () => save();
   $('#btnSaveSettings').disabled=false;
   $('#showGuide').onclick = () => qpet.showGuide();

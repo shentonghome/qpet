@@ -1,10 +1,12 @@
 // Only this settings view reads stored notes. Never treat a private note as
 // a translation key or merge it into the companion's memory or model context.
 import './locales/souvenirs.js';
+import {glyph} from '../mobile/roomIcons.js';
+export const envelope=glyph('mail')+glyph('heart');
 
 const badges={retrieve:'第一次衔回',fish:'第一次一起看鱼',month:'相伴三十天'};
 const items={leaf:'风里的叶子',stone:'圆圆的小石头',letter:'给你的短笺'};
-const lines={stone:'给你的小石头，收在日记里啦。',letter:'我在日记里留了张短笺。',leaf:'给你一片叶子，夹在日记里啦。'};
+const lines={stone:'信箱里有一颗小石头。',letter:'我给你写了封信。',leaf:'信箱里有一片叶子。'};
 const season={spring:'春日',summer:'夏日',autumn:'秋日',winter:'冬日'};
 const entries={retrieve:'我把玩具带回你身边了。',fish:'我们一起数了数鱼尾巴。',month:'我们已经见过三十天啦。'};
 const events={
@@ -54,18 +56,17 @@ export function albumPages(book,breed,daybook){
   }
   for(const row of book.stamps)note(row,'今天的见面印章盖好啦。');
   for(const row of book.badges)note(row,entries[row.id]);
-  for(const row of book.gifts)note(row,lines[row.item]);
   return [...pages.values()].sort((a,b)=>a.day-b.day);
 }
-let chosen,signature;
-export function showAlbum(book,breed,onKeep){
+let signature;
+export function showAlbum(book,breed){
   const el=document.querySelector('#petAlbum');
   el.hidden=!book;
   if(!book){signature=null;return;}
   const {lang,t}=window.qpetI18n;
   const only=row=>row.breed===breed;
-  const awards=book.badges.filter(only),gifts=book.gifts.filter(only).reverse();
-  const cache=JSON.stringify([lang,breed,awards,gifts,book.stamps.length]);
+  const awards=book.badges.filter(only);
+  const cache=JSON.stringify([lang,breed,awards,book.stamps.length]);
   if(cache===signature)return;
   signature=cache;
   const date=new Intl.DateTimeFormat(lang,{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
@@ -83,36 +84,97 @@ export function showAlbum(book,breed,onKeep){
     shelf.append(tile);
   }
   el.replaceChildren(heading,shelf);
-  if(!gifts.length){
-    el.append(make('p','albumHint',t('收到的叶子、石头和短笺会留在这里。')));
-    return;
+}
+
+export function openMailbox(api,companions,direct=false){
+  if(document.querySelector('#mailbox'))return;
+  const {t,lang}=window.qpetI18n;
+  const dialog=make('dialog','mailbox'),header=make('div','mail-top');
+  dialog.id='mailbox';dialog.translate=false;dialog.setAttribute('aria-label',t('收件箱'));
+  const back=make('button','mail-back'),close=make('button','mail-close');
+  back.innerHTML=glyph('chevron-left');close.innerHTML=glyph('x');
+  back.title=t('返回');close.title=t('关闭');
+  back.setAttribute('aria-label',back.title);close.setAttribute('aria-label',close.title);
+  header.append(back,make('strong','',t('收件箱')),close);
+  const page=make('div','mail-page'),status=make('p','mail-status');
+  status.setAttribute('role','status');dialog.append(header,page,status);
+  document.body.append(dialog);
+  let selected,busy=false,offset=0,rows=[];
+  const key=m=>m.mailId?'m'+m.mailId:'p'+m.day+m.breed;
+  const label=m=>m.mailId?t('爪印回信'):t(items[m.item]);
+  const author=m=>companions[m.to||m.breed]?.name||t(window.QPetCatalog?.byId?.[m.to||m.breed]?.name||'附近的伙伴');
+  const stamp=m=>new Date(m.at).toLocaleDateString(lang,{month:'short',day:'numeric',year:'numeric'});
+  function portrait(m){
+    const img=make('img');img.alt='';img.width=48;img.height=48;
+    img.src='./portraits/'+(m.to||m.breed)+'.webp';return img;
   }
-  const pane=make('div','albumPaper'),line=make('div','albumActions'),prev=make('button','','‹'),next=make('button','','›');
-  const label=make('span'),pin=make('button','albumKeep');
-  prev.setAttribute('aria-label',t('上一份礼物'));next.setAttribute('aria-label',t('下一份礼物'));
-  pane.setAttribute('aria-live','polite');
-  line.append(prev,label,next,pin);
-  el.append(pane,line,make('p','albumHint',t('每位伙伴保留最近三份未收藏的礼物，收藏的会一直留着。')));
-  function open(index){
-    const g=gifts[index];chosen=g.day;
-    label.textContent=(index+1)+' / '+gifts.length;
-    prev.disabled=index===0;next.disabled=index===gifts.length-1;
-    prev.onclick=()=>open(index-1);next.onclick=()=>open(index+1);
-    const note=make('div','albumNote');
-    const line=g.text&&g.lang===lang?g.text:[t(events[g.event]),t(voices[g.voice])].join(/^zh|^ja/.test(lang)?'':' ');
-    const name=make('strong','',t(items[g.item]));
-    note.append(name,make('small','',t(season[g.season])+' · '+stamp(g.day)),make('p','',line));
-    pane.replaceChildren(illustration(g.item,paper[g.season]),note);
-    pin.setAttribute('aria-pressed',String(g.kept));
-    pin.textContent=(g.kept?'★ ':'☆ ')+t(g.kept?'已收藏':'收藏礼物');
-    pin.onclick=async()=>{
-      pin.disabled=true;
-      try{await onKeep({breed,day:g.day,kept:!g.kept});}
-      finally{pin.disabled=false;}
-      if(document.querySelector('#petAlbum .albumKeep')!==pin)
-        document.querySelector('#petAlbum .albumKeep')?.focus({preventScroll:true});
-    };
+  function list(){
+    back.hidden=true;selected=null;page.replaceChildren();status.textContent='';
+    if(!rows.length)page.append(illustration('letter'),make('p','mail-empty',t('今天还没有来信')));
+    for(const m of rows){
+      const b=make('button','mail-row'),who=make('span'),flags=make('small');
+      who.append(make('strong','',author(m)),make('small','',label(m)));
+      if(m.kept)flags.innerHTML=glyph('star');
+      flags.append(make('time','',stamp(m)));
+      if(!m.claimed)flags.append(make('b','',t('待领取')));
+      b.classList.toggle('unread',!m.read);
+      b.append(portrait(m),who,flags);
+      b.onclick=()=>{
+        if(busy)return;
+        offset=page.scrollTop;selected=key(m);
+        if(!m.read)return update(m,'read');
+        detail(m);
+      };
+      page.append(b);
+    }
+    page.scrollTop=offset;
   }
-  const index=gifts.findIndex(g=>g.day===chosen);
-  open(index<0?0:index);
+  function detail(m){
+    back.hidden=false;
+    const note=make('article','mail-note');
+    const heading=make('div','mail-author');
+    heading.append(portrait(m),make('strong','',author(m)),make('time','',stamp(m)));
+    const body=m.mailId?t(m.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。'):
+      m.text&&m.lang===lang?m.text:[t(events[m.event]),t(voices[m.voice])].join(/^zh|^ja/.test(lang)?'':' ');
+    note.append(heading,make('p','',body));
+    const pin=make('button','mail-pin',t(m.kept?'已收藏':'珍藏'));
+    pin.insertAdjacentHTML('afterbegin',glyph('star'));pin.setAttribute('aria-pressed',String(m.kept));
+    pin.onclick=()=>update(m,'keep');
+    if(m.item!=='letter'){
+      const gift=make('div','mail-gift');
+      const where=make('span');
+      if(m.mailId){
+        where.append(make('small','',t(m.mealName)+' ×'+m.qty+' →'),make('b','',t(m.giftName)+' ×1'));
+      }else{
+        gift.append(illustration(m.item,paper[m.season]));
+        where.append(make('b','',t(items[m.item])));
+      }
+      gift.append(where);
+      if(!m.claimed){
+        const take=make('button','mail-claim',t('领取'));take.onclick=()=>update(m,'claim');
+        gift.append(take);
+      }else gift.append(make('small','',t(m.mailId?'已放进背包':'已收好 · 纪念品')));
+      note.append(gift);
+    }
+    note.append(pin);page.replaceChildren(note);page.scrollTop=0;
+  }
+  async function update(m,op){
+    if(busy)return;
+    busy=true;page.inert=true;status.textContent='';
+    try{
+      const result=await api.inbox(m?{op,breed:m.breed,day:m.day,mailId:m.mailId,at:m.at,to:m.to,kept:!m.kept}:undefined);
+      if(!dialog.open)return;
+      if(!result)throw Error();
+      rows=result.messages;
+      const open=rows.find(r=>key(r)===selected);
+      if(open)detail(open);else list();
+      if(result.result==='full')status.textContent=t('背包装满了');
+      else if(!['ok','claimed'].includes(result.result))status.textContent=t('保存失败');
+    }catch{status.textContent=t('保存失败');}
+    finally{busy=false;page.inert=false;}
+  }
+  back.onclick=list;close.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{e.preventDefault();if(selected)list();else dialog.close();};
+  dialog.onclose=()=>{dialog.remove();if(direct)api.closeSettings();};
+  dialog.showModal();update();
 }

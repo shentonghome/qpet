@@ -1,10 +1,10 @@
 // One pantry per family, one garden and set of placed containers per home.
-// Only timestamps and quantities survive a save. No growing or eating timer
-// runs when the room is off-screen.
+// Progress is saved as timestamps, counts and a short illustrated journal.
+// No growing or eating timer runs when the room is off-screen.
 (function(root,build){
-  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'),require('./angling'));
-  else root.QPetGarden=build(root.QPetCatalog,root.QPetAngling);
-})(globalThis,function(catalog,river){
+  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'),require('./angling'),require('./blueprint'),require('./habitat'));
+  else root.QPetGarden=build(root.QPetCatalog,root.QPetAngling,root.QPetBlueprint,root.QPetHabitat);
+})(globalThis,function(catalog,river,blueprint,H){
 'use strict';
 const crops=[
   ['pumpkin','金蜜南瓜',15,3],['carrot','甜脆胡萝卜',6,3],
@@ -42,7 +42,7 @@ const recipes=[
   ['fishPuffMeal','金鱼小酥','snack',{riverFish:1,potato:1}],
   ['wreath','雏菊花冠','craft',{daisy:3,cotton:1}],
   ['hammock','花藤吊床','craft',{daisy:4,cotton:4}],
-  ['blossom','花灯','craft',{sunflower:2,flax:2}],
+  ['blossom','花瓣夜灯','craft',{sunflower:2,flax:2}],
   ['pomBall','星铃绒球','craft',{bluebell:2,cotton:2}],
   ['snowMat','初雪织毯','craft',{viola:2,flax:3,cotton:3}],
   ['pressedFrame','四季压花相框','craft',{rose:1,cosmos:1,snapdragon:1,zinnia:1}]
@@ -77,6 +77,9 @@ const timestamp=n=>integer(n,8640000000000000);
 const kindOf=layout=>layout?.kind==='dog'?'dog':'cat';
 const groupOf=i=>i<4||i>=10&&i<14||i>=18&&i<22?'crop':i===8||i===9?'fiber':'flower';
 const LIMIT=10000000;
+// A legacy player may have moved individual beds. A living plant keeps
+// its species and time to maturity. Empty soil always joins its new field.
+const soilGroup=(home,i)=>crop(home.plots[i]?.id)?.group||(home.custom?home.groups[i]:groupOf(i));
 const plotsCount=26;
 const rowTypes=()=>Array.from({length:plotsCount},(_,i)=>groupOf(i));
 const HOUR=3600000;
@@ -104,7 +107,7 @@ function grounds(now,kind){
 function fresh(now=Date.now()){
   return {version:1,stock:Object.fromEntries(ids.map(id=>[id,0])),previous:{},
     homes:{cat:grounds(now,'cat'),dog:grounds(now,'dog')},rainedAt:0,
-    firsts:{},tastings:{},river:river.fresh()};
+    firsts:{},tastings:{},river:river.fresh(),stories:newJournal()};
 }
 function cleanPlant(p,now,flowersOnly=false){
   const spec=crop(p?.id);
@@ -114,7 +117,8 @@ function cleanPlant(p,now,flowersOnly=false){
   const start=Math.min(now,Math.max(0,p.start));
   const duration=Math.max(0,Math.min(p.end-p.start,spec.minutes*60000));
   const wet=Math.max(start,Math.min(now,integer(p.wet,Number.MAX_SAFE_INTEGER,start)));
-  return {id:p.id,start,end:start+duration,watered:p.watered===true,wet};
+  return {id:p.id,start,end:start+duration,watered:p.watered===true,wet,
+    ...(spec.group==='crop'&&p.companions===true?{companions:true}:{})};
 }
 const vessels={dish:{key:'kibble',capacity:3},water:{key:'spring',capacity:5},waterBowl:{key:'spring',capacity:3}};
 const vessel=type=>Object.hasOwn(vessels,type)&&vessels[type];
@@ -126,11 +130,20 @@ function cleanHome(raw,now,kind,legacy){
   // A mixed legacy bed stays exactly where the player left it until
   // harvested. Subsequent planting always respects the new zones.
   const area={plots:[],groups:rowTypes(),revision:integer(raw.revision,Number.MAX_SAFE_INTEGER),pots:{},bowls:{},nursery:[]};
-  if(Array.isArray(raw.groups)&&raw.groups.length===plotsCount&&
+  if(raw.custom===true&&Array.isArray(raw.groups)&&raw.groups.length===raw.plots.length&&
+     raw.plots.length<=H.fieldLimit&&raw.groups.every(g=>H.fieldGroups.includes(g))){
+    area.custom=true;
+    area.groups=raw.groups.slice();
+  }else if(Array.isArray(raw.groups)&&raw.groups.length===plotsCount&&
     ['flower','crop','fiber'].every(k=>raw.groups.filter(v=>v===k).length===area.groups.filter(v=>v===k).length)){
     area.groups=raw.groups.slice();
   }
-  for(let i=0;i<plotsCount;i++)area.plots.push(cleanPlant(raw.plots[i],now));
+  for(let i=0;i<area.groups.length;i++)area.plots.push(cleanPlant(raw.plots[i],now));
+  if(Array.isArray(raw.roots)){
+    // A migrated home may have both a full tray and a full invalid layout.
+    const roots=raw.roots.slice(0,H.fieldLimit*2).map(p=>cleanPlant(p,now)).filter(p=>p.id);
+    if(roots.length)area.roots=roots;
+  }
   if(legacy)return area;
   for(const [id,p] of Object.entries(raw.pots||{}).slice(0,256)){
     const plant=cleanPlant(p,now,true);
@@ -167,6 +180,8 @@ function clean(value,now=Date.now(),kind='cat'){
     // validation so a legitimate stock decrease reaches rollback checks.
     if(at&&(crop(k)?.group==='flower'||recipe(k)?.group==='craft'))g.firsts[k]=at;
   }
+  if(integer(value.compost,LIMIT))g.compost=value.compost;
+  if(timestamp(value.firstSown))g.firstSown=Math.min(now,value.firstSown);
   if(integer(value.farmRevision,Number.MAX_SAFE_INTEGER))g.farmRevision=value.farmRevision;
   for(const [id,n] of Object.entries(value.dried||{}))if(flower(id)&&integer(n,999))(g.dried||={})[id]=n;
   const history=value.sharing;
@@ -177,16 +192,23 @@ function clean(value,now=Date.now(),kind='cat'){
       if(timestamp(c?.at)&&integer(c.n,LIMIT))contacts[b.id]={at:c.at,n:c.n,liked:c.liked===true,guest:c.guest===true};
     }
     const letters=[];
-    if(Array.isArray(history.letters))for(const l of history.letters.slice(-24)){
+    let mailSerial=Number.isSafeInteger(history.mailSerial)?Math.max(0,history.mailSerial):0;
+    const ids=new Set();
+    if(Array.isArray(history.letters))for(const l of history.letters){
       if(!timestamp(l?.at)||!validBreed(l.to)||!validBreed(l.from)||!recipe(l.id)||!edible(recipe(l.id),speciesOf(l.to))||
         !integer(l.qty,999)||!rewards.includes(l.gift))continue;
-      letters.push({at:l.at,from:l.from,to:l.to,id:l.id,qty:l.qty,gift:l.gift,guest:l.guest===true});
+      const tracked=Number.isSafeInteger(l.mailId)&&l.mailId>0;
+      if(tracked&&ids.has(l.mailId))continue;
+      const mailId=tracked?l.mailId:++mailSerial;
+      ids.add(mailId);mailSerial=Math.max(mailSerial,mailId);
+      letters.push({at:l.at,from:l.from,to:l.to,id:l.id,qty:l.qty,gift:l.gift,guest:l.guest===true,
+        mailId,read:!tracked||l.read===true,claimed:!tracked||l.claimed!==false,kept:l.kept===true});
     }
-    if(Object.keys(contacts).length)g.sharing={contacts,letters};
+    if(Object.keys(contacts).length||letters.length)g.sharing={contacts,letters,mailSerial};
   }
   for(const b of catalog.breeds){
     const prev=value.previous?.[b.id];
-    if(['bow','flower','none'].includes(prev))g.previous[b.id]=prev;
+    if(prev&&prev!=='wreath'&&catalog.items.some(i=>i.id===prev&&i.slot==='head'&&catalog.fits(i,b)))g.previous[b.id]=prev;
     const history=value.tastings?.[b.id];
     if(history)for(const r of recipes){
       const at=integer(history[r.id],8640000000000000);
@@ -199,6 +221,10 @@ function clean(value,now=Date.now(),kind='cat'){
   }
   g.rainedAt=integer(value.rainedAt,Number.MAX_SAFE_INTEGER);
   g.river=river.clean(value.river);
+  // Portable saves require an exact round trip. An absent journal denotes
+  // an existing household. Its old seed catalogue stays open permanently.
+  if(value.stories?.v===1)g.stories=cleanJournal(value.stories);
+  else delete g.stories;
   return g;
 }
 function progress(p,now=Date.now()){
@@ -209,7 +235,8 @@ function progress(p,now=Date.now()){
   const faded=flower&&!remaining&&now-p.end>=8*HOUR;
   const phase=faded?5:!remaining?4:ratio<.08?0:ratio<.32?1:ratio<.68?2:3;
   return {id:p.id,ready:!remaining,remaining,watered:p.watered,progress:ratio,phase,
-    moisture,dry:moisture<.18,faded,canWater:moisture<=.7||!p.watered&&remaining>0,start:p.start};
+    moisture,dry:moisture<.18,faded,canWater:moisture<=.7||!p.watered&&remaining>0,start:p.start,
+    ...(p.companions?{companions:true}:{})};
 }
 function irrigate(p,now){
   if(!p?.id)return false;
@@ -238,7 +265,7 @@ function rain(g,weather,now=Date.now(),household){
   for(const layout of [household?.habitat,household?.otherHabitat]){
     if(!layout)continue;
     const home=g.homes[kindOf(layout)];
-    for(const f of layout.items)if(f.type==='flowerpot'&&f.z>4.29)irrigate(home.pots[f.id],now);
+    for(const f of layout.items)if(f.type==='flowerpot'&&blueprint.outside(f,4.29))irrigate(home.pots[f.id],now);
   }
   return true;
 }
@@ -249,17 +276,157 @@ const tastes={
   samoyed:'goldenMeal',shiba:'jerkyMeal',yorkie:'beefMeal'
 };
 function favorite(breed,id){return tastes[breed]===id;}
+
+// There is no streak, expiry or daily reset. Discovering different plants
+// is a fallback for players who prefer not to host guests or feed birds.
+// The two-colour daisy remains tied to a real letter (including old saves).
+const seedRules={
+  potato:[1],rice:[2],flax:[2],pea:[3],berry:[4,'taste'],turnip:[5,'picnic'],
+  sunflower:[3,'bird'],viola:[4,'vase'],cosmos:[5,'bouquet'],snapdragon:[6],
+  zinnia:[8,'dried'],bluebell:[10,'return']
+};
+const birdTypes=['dove','pigeon','parrot'];
+const memoryKinds=['plant','harvest','taste','peck','picnic','arrange','dry','make'];
+const newJournal=()=>({v:1,harvested:{},birds:{},events:[]});
+function journal(g){
+  return g.stories||={...newJournal(),legacy:true};
+}
+function cleanJournal(raw){
+  const book=newJournal();
+  for(const k of ['legacy','vase','bouquet','dried'])if(raw[k]===true)book[k]=true;
+  for(const id of byId.keys()){
+    const at=timestamp(raw.harvested?.[id]);
+    if(at)book.harvested[id]=at;
+  }
+  for(const house of ['cat','dog']){
+    const b=raw.birds?.[house];
+    if(timestamp(b?.at)&&integer(b.n,LIMIT)&&key(b.item))book.birds[house]={
+      at:b.at,n:b.n,item:b.item,...(birdTypes.includes(b.visitor)?{visitor:b.visitor}:{})
+    };
+  }
+  if(Array.isArray(raw.events))for(const m of raw.events.slice(-24)){
+    if(!memoryKinds.includes(m?.op)||!timestamp(m.at)||!validBreed(m.breed))continue;
+    const {op,at,id,breed}=m;
+    if(op==='taste'&&!edible(recipe(id),speciesOf(breed))||
+       op==='make'&&!recipe(id)||
+       op==='picnic'&&(!validBreed(m.to)||!edible(recipe(id),speciesOf(m.to)))||
+       (op==='plant'||op==='harvest')&&!crop(id)||
+       (op==='arrange'||op==='dry')&&!flower(id)||op==='peck'&&id!=='corn')continue;
+    const row={op,at,id,breed};
+    if(op==='picnic')row.to=m.to;
+    if(op==='peck'&&birdTypes.includes(m.visitor))row.visitor=m.visitor;
+    if(op==='taste'&&m.bowl===true)row.bowl=true;
+    if(op==='taste'&&m.again===true)row.again=true;
+    if((op==='plant'||op==='harvest')&&m.companions===true)row.companions=true;
+    book.events.push(row);
+  }
+  return book;
+}
+function remember(book,entry){
+  // A swipe over a row of the same plant makes a single entry. A burst
+  // of planting can't displace the only record of a visit or first taste.
+  const log=book.events;
+  if(entry.op==='plant'||entry.op==='harvest'){
+    const recent=log.findIndex(m=>m.op===entry.op&&m.id===entry.id&&m.breed===entry.breed&&
+      entry.at>=m.at&&entry.at-m.at<60000);
+    if(recent>=0)log.splice(recent,1);
+  }
+  const family=entry.op==='plant'||entry.op==='harvest'?['plant','harvest']:[entry.op];
+  if(log.filter(m=>family.includes(m.op)).length>=6)log.splice(log.findIndex(m=>family.includes(m.op)),1);
+  log.push(entry);
+  if(log.length>24)log.shift();
+}
+function seedBook(g){
+  const book=g.stories,open=!book||book.legacy;
+  const picked=Object.keys(book?.harvested||{});
+  const visits=Object.values(book?.birds||{}).reduce((n,b)=>n+b.n,0);
+  const paths={vase:book?.vase,bouquet:book?.bouquet,dried:book?.dried,
+    bird:visits>0,return:visits>=2,picnic:!!g.sharing,
+    taste:Object.keys(tastes).some(id=>g.tastings?.[id]?.[tastes[id]])};
+  const seeds=[],locked={};
+  for(const c of crops){
+    const [count,path]=seedRules[c.id]||[0];
+    if(open||picked.length>=count||paths[path]||picked.includes(c.id))seeds.push(c.id);
+    else locked[c.id]={more:count-picked.length,...(path?{path}:{})};
+  }
+  if(g.sharing)seeds.push(twin.id);
+  else locked[twin.id]={path:'picnic'};
+  return {seeds,locked,picked};
+}
+function flowering(home,layout,now){
+  const ids=new Set();
+  const add=p=>{
+    if(flower(p?.id)&&p.end<=now&&now-p.end<8*HOUR)ids.add(p.id);
+  };
+  home.plots.forEach(add);
+  for(const item of layout.items)if(item.type==='flowerpot'&&blueprint.outside(item,4.29))add(home.pots[item.id]);
+  return [...ids];
+}
+function storyInfo(g,config,now){
+  const layout=config.habitat,kind=kindOf(layout),life=config.household?.[kind];
+  const visitors=birdTypes.flatMap(id=>{
+    const entry=life?.wildlife?.[id];
+    return entry?[{id,at:entry.at,count:entry.count,result:entry.result}]:[];
+  }).sort((a,b)=>b.at-a.at);
+  return {...seedBook(g),blooms:flowering(g.homes[kind],layout,now),
+    birds:{n:0,...g.stories?.birds?.[kind]},visitors,dropIns:life?.dropIns!==false,
+    memories:(g.stories?.events||[]).map(m=>({...m}))};
+}
+function withUnlocks(result,before,g){
+  const known=seedBook(before).seeds;
+  const unlocked=seedBook(g).seeds.filter(id=>!known.includes(id));
+  if(unlocked.length)result.unlockedSeeds=unlocked;
+  return result;
+}
+function recordSuccess(before,g,layout,req,now,breed,result){
+  const {op,slot,item}=req;
+  const kind=kindOf(layout),home=g.homes[kind],old=before.homes[kind];
+  const entry={op,at:now,id:req.id,breed};
+  if(op==='plant'||op==='water'||op==='harvest'||op==='prune'){
+    result.crop=(op==='plant'?req.id:(item!=null?old.pots[item]:old.plots[slot])?.id);
+  }
+  if(op==='plant'){
+    if((item!=null?home.pots[item]:home.plots[slot])?.companions)entry.companions=result.companions=true;
+  }else if(op==='harvest'||op==='prune'){
+    const prior=item!=null?old.pots[item]:old.plots[slot];
+    entry.op='harvest';entry.id=prior.id;
+    if(prior.companions)entry.companions=true;
+    journal(g).harvested[entry.id]||=now;
+  }else if(op==='peckCorn'){
+    const book=journal(g),last=book.birds[kind];
+    const n=Math.min(LIMIT,(last?.n||0)+1);
+    const visitor=birdTypes.includes(req.visitor)?req.visitor:null;
+    book.birds[kind]={n,item,at:now,...(visitor?{visitor}:{})};
+    entry.op='peck';entry.id='corn';
+    if(visitor)entry.visitor=visitor;
+    result.visits=n;
+  }else if(op==='shareMeal'||op==='guestBite'){
+    entry.op='picnic';entry.to=req.to;
+  }else if(op==='insertStem'||op==='dryStem'){
+    const book=journal(g);
+    book.vase=true;
+    if(op==='dryStem')book.dried=true;
+    if(new Set(home.vases[item].stems.map(s=>s.id)).size>=2)book.bouquet=true;
+    entry.op=op==='dryStem'?'dry':'arrange';
+  }else if(op==='craft')entry.op='make';
+  else return;
+  remember(journal(g),entry);
+  withUnlocks(result,before,g);
+}
 // Called on a private draft at actual food contact, never while approaching.
 // Keep the history bounded to a single timestamp for each recipe and pet.
-function reaction(g,breed,id,now){
+function reaction(g,breed,id,now,bowl=false){
   const dog=speciesOf(breed)==='dog',like=favorite(breed,id);
   const seen=(g.tastings||={})[breed]||={};
   const prev=seen[id],first=!prev,recent=!!prev&&now-prev<120000;
   seen[id]=now;
+  if(!recent)remember(journal(g),{op:'taste',id,breed,at:now,
+    ...(bowl?{bowl:true}:{}),...(!first?{again:true}:{})});
   const pleased=like&&!recent;
   const action=pleased?(dog?'welcome_wag':'knead'):recent?'slow_blink':
     first?'head_tilt':dog?'look_up':'slow_blink';
-  return {action,seconds:pleased?3.7:recent?1.8:2.45,emote:pleased?'💕':recent?'':'♥',mode:'once'};
+  const familiar=pleased&&!first&&now-prev>=6*HOUR;
+  return {action,seconds:familiar?4.6:pleased?3.7:recent?1.8:2.45,emote:pleased?'💕':recent?'':'♥',mode:'once'};
 }
 function nutrition(id){
   if(id==='spring')return {fullness:0,hydration:21};
@@ -275,6 +442,14 @@ function serving(home,item){
   return row?.type===item.type?row:{type:item.type,id:spec.key,qty:2,revision:0};
 }
 function token(state,water){return (water?state.lastDrinkAt:state.lastMealAt)||0;}
+// The first continuous sowing gets a shared finish time. Preset seedlings,
+// users returning to an old farm and transplants never consume this window.
+function starterSeconds(g,now){
+  if(!g.stories||g.stories.legacy)return 0;
+  if(g.firstSown==null)return g.stories.events.some(e=>e.op==='plant')?0:75;
+  const elapsed=now-g.firstSown;
+  return elapsed>=0&&elapsed<8000?75-Math.floor(elapsed/1000):0;
+}
 function info(h){
   const {config,state}=h,g=config.garden,pet=state.pet,now=h.now();
   const layout=config.habitat,kind=kindOf(layout),home=g.homes[kind],species=speciesOf(pet.breed);
@@ -295,8 +470,10 @@ function info(h){
   const friends=Object.values(sharing.contacts);
   const unlocked=friends.length>0;
   const stars=friends.length>=3||friends.some(c=>c.guest||c.liked&&c.n>=2);
-  return {kind,breed:pet.breed,species,plots:home.plots.map((p,i)=>({...progress(p,now),group:home.groups[i]})),
-    supplies,river:river.info(g,layout),plotRevision:home.revision,
+  return {kind,breed:pet.breed,species,stories:storyInfo(g,config,now),
+    plots:home.plots.map((p,i)=>({...progress(p,now),group:soilGroup(home,i)})),
+    roots:(home.roots||[]).map(p=>({...progress(p,now),group:crop(p.id).group})),starter:starterSeconds(g,now),
+    supplies,compost:g.compost||0,river:river.info(g,layout),plotRevision:home.revision,
     farmRevision:g.farmRevision||0,vases,feeders,dried:{...g.dried},picnic:home.picnic?{...home.picnic}:null,
     sharing:{...sharing,unlocked,stars,rewards,fullGifts:rewards.filter(id=>retained(g,id)>=cap(id)),
       neighbors:catalog.breeds.filter(b=>b.id!==pet.breed)
@@ -391,18 +568,59 @@ function arrange(home,g,item,req,state){
   home.bowls[item.id]=row;
   return yes(empty?'碗收拾干净了':'添好了，等它来尝尝吧');
 }
+// Positions and plants must be committed in one save. The editor supplies
+// only validated indices; it cannot invent a plant or its growth timestamp.
+function editField(h,req,now){
+  const {habitat:layout,garden:previous}=h.config;
+  const kind=kindOf(layout),draft=copy(previous),home=draft.homes[kind];
+  if(req.kind!==kind||req.breed!==h.state.pet.breed||req.plotRevision!==home.revision||
+      req.farmRevision!==(draft.farmRevision||0)||home.revision>=Number.MAX_SAFE_INTEGER)return stale();
+  const cells=H.cleanField(req.cells,layout);
+  if(!cells)return no('这片地放不下');
+  const old=home.plots,stored=home.roots||[],used=new Set(),next=[];
+  for(const [i,c] of cells.entries()){
+    const source=req.cells[i].source;
+    if(source==null){next.push({id:null});continue;}
+    if(!Number.isSafeInteger(source)||used.has(source))return stale();
+    const plant=source<0?stored[-source-1]:old[source];
+    if(!plant)return stale();
+    if(plant.id&&crop(plant.id).group!==c.group&&
+       !(source>=0&&H.fields(layout).cells[source]?.group===c.group))return stale();
+    used.add(source);next.push(plant);
+  }
+  const roots=stored.filter((_,i)=>!used.has(-i-1));
+  for(const [i,p] of old.entries())if(p.id&&!used.has(i))roots.push(p);
+  if(roots.length>Math.max(H.fieldLimit,stored.length))return trayFull();
+  if(roots.length)home.roots=roots;else delete home.roots;
+  const nextLayout={...layout,field:cells};
+  if(!new H.Floor(nextLayout,.36).connected())return no('给伙伴留一条小路');
+  home.custom=true;
+  home.revision++;
+  home.groups=cells.map(c=>c.group);
+  home.plots=next;
+  draft.farmRevision=(draft.farmRevision||0)+1;
+  h.config.habitat=nextLayout;
+  h.config.garden=draft;
+  if(!h.persist(true)){
+    h.config.habitat=layout;h.config.garden=previous;
+    return no('没有保存成功，请再试一次');
+  }
+  h.invalidateMind();
+  return yes('田地整理好了');
+}
 function handlePlants(home,g,req,now,layout){
   const {op,slot,id}=req;
   const pot=key(req.item)&&layout.items.some(f=>f.id===req.item&&f.type==='flowerpot');
-  const bed=Number.isInteger(slot)&&slot>=0&&slot<plotsCount;
+  const bed=Number.isInteger(slot)&&slot>=0&&slot<home.plots.length;
   const inPot=req.item!=null;
   if(inPot&&!pot||!inPot&&!bed)return no('这块地不在花园里');
   const p=inPot?home.pots[req.item]:home.plots[slot];
-  const group=inPot?'flower':home.groups[slot];
+  const group=inPot?'flower':soilGroup(home,slot);
   if(!inPot&&req.plotRevision!==undefined&&req.plotRevision!==home.revision)return stale();
+  if(!inPot&&home.custom&&req.plotRevision!==home.revision)return stale();
   if(op==='swapBeds'&&!inPot){
     const {destination}=req;
-    if(!Number.isInteger(destination)||destination<0||destination>=plotsCount||destination===slot||
+    if(home.custom||!Number.isInteger(destination)||destination<0||destination>=plotsCount||destination===slot||
       req.plotRevision!==home.revision)return stale();
     // Move the entire planted bed, including growth times, moisture and
     // purpose. The paving, paths and occupied footprints stay unchanged.
@@ -417,7 +635,26 @@ function handlePlants(home,g,req,now,layout){
   }
   if(!p?.id){
     if(op==='plant'&&crop(id)?.group===group&&(id!==twin.id||g.sharing)){
-      replace(plant(id,now));return yes('种下啦');
+      // Older clients and developer tools can still plant by id. The
+      // interactive packet tray also checks that the discovery is current.
+      if(req.seedBook===true&&!seedBook(g).seeds.includes(id))return stale();
+      const seed=plant(id,now);
+      if(!inPot&&req.starter===true&&starterSeconds(g,now)){
+        g.firstSown??=now;
+        seed.end=g.firstSown+75000;
+      }
+      if(group==='crop'&&flowering(home,layout,now).length>=2){
+        seed.end=now+Math.ceil((seed.end-now)*.85);
+        seed.companions=true;
+      }
+      // Compost is optional. Use it only on a real sow, never on a
+      // transplant, rain tick or migration. Times are stored with the seed.
+      if(!inPot&&g.compost){
+        if(!--g.compost)delete g.compost;
+        seed.end=now+Math.ceil((seed.end-now)*.8);
+        replace(seed);return {...yes('种下啦'),enriched:true};
+      }
+      replace(seed);return yes('种下啦');
     }
     if(op==='transplant'&&group==='flower'){
       const n=req.index,stored=Number.isInteger(n)&&n>=0&&home.nursery[n];
@@ -455,16 +692,17 @@ function handlePlants(home,g,req,now,layout){
   }
   if(op==='harvest'&&p.end<=now){
     const plus=crop(p.id).yield;
-    if(retained(g,p.id)+plus>cap(p.id)||p.id==='rice'&&retained(g,'straw')>997)return no('背包装满了');
+    if(retained(g,p.id)+plus>cap(p.id))return no('背包装满了');
     changeStock(g,p.id,plus);
-    if(p.id==='rice')changeStock(g,'straw',2);
+    const straw=p.id==='rice'?Math.max(0,Math.min(2,cap('straw')-retained(g,'straw'))):0;
+    if(straw)changeStock(g,'straw',straw);
     if(crop(p.id).group==='flower')(g.firsts||={})[p.id]||=now;
     replace({id:null});
-    return yes('收进背包啦');
+    return {...yes('收进背包啦'),straw};
   }
   return stale();
 }
-const gardenOps=new Set(['movePot','insertStem','adjustStem','removeStem','dryStem',
+const gardenOps=new Set(['compost','movePot','insertStem','adjustStem','removeStem','dryStem',
   'offerCorn','takeCorn','peckCorn','packPicnic','unpackPicnic','guestBite','shareMeal']);
 function arrangeFlowers(home,g,layout,req){
   const {item,id,op,index}=req;
@@ -518,6 +756,26 @@ function offer(home,g,layout,req){
   removeEntry(home,'feeders',item);
   return yes(op==='takeCorn'?'收进背包啦':'小鸟吃到了玉米');
 }
+// Old letters were already credited. A new attachment and its receipt are
+// committed together in the same household save, regardless of active home.
+function editLetter(g,request,save){
+  const row=g?.sharing?.letters?.find(m=>m.mailId===request?.mailId&&m.at===request.at&&m.to===request.to);
+  if(!row||!['read','keep','claim'].includes(request.op))return 'stale';
+  const old={...row},stock=g.stock[row.gift],revision=g.farmRevision;
+  if(request.op==='claim'){
+    if(row.claimed!==false)return 'claimed';
+    if(retained(g,row.gift)>=cap(row.gift))return 'full';
+    changeStock(g,row.gift,1);row.claimed=true;
+    g.farmRevision=(g.farmRevision||0)+1;
+  }else if(request.op==='read')row.read=true;
+  else if(typeof request.kept==='boolean')row.kept=request.kept;
+  else return 'stale';
+  try{if(save()!==false)return 'ok';}catch{}
+  Object.assign(row,old);
+  if(stock===undefined)delete g.stock[row.gift];else g.stock[row.gift]=stock;
+  if(revision===undefined)delete g.farmRevision;else g.farmRevision=revision;
+  return 'failed';
+}
 function share(home,g,req,now,state){
   const {op,id,to,quantity}=req,meal=recipe(id);
   if(!meal||meal.kind!=='meal')return stale();
@@ -545,10 +803,10 @@ function share(home,g,req,now,state){
   const old=history.contacts[to];
   history.contacts[to]={at:now,n:Math.min((old?.n||0)+1,LIMIT),
     liked:favorite(to,id)||!!old?.liked,guest:guest||!!old?.guest};
-  const letter={at:now,from:state.pet.breed,to,id,qty:guest?1:quantity,gift,guest};
+  history.mailSerial=(history.mailSerial||0)+1;
+  const letter={at:now,from:state.pet.breed,to,id,qty:guest?1:quantity,gift,guest,
+    mailId:history.mailSerial,read:false,claimed:false,kept:false};
   history.letters.push(letter);
-  if(history.letters.length>24)history.letters.shift();
-  changeStock(g,gift,1);
   return {...yes('收到一封爪印回信'),letter:{...letter}};
 }
 function work(g,layout,req,now,state){
@@ -557,6 +815,11 @@ function work(g,layout,req,now,state){
   if(gardenOps.has(op)){
     if(req.farmRevision!==(g.farmRevision||0)||req.kind!==kindOf(layout)||req.breed!==state.pet.breed)return stale();
     g.farmRevision=(g.farmRevision||0)+1;
+    if(op==='compost'){
+      if(!(crop(id)||id==='straw')||!(g.stock[id]>=6)||(g.compost||0)>LIMIT-3)return stale();
+      changeStock(g,id,-6);g.compost=(g.compost||0)+3;
+      return yes('下次播种时自动用上');
+    }
     if(op.endsWith('Stem'))return arrangeFlowers(home,g,layout,req);
     if(op.endsWith('Corn'))return offer(home,g,layout,req);
     if(op!=='movePot')return share(home,g,req,now,state);
@@ -572,6 +835,7 @@ function work(g,layout,req,now,state){
     for(const [k,n] of Object.entries(r.cost))if((g.stock[k]||0)<n)return no('材料还不够');
     for(const [k,n] of Object.entries(r.cost))changeStock(g,k,-n);
     changeStock(g,id,1);
+    g.farmRevision=(g.farmRevision||0)+1;
     if(r.group==='craft')(g.firsts||={})[id]||=now;
     return yes(r.kind==='meal'?'做好了，去背包里尝尝吧':'手作完成，收进背包了');
   }
@@ -604,7 +868,7 @@ function bite(h,req,now){
   (life.lastCare||={})[drink?'water':'feed']=now;
   life.lastCare[drink?'ownWater':'ownFeed']=now;
   if((drink?['water','thirsty']:['feed','hungry']).includes(next.intent?.type))next.intent=null;
-  if(r)reaction(g,s.pet.breed,b.id,now);
+  if(r)reaction(g,s.pet.breed,b.id,now,true);
   b.qty--;
   if(!b.qty)b.id=vessel(item.type).key;
   b.revision++;
@@ -616,12 +880,17 @@ function bite(h,req,now){
   }
   h.revision++;
   h.publish('state',copy(next));
-  return {ok:true,qty:b.qty,revision:b.revision,token:now};
+  const result={ok:true,qty:b.qty,revision:b.revision,token:now};
+  return r?withUnlocks(result,original,g):result;
 }
 function act(h,req={}){
   const s=h.state,g=h.config.garden,now=h.now(),{op,id}=req||{};
   if(!s||h.docked||!req||typeof req!=='object')return invalid();
   if(req.kind&&req.kind!==kindOf(h.config.habitat)||req.breed&&req.breed!==s.pet.breed)return stale();
+  // These buttons spend or toggle the item once per displayed revision.
+  // Legacy requests may omit it. A saved command replay must not spend twice.
+  if((op==='craft'||op==='serve'||op==='wear')&&req.farmRevision!==undefined&&
+     req.farmRevision!==(g.farmRevision||0))return stale();
   if(op==='bite')return bite(h,req,now);
   if(op==='serve'){
     const r=recipe(id);
@@ -630,16 +899,17 @@ function act(h,req={}){
     if(s.sleeping)return no('等它睡醒再一起吃吧');
     if(r.group==='soup'?s.stats.hydration>=94:s.stats.fullness>=94)return no('已经吃饱喝足啦');
     if(!h.serveMeal(r))return no('这次先留着吧');
-    return yes(favorite(s.pet.breed,id)?'是最喜欢的味道！':'一起吃饭真开心',true);
+    return withUnlocks(yes(favorite(s.pet.breed,id)?'是最喜欢的味道！':'一起吃饭真开心',true),g,h.config.garden);
   }
   if(op==='wear'&&id==='wreath'&&g.stock.wreath){
     const wear=s.outfit.head!=='wreath';
     const previous=g.previous[s.pet.breed],old=s.outfit;
-    if(wear)g.previous[s.pet.breed]=old.head;
+    const draft={...g,previous:{...g.previous},farmRevision:(g.farmRevision||0)+1};
+    if(wear)draft.previous[s.pet.breed]=old.head;
+    h.config.garden=draft;
     s.outfit=catalog.outfit(s.pet.breed,{...old,head:wear?'wreath':previous||'none'});
     if(!h.persist(true)){
-      s.outfit=old;
-      if(previous)g.previous[s.pet.breed]=previous;else delete g.previous[s.pet.breed];
+      s.outfit=old;h.config.garden=g;
       return no('没有保存成功，请再试一次');
     }
     h.invalidateMind();
@@ -648,9 +918,11 @@ function act(h,req={}){
     return yes(wear?'戴上小花冠了':'小花冠收好啦',true);
   }
   if(!h.config.littleWorld)return no('去小小世界试试吧');
+  if(op==='editField')return editField(h,req,now);
   const draft=copy(g),result=river.actions.has(op)?
     river.act(draft,h.config.habitat,req,now,s,h.config):work(draft,h.config.habitat,req,now,s);
   if(!result.ok)return result;
+  recordSuccess(g,draft,h.config.habitat,req,now,s.pet.breed,result);
   h.config.garden=draft;
   if(!h.persist(true)){
     h.config.garden=g;return no('没有保存成功，请再试一次');
@@ -665,5 +937,5 @@ function act(h,req={}){
   if(op==='riverLand')h.notice('主人在小河钓到了'+river.fish(result.catch.id).name,now);
   return result;
 }
-return {crops,supplies,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
+return {editLetter,crops,supplies,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
 });

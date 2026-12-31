@@ -168,7 +168,7 @@ function cuddle(root,mats,actor,site){
 // with room to roll; a narrow corridor may fit one sheep instead of two.
 function roundup(root,mats,layout,walk,item){
   const lanes=[];
-  const solids=[...H.walls,...H.plots,...layout.items.filter(f=>f!==item&&H.solid(f)).map(H.box)];
+  const solids=[...H.walls,...H.fields(layout).plots,...H.landmarks,...layout.items.filter(f=>f!==item&&H.solid(f)).map(H.box)];
   const at=(x,z)=>forward({...item,y:0},walk.heading,x,0,z);
   for(const side of [-1,1]){
     const z=side<0?.244:-.123;

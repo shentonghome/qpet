@@ -125,7 +125,7 @@ export function flight(id,from,aim,track,weather={},nook=false,guard){
   const frames=[{x,y,z,spin,ground,...deck}],events=[];
   let distance=0;
   for(let i=1;i<=294;i++){
-    const outside=!nook&&z>3.6,previous=y;
+    const outside=!nook&&H.outsideXZ(x,z),previous=y;
     if(outside&&!ground&&y>.024){
       vx-=sin(dir)*force*delta;vz+=cos(dir)*force*delta;
     }

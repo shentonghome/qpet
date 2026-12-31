@@ -45,6 +45,7 @@ const DEFAULT_WINDOW_SEC = 45;
 
 let win = null;
 let settingsWin = null;
+let settingsShown = null;
 let routerSession = null;
 let updater;
 let debugWin = null;
@@ -553,7 +554,7 @@ function companions() {
   const list = {};
   for (const { id } of core.BREEDS) {
     const record = state.pet.breed === id ? state : otherPets[id]?.petState;
-    list[id] = record ? { name: record.pet.name, outfit:record.outfit, stats:{energy:record.stats.energy,health:record.stats.health,mood:record.stats.mood}, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
+    list[id] = record ? { ...require('../shared/homes').companyStatus(desktopWorld.data,id),name: record.pet.name, outfit:record.outfit, stats:{energy:record.stats.energy,health:record.stats.health,mood:record.stats.mood}, ...core.lifeSummary(record) } : { name: core.NAMES[id] };
   }
   return list;
 }
@@ -1032,6 +1033,7 @@ function openSettingsWindow(tab) {
     if(lab)settingsWin.webContents.send('qpet:openLab');
     if(tab==='brain')settingsWin.webContents.send('qpet:openBrain');
     if(tab==='update')settingsWin.webContents.send('qpet:openUpdate');
+    if(tab==='inbox'||tab==='profile')settingsWin.webContents.send('qpet:openPage',tab);
     return;
   }
   const area = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea;
@@ -1059,15 +1061,26 @@ function openSettingsWindow(tab) {
   });
   if(config.alwaysOnTop&&!desktopWorld.active)applyTopLevel(settingsWin,true);
   settingsWin.setMenuBarVisibility(false);
-  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':tab==='brain'?'#brain':tab==='update'?'#update':''));
+  // First-paint deep links can query the notebook or the inbox before
+  // ready-to-show. Defer those reads, then apply the normal visibility checks.
+  let settleFirstPaint;
+  settingsShown = new Promise(resolve=>{settleFirstPaint=resolve;});
+  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':['brain','update','profile','inbox'].includes(tab)?'#'+tab:''));
   settingsWin.on('blur',()=>adminHold('cancel'));
   settingsWin.once('ready-to-show', function () {
-    if (settingsWin) settingsWin.show();
+    const page=settingsWin;
+    page?.show();
+    // A Windows launcher can supply SW_HIDE for the first activated window.
+    // Only retry the explicit open, never a minimised or dismissed panel.
+    if(process.platform==='win32'&&page&&!page.isVisible()&&!page.isMinimized())page.show();
+    settleFirstPaint();
     sendToRenderer('pet:config', publicConfig());
   });
   settingsWin.on('closed', function () {
     sendToRenderer('pet:ui',{type:'audition',on:false});
     routerSession?.abort();
+    settleFirstPaint();
+    settingsShown = null;
     settingsWin = null;
     if(config.debug.unlocked)sendToRenderer('pet:preview',{op:'close'});
     sendToRenderer('pet:config', publicConfig());
@@ -4033,13 +4046,26 @@ function setupIpc() {
     };
   });
 
+  ipcMain.handle('qpet:inbox',async (event,edit)=>{
+    if(!edit&&settingsShown&&event.sender===settingsWin?.webContents)await settingsShown;
+    if(envLocked||!state||event.senderFrame!==event.sender.mainFrame)return null;
+    const prefs=event.sender===settingsWin?.webContents&&settingsWin.isVisible();
+    if(!prefs&&(event.sender!==win?.webContents||edit?.op!=='count'))return null;
+    const reply=keeper.inbox(home,require('../shared/garden'),desktopWorld.data.garden,edit,saveStateNow);
+    if(edit&&reply.result==='ok'){
+      if(desktopWorld.active)sendToRenderer('pet:world',{type:'rain',serial:desktopWorld.serial,garden:desktopWorld.data.garden});
+      broadcastState();
+    }
+    return reply;
+  });
   ipcMain.handle('qpet:album',(event,edit)=>{
     if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
         !settingsWin.isVisible()||envLocked||!state)return null;
     if(edit&&!keeper.keep(home,edit,saveStateNow))return null;
     return keeper.journal(home);
   });
-  ipcMain.handle('qpet:notebook',(event,edit)=>{
+  ipcMain.handle('qpet:notebook',async (event,edit)=>{
+    if(!edit&&settingsShown&&event.sender===settingsWin?.webContents)await settingsShown;
     if(event.sender!==settingsWin?.webContents||event.senderFrame!==event.sender.mainFrame||
         !settingsWin.isVisible()||envLocked||!state)return null;
     const now=Date.now(),day=core.mind.day(now);
@@ -4233,6 +4259,8 @@ function setupIpc() {
     saveConfig();
     return publicConfig();
   });
+  ipcMain.handle('qpet:learn',(e,step)=>e.sender===win?.webContents&&!envLocked&&
+    keeper.learn(home,step,saveStateNow));
   ipcMain.handle('qpet:guide', () => {
     if (!win || envLocked) return;
     showExistingPet();
@@ -4387,21 +4415,11 @@ function setupIpc() {
       if(!state.sleeping)clearTimeline();
     }
   });
-  const dictation = require('./dictation').createDictation(app);
-  app.on('before-quit',dictation.cancel);
-  ipcMain.handle('qpet:dictate',(e,operation,locale)=>{
-    if(e.sender!==win?.webContents)return;
-    if(operation==='cancel')return dictation.cancel();
-    if(!chatOpen||config.dockSide||envLocked||!win.isVisible())return dictation.cancel();
-    if(operation==='start')return dictation.start(e.sender,locale);
-    if(operation==='stop')return dictation.stop();
-  });
   ipcMain.handle('qpet:considerCall',e=>e.sender===win?.webContents&&desktopWorld.active?'come':null);
   ipcMain.on('qpet:chatOpen', function (e, open) {
     if (e.sender !== win?.webContents) return;
     chatOpen = !!open;
     if (chatOpen) typingWatcherTick(false);
-    else dictation.cancel();
   });
   ipcMain.handle('qpet:chat', async function (e, text) {
     return await handleChat(text);
@@ -4511,7 +4529,7 @@ function setupIpc() {
     return true;
   });
   ipcMain.handle('qpet:openSettings', function (event,tab) {
-    openSettingsWindow(tab==='brain'?'brain':undefined);
+    openSettingsWindow(['brain','profile','inbox'].includes(tab)?tab:undefined);
   });
   ipcMain.handle('qpet:closeSettings', function () {
     if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close();

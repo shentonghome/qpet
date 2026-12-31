@@ -60,7 +60,10 @@ export function endPair(h,pair){
   }
   pair.guest.due=h.age+6+Math.random()*6;
   pair.guest.facing=null;
-  if(!pair.noted&&pair.kind!=='watch')pair.guest.socialAt=h.age+30;
+  if(pair.kind!=='watch'){
+    pair.guest.socialAt=h.age+(pair.noted?15:22);
+    if(h.company)h.company.socialAfter=h.age+10;
+  }
 }
 export function atPlay(h,m,kind,target){
   const dog=h.actor.rig.S.dog;
@@ -77,6 +80,7 @@ export function playTogether(h,pair,dt){
   const m=pair.guest,{kind}=pair,here=h.walk.at,there=m.at;
   const {state}=h.ui.snapshot();
   if(h.walk.moving||m.walk.moving||m.leaving||state.sleeping||state.sick||state.doze||
+    m.record.sleeping||m.record.doze||m.record.sick||
     h.tools.open||h.game.active||h.supper?.busy||h.calls.pending||h.retrieve?.active||h.riverside?.active)return false;
   const t=pair.age+=dt,d=H.gap(here,there);
   if(t>span[kind]||d>2.69||H.deckOf(here)!==H.deckOf(there)||kind==='greet'&&!closeEnough(here,there))return false;
@@ -87,6 +91,10 @@ export function playTogether(h,pair,dt){
   }
   if(kind==='nap'||kind==='mimic'){
     if(!closeEnough(here,there))return false;
+    if(kind==='nap'){
+      const {weather}=h.ui.snapshot();
+      if(!H.canRest(h.layout,here,state.pet,weather)||!H.canRest(h.layout,there,m.record.pet,weather))return false;
+    }
     if(!m.walk.perch)turnTo(m.walk,{x:there.x+Math.sin(h.walk.heading),z:there.z+Math.cos(h.walk.heading)},dt);
     if(kind==='mimic'&&!pair.copied&&t>=.87){
       m.play('head_tilt',3.96);pair.copied=true;

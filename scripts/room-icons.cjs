@@ -2,8 +2,9 @@
 const fs=require('node:fs'),path=require('node:path');
 const dest=path.resolve(__dirname,'../mobile/roomIcons.js');
 const root=path.resolve(__dirname,'../node_modules/lucide-static');
-const names=['camera','crosshair','grid-3x3','timer','volume-2','volume-x','x','check','move','rotate-3d',
-  'flame','flame-kindling','wind','panel-top-close','clapperboard','bird','bean','circle-dot','disc','wheat','copy-plus','magnet','zoom-in','zoom-out','rotate-ccw'];
+const names=['mail','heart','star','chevron-left','chevron-right','camera','crosshair','grid-3x3','timer','volume-2','volume-x','x','check','move','rotate-3d',
+  'flame','flame-kindling','wind','panel-top-close','clapperboard','bird','bean','circle-dot','disc','wheat','copy-plus','magnet','zoom-in','zoom-out','rotate-ccw',
+  'shovel','square-dashed','eraser','hand','undo-2','sprout','leaf','trash-2','map-pin'];
 const shapes=Object.fromEntries(names.map(name=>{
   const xml=fs.readFileSync(path.join(root,'icons',name+'.svg'),'utf8');
   const shape=xml.match(/<svg\b[^>]*>([\s\S]*?)<\/svg>/)?.[1].trim().replace(/\s+/g,' ');

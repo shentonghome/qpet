@@ -1,4 +1,9 @@
 window.QPetLocale.register(`
+上一面墙|Previous wall|前の壁|이전 벽|Pared anterior|Mur précédent
+下一面墙|Next wall|次の壁|다음 벽|Pared siguiente|Mur suivant
+挂到背面|Use the other side|裏側に掛ける|뒷면에 걸기|Colgar al otro lado|Accrocher au dos
+墙面|Wall|壁|벽|Pared|Mur
+请选平整的地面|Choose level ground.|平らな場所を選んでね|평평한 곳을 골라 주세요|Elige un terreno llano.|Choisis un sol plat.
 水滴碗|Dewdrop bowl|しずくボウル|물방울 그릇|Cuenco de agua|Bol goutte d’eau
 小陶盆|Clay pot|小さな植木鉢|작은 화분|Maceta de barro|Pot en terre
 花瓣夜灯|Petal light|花びらランプ|꽃잎 조명|Luz floral|Veilleuse fleur

@@ -14,15 +14,12 @@ android {
 
     defaultConfig {
         applicationId 'com.qpet.mobile'
-        ndk { abiFilters 'arm64-v8a','armeabi-v7a','x86','x86_64' }
         minSdk 26
         targetSdk 35
         versionCode numbers[0]*10000 + numbers[1]*100 + numbers[2]
         versionName pkg.version
     }
-    packaging { jniLibs { useLegacyPackaging = true } }
     sourceSets {
-        main.assets.srcDir(layout.buildDirectory.dir('generated/voice'))
         main.assets.srcDir(staged.get().dir('assets'))
         main.res.srcDir(staged.get().dir('res'))
     }
@@ -38,14 +35,7 @@ android {
     }
 }
 
-// These two packages supply the native speech libraries on all four ABIs.
-// Resolve only the listed AARs and check the exact files before staging.
-def voiceLibraries = [
-    'com.alphacephei:vosk-android:0.3.75@aar':'ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad',
-    'net.java.dev.jna:jna:5.18.1@aar':'7f053e3ec99e14dd71259c82c1c8a02738d64a13c31226b2acc170f3060951e0'
-]
 dependencies {
-    voiceLibraries.keySet().each { coordinates -> implementation coordinates }
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }
@@ -60,53 +50,4 @@ def stageAssets = tasks.register('stageAssets', Exec) {
     })
     outputs.dir staged
 }
-// One independently cached, immutable Mandarin language pack. No first-use
-// download or credentials on the phone. The SHA is checked before packaging.
-def voicePack = 'vosk-model-small-cn-0.22'
-def archive = rootProject.file(".gradle/qpet/${voicePack}.zip")
-def voiceDigest = '3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba'
-def digest = { file ->
-    def d = java.security.MessageDigest.getInstance("SHA-256")
-    file.withInputStream { input ->
-        byte[] buf = new byte[65536]
-        int n
-        while ((n=input.read(buf))>0) d.update(buf,0,n)
-    }
-    return d.digest().encodeHex().toString()
-}
-def checks = voiceLibraries.collect { coordinate, sha ->
-    def source = configurations.detachedConfiguration(dependencies.create(coordinate))
-    return [source:source, sha:sha]
-}
-def verifyVoice = tasks.register('verifyVoice') {
-    inputs.files(checks.collect { it.source })
-    doLast {
-        checks.each { artifact ->
-            def file = artifact.source.singleFile
-            if (digest(file)!=artifact.sha) throw new GradleException("Speech library hash mismatch: ${file.name}")
-        }
-    }
-}
-def stageVoice = tasks.register('stageVoice') {
-    inputs.property('sha256',voiceDigest)
-    outputs.dir(layout.buildDirectory.dir('generated/voice'))
-    doLast {
-        if (!archive.isFile() || digest(archive)!=voiceDigest) {
-            if (gradle.startParameter.offline) throw new GradleException("Offline: need ${archive}")
-            archive.parentFile.mkdirs()
-            def part=new File(archive.parentFile,voicePack+'.download')
-            def conn=new java.net.URL("https://alphacephei.com/vosk/models/${voicePack}.zip").openConnection()
-            conn.setConnectTimeout(30000)
-            conn.setReadTimeout(240000)
-            conn.inputStream.withCloseable { input -> part.withOutputStream { out -> out << input } }
-            if (digest(part)!=voiceDigest) throw new GradleException("Offline dictation model hash mismatch")
-            java.nio.file.Files.move(part.toPath(),archive.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }
-        project.sync {
-            from zipTree(archive)
-            into layout.buildDirectory.dir('generated/voice')
-            include "${voicePack}/**"
-        }
-    }
-}
-tasks.named('preBuild').configure { dependsOn stageAssets, stageVoice, verifyVoice }
+tasks.named('preBuild').configure { dependsOn stageAssets }

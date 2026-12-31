@@ -39,3 +39,15 @@
   #changeCompanion .pet-option{font-size:11px}
 }
 body.switching-pet #toolFx,body:has(#firstSteps:not([hidden]),.radial:not(.hidden),#hud:not(.hidden),#chatbar:not(.hidden)) #petShortcuts{display:none!important}
+
+:is(#petShortcuts,#room) .inbox-button{position:relative;isolation:isolate}
+.touch.index #room .room-top #roomInbox{min-width:44px;width:44px;min-height:44px;padding:0;border-radius:50%;background:#fff4da}
+:is(#petShortcuts,#room) .inbox-button svg:first-child{width:24px;height:24px;fill:#ffe5c3;color:#814b3c}
+:is(#petShortcuts,#room) .inbox-button svg:nth-child(2){position:absolute;width:13px;height:13px;top:50%;left:50%;transform:translate(-50%,-33%);color:#a13942;fill:#e96970}
+.inbox-button.has-mail:after{content:'';position:absolute;top:2px;right:1px;width:8px;height:8px;border-radius:50%;background:#d94148;box-shadow:0 0 0 2px #fff}
+#changeCompanion .pet-option[aria-current=true]{background:#ffdfa1}
+.touch.index #room #quickSwitch.solo :is(i,img),.touch.index #room #quickSwitch:not(.solo) svg{display:none}
+.touch.index #room #quickSwitch.solo svg{color:#814633;transform:rotate(8deg);padding:6px;box-sizing:content-box;
+  border:2px solid #fff7dd;border-radius:44% 52% 49% 45%;box-shadow:0 2px 0 #9d592d78,0 3px 7px #50221736;background:#ffedbd}
+@media(max-width:360px){.touch.index #room.handheld .room-top #roomHeart span{display:none}}
+.pet-option small{white-space:normal;overflow-wrap:anywhere}

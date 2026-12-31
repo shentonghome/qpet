@@ -110,12 +110,22 @@ export class CompanyWalk{
   // short walk to the house when the meadow expands all the way to the river.
   // If the family is already fishing, greet them from the near bank instead.
   gate(member){
-    const w=member.walk;
-    const path=this.home.walk.at.z>13?[H.bounds.f-.59,H.bounds.f-1.38,15.9]:[8.85,9.72,10.48];
+    const w=member.walk,start=floorAt(this.home.walk);
+    const available=p=>!this.occupied(member,p)&&w.space.free(p)&&w.space.route(start,p,.13);
+    // Out on a side terrace a friend can follow the painted footpath
+    // from the same side. Do not cross the entire garden to say hello.
+    if(!H.deckOf(start)&&Math.abs(start.x)>H.blueprint.right){
+      for(const delta of [5.5,-5.5,4.4,-4.4,6.6,-6.6]){
+        const x=start.x-Math.sign(start.x)*delta;
+        const p={x,z:H.gardenPath(x)};
+        if(available(p))return p;
+      }
+    }
+    const path=start.z>13?[H.bounds.f-.59,H.bounds.f-1.38,15.9]:[8.85,9.72,10.48];
     for(const z of path){
       for(const x of [0,.89,-.89,1.95,-1.95,3,-3]){
         const p={x,z};
-        if(!this.occupied(member,p)&&w.space.free(p)&&w.space.route(floorAt(this.home.walk),p,.13))return p;
+        if(available(p))return p;
       }
     }
     return this.place(member,floorAt(this.home.walk),{distance:1.82});

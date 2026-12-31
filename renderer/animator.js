@@ -397,6 +397,17 @@ export class PetAnimator {
     this.notice.ty = clamp(Number(ty) || 0, -1, 1);
   }
   update(dt) {
+    // The room may briefly rouse a sleeping animal to move out of rain.
+    // Keep its sleep modifiers for all other surfaces and the care clock.
+    if(!this.seekingShelter||!this.mods.sleeping)return this.updatePose(dt);
+    this.mods.sleeping=false;
+    try{
+      if(['sleep','pat','pet','wake'].includes(this.action))
+        this.play('stand',75000,'',{mode:'hold'});
+      return this.updatePose(dt);
+    }finally{this.mods.sleeping=true;}
+  }
+  updatePose(dt) {
     const t = (this.now = this.clock());
     dt = clamp(dt || 0.016, 0.0001, 0.1);
     this.ambientTime += dt;

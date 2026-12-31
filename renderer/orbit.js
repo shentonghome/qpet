@@ -40,7 +40,7 @@ export class Orbit {
     const capture = (id) => {
       try { canvas.setPointerCapture(id); } catch {}
     };
-    canvas.addEventListener('pointerdown', (e) => {
+    const down = (e,marker=false) => {
       if (!allowed(e) && !this.points.size) return;
       const touch = e.pointerType === 'touch';
       const floorClick=!touch&&desktopWorld?.()&&e.button===0&&!e.shiftKey&&empty?.(e);
@@ -57,7 +57,7 @@ export class Orbit {
       }
       this.points.set(e.pointerId, [e.clientX, e.clientY]);
       if(touch&&this.points.size===1){
-        this.single=!!empty?.(e);
+        this.single=!marker&&!!empty?.(e);
         this.multi=false;
         if(!this.single&&!this.active)return;
       }
@@ -76,7 +76,8 @@ export class Orbit {
         canvas.classList.add('orbiting');
       }
       for (const id of this.points.keys()) capture(id);
-    }, true);
+    };
+    canvas.addEventListener('pointerdown',down,true);
     document.addEventListener('pointermove', (e) => {
       const last = this.points.get(e.pointerId);
       if (!last) return;
@@ -121,7 +122,12 @@ export class Orbit {
     // pointerup. Consume only that compatibility event. A new finger,
     // mouse press or a keyboard activation always gets through.
     let handled;
-    document.addEventListener('pointerdown',()=>{handled=null;},true);
+    document.addEventListener('pointerdown',e=>{
+      handled=null;
+      // A projected marker belongs to the scene for a two-finger gesture.
+      // Keep a lone tap on its button until a second touch takes over.
+      if(e.pointerType==='touch'&&e.target.closest?.('[data-orbit-pin]'))down(e,true);
+    },true);
     document.addEventListener('click',e=>{
       const p=handled;handled=null;
       if(p&&e.detail&&e.timeStamp-p.at<520&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<9)stop(e);

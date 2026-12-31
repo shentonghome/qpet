@@ -88,9 +88,18 @@ function family(){
     assert(keeper.offer(h,s,'feed',now,'summer',true,()=>0));
     assert.equal(keeper.deliver(h,s,now+19000,true,pass),'leaf');
   }
-  assert.equal(h.album.gifts.length,4);assert(h.album.gifts[0].kept);
+  assert.equal(h.album.gifts.length,8);assert(h.album.gifts[0].kept);
   const journal=keeper.journal(h);
-  journal.gifts.length=0;assert.equal(h.album.gifts.length,4);
+  journal.gifts.length=0;assert.equal(h.album.gifts.length,8);
+  const leaf=h.album.gifts.at(-1);
+  assert(!leaf.read&&!leaf.claimed);
+  assert(keeper.keep(h,{...leaf,op:'read'},pass));
+  assert(leaf.read&&!leaf.claimed);
+  assert(!keeper.keep(h,{...leaf,op:'claim'},fail));
+  assert(!leaf.claimed);
+  assert(keeper.keep(h,{...leaf,op:'claim'},pass));
+  assert(leaf.claimed);
+  assert(!keeper.keep(h,{op:'claim',breed:leaf.breed,day:leaf.day},pass));
 }
 {
   const {s,h,companions}=family();
@@ -218,7 +227,7 @@ async function run(){
   const {albumPages}=await import('../renderer/keepsakeAlbum.js');
   const journal=keeper.journal(h);
   const pages=albumPages(journal,'siamese',[]);
-  assert.equal(pages.length,1);assert.equal(pages[0].entries.length,2);
+  assert.equal(pages.length,1);assert.equal(pages[0].entries.length,1);
   assert.equal(albumPages(journal,'golden',[]).length,0);
   for(const lang of Object.keys(locale.names).slice(1))
     for(const {text} of pages[0].entries)assert.notEqual(locale.translate(text,lang),text);

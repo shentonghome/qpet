@@ -7,7 +7,7 @@ const H=globalThis.QPetHabitat;
 const porch={x:.08,y:0,z:5.9};
 const front=-.19;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const entrance=5.96;
+const entrance=7.26;
 
 function outline(){
   const B=H.blueprint,w=B.right-B.left,d=B.front-B.back;
@@ -83,6 +83,7 @@ export class HouseTour{
   }
   preview(layout,inside,floor){
     const {world}=this;
+    this.coast=H.styleOf(layout)==='dog';
     if(world.layout!==layout)world.setLayout(layout);
     if(inside!==this.inside){
       this.aimYaw=front;
@@ -121,6 +122,10 @@ export class HouseTour{
   }
   tick(dt){
     const h=this.h;
+    if(document.hidden||h.ui.snapshot().config.paused)return;
+    // Loading the first shader may span several display frames. Always
+    // present the start of the descent, even on a cold mobile launch.
+    if(this.status==='arrival')dt=this.last?Math.min(.065,dt):0;
     this.elapsed+=dt;
     const t=this.elapsed;
     if(this.status==='entering'){
@@ -136,11 +141,12 @@ export class HouseTour{
       return;
     }
     if(this.status==='arrival'){
+      if(t<2.8)this.dialog.style.setProperty('--descent',-t+'s');
       if(this.awake()){
-        this.heading=Math.PI*(1-smooth(3.23,4.12,t));
-        if(t>3.28&&!this.looked){
+        this.heading=Math.PI*(1-smooth(3.91,4.92,t));
+        if(t>3.93&&!this.looked){
           this.looked=true;
-          h.api.homeMotion('look',2.6);
+          h.api.homeMotion('look',2.47);
         }
       }
       if(t>=entrance)this.phase('choose');
@@ -169,12 +175,15 @@ export class HouseTour{
     let shot=dissolve(outside,inside,smooth(0,1,this.indoor));
     const portrait=Math.max(1,.84/camera.aspect);
     if(this.status==='arrival'){
-      const high={x:-2,y:.2,z:19,distance:37*portrait,azimuth:.31,elevation:1.16,unfold:1};
-      const bridge={x:.2,y:.36,z:17.9,distance:15.2,azimuth:-.08,elevation:.42,unfold:1};
-      const pet={x:0,y:.66,z:5.64,distance:5.32+.9*(portrait-1),azimuth:.33,elevation:.148,unfold:1};
-      shot=dissolve(high,bridge,smooth(.17,1.68,t));
-      shot=dissolve(shot,pet,smooth(1.35,3.43,t));
-      shot=dissolve(shot,outside,smooth(4.42,entrance,t));
+      const side=this.coast?1:-1;
+      const high={x:side*3.8,y:.25,z:6.8,distance:53*portrait,azimuth:side*.33,elevation:1.064,unfold:1};
+      const crossing={x:side*3.22,y:.34,z:13.62,distance:19.9+.86*(portrait-1),azimuth:side*.31,elevation:.436,unfold:1};
+      const path={x:side*.05,y:.68,z:8.48,distance:11.57,azimuth:side*.12,elevation:.317,unfold:1};
+      const pet={x:porch.x,y:.433,z:porch.z,distance:4.61+.57*(portrait-1),azimuth:-side*.21,elevation:.167,unfold:1};
+      shot=dissolve(high,crossing,smooth(.24,2.65,t));
+      shot=dissolve(shot,path,smooth(1.62,3.25,t));
+      shot=dissolve(shot,pet,smooth(2.62,4.27,t));
+      shot=dissolve(shot,outside,smooth(5.41,entrance,t));
     }
     if(this.status==='entering'){
       const at=this.h.walk.at;
@@ -188,6 +197,7 @@ export class HouseTour{
     return shot;
   }
   dispose(){
+    this.dialog.style.removeProperty('--descent');
     if(this.slab){
       this.slab.removeFromParent();
       this.slab.traverse(node=>{node.geometry.dispose();node.material.dispose();});

@@ -1,4 +1,14 @@
 window.QPetLocale.register(`
+跟我来呀|Follow me|ついてきて|따라와|Sígueme|Suis-moi
+这里好像藏着一粒种子。|I think a seed is hiding here.|ここに種がかくれてるみたい。|여기 씨앗이 숨어 있나 봐.|Creo que hay una semilla aquí.|Une graine se cache ici.
+闻到了吗？花开了。|Smell that? It’s blooming!|いい匂い、お花が咲いたよ。|향기 나지? 꽃이 피었어.|¿Hueles eso? ¡Ha florecido!|Tu sens ? La fleur a éclos.
+刚才有个小尾巴！|A little tail just flicked!|今、しっぽが見えたよ！|방금 작은 꼬리가 보였어!|¡Vi una colita!|Une petite queue vient de passer !
+收成|Harvest|収穫物|수확물|Cosecha|Récolte
+花材|Flowers|花材|꽃|Flores|Fleurs
+餐点|Meals|ごはん|식사|Comidas|Repas
+全部物品|All items|すべて|전체|Todo|Tout
+更多用法|More uses|ほかの使い道|다른 용도|Otros usos|Autres usages
+还没有收获|Nothing gathered yet|まだ空っぽ|아직 비어 있어요|Aún no hay cosecha|Pas encore de récolte
 小桥河岸|Riverbank|小橋の川辺|작은 다리 강변|Ribera del puente|Rive du pont
 常见|Common|ふつう|흔함|Común|Commun
 少见|Uncommon|めずらしい|드묾|Poco común|Peu commun
@@ -276,7 +286,7 @@ window.QPetLocale.register(`
 云朵爪爪冻|Paw jelly|肉球ゼリー|발바닥 젤리|Gelatina de huella|Gelée patte
 月牙小饼|Moon biscuit|三日月クッキー|초승달 과자|Lunita|Lune sablée
 雪山莓莓冰|Berry snow|いちごかき氷|딸기 빙수|Nieve de fresas|Glace aux fraises
-花灯|Flower lantern|花あかり|꽃등|Farol floral|Lanterne fleurie
+花瓣夜灯|Petal light|花びらランプ|꽃잎 조명|Luz floral|Veilleuse fleur
 这里刚刚变了，请再看一眼|Something changed. Take another look.|様子が変わったよ。もう一度確認してね。|조금 달라졌어요. 다시 확인해 주세요.|Algo ha cambiado. Vuelve a mirar.|Quelque chose a changé. Regarde à nouveau.
 育苗盘暂时放不下了|The nursery tray is full.|苗トレイがいっぱいだよ。|모종판이 가득 찼어요.|La bandeja está llena.|Le bac à semis est plein.
 这个碗装不了它|Use another bowl.|別のお皿を使ってね。|다른 그릇을 써 보세요.|Usa otro cuenco.|Choisis une autre gamelle.

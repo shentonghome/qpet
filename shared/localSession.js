@@ -158,7 +158,7 @@
     companions() {
       return Object.fromEntries(core.BREEDS.map(({id})=>{
         const s=id===this.state.pet.breed?this.state:this.otherPets[id]?.petState;
-        return [id,s ? {name:s.pet.name,outfit:s.outfit,stats:{energy:s.stats.energy,health:s.stats.health,mood:s.stats.mood},...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
+        return [id,s ? {...homes.companyStatus(this.config,id,this.now()),name:s.pet.name,outfit:s.outfit,stats:{energy:s.stats.energy,health:s.stats.health,mood:s.stats.mood},...core.lifeSummary(s,this.now())} : {name:core.NAMES[id]}];
       }));
     }
     room() {
@@ -205,7 +205,7 @@
       if(draft.kind!=null&&draft.kind!==old.kind)return false;
       const stored=draft.stored===undefined?old.stored||[]:draft.stored;
       if(!Array.isArray(stored)||stored.length>habitat.capacity||draft.items.length>habitat.capacity)return false;
-      const layout=habitat.clean({...draft,stored,kind:old.kind,positions:old.positions,likes:old.likes,memories:old.memories,changes:old.changes},old.kind);
+      const layout=habitat.clean({...draft,stored,field:old.field,kind:old.kind,positions:old.positions,likes:old.likes,memories:old.memories,changes:old.changes},old.kind);
       // Import tolerates damaged entries. A live edit must never silently
       // discard part of a shelf or refund its contents on a failed save.
       if(layout.items.length!==draft.items.length||layout.stored.length!==stored.length||
@@ -397,6 +397,7 @@
         if((id==='feed'||id==='water')&&meal&&this.config.garden.stock[meal.id]>0){
           const s=this.state,liked=garden.favorite(s.pet.breed,meal.id);
           this.config.garden.stock[meal.id]--;
+          this.config.garden.farmRevision=(this.config.garden.farmRevision||0)+1;
           const n=garden.nutrition(meal.id);
           s.stats.fullness=Math.min(100,before.fullness+n.fullness*(meal.group==='meal'?2:1));
           s.stats.hydration=Math.min(100,before.hydration+n.hydration*(meal.group==='soup'?2:1));

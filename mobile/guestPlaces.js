@@ -70,8 +70,9 @@ export function guestSpot(h,id){
   const options=[];
   if(zone==='flowers'){
     const beds=h.gardenInfo?.()?.plots||[];
-    for(const [i,f] of beds.entries())if(f.group==='flower'&&f.ready&&!f.faded&&H.plots[i]){
-      for(const a of [0,1,2,3])options.push({x:H.plots[i].x+1.93*Math.sin(a*1.571),z:H.plots[i].z+1.93*Math.cos(a*1.571)});
+    const {plots}=H.fields(h.layout);
+    for(const [i,f] of beds.entries())if(f.group==='flower'&&f.ready&&!f.faded&&plots[i]){
+      for(const a of [0,1,2,3])options.push({x:plots[i].x+1.93*Math.sin(a*1.571),z:plots[i].z+1.93*Math.cos(a*1.571)});
     }
   }
   const centre=inPlace(zone,origin)?origin:out?{x:0,z:7.3}:{x:0,z:.45};

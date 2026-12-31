@@ -229,6 +229,7 @@ if(typeof window==='undefined'){
   // Drive the same dispatchers as the room UI. Failed or cancelled edits
   // must not give audible confirmation. A drag has just one drop sound.
   const H=(await import('../shared/habitat.js')).default;
+  globalThis.QPetHabitat=H;
   globalThis.window={QPetHabitat:H,QPetLocale:{register(){}},qpetI18n:{t:x=>x}};
   globalThis.matchMedia=()=>({matches:true});
   const {Decorate}=await import('../mobile/decorate.js');

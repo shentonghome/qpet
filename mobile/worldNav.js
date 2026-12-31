@@ -1,4 +1,5 @@
 import {basketMenu} from './toyBasket.js';
+import {envelope} from '../renderer/keepsakeAlbum.js';
 import {glyph} from './roomIcons.js';
 import {icon} from '../renderer/icons.js';
 import {contactAt} from '../renderer/contact.js';
@@ -19,6 +20,7 @@ const help={
   findPet:'回到伙伴身边并恢复跟随',overview:'看整座家',viewModes:'视角'
 };
 const symbols={
+  family:'<path d="M4 4Q4 2 6 2h13q1 0 1 2v17H6q-2 0-2-2Z" fill="#e99065"/><path d="M19 18H6q-4 1-1 4h14" fill="#fff5d6"/><g fill="#fff2cf" stroke="none"><path d="M8 13q4-8 8 0c1 4-3 1-4 1s-5 3-4-1Z"/><ellipse cx="8" cy="9" rx="1.35" ry="1.7"/><ellipse cx="12" cy="7" rx="1.45" ry="1.9"/><ellipse cx="16" cy="9" rx="1.35" ry="1.7"/></g>',
   view:'<circle cx="12" cy="12" r="9.5" fill="#d4efea"/><path d="m14.4 2.8-5.2 9m11.9-3.2H10.8M19 19l-5.3-9.1M9.6 21.2l5.2-9M2.9 15.4h10.3M5 5l5.3 9.1" stroke-width="1.4"/><circle cx="12" cy="12" r="2.8" fill="#ffcb7e"/>',
   plane:'<path d="M2 9 22 2l-6 19-6-7zm8 5L22 2M10 14l-1 6 4-3" fill="#abd9e9"/>',
   paw:'<path d="M5 18q0-3 4-6c2-2 4-2 6 0 7 6 4 10-3 8-4 1-7 0-7-2Z" fill="#ffa6a2"/><ellipse cx="5" cy="9" rx="2" ry="2.8"/><ellipse cx="12" cy="5" rx="2" ry="3"/><ellipse cx="19" cy="9" rx="2" ry="2.8"/>',
@@ -32,34 +34,29 @@ export class WorldNav{
     const root=this.root=h.root,$=s=>root.querySelector(s);
     this.h=h;
     const profile=$('#roomProfile'),mobile=this.mobile=!h.api.desktop;
-    const swap=this.swap=make('quickSwitch','伙伴','<img alt=""><img alt=""><i aria-hidden="true">+</i>');
-    swap.onclick=()=>{h.ui.hideHud();if(h.inRoom)h.company.open('mine');else h.ui.choose();};
+    const mail=make('roomInbox','收件箱',envelope);
+    mail.classList.add('inbox-button');
+    mail.onclick=()=>{h.ui.hideHud();h.api.openSettings('inbox');};
+    $('#cameraMode').after(mail);
+    window.dispatchEvent(new Event('qpet-mail'));
+    const swap=this.swap=make('quickSwitch','我的伙伴','<img alt=""><img alt=""><i aria-hidden="true">+</i>'+art('family'));
+    swap.onclick=()=>{
+      h.ui.hideHud();
+      if(h.inRoom)h.company.open('mine');
+      else if(swap.classList.contains('solo'))h.api.openSettings('profile');
+      else h.ui.choose();
+    };
     if(mobile){
       $('.room-actions').after(swap);
       profile.addEventListener('contextmenu',e=>e.preventDefault());
       this.holdProfile(profile);
-      // Place actions travel with the room list. Moving their nodes keeps
-      // controller state and keyboard shortcuts across changes of host.
-      const tools=this.houseTools=document.createElement('div');
-      tools.id='houseTools';
-      $('#roomCalendar').after(tools);
-      tools.addEventListener('click',e=>{if(e.target.closest('button'))h.tools.closeTray();},true);
-      for(const name of ['#roomFriends','#furnish']){
-        const b=$(name);
-        if(!b.querySelector('span')){
-          const s=document.createElement('span');s.textContent=b.getAttribute('aria-label');b.append(s);
-        }
-        tools.append(b);
-      }
+      // Invitations live with the household. Only one build tool per device.
+      $('#roomFriends').hidden=$('#furnish').hidden=true;
     }else{
       profile.after(swap);
-      // Desktop has room for direct tools. Keep room navigation and
-      // editing together, with a single, unambiguous label for each.
-      const places=$('#places');
-      places.before($('#furnish'));
+      $('#places').before($('#furnish'));
+      $('#places').hidden=true;
       $('.room-games')?.remove();
-      places.setAttribute('aria-label','地点');places.querySelector('span').textContent='地点';
-      $('#placeSheet header strong').textContent='地点';
     }
     this.atlas=new Atlas(h);
     const menu=this.views=make('viewModes','视角',art('eyes'));
@@ -90,15 +87,16 @@ export class WorldNav{
     const count=()=>{
       const {state,keeper}=h.ui.snapshot(),breed=state?.pet?.breed;
       const others=(keeper?.slots||[]).filter(id=>id&&id!==breed);
-      const photos=others.slice(0,2);
-      for(const fallback of ['golden','siamese','ragdoll'])
-        if(photos.length<2&&fallback!==breed&&!photos.includes(fallback))photos.push(fallback);
-      const key=photos.join();
-      if(key!==this.roster){
+      const photos=others.length?others.slice(0,2):[breed];
+      if(photos.length===1)photos.push(breed);
+      const key=photos.join()+':'+h.enabled;
+      if(key!==this.roster&&breed){
         this.roster=key;
-        swap.querySelectorAll('img').forEach((img,i)=>{img.src='./portraits/'+photos[i]+'.webp';});
+        if(others.length)swap.querySelectorAll('img').forEach((img,i)=>{img.src='./portraits/'+photos[i]+'.webp';});
+        label(swap,!others.length&&!h.inRoom?'伙伴档案':'我的伙伴');
       }
-      swap.hidden=!h.enabled&&!others.length;
+      swap.hidden=!breed;
+      swap.classList.toggle('solo',!others.length);
     };
     this.refreshRoster=count;
     h.api.onReset(()=>{count();this.follow();this.endSkip();this.close();});
@@ -110,15 +108,6 @@ export class WorldNav{
   mode(on){
     this.refreshRoster?.();
     this.cancelRest();this.atlas.close();this.close();this.wake();
-    if(this.mobile){
-      if(on){
-        this.houseTools.prepend(this.h.pouch);
-        this.root.querySelector('#cameraMode').after(this.root.querySelector('#places'));
-      }else{
-        this.root.querySelector('#cameraMode').after(this.h.pouch);
-        this.root.querySelector('.room-rail').prepend(this.root.querySelector('#places'));
-      }
-    }
     if(!on){this.follow();this.endSkip();}
   }
   holdProfile(b){
@@ -153,7 +142,7 @@ export class WorldNav{
     root.addEventListener('pointerdown',e=>{
       clear();block=null;
       const b=e.target.closest('button');
-      if(!b||!b.closest('.room-top,.room-rail,.room-lenses,.room-actions,#houseTools,#viewOptions,#quickSwitch')||b.id==='roomProfile'||e.button!==0)return;
+      if(!b||!b.closest('.room-top,.room-rail,.room-lenses,.room-actions,#viewOptions,#quickSwitch')||b.id==='roomProfile'||e.button!==0)return;
       const text=help[b.id]||b.title||b.getAttribute('aria-label')||b.innerText;
       if(!text)return;
       press={x:e.clientX,y:e.clientY};

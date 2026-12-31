@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('qpet', {
     return ipcRenderer.invoke('qpet:markHintSeen');
   },
   showGuide: () => ipcRenderer.invoke('qpet:guide'),
+  learn:step=>ipcRenderer.invoke('qpet:learn',step),
   exportPhoto:data=>ipcRenderer.invoke('qpet:photo',data),
   backup: password=>ipcRenderer.invoke('qpet:backup',password),
   setApiKey: function (key) {
@@ -68,7 +69,6 @@ contextBridge.exposeInMainWorld('qpet', {
   chat: function (text) {
     return ipcRenderer.invoke('qpet:chat', text);
   },
-  dictate: (operation, locale) => ipcRenderer.invoke('qpet:dictate', operation, locale),
   getState: function () {
     return ipcRenderer.invoke('qpet:state');
   },
@@ -113,6 +113,8 @@ contextBridge.exposeInMainWorld('qpet', {
   },
   notebook:edit=>ipcRenderer.invoke('qpet:notebook',edit),
   album:edit=>ipcRenderer.invoke('qpet:album',edit),
+  inbox:edit=>ipcRenderer.invoke('qpet:inbox',edit),
+  onOpenPage:cb=>on('qpet:openPage',cb),
   authorizeRouter:mode=>ipcRenderer.invoke('qpet:authorizeRouter',mode),
   testLlm:probe=>ipcRenderer.invoke('qpet:testLlm',probe===true),
   onOpenBrain:cb=>on('qpet:openBrain',cb),

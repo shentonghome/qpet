@@ -161,7 +161,7 @@ export class ToyContacts{
     const h=this.home,{x,z}=body;
     const soft=['wool','pomBall'].includes(body.item.type);
     const carpet=h.layout.items.some(f=>type(f).category===5&&H.deckOf(f)===body.deck&&H.edge(f,body)>0);
-    const outside=z>3.62,depth=outside?Math.min(1,(h.world?.snowDepth||0)*.53):0;
+    const outside=H.outside(body,3.62),depth=outside?Math.min(1,(h.world?.snowDepth||0)*.53):0;
     const drag=(soft?2.84:1.87)+(carpet?2.63:outside?1.28+depth*3.6:0);
     rollStep(body.track,body,dt,{drag,restitution:soft?.14:.37,loss:.41,guard:(a,b)=>this.safe(body,b)});
     this.pose(body,x,z);

@@ -1,4 +1,14 @@
 QPetLocale.register(`
+收件箱|Inbox|受信箱|편지함|Buzón|Courrier
+信箱里有一颗小石头。|There’s a little pebble in the mail.|郵便箱に小石があるよ。|편지함에 작은 돌멩이가 있어.|Hay una piedrecita en el buzón.|Il y a un petit galet dans le courrier.
+信箱里有一片叶子。|There’s a leaf in the mail.|郵便箱に葉っぱがあるよ。|편지함에 나뭇잎이 있어.|Hay una hoja en el buzón.|Il y a une feuille dans le courrier.
+我给你写了封信。|I wrote you a letter.|お手紙を書いたよ。|편지를 썼어.|Te escribí una carta.|Je t’ai écrit une lettre.
+伙伴档案|Pet profile|プロフィール|친구 정보|Ficha|Fiche
+今天还没有来信|No letters yet|まだ手紙はありません|아직 편지가 없어요|Aún no hay cartas|Aucune lettre pour le moment
+已放进背包|In your bag|バッグに入れました|가방에 넣었어요|En tu mochila|Dans ton sac
+已收好 · 纪念品|Kept as a memento|思い出の品として保管|기념품으로 보관|Guardado de recuerdo|Gardé en souvenir
+待领取|Enclosed gift|贈り物あり|선물 도착|Regalo adjunto|Cadeau joint
+领取|Collect|受け取る|받기|Recoger|Récupérer
 纪念册|Keepsakes|思い出帳|추억 앨범|Recuerdos|Souvenirs
 全家见面印章|Family stamps|みんなのスタンプ|가족 만남 도장|Sellos de familia|Tampons de la famille
 今天的见面印章盖好啦。|We stamped today’s page together.|今日のスタンプを押したよ。|오늘의 만남 도장을 찍었어.|Ya tenemos el sello de hoy.|La page du jour a son tampon.

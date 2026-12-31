@@ -145,6 +145,16 @@
     const available=Object.fromEntries(Garden.placeables.map(id=>[id,garden.stock[id]||0]));
     const allowed=f=>!Object.hasOwn(available,f.type)||available[f.type]-- > 0;
     for(const layout of [habitat,otherHabitat])if(layout){
+      const farm=garden.homes[layout.kind];
+      // If a terrain correction makes a previous position unsafe, never
+      // bind a live plant to the old preset's unrelated slot. Keep its
+      // complete record and let its owner replant it at a new location.
+      if(farm.custom&&(!layout.field||layout.field.length!==farm.groups.length||
+          layout.field.some((p,i)=>p.group!==farm.groups[i]))){
+        const roots=[...(farm.roots||[]),...farm.plots.filter(p=>p.id)];
+        if(roots.length)farm.roots=roots;
+        farm.plots=[];farm.groups=[];layout.field=[];
+      }else if(!farm.custom&&layout.field)delete layout.field;
       layout.items=layout.items.filter(allowed);
       if(layout.stored)layout.stored=layout.stored.filter(allowed);
       // A structurally valid legacy floor may still have a sealed entrance
@@ -227,5 +237,13 @@
     state.activity='wake';state.activityUntil=now+920;
     return true;
   }
-  return {kindOf,load,select,fields,climate,position,remember,retrieve,wake,household,change,visitors};
+  function companyStatus(data,id,now=Date.now()){
+    for(const k of ['cat','dog']){
+      const house=data?.household?.[k];
+      if(house?.residents?.includes(id))return {at:k,role:'resident'};
+      if(house?.guests?.[id]?.until>now)return {at:k,role:'guest'};
+    }
+    return {at:kindOf(id),role:'home'};
+  }
+  return {companyStatus,kindOf,load,select,fields,climate,position,remember,retrieve,wake,household,change,visitors};
 });

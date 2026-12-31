@@ -29,7 +29,7 @@ export class PlacementModel{
     this.material.color.set(valid?'#eefffb':'#ff8b87');
     parts.forEach((f,i)=>{
       const g=this.objects[i];
-      g.position.set(f.x,H.baseY(f)+(f.y||0)+.038,f.z);
+      g.position.set(f.x,H.baseY(f)+H.relief(f.x,f.z)+(f.y||0)+.038,f.z);
       g.rotation.y=f.q*Math.PI/2;
     });
   }

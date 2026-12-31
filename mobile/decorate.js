@@ -1,28 +1,20 @@
 import {palette} from './craft.js';
 import {charm} from './charms.js';
 import {glyph} from './roomIcons.js';
-import {gardenIcon} from './gardenIcons.js';
+import {sheets,tile} from './furnitureTiles.js';
 import {BlueprintStudio} from './blueprintStudio.js';
 import {PlacementModel} from './blueprintPreview.js';
 import {bindStudio} from './blueprintInput.js';
 import {auditPlan} from './blueprintDraft.js';
+import {snapshot,restore} from './atlas.js';
+import {wallFocus,wallOptions,changeWall,slideOnWall} from './wallMount.js';
 import './traceLabels.js';
 import './studioLabels.js';
 const H=window.QPetHabitat;
 const clone=v=>JSON.parse(JSON.stringify(v));
 const categories=['休息','陈设','厨房','道具','花园','地毯','墙和地板','收纳箱'];
-const tiles=Object.keys(H.catalog);
-const tile=type=>{
-  if(['vase','starVase','strawNest','berryMat','pumpkinLamp','shareBasket'].includes(type))
-    return '<i class="tile tool-tile">'+gardenIcon(type)+'</i>';
-  const sign={fetchBird:'bird',fetchBall:'circle-dot',fetchDisc:'disc',birdBowl:'wheat'}[type];
-  if(sign)return '<i class="tile tool-tile '+type+'">'+glyph(sign)+'</i>';
-  const i=tiles.indexOf(type);
-  if(i>=30)return '<i class="tile craft-tile" style="background-position:'+100*((i-30)%4)/3+'% '+50*Math.floor((i-30)/4)+'%"></i>';
-  return '<i class="tile" style="background-position:'+100*(i%8)/7+'% '+100*Math.floor(i/8)/3+'%"></i>';
-};
 const frame=(id,key,text)=>'<button type="button" id="'+id+'" aria-label="'+text+'">'+charm(key)+'</button>';
-const issues={outside:'小鸟碗要放在花园里',garden:'绕开花圃和风车吧',wall:'这里有墙，稍微挪一下',boundary:'放到屋里或花园内',
+const issues={outside:'小鸟碗要放在花园里',garden:'绕开花圃和风车吧',slope:'请选平整的地面',wall:'这里有墙，稍微挪一下',boundary:'放到屋里或花园内',
   floor:'这里没有楼板，先铺好地面',stair:'给楼梯留一点空间',
   occupied:'这里已经有东西啦',door:'别挡住门口呀',support:'需要给桌上的东西留点地方',
   mount:'换面墙试试，给窗和门留些位置',pet:'给伙伴留一点落脚的地方',route:'给门口和过道留一点空间'};
@@ -85,7 +77,7 @@ function drop(ui,type,adding=false){
 // wardrobe can never leak through a timed autosave or a companion switch.
 export class Decorate{
   constructor(home,root){
-    for(const name of ['tiles','studioTiles']){
+    for(const [name] of sheets){
       const tileSheet=new Image();
       tileSheet.decoding='async';tileSheet.src=new URL('./'+name+'.webp',import.meta.url).href;
     }
@@ -95,13 +87,6 @@ export class Decorate{
     const $=this.$;
     root.insertAdjacentHTML('beforeend',`
       <div id="waypoint" class="pet-tag" hidden></div>
-      <div id="placeSheet" hidden>
-        <div class="place-page">
-          <header><strong>布置</strong>${frame('placesClose','cancel','关闭')}</header>
-          <div id="roomCalendar"><span></span><time></time><span></span></div>
-          <div id="zoneTiles"></div>
-        </div>
-      </div>
       <div id="studio" hidden>
         <div id="draftPad"></div><div id="draftSafe" aria-hidden="true"></div>
         <div class="craftbar">
@@ -133,6 +118,11 @@ export class Decorate{
               <span>15°</span>
             </button>
           </div>
+          <div id="wallTools" hidden>
+            ${frame('wallPrev','prev','上一面墙')}<b>墙面</b><output id="wallNumber"></output>
+            ${frame('wallNext','next','下一面墙')}${frame('wallFlip','turn','挂到背面')}
+            <output id="wallHeight"></output>
+          </div>
           <div id="placement" hidden>
             <button type="button" id="cancelPlace">取消</button>
             <button type="button" id="placeHere">${charm('check')}<b>放这里</b></button>
@@ -148,10 +138,8 @@ export class Decorate{
           <div id="catalog"></div>
         </div>
       </div>`);
-    $('#places').onclick=()=>this.tray?this.closeTray():this.openTray();
+    $('#places').onclick=()=>this.begin();
     $('#overview').onclick=()=>home.navigator?.atlas.toggle();
-    $('#placesClose').onclick=()=>this.closeTray();
-    $('#placeSheet').onclick=e=>{if(e.target.id==='placeSheet')this.closeTray();};
     $('#furnish').onclick=()=>this.begin();
     $('#areaBack').onclick=()=>this.area(-1);
     $('#areaNext').onclick=()=>this.area(1);
@@ -161,6 +149,11 @@ export class Decorate{
     $('#studioRedo').onclick=()=>this.undo(true);
     $('#studioTidy').onclick=()=>this.tidy();
     $('#studioTurn').onclick=()=>this.turn();
+    for(const [key,direction] of [['wallPrev',-1],['wallNext',1],['wallFlip',0]]){
+      const button=$('#'+key);
+      button.title=button.getAttribute('aria-label');
+      button.onclick=()=>changeWall(this,direction);
+    }
     $('#placeHere').onclick=()=>this.confirmPlace();
     $('#cancelPlace').onclick=()=>this.select(null);
     this.model=new PlacementModel(this.world);
@@ -231,7 +224,6 @@ export class Decorate{
   get zone(){return H.rooms[this.areaId];}
   update(_at,llm){
     this.plans.update();
-    if(this.tray&&!this.plans.chooser.open&&Date.now()>=this.nextClock)this.calendar();
     const connected=!!(llm?.ready&&llm.connectedUntil>Date.now()&&!llm.lastError);
     if(this.lastLink!==connected){
       this.lastLink=connected;
@@ -250,56 +242,9 @@ export class Decorate{
       this.hint=setTimeout(()=>{tag.hidden=true;},2000);
     }
   }
-  openTray(){
-    if(!this.home.visible||this.open||this.home.game.active)return;
-    const $=this.$;
-    if(!this.home.calls.pending?.blocked)this.home.calls.cancel();
-    this.tray=true;
-    this.calendar();
-    this.inspect();
-    $('#placeSheet').hidden=false;
-  }
-  calendar(){
-    this.nextClock=Date.now()+2000;
-    const sky=this.ui.snapshot().weather;
-    const bar=this.$('#roomCalendar');
-    bar.hidden=!sky?.season;
-    if(bar.hidden)return;
-    const tr=k=>window.qpetI18n?.t(k)||k;
-    const [season,clock,weather]=bar.children;
-    const pad=n=>String(Math.floor(n)).padStart(2,'0');
-    season.textContent=tr({spring:'春季',summer:'夏季',autumn:'秋季',winter:'冬季'}[sky.season]);
-    const day=!sky.realTime&&sky.seasonDay?(window.qpetI18n?.format('第 {0} 天',sky.seasonDay)||'第 '+sky.seasonDay+' 天'):pad(sky.month)+'/'+pad(sky.day);
-    clock.textContent=tr(sky.realTime?'本地时间':'小屋时间')+' '+day+' '+pad(sky.hour)+':'+pad(sky.hour*60%60);
-    const condition=sky.snowRate>0?'降雪':sky.rainRate>0?'降雨':sky.cloud>=72?'阴天':sky.cloud>33?'多云':'晴天';
-    weather.textContent=tr(sky.realWeather?'当地天气':'小屋天气')+' · '+tr(condition);
-  }
-  inspect(){
-    const $=this.$,layout=this.home.layout;
-    // A quick reopen can precede the next render. Read the selected
-    // destination now, keeping the pin on the animal's actual location.
-    const room=roomFor(this.home.walk.at);
-    const zone=this.world.free&&this.world.aim?roomFor(this.world.aim):this.home.focus?.name?this.home.focus:room;
-    const list=$('#zoneTiles');
-    list.innerHTML=H.rooms.map((r,i)=>{
-      const type=['hearth','bed','fridge','desk','aquarium','flower'][i];
-      return '<button type="button" data-zone="'+i+'" aria-pressed="'+(zone===r)+'">'+tile(type)+'<span>'+zoneName(r,layout.plan,this.world.deck)+
-        '</span>'+(r===room?charm('pin'):'')+'</button>';
-    }).join('');
-    for(const b of list.children)b.onclick=()=>this.look(H.rooms[+b.dataset.zone]);
-  }
-  look(zone){
-    this.closeTray();
-    const level=this.world.floorChoice;
-    this.home.recenter();
-    if(zone.id!=='garden'&&level!=null)this.world.floorChoice=this.world.deck=level;
-    this.home.focus=zone;
-    this.tell(zoneName(zone,this.home.layout.plan,this.world.deck));
-    this.focus();
-  }
   closeTray(){
     if(this.plans.chooser.open)this.plans.hideChooser();
-    this.tray=false;this.$('#placeSheet').hidden=true;
+    this.tray=false;
   }
   back(){
     if(this.plans.back())return true;
@@ -319,6 +264,7 @@ export class Decorate{
     this.home.api.homeIntent();
     this.home.effect=null;
     this.closeTray();this.tell(null);
+    this.returnView=snapshot(this.home);
     this.draft=clone(this.home.layout);
     this.breed=this.ui.snapshot().state.pet.breed;
     this.swept=false;
@@ -327,8 +273,15 @@ export class Decorate{
     this.open=true;
     this.previousFloor=this.world.floorChoice;
     this.world.floorChoice=this.world.deck;
+    const anchor=this.world.free&&this.world.aim?this.world.aim:this.home.walk.at;
     this.world.setLayout(this.draft);
-    this.areaId=H.rooms.indexOf(this.home.focus?.name?this.home.focus:roomFor(this.home.walk.at));this.area(0);
+    this.areaId=H.rooms.indexOf(this.home.focus?.name?this.home.focus:roomFor(anchor));this.area(0);
+    // Keep the inspected terrace in view instead of jumping back to the
+    // centre of the lawn every time the furniture drawer opens.
+    if(this.zone.id==='garden'&&H.outside(anchor)){
+      this.world.editShift.x=Math.max(H.bounds.l,Math.min(H.bounds.r,anchor.x))-this.zone.x;
+      this.world.editShift.z=Math.max(H.bounds.b,Math.min(H.bounds.f,anchor.z))-this.zone.z;
+    }
     this.tab(0);
     this.pause(this.ui.snapshot().config);
     this.$('#studioUndo').disabled=this.$('#studioRedo').disabled=true;
@@ -357,6 +310,10 @@ export class Decorate{
     this.world.setLayout(this.home.layout);
     this.world.floorChoice=this.home.layout.plan?.stairs?this.previousFloor:null;
     this.world.editShift=null;
+    const view=this.returnView;
+    if(view&&view.layout.kind===this.home.layout.kind&&(!view.deck||this.home.layout.plan?.stairs))
+      restore(this.home,{...view,layout:this.home.layout});
+    this.returnView=null;
     this.home.delay=25;
   }
   async save(){
@@ -385,7 +342,7 @@ export class Decorate{
     }else j.setFloor(this.home.layout,j.space.radius);
     const gardenReturn=this.gardenReturn;
     this.discard();
-    this.home.recenter();this.ui.toast('小窝布置好了');
+    this.ui.toast('小窝布置好了');
     if(gardenReturn)requestAnimationFrame(()=>gardenReturn());
   }
   area(change){
@@ -403,6 +360,7 @@ export class Decorate{
     this.model?.clear();
     this.hintSpot();
     this.selection=f;
+    wallFocus(this,f,true);
     this.world.select(f);
     this.confirmDelete(false);
     this.syncPlacement();
@@ -419,6 +377,15 @@ export class Decorate{
     const $=this.$,f=this.selection,pending=!!this.pending;
     $('#furnitureTools').hidden=!f;$('#editHint').hidden=!!f;
     $('#angleTools').hidden=!f||H.hanging(f)||H.sillPlant(f)||f.type==='round';
+    const wall=this.world.wallView;
+    $('#wallTools').hidden=!wall;
+    $('#studioTurn').hidden=!!wall;
+    if(wall){
+      $('#wallNumber').textContent=(wall.index+1)+' / '+wall.options.length;
+      $('#wallPrev').disabled=$('#wallNext').disabled=wall.options.length<2;
+      $('#wallFlip').disabled=!wall.oppositeFace;
+      $('#wallHeight').textContent='↑ '+((f.y||0)+(f.type==='shelf'?H.catalog.shelf.h:0)).toFixed(2)+' m';
+    }
     $('#placement').hidden=!pending;
     $('#placeHere').disabled=!!issue;
     $('#studioSave').disabled=pending;
@@ -572,9 +539,10 @@ export class Decorate{
     if(!this.pending)this.pending={source};
     const parts=this.parts(item),issue=this.problem(item,false,parts);
     const f=this.selection;
-    const update=!f||f.q!==item.q||f.id!==item.id||f.color!==item.color||f.y!==item.y||
+    const update=H.hanging(item)||!f||f.q!==item.q||f.id!==item.id||f.color!==item.color||f.y!==item.y||
       this.pending.issue!==issue;
     this.selection=item;
+    wallFocus(this,item);
     this.pending.issue=issue;
     this.model?.show(parts,!issue);
     this.world.select(item,!issue);
@@ -584,7 +552,7 @@ export class Decorate{
   placeAt(x,z){
     const f=this.selection;
     if(!f||this.home.walk.moving||this.home.walk.perch?.id===f.id)return;
-    const raw=H.project(this.draft,{...f,x:grid(x),z:grid(z)});
+    const raw=H.hanging(f)?slideOnWall(f,x,z):H.project(this.draft,{...f,x:grid(x),z:grid(z)});
     const item=this.align?alignEdges(this.draft,raw):raw;
     if(this.pending&&f.x===item.x&&f.z===item.z&&f.on===item.on&&f.y===item.y&&f.q===item.q)return;
     this.preview(item);
@@ -615,12 +583,12 @@ export class Decorate{
       const moved=new Map(parts.map(f=>[f.id,f]));
       this.draft.items=items.map(f=>moved.get(f.id)||f);
     }
-    this.world.setLayout(this.draft);this.select(item);this.tab(this.category);
+    this.world.setLayout(this.draft);this.select(H.hanging(item)?null:item);this.tab(this.category);
     drop(this.ui,item.type,adding);
     return true;
   }
   freeSpot(item,nudge=5,parts){
-    const zone=this.zone;
+    const zone=roomFor(item);
     const fits=trial=>roomFor(trial)===zone&&!this.problem(trial,false,parts?.(trial));
     if(H.hanging(item))return H.wallSpots(item,zone,this.draft).find(fits);
     if(fits(item))return item;
@@ -659,7 +627,6 @@ export class Decorate{
     const old=stored.find(f=>f.id===id);
     if(id&&!old)return;
     if(old)type=old.type;
-    if(type==='birdBowl'&&this.zone.id!=='garden')return this.hintSpot(issues.outside,true);
     if(!old&&crafts.has(type)&&[...items,...stored].some(i=>i.type===type))return this.ui.toast('这件手作已经摆好或收起来了');
     const parts=old&&stored.filter(f=>f.on===old.id);
     if(items.length+(parts?.length||0)>=H.capacity)return this.ui.toast('先收起一件家具吧');
@@ -672,8 +639,10 @@ export class Decorate{
       const b=H.box(copy);
       Object.assign(base,{x:grid(copy.x+b.w+.05),z:copy.z,color:copy.color,q:copy.q});
     }
+    if(type==='birdBowl'&&!H.outside(base))return this.hintSpot(issues.outside,true);
     const projected=H.project(this.draft,base);
-    const item=this.freeSpot(projected,4,shifted)||projected;
+    const item=H.hanging(base)?wallOptions(this.draft,base)[0]:this.freeSpot(projected,4,shifted)||projected;
+    if(!item)return this.hintSpot(issues.mount,true);
     this.select(null);
     this.preview(item,old?'stored':'new');
   }

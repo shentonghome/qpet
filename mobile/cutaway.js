@@ -270,7 +270,8 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
   const H=globalThis.QPetHabitat,room=view.room;
   const {solidView,edit}=settings;
   const veil=view.cutaway;
-  const amount=solidView||edit?0:1-smooth(.025,.47,outer);
+  const mount=edit&&view.wallView?.item;
+  const amount=solidView||edit&&!mount?0:1-smooth(.025,.47,outer);
   veil.begin(view,anchor,heads,amount,tracking);
   const level=view.deck===1;
   // The roof closes from the far eaves first. Its upper storey must be
@@ -284,10 +285,13 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
   };
   for(const r of room.trees){
     r.obj.visible=true;
-    mark(r.obj,r,0,r.h,r.rail?.03:.13);
+    // When the counter is the camera subject keep the facade intact.
+    // It still fades normally if it is between the camera and a pet.
+    if(r.route&&view.free&&Math.abs(anchor.x-r.x)<r.w/2&&Math.abs(anchor.z-r.z)<r.d/2)continue;
+    mark(r.obj,r,r.y||0,r.h,r.rail?.03:.13);
   }
   function parts(floor,storey){
-    const height=edit?.182:1;
+    const height=edit&&!mount?.182:1;
     const frames=storey.frames||[],walls=storey.walls||H.walls;
     for(const r of frames){
       r.obj.visible=true;
@@ -311,7 +315,7 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
     const obj=view.furniture.get(f.id),spec=H.catalog[f.type];
     if(!obj)continue;
     obj.visible=(f.deck!==1||upper)&&(edit||f.id!==view.hiddenItem);
-    if(!obj.visible||!amount||spec.category===5||spec.use==='ball'||f.type.startsWith('fetch')||
+    if(!obj.visible||!amount||mount?.id===f.id||spec.category===5||spec.use==='ball'||f.type.startsWith('fetch')||
       f.id===perch||f.id===care?.id||
       settings.supports?.includes(f.id)||f.id===step?.support?.id||f.id===settings.subject?.walk?.perch?.id||
       view.company?.others?.some(peer=>peer.node?.visible&&peer.walk?.perch?.id===f.id))continue;

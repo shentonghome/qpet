@@ -54,7 +54,8 @@ export class Fixtures{
   get enabled(){
     const h=this.h;
     return h.inRoom&&h.visible&&!h.world.exterior&&!h.observing&&!h.photo?.active&&!h.game.active&&
-      !h.navigator?.openPanel&&!h.navigator?.lapsing&&!h.lenses?.immersive&&!h.riverside?.active&&
+      !h.refuge?.task&&!h.welcome&&!h.company?.meeting&&!h.company?.pair&&
+      !h.navigator?.atlas?.wide&&!h.navigator?.openPanel&&!h.navigator?.lapsing&&!h.lenses?.immersive&&!h.riverside?.active&&
       !h.book.open&&!h.tools.open&&!h.tools.tray&&!h.company?.menu.visible&&!h.retrieve?.active&&
       !h.ui.snapshot().config.settingsOpen&&h.ui.free()&&!h.ui.guide?.open&&!document.hidden;
   }
@@ -66,14 +67,26 @@ export class Fixtures{
   frame(camera){
     if(!this.enabled||this.h.world.range>20){this.hide();return;}
     const {h,p,button}=this;
+    const target=h.navigator?.atlas?.target;
     // Recompute proximity at walking cadence. Project the anchor at display cadence.
-    if(this.layout!==h.layout||this.deck!==H.deckOf(h.walk.at)||!this.next||h.age>=this.next||
+    if(this.target!==target||this.layout!==h.layout||this.deck!==H.deckOf(h.walk.at)||!this.next||h.age>=this.next||
         this.width!==innerWidth||this.height!==innerHeight){
+      this.target=target;
       this.candidates=nearby(h);
+      if(target){
+        // The atlas centres a real object. Keep that tap free of unrelated
+        // nearby actions, including a possible window on the other floor.
+        this.candidates=this.candidates.filter(({item})=>target.deck===H.deckOf(h.walk.at)&&
+          (target.kind==='window'?H.windows[target.index-1]===item:target.id!=null&&target.id===item.id));
+      }
       this.width=innerWidth;this.height=innerHeight;
       if(this.candidates.length){
         const controls=this.controls??=h.root.querySelectorAll('.room-top,.room-actions,.room-rail,.room-lenses,#quickSwitch');
         this.rails=Array.from(controls,c=>c.getBoundingClientRect()).filter(r=>r.width&&r.height);
+        if(target){
+          const x=innerWidth*.5,y=innerHeight*.5;
+          this.rails.unshift({left:x-10,right:x+10,top:y-10,bottom:y+10});
+        }
       }
       this.deck=H.deckOf(h.walk.at);
       this.next=h.age+.14;
@@ -91,7 +104,7 @@ export class Fixtures{
       if(Math.abs(p.z)>1)continue;
       const x=Math.round((1+p.x)*innerWidth/2),anchor=Math.round((1-p.y)*innerHeight/2);
       if(x<29||x>maxX||anchor<minY||anchor>maxY||x>innerWidth-87&&anchor>innerHeight-236)continue;
-      const y=markerY(x,anchor,this.rails,minY,maxY);
+      const y=markerY(x,target?Math.min(anchor,Math.floor(innerHeight*.5-38)):anchor,this.rails,minY,maxY);
       if(y==null)continue;
       const life=h.api.household();
       const active=heat?life?.fireLit!==false:H.windowGap(life,item,this.deck)>.5;

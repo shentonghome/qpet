@@ -1,7 +1,7 @@
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'),require('./catalog.js'),require('./calendar.js'));
-  else root.QPetCore = factory(root.QPetLife,root.QPetCatalog,root.QPetCalendar);
-})(typeof self !== 'undefined' ? self : this, function (mind,catalog,calendar) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./companionship.js'),require('./catalog.js'),require('./calendar.js'),require('./blueprint.js'));
+  else root.QPetCore = factory(root.QPetLife,root.QPetCatalog,root.QPetCalendar,root.QPetBlueprint);
+})(typeof self !== 'undefined' ? self : this, function (mind,catalog,calendar,blueprint) {
   'use strict';
 
   const BREEDS = catalog.breeds;
@@ -193,7 +193,10 @@
     return {...RHYTHMS[b.temper],rest,gap,pace,active,favorites,reply,line:b.character||b.desc.replaceAll(' · ','，')+'。'};
   });
   function rhythmOf(state) {
-    return individual[state?.pet?.breed] || RHYTHMS[personalityOf(state).id];
+    const base=individual[state?.pet?.breed],custom=RHYTHMS[personalityOf(state).id];
+    if(!base||!state?.character||state.pet.personality===DEFAULT_PERSONALITY[state.pet.breed])return base||custom;
+    return {...base,rest:custom.rest,gap:custom.gap,pace:custom.pace,active:custom.active,
+      line:personalityOf(state).desc,favorites:[...new Set([...custom.favorites.slice(0,2),...base.favorites])]};
   }
   function restSeconds(state, rng = Math.random) {
     const [lo, hi] = rhythmOf(state).rest;
@@ -491,6 +494,7 @@
   function personalityOf(state) {
     const breed = state && state.pet && state.pet.breed;
     const bound = DEFAULT_PERSONALITY[breed];
+    if(state?.character&&Object.hasOwn(PERSONALITIES,state.pet?.personality))return PERSONALITIES[state.pet.personality];
     if (bound && PERSONALITIES[bound]) return PERSONALITIES[bound];
     const id = state && state.pet && state.pet.personality;
     return PERSONALITIES[id] || PERSONALITIES.clingy;
@@ -647,7 +651,7 @@
     // or activity log is retained in the save or shared with the model.
     const room=Number.isFinite(state.roomC)?clamp(state.roomC,10,36):23;
     const p=climate?.world&&climate.at;
-    const outside=p&&p.z>3.6;
+    const outside=p&&blueprint?.outside(p);
     const coldAir=Number.isFinite(climate?.tempC)?clamp(climate.tempC,-28,48):room;
     let warmth=room+(coldAir-room)*(outside?.83:p&&climate.open?.19:0);
     if(p&&!outside&&climate.fire)warmth+=1.9;
@@ -841,6 +845,10 @@
   function touchResponse(state, part, isPat, now = Date.now()) {
     const info = nextPetting(state, isPat, now);
     part = Object.hasOwn(PARTS, part) ? part : 'head';
+    if(mind.avoids(state,part)){
+      return {...info,over:true,region:PARTS[part],touch:{part,style:'dodge',personality:info.personality},
+        action:'refuse',dodge:true,say:'换个地方摸摸吧。',gainScale:0,delight:0};
+    }
     if(state.feeling?.until<=now)state.feeling=null;
     if(state.feeling && !isPat && ['head','chin','body'].includes(part) && now-state.feeling.at>1400) {
       const mood=state.feeling.mood;
@@ -3687,7 +3695,7 @@
       })
     )
       out.pet.breed = 'siamese';
-    out.pet.personality = DEFAULT_PERSONALITY[out.pet.breed] || 'clingy';
+    mind.character(out,state.character);
     out.outfit=catalog.outfit(out.pet.breed,state.outfit);
     if(!validDay(state.ownerDay?.date))delete out.ownerDay;
     else {

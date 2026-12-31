@@ -1,9 +1,9 @@
 import './gardenLabels.js';
 import './scrapbookLabels.js';
-import {bindBrush} from './gardenBrush.js';
+import {GardenField} from './gardenField.js';
+import {gardenTouch} from './gardenTouch.js';
+import {renderGardenStories,seedClue} from './gardenStories.js';
 import {gardenIcon} from './gardenIcons.js';
-import {makeFurniture} from './furnishings.js';
-import {release} from './craft.js';
 
 globalThis.QPetLocale?.register(`拖到田里连着种|Drag over beds to sow|畑をなぞって種まき|밭을 따라 끌어 파종|Arrastra para sembrar|Glisse pour semer`);
 const t=label=>window.qpetI18n.t(label);
@@ -71,7 +71,8 @@ export class GardenBook {
     root.append(this.sheet);
     this.sheet.addEventListener('close',()=>{if(!this.open)this.stop();});
     this.sheet.addEventListener('click',e=>this.click(e));
-    this.cancelBrush=bindBrush(this,art);
+    this.field=new GardenField(this);
+    this.sheet.addEventListener('cancel',e=>{e.preventDefault();this.back();});
     this.enableSwipes();
     this.nav.addEventListener('keydown',e=>{
       if(!['ArrowRight','ArrowLeft'].includes(e.key)||this.pending)return;
@@ -89,7 +90,7 @@ export class GardenBook {
     const clear=()=>{start=null;};
     this.sheet.addEventListener('touchstart',e=>{
       clear();
-      if(!this.brush&&e.touches.length===1&&!this.pending&&!this.sheet.classList.contains('gb-nook')&&
+      if(!this.field.active&&!this.brush&&e.touches.length===1&&!this.pending&&!this.sheet.classList.contains('gb-nook')&&
          e.target.closest('.gb-tabs,.gb-page')&&!e.target.closest('.gb-uses'))start=e.touches[0];
     },{passive:true});
     // Cancel horizontal inertia before the page changes, otherwise Chromium
@@ -125,7 +126,7 @@ export class GardenBook {
     if(cfg.floating||cfg.paused||cfg.docked)return;
     this.home.finds?.hide();
     this.item=item;
-    this.swapping=false;
+    this.supply=null;this.filter='all';this.offset=0;this.origin=null;
     this.panel=null;this.afterPick=null;
     this.gift=null;this.recipient=null;this.shareCount=1;this.stem=0;
     this.slot=Number.isInteger(plot)&&plot>=0&&plot<this.home.gardenInfo().plots.length?plot:0;
@@ -142,9 +143,8 @@ export class GardenBook {
     this.clock=setInterval(()=>this.tick(),1000);
   }
   stop(){
-    this.cancelBrush?.();
+    this.field.hide();
     clearInterval(this.clock);
-    this.clearPreview();
     clearTimeout(this.clearMessage);
     this.clock=null;
     this.pending=null;
@@ -152,30 +152,34 @@ export class GardenBook {
     this.page.replaceChildren();
   }
   close(){
+    if(this.field.busy){this.field.leave=()=>this.close();return;}
     if(this.open)this.sheet.close();
     this.stop();
   }
   back(){
     if(!this.open)return false;
+    if(this.field.editor){this.field.editor.close();return true;}
+    if(this.field.active&&!this.field.menu.hidden){this.field.menu.hidden=true;return true;}
     if(this.panel){this.panel=null;this.render();return true;}
+    if(this.tab==='bag'&&(this.selection.bag||this.supply)){
+      this.supply=this.selection.bag=null;
+      this.render();return true;
+    }
+    if(this.origin&&this.tab!==this.origin){
+      this.tab=this.origin;this.origin=null;this.render();return true;
+    }
     this.close();
     return true;
   }
   tick(){
     if(this.brush||!this.open||document.hidden||this.pending||this.panel||!['plots','care'].includes(this.tab))return;
     const info=this.home.gardenInfo();
+    if(this.field.active&&info.world){this.field.tick(info);return;}
     const changed=(p,before)=>!before||['id','phase','dry','canWater','watered','revision'].some(k=>p?.[k]!==before[k]);
     const view=this.tab==='care'?this.container(info):info.plots[this.slot];
     if(!info.world||!view||changed(view,this.view)||this.tab==='plots'&&info.plots.some((p,i)=>changed(p,this.plants[i]))){
       this.render(info);
       return;
-    }
-    if(this.tab==='plots')for(const [i,p] of info.plots.entries()){
-      if(!p.id||p.ready)continue;
-      const tile=this.page.querySelector('[data-plot="'+i+'"]');
-      if(!tile?.classList.contains('gb-field'))continue;
-      tile.querySelector('small').textContent=stateLabel(p);
-      tile.querySelector('progress').value=growth(p);
     }
     const clock=this.page.querySelector('.gb-clock');
     if(clock)clock.textContent=timer(view.remaining);
@@ -185,35 +189,27 @@ export class GardenBook {
       const r=this.sheet.getBoundingClientRect();
       const {clientX:x,clientY:y}=event;
       if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return;
-      // The world is input-inert under a modal. Only the visible planting
-      // beds share the same selection as the paper plot buttons.
-      if(this.tab==='plots'&&!this.pending&&!this.swapping){
-        const slot=this.home.world?.plotAt?.(x,y);
-        if(Number.isInteger(slot)&&slot>=0&&slot<this.plants.length){
-          this.slot=slot;this.afterPick=null;
-          this.render();
-          return;
-        }
-      }
       this.close();
       return;
     }
     const b=event.target.closest('button');
     if(!b||b.disabled)return;
     if(b.id==='gardenClose')return this.close();
+    if(b.dataset.mail){this.close();this.home.api.openSettings('inbox');return;}
     if(this.pending)return;
     if(b.dataset.panel!==undefined){
       this.panel=b.dataset.panel||null;
+      if(this.panel==='stories')this.route=undefined;
       if(b.dataset.meal)this.selection.bag=b.dataset.meal;
       this.shareCount=1;
       if(this.panel==='share'||this.panel==='flowers'||this.panel==='corn')this.tab='bag';
       this.render();return;
     }
-    if(b.dataset.preview){
-      if(this.preview)this.render();
-      else this.previewCraft(b.dataset.preview,b);
-      return;
+    if(b.dataset.filter){
+      this.filter=b.dataset.filter;this.selection.bag=this.supply=null;
+      this.offset=0;this.render();return;
     }
+    if(b.dataset.return==='bag')return this.back();
     if(b.dataset.studio){
       const type=b.dataset.studio,tools=this.home.tools;
       const find=Number(b.dataset.find);
@@ -269,13 +265,9 @@ export class GardenBook {
       this.home.riverside?.open();
       return;
     }
-    if(b.hasAttribute('data-swap')){
-      this.swapping=!this.swapping;this.render();
-      return;
-    }
-    if(b.hasAttribute('data-bed-target')){
-      this.act('swapBeds',null,{destination:Number(b.dataset.bedTarget)});
-      return;
+    if(b.dataset.grow){
+      this.origin=this.tab;
+      return this.navigate('plots',b.dataset.grow);
     }
     if(b.hasAttribute('data-world')){
       this.close();
@@ -304,34 +296,48 @@ export class GardenBook {
     }
     if(op)return this.act(op,id,{quantity:quantity==='all'?quantity:quantity?Number(quantity):undefined,
       index:index?Number(index):undefined,start:index?Number(b.dataset.start):this.view?.start});
-    if(gardenTab){this.tab=gardenTab;this.swapping=false;this.panel=null;this.afterPick=null;this.stem=0;}
+    if(this.tab==='bag'&&!this.panel&&!this.supply&&!this.selection.bag)this.offset=this.page.scrollTop;
+    if(b.dataset.supply){this.supply=b.dataset.supply;this.selection.bag=null;this.render();return;}
+    if(recipe)this.supply=null;
+    if(gardenTab){
+      if(gardenTab!==this.tab)this.origin=this.origin===gardenTab?null:this.tab;
+      this.supply=null;this.tab=gardenTab;this.panel=null;this.afterPick=null;this.stem=0;
+      if(gardenTab==='bag'&&!recipe&&!b.classList.contains('gb-link'))this.selection.bag=null;
+    }
     if((plot??b.dataset.section)!==undefined){
       this.slot=Number(plot??b.dataset.section);this.afterPick=null;
     }
     if(recipe||b.dataset.shelf)this.selection[this.tab]=recipe||b.dataset.shelf;
     this.render();
   }
-  async commitStroke(jobs){
-    const token=this.pending={},scope={...this.scope};
-    this.sheet.setAttribute('aria-busy','true');
-    let count=0,message;
-    try{
-      for(const job of jobs){
-        if(this.pending!==token||!this.open||document.hidden)break;
-        const result=await this.home.gardenAct({...scope,...job});
-        if(result?.ok)count++;
-        else message=result?.message;
+  navigate(tab,id){
+    if(this.field.busy){this.field.leave=()=>this.navigate(tab,id);return;}
+    const info=this.home.gardenInfo();
+    const panel={stories:'stories',birdBowl:'corn',vase:'flowers',share:'share',shareBasket:'share',flowers:'flowers',transplant:'transplant'};
+    if(this.field.active&&tab!=='plots'&&tab!=='transplant')this.origin='plots';
+    this.panel=panel[tab]||null;
+    this.tab=tab==='plots'||tab==='transplant'?'plots':tab==='kitchen'?'kitchen':'bag';
+    this.afterPick=null;this.supply=null;
+    if(tab==='stories')this.route=id;
+    else if(tab==='plots'&&id){
+      const c=info.crops.find(c=>c.id===id);
+      if(c){
+        const ready=info.plots.findIndex(p=>p.id===id&&p.ready);
+        const growing=info.plots.findIndex(p=>p.id===id);
+        const empty=info.plots.findIndex(p=>p.group===c.group&&!p.id);
+        const index=info.plots.findIndex(p=>p.group===c.group);
+        this.slot=[ready,growing,empty,index].find(i=>i>=0)??0;
+        this.field.selected[c.group]=id;
+        if(growing<0&&index<0)this.field.preferred=c.group;
       }
-    }catch{message='暂时没能完成，请再试一次。';}
-    finally{
-      if(this.pending===token&&this.open){
-        this.pending=null;
-        this.sheet.removeAttribute('aria-busy');
-        this.close();
-        if(count)this.home.ui.foley?.(jobs[0].op==='prune'?'harvest':jobs[0].op);
-        this.home.ui.toast((count?'✓ × '+count+'  ':'')+t(message||(!count?'暂时没能完成，请再试一次。':'')));
+    }else if(tab==='birdBowl'||tab==='vase'){
+      if(id&&[...info.vases,...info.feeders].some(v=>v.item===id)&&tab==='vase'){
+        this.item=id;this.tab='care';this.panel=null;
       }
-    }
+    }else if(tab==='kitchen')this.selection.kitchen=id;
+    else this.selection.bag=id;
+    this.render(info);
+    if(this.field.active&&id&&seedClue(info,id))this.field.say(seedClue(info,id),3000,id);
   }
   async act(op,id,extra={}){
     const token={};
@@ -351,10 +357,7 @@ export class GardenBook {
     const ok=!!result?.ok;
     const message=t(result?.message||(ok?'完成啦':'暂时没能完成，请再试一次。'));
     if(ok){
-      if(op==='swapBeds'){
-        this.swapping=false;this.slot=extra.destination;
-        this.home.ui.foley?.('place',{surface:'soil'});
-      }
+      if(op==='craft'||op==='compost')gardenTouch('craft');
       if(placing)this.home.ui.foley?.('place',{surface:'fabric'});
       else if(op==='craft')this.home.ui.foley?.(id?.endsWith('Meal')?'cook':'weave');
       else if(['fill','empty'].includes(op))this.home.ui.foley?.(id==='spring'?'water':'serve');
@@ -367,14 +370,18 @@ export class GardenBook {
       return;
     }
     if(ok&&op==='craft'){
-      this.selection.bag=id;
+      this.selection.bag=id;this.supply=null;this.origin='kitchen';
       this.tab='bag';
     }
+    if(ok&&op==='compost'&&!inventory(this.home.gardenInfo(),id))this.supply=null;
     if(ok&&op==='movePot'){
       this.panel=null;this.tab='care';this.item=extra.destination;
     }
     if(ok&&op==='insertStem')this.stem=5;
-    if(ok&&op==='shareMeal'){this.panel='letters';this.shareCount=1;}
+    if(ok&&op==='shareMeal'){
+      this.panel=null;this.shareCount=1;
+      window.dispatchEvent(new Event('qpet-mail'));
+    }
     if(ok&&op==='offerCorn')this.home.wildlife?.offer?.(extra.item);
     if(ok&&op==='packPicnic')this.home.supper?.invitePicnic?.();
     if(ok)this.afterPick=['harvest','prune'].includes(op)?id:null;
@@ -386,7 +393,7 @@ export class GardenBook {
     if(ok&&['harvest','prune'].includes(op)){
       const c=info.crops.find(c=>c.id===id);
       if(c)this.status.append(' · '+t(c.name)+' +'+(op==='prune'?1:c.yield));
-      if(id==='rice')this.status.append(' · '+t('稻草')+' +2');
+      if(result.straw)this.status.append(' · '+t('稻草')+' +'+result.straw);
     }
     if(ok&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
       if(op==='harvest')this.collect(id);
@@ -424,7 +431,7 @@ export class GardenBook {
     this.status.textContent=t(label);
   }
   render(info=this.home.gardenInfo()){
-    this.clearPreview();
+    this.field.hide();
     if(!info.world)this.tab='bag';
     this.scope={breed:info.breed,kind:info.kind,plotRevision:info.plotRevision,farmRevision:info.farmRevision};
     if(this.item&&!this.container(info))this.item=null;
@@ -446,16 +453,30 @@ export class GardenBook {
     }
     const active=document.activeElement,restore=this.page.contains(active);
     const samePanel=this.open&&this.panel==='share'&&this.lastPanel===this.panel;
-    const offset=samePanel?this.page.scrollTop:0;
     const field=samePanel&&restore&&['recipient','amount','shareFood','gift'].find(k=>active.dataset[k]);
     this.lastPanel=this.panel;
+    const offset=samePanel?this.page.scrollTop:this.tab==='bag'&&!this.panel&&!this.supply&&!this.selection.bag?this.offset||0:0;
     this.page.replaceChildren();
     if(!info.world)this.panel=null;
-    if(this.panel)this.extraPage(info);
-    else if(this.tab==='plots')this.plots(info);
+    this.status.textContent='';
+    if(this.panel==='stories'){
+      this.route=renderGardenStories(this.page,info,(tab,id)=>this.navigate(tab,id),this.route);
+    }else if(this.panel==='transplant'){
+      this.plants=info.plots;
+      const choices=node('div','gb-chips');
+      const back=this.chip('返回',false);back.dataset.panel='';choices.append(back);
+      for(const [i,p] of info.plots.entries())if(p.group==='flower'){
+        const b=this.chip(String(i+1),this.slot===i);b.dataset.plot=i;b.prepend(art(p.id||'soil'));choices.append(b);
+      }
+      this.page.append(choices);
+      this.view=info.plots[this.slot];this.plantCare(info,this.view,'flower');
+    }else if(this.panel)this.extraPage(info);
+    else if(this.tab==='plots')this.field.open(info);
     else if(this.tab==='care')this.care(info);
     else this.items(info);
     this.page.scrollTop=offset;
+    const selected=this.page.querySelector('.gb-recipes [aria-pressed=true]');
+    if(selected)selected.scrollIntoView({block:'nearest',inline:'nearest'});
     if(restore){
       const match=field&&Array.from(this.page.querySelectorAll('button')).find(b=>b.dataset[field]===active.dataset[field]);
       (match||this.page.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
@@ -488,32 +509,6 @@ export class GardenBook {
     b.append(art(type),node('span','',t('去布置')+' · '+t(window.QPetHabitat.catalog[type].name)));
     return b;
   }
-  clearPreview(){
-    if(!this.preview)return;
-    release(this.preview.model);this.preview=null;
-  }
-  previewCraft(type,button){
-    const {world,walk,layout,company}=this.home,H=window.QPetHabitat;
-    const at=walk.ground||walk.at;
-    const size=H.catalog[type];
-    let item;
-    for(let i=0;i<66;i++){
-      const angle=walk.heading+i*2.4,reach=Math.max(size.d,size.w)*.53+.85+i*.042;
-      const candidate=H.project(layout,{id:H.nextId(layout),type,color:0,q:0,
-        x:at.x+Math.sin(angle)*reach,z:at.z+Math.cos(angle)*reach,...(at.deck?{deck:1}:{})});
-      if(!H.valid(layout,candidate)||H.gap(at,candidate)<reach-i*.042||
-        company?.others?.some(m=>H.gap(m.at,candidate)<reach-i*.042))continue;
-      item=candidate;break;
-    }
-    if(!item){this.note('这里太挤了');return;}
-    const model=makeFurniture(world.mats,item);
-    model.position.y+=H.baseY(item);
-    world.group.add(model);
-    this.preview={model,item};
-    button.setAttribute('aria-pressed','true');
-    button.textContent=t('收起预览');
-    this.note('预览不会消耗材料。');
-  }
   transaction(label,op,id,args={},icon=null){
     const b=this.action(label,op,id);
     b.gardenArgs=args;
@@ -533,7 +528,7 @@ export class GardenBook {
       rail.append(b);
     }
     if(id==='corn')rail.prepend(this.pageButton('喂小鸟','corn','corn'));
-    if(id==='rice')rail.prepend(this.fishingButton());
+
     if(info.crops.some(c=>c.id===id&&c.group==='flower'))rail.prepend(this.pageButton('插花','flowers','vase'));
     if(rail.children.length){
       const c=info.supplies.find(s=>s.id===id);
@@ -543,11 +538,11 @@ export class GardenBook {
   }
   extraPage(info){
     const head=node('div','gb-strip');
-    const back=this.chip('返回',false);back.dataset.panel=this.panel==='letters'?'share':'';
-    const label={corn:'喂小鸟',flowers:'插花',share:'分享篮',letters:'爪印回信',transfer:'移到花盆'}[this.panel];
+    const back=this.chip('返回',false);back.dataset.panel='';
+    const label={corn:'喂小鸟',flowers:'插花',share:'分享篮',transfer:'移到花盆'}[this.panel];
     head.append(back,node('b','',t(label)));
     if(this.panel==='share'){
-      const mail=this.chip('爪印回信',false);mail.dataset.panel='letters';head.append(mail);
+      const mail=this.chip('收件箱',false);mail.dataset.mail='1';head.append(mail);
     }
     this.page.append(head);
     if(this.panel==='transfer'){
@@ -584,7 +579,7 @@ export class GardenBook {
       }
       if(!info.feeders.length)this.page.append(this.studio('birdBowl'));
       this.note('天气合适时，小鸟会来吃玉米。没吃完可以取回。');
-    }else if(this.panel==='letters')this.letters(info);
+    }
     else this.sharing(info);
   }
   vase(info,v){
@@ -696,22 +691,6 @@ export class GardenBook {
       if(on)requestAnimationFrame(()=>{line.scrollLeft=on.offsetLeft-line.offsetLeft-(line.clientWidth-on.offsetWidth)/2;});
     }
   }
-  letters(info){
-    const {letters,neighbors,unlocked,stars}=info.sharing;
-    this.title('回礼收藏');
-    this.page.append(node('p','gb-explain',t(unlocked?'已解锁双色雏菊':'第一次分享会收到双色雏菊种子')));
-    this.page.append(node('p','gb-explain',t(stars?'已解锁星月花瓶':'招待来客或分享给三位邻居，可解锁星月花瓶。')));
-    for(const l of letters.slice().reverse()){
-      const from=neighbors.find(n=>n.id===l.to)?.name||window.QPetCatalog?.byId?.[l.to]?.name;
-      const meal=info.recipes.find(r=>r.id===l.id),gift=info.supplies.find(s=>s.id===l.gift);
-      const card=node('div','gb-letter');
-      card.append(art('pawLetter'),node('b','',t(from||'附近的伙伴')+' · '+localDate(l.at)),
-        node('p','',t(l.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。')),
-        node('small','',t(meal.name)+' ×'+l.qty+'   →   '+t(gift.name)+' ×1'));
-      this.page.append(card);
-    }
-    this.note('每次分享留一封回信，收藏会一直保留。');
-  }
   link(label,tab){
     const b=button('gb-action gb-link');
     b.dataset.gardenTab=tab;
@@ -738,88 +717,10 @@ export class GardenBook {
     b.textContent=t(label);b.dataset.call=op;
     return b;
   }
-  plots(info){
-    this.plants=info.plots.map(p=>({...p}));
-    this.view=this.plants[this.slot];
-    if(this.swapping)return this.arrange();
-    const section=this.view.group;
-    const chips=node('div','gb-chips');
-    for(const [group,label] of Object.entries(sections)){
-      const target=this.plants.findIndex(p=>p.group===group);
-      const b=this.chip(label,section===group);
-      b.dataset.section=target;
-      const seen=this.plants.some(p=>p.group===group&&p.id&&(p.ready||p.dry));
-      b.classList.toggle('gb-picked',section!==group&&seen);
-      b.prepend(art(group==='flower'?'daisy':group==='fiber'?'cotton':'carrot'));
-      chips.append(b);
-    }
-    this.page.append(chips);
-    const matching=this.plants.flatMap((p,i)=>p.group===section?[i]:[]);
-    const page=Math.floor(matching.indexOf(this.slot)/4);
-    const pages=Math.ceil(matching.length/4);
-    const strip=node('div','gb-strip');
-    const prev=this.chip('‹',false),next=this.chip('›',false);
-    for(const [b,d] of [[prev,-1],[next,1]]){
-      const index=(page+d+pages)%pages;
-      b.dataset.plot=matching[index*4];b.disabled=pages<2;
-      b.setAttribute('aria-label',t('地块 '+(matching[index*4]+1)));
-    }
-    const position=node('b','',t('地块 '+(this.slot+1))+' · '+(page+1)+' / '+pages);
-    const swap=this.chip('调换',this.swapping);
-    swap.dataset.swap='';
-    strip.append(prev,position,next,swap);
-    if(this.home.riverside)strip.append(this.fishingButton());
-    this.page.append(strip);
-    const row=node('div','gb-fields');
-    for(const [i,p] of this.plants.entries()){
-      if(p.group!==section||Math.floor(matching.indexOf(i)/4)!==page)continue;
-      const name=info.crops.find(c=>c.id===p.id)?.name;
-      const tile=button('gb-field',[
-        t('地块 '+(i+1)),name&&t(name),stateLabel(p)
-      ].filter(Boolean).join(' · '));
-      tile.dataset.plot=String(i);
-      tile.setAttribute('aria-pressed',String(i===this.slot));
-      tile.classList.toggle('gb-ripe',!!p.ready);
-      tile.classList.toggle('gb-dry',!!p.dry);
-      const picture=art(!p.id?'soil':p.ready?p.id:'plots');
-      if(p.id&&!p.ready){
-        const badge=art(p.id);
-        badge.classList.add('gb-badge');
-        picture.append(badge);
-      }
-      if(!p.id)picture.append(node('span','gb-plus','+'));
-      const progress=node('progress');
-      progress.value=growth(p);
-      progress.setAttribute('aria-hidden','true');
-      tile.append(picture,progress,node('small','',stateLabel(p)));
-      row.append(tile);
-    }
-    this.page.append(row);
-    this.plantCare(info,this.view,section);
-    if(section==='flower'&&info.pots.length)this.plantPots(info);
-  }
   fishingButton(){
     const b=button('gb-chip');
     b.dataset.river='';b.append(art('riverFish'),node('span','',t('去钓鱼')));
     return b;
-  }
-  arrange(){
-    const cancel=this.chip('取消',true);
-    cancel.dataset.swap='';
-    const head=node('div','gb-strip');
-    head.append(node('b','',t('地块 '+(this.slot+1))+' · '+t('选择交换的位置')),cancel);
-    this.page.append(head);
-    const map=node('div','gb-map');
-    const icon={crop:'carrot',flower:'daisy',fiber:'cotton'};
-    for(const [i,p] of this.plants.entries()){
-      const b=button('gb-field',t('地块 '+(i+1))+' · '+t(sections[p.group]));
-      b.setAttribute('aria-pressed',String(i===this.slot));
-      b.dataset.bedTarget=i;b.disabled=i===this.slot;b.dataset.fieldType=p.group;
-      b.append(art(p.id||icon[p.group]),node('small','',String(i+1)));
-      map.append(b);
-    }
-    this.page.append(map);
-    this.note('调换整块田，作物和生长进度一起移动。');
   }
   plantPots(info){
     const row=node('div','gb-chips gb-pots');
@@ -853,6 +754,7 @@ export class GardenBook {
       for(const c of info.crops.filter(c=>c.group===group)){
         const seed=button('gb-seed');
         seed.dataset.op='plant';
+        if(seedClue(info,c.id)){seed.disabled=true;seed.title=seedClue(info,c.id);}
         seed.dataset.id=c.id;
         const desc=node('span','gb-desc');
         desc.append(node('b','',t(c.name)),node('small','',timer(c.minutes*60)+'  ·  ×'+c.yield));
@@ -861,7 +763,7 @@ export class GardenBook {
       }
       this.page.append(seeds);
       this.note('点一下播种，种子免费。');
-      this.status.append('  ↗ '+t('拖到田里连着种'));
+
       return;
     }
     const c=info.crops.find(c=>c.id===p.id);
@@ -972,22 +874,77 @@ export class GardenBook {
     this.note(changing?'换粮时剩下的手作食物会放回背包。':
       !b.suitable?'这份留给别的伙伴吧':'碗里的食物吃到才算，手喂不消耗碗中余量。');
   }
+  enterWorld(){
+    if(!this.sheet.parentElement.querySelector('#worldMode[aria-pressed=false]'))return;
+    const enter=button('gb-action gb-link');enter.dataset.world='';
+    enter.append(art('plots'),node('span','',t('去小小世界')));this.page.append(enter);
+  }
+  recipePane(r,first){
+    const detail=node('section','gb-recipe-info');
+    detail.append(node('strong','gb-recipe-title',t(r.name)));
+    while(first.nextElementSibling)detail.append(first.nextElementSibling);
+    const action=detail.querySelector('button.gb-action,button[data-river]');
+    const wrap=node('section','gb-recipe-pane');
+    wrap.append(detail);
+    if(action)wrap.append(action);
+    this.page.append(wrap);
+  }
+  inventoryPage(info){
+    const goods=info.recipes.filter(o=>inventory(info,o.id)>0&&(info.world||o.kind!=='place'));
+    const raw=info.supplies.filter(o=>inventory(info,o.id)>0);
+    const recipe=goods.find(o=>o.id===this.selection.bag);
+    const material=raw.find(o=>o.id===this.supply);
+    const item=material||recipe;
+    if(!item){
+      this.selection.bag=this.supply=null;
+      if(!goods.length&&!raw.length){
+        const empty=node('div','gb-vacant');
+        empty.append(art('bag'),node('h3','gb-subtitle',t('还没有收获')));
+        this.page.append(empty,this.link('去种植','plots'));
+        return;
+      }
+      const categories={all:'全部物品',food:'餐点',crop:'收成',flowers:'花材',craft:'手作'};
+      const entries=[
+        ...goods.map(o=>[o,o.kind==='meal'?'food':'craft',true]),
+        ...raw.map(o=>[o,info.crops.some(c=>c.id===o.id&&c.group==='flower')?'flowers':'crop',false])
+      ];
+      const filters=node('div','gb-chips gb-filters'),grid=node('div','gb-owned');
+      if(!entries.some(([,k])=>k===this.filter))this.filter='all';
+      for(const [key,label] of Object.entries(categories)){
+        if(key!=='all'&&!entries.some(([,k])=>k===key))continue;
+        const chip=this.chip(label,key===this.filter);chip.dataset.filter=key;filters.append(chip);
+      }
+      this.page.append(filters,grid);
+      for(const [o,kind,made] of entries){
+        if(this.filter!=='all'&&kind!==this.filter)continue;
+        const b=button('gb-item',t(o.name)+' ×'+inventory(info,o.id));
+        b.dataset[made?'recipe':'supply']=o.id;
+        b.append(art(o.id),node('b','',t(o.name)),node('span','gb-amount','×'+inventory(info,o.id)));
+        grid.append(b);
+      }
+      return;
+    }
+    const head=node('div','gb-strip gb-detail');
+    const back=this.chip('返回',false);back.dataset.return='bag';
+    head.append(back,art(item.id),node('b','',t(item.name)+' ×'+inventory(info,item.id)));
+    this.page.append(head);
+    if(recipe)return recipe;
+    const id=material.id;
+    this.uses(info,id);
+    if(inventory(info,id)>=6&&(id==='straw'||info.crops.some(c=>c.id===id))){
+      const b=this.transaction('堆肥','compost',id,{},id);
+      b.append(node('small','','−6  →  ×3'));this.page.append(b);
+      this.note('六份余料肥三格田，生长用时减少两成');
+    }
+  }
   items(info){
     this.view=null;
     const bag=this.tab==='bag',count=id=>inventory(info,id);
-    // Prefer a ready recipe or edible item without hiding what a different
-    // pet can eat. Preserve a user's choice until they leave the notebook.
-    const r=info.recipes.find(row=>row.id===this.selection[this.tab])||
-      info.recipes.find(row=>row.suitable&&(bag?
-        count(row.id)&&(info.world||row.kind!=='place'):!owned(info,row)&&!missing(info,row).length))||
-      info.recipes[0];
+    const r=bag?this.inventoryPage(info):info.recipes.find(row=>row.id===this.selection.kitchen)||
+      info.recipes.find(row=>row.suitable&&!owned(info,row)&&!missing(info,row).length)||info.recipes[0];
+    if(!r)return;
     this.selection[this.tab]=r.id;
-    if(bag&&info.world){
-      const row=node('div','gb-garden-links');
-      row.append(this.pageButton('分享篮','share','shareBasket'),this.pageButton('插花','flowers','vase'),
-        this.pageButton('喂小鸟','corn','corn'));
-      this.page.append(row);
-    }
+    if(!bag){
     const chips=node('div','gb-chips');
     for(const [group,label] of Object.entries(shelf)){
       const subset=info.recipes.filter(x=>x.group===group);
@@ -1023,7 +980,11 @@ export class GardenBook {
       }
       row.append(tile);
     }
-    this.page.append(row);
+    const options=node('section','gb-options');
+    options.append(chips,row);
+    this.page.append(options);
+    }
+    const first=this.page.lastElementChild;
     if(r.kind==='meal'){
       const species=t(r.species==='cat'?'猫咪专享':r.species==='dog'?'狗狗专享':'猫狗都爱');
       const kind=t(r.group==='soup'?'补充水分':r.group==='snack'?'小小奖励':'饱腹一餐');
@@ -1045,11 +1006,6 @@ export class GardenBook {
       this.page.append(materials);
     }
     if(!bag){
-      if(r.kind==='place'&&info.world&&!owned(info,r)&&this.home.world?.mats){
-        const preview=button('gb-action gb-link');preview.dataset.preview=r.id;
-        preview.append(art(r.id),node('span','',t('看看摆在家里的样子')));
-        this.page.append(preview);
-      }
       if(owned(info,r)){
         this.selection.bag=r.id;
         this.page.append(this.link('去背包','bag'));
@@ -1059,33 +1015,29 @@ export class GardenBook {
         if(needed.includes('riverFish')){
           this.page.append(this.fishingButton());
           this.note('收下鱼获，就能做一份河鲜加餐。');
-          return;
+          return this.recipePane(r,first);
         }
         if(needed.includes('straw')){
           needed.push('rice');
           this.page.append(node('p','gb-explain',t('收获月光稻时还能得到两束稻草。')));
         }
-        const group=info.crops.find(c=>c.id===(needed[0]==='straw'?'rice':needed[0])).group;
-        const plot=info.plots.findIndex(p=>p.ready&&needed.includes(p.id));
-        const empty=info.plots.findIndex(p=>p.group===group&&!p.id);
-        const growing=info.plots.findIndex(p=>needed.includes(p.id));
+        const targets=needed.filter(id=>id!=='straw');
+        const ready=info.plots.find(p=>p.ready&&targets.includes(p.id));
+        const growing=info.plots.find(p=>targets.includes(p.id));
+        // Resolve the packet only when this link is actually followed. A
+        // recipe preview must never redirect a later, unrelated farm visit.
         const link=this.link('去种植','plots');
-        link.dataset.plot=String([plot,growing,empty,info.plots.findIndex(p=>p.group===group)].find(n=>n>=0));
+        link.dataset.grow=ready?.id||growing?.id||targets.find(id=>info.stories.seeds.includes(id))||targets[0];
+        if(ready)link.firstChild.textContent=t('收获');
+        link.prepend(art(link.dataset.grow));
         this.page.append(link);
         this.note('先收集材料，再来制作吧。');
       }else{
         this.page.append(r.kind==='meal'&&r.suitable?this.mealAction(info,'craft',r.id):this.action('亲手制作','craft',r.id));
-        this.note(r.kind==='meal'?'用「喂饭」就有基础粮，不限量，不花材料。':'你亲手做的礼物可以一直用。');
       }
-      return;
+      return this.recipePane(r,first);
     }
-    if(!info.world&&(!count(r.id)||r.kind==='place')&&
-       this.sheet.parentElement.querySelector('#worldMode[aria-pressed=false]')){
-      const enter=button('gb-action gb-link');
-      enter.dataset.world='';
-      enter.append(art('plots'),node('span','',t('去小小世界')));
-      this.page.append(enter);
-    }
+    if(!info.world&&r.kind==='place')this.enterWorld();
     if(!count(r.id)){
       this.selection.kitchen=r.id;
       if(info.world)this.page.append(this.link('去制作','kitchen'));
@@ -1104,7 +1056,7 @@ export class GardenBook {
         const send=this.pageButton('分享或装野餐篮','share','shareBasket');
         send.dataset.meal=r.id;this.page.append(send);
       }
-      this.note(r.suitable?'用「喂饭」就有基础粮，不限量，不花材料。':'这份留给别的伙伴吧');
+      if(!r.suitable)this.note('这份留给别的伙伴吧');
     }else if(r.kind==='wear'){
       this.page.append(this.action(info.wearing?'摘下':'戴上','wear',r.id));
       this.note('你亲手做的礼物可以一直用。');
@@ -1115,6 +1067,7 @@ export class GardenBook {
       if(info.world)this.page.append(r.claimed?this.call('去布置','furnish'):this.studio(r.id));
       this.note(r.claimed?'已放置或收纳，请到布置里查看':'在布置里选个合适的位置吧。');
     }
+    if(this.page.lastElementChild)this.page.lastElementChild.dataset.detail='';
     if(r.group==='craft'){
       if(info.firsts?.[r.id])this.page.append(node('h3','gb-subtitle',t('制作于')+' · '+localDate(info.firsts[r.id])));
       const flowers=info.crops.filter(c=>c.group==='flower');
@@ -1136,18 +1089,6 @@ export class GardenBook {
         collection.append(line);
       }
       this.page.append(collection);
-    }
-    const available=info.supplies.filter(c=>count(c.id));
-    if(available.length){
-      this.page.append(node('h3','gb-subtitle',t('材料')));
-      const materials=node('div','gb-stock');
-      for(const c of available){
-        const line=node('div','gb-ingredient');
-        line.title=t(c.name)+' ×'+count(c.id);
-        line.append(art(c.id),node('span','gb-material-name',t(c.name)),node('b','','×'+count(c.id)));
-        materials.append(line);
-      }
-      this.page.append(materials);
     }
     if(info.world&&info.bowls.length){
       const row=node('div','gb-chips gb-pots');

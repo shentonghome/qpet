@@ -29,12 +29,14 @@ uniform vec3 home;
 uniform float meter;
 uniform float sag;
 uniform sampler2D shade;
+uniform vec4 yardRect;
 uniform float time;
 uniform vec4 dent;
 uniform vec4 seatMarks[2];
 uniform vec4 climate;
 uniform vec4 wind;
 uniform vec4 drift;
+uniform float houseShell;
 uniform float slides[28];
 void main(){
   albedo=color.rgb;
@@ -72,15 +74,15 @@ void main(){
     vec2 offset=flex*wind.z*(wind.xy*gust+vec2(-wind.y,wind.x)*.147*cos(world.z*3.-time*4.9));
     world.xz+=offset;wm.xz+=offset/meter;
   }
-  #ifdef HOUSE_SHELL
+  if(houseShell>.5){
     // A soft lip of fresh snow sits proud of the slates along the eaves.
     if(finish==21.){
       float lift=clamp(drift.z*.008,.0,.098);
       world.y+=lift;wm.y+=lift/meter;
     }
-  #endif
+  }
   if(finish==16.){
-    vec2 tex=(world.xz+vec2(8.4,7.6))/vec2(18.4,29.2);
+    vec2 tex=(world.xz-yardRect.xy)/yardRect.zw;
     float mask=texture2D(shade,clamp(tex,0.,1.)).g;
     float lengthen=smoothstep(-.012,.125,position.y);
     vec2 delta=world.xz-home.xz;
@@ -125,6 +127,7 @@ uniform sampler2D linen;
 uniform sampler2D glaze;
 uniform sampler2D grass;
 uniform sampler2D shade;
+uniform vec4 yardRect;
 uniform sampler2D sunDepth;
 uniform sampler2D lampDepth;
 uniform vec4 lampInfo,wind;
@@ -134,7 +137,8 @@ uniform vec4 climate;
 uniform vec4 drift;
 uniform vec4 fall;
 uniform float fire;
-uniform float unfold;
+uniform float unfold,houseShell;
+uniform int lampCount;
 uniform float uncovered;
 uniform vec3 feet[4];
 uniform vec3 contact;
@@ -150,7 +154,7 @@ uniform float sun;
 uniform float quality;
 uniform float time;
 uniform float placed;
-uniform float season,scaleDetail,gridPitch;
+uniform float season,scaleDetail,gridPitch,coast;
 uniform float visitors;
 uniform vec4 bodies[6];
 uniform vec3 coats[6];
@@ -235,8 +239,7 @@ vec3 polish(vec3 p,vec3 ray,float blur,float inside){
     }
   }
   if(quality>.5){
-    for(int i=0;i<6;i++){
-      if(float(i)>=visitors)break;
+    for(int i=0;i<int(visitors);i++){
       vec3 v=bodies[i].xyz-p;
       float t=dot(v,ray);
       if(t<.01||t>4.5)continue;
@@ -249,10 +252,10 @@ vec3 polish(vec3 p,vec3 ray,float blur,float inside){
   return art;
 }
 void main(){
-  #ifdef HOUSE_SHELL
+  if(houseShell>.5){
     float cut=(world.z+8.9)*.068+.0016*abs(world.x);
     if(cut>unfold)discard;
-  #endif
+  }
   float cover=veilAt(world,cameraPosition*meter+home);
   if(veilMode>.5){
     if(veilMode<1.5&&cover>.14)discard;
@@ -267,7 +270,13 @@ void main(){
   vec3 v=top?tangentZ:vec3(0.,-1.,0.);
   float spec=.015,shine=19.,fiber=0.;
   float strength=.26,contrast=.43;
+  #ifdef MEADOW
+    // This batch contains only grass. Let the driver omit ceramics, cloth,
+    // floor reflections and other branches when compiling the back faces.
+    float id=16.;
+  #else
   float id=floor(fabric+.5);
+  #endif
   bool across=id==25.;
   if(across){
     id=19.;
@@ -395,10 +404,12 @@ void main(){
   float indoors=1.-smoothstep(-.09,.13,max(outside.x,outside.y));
   float direct=1.,shadow=0.,sunbeam=0.,puddle=0.,rippleEdge=0.;
   vec3 tintSky=sky;
+  vec2 edgeDelta=abs(world.xz-yardRect.xy-.5*yardRect.zw)-.5*yardRect.zw;
+  float estateEdge=max(edgeDelta.x,edgeDelta.y);
   if(placed>.5){
-    vec2 s=(world.xz+vec2(8.4,7.6))/vec2(18.4,29.2);
+    vec2 s=(world.xz-yardRect.xy)/yardRect.zw;
     vec3 stamps=texture2D(shade,clamp(s,0.,1.)).rgb;
-    float inYard=1.-smoothstep(.0,.43,max(abs(world.x)-8.43,abs(world.z-7.)-14.62));
+    float inYard=1.-smoothstep(.02,.45,estateEdge);
     bool upper=world.y>=2.965&&indoors>.52;
     shadow=(upper?stamps.g:stamps.r)*inYard;
     if(sunTexel>0.)direct=sunlight(world,n);
@@ -423,9 +434,7 @@ void main(){
     tintSky+=.109*max(0.,n.z)+.042*side;
     tintSky*=1.-air*night*vec3(.56,.39,.18);
     tintSky*=1.-shadow*(1.-smoothstep(.035,.56,upper?world.y-3.:world.y))*.7;
-    #ifdef HOUSE_SHELL
-      air=1.;
-    #endif
+    if(houseShell>.5)air=1.;
     if(air>.01){
       float porch=smoothstep(3.39,3.6,world.z)*(1.-smoothstep(3.91,4.26,world.z))*softrect(world.x,8.42,.376);
       if(world.y<.84){
@@ -467,16 +476,50 @@ void main(){
       float snow=cover*smoothstep(.11,.76,n.y+fleck);
       if(id==24.)snow=1.;
       if(id==16.)snow*=smoothstep(.0,3.,depth)*.76;
+      // Ridges retain a dusting between the leaves. Their sprouts and fruit
+      // need distinct silhouettes even when the lawn is buried in snow.
+      if((id==4.||id==8.)&&inYard>.5)snow*=1.-.77*smoothstep(.25,.8,stamps.g);
       if(id==6.||id==7.||id==18.||id==23.||world.y<-.079)snow=0.;
       if(id==21.)snow*=.49+.51*smoothstep(.17,1.36,depth);
       float rain=fall.z*(1.-snow);
-      tint*=1.-air*(rain*.127+.13*sun);
-      if((id==11.||id==4.)&&rain>.005&&world.y<.08){
-        float basin=.47*sin(world.z*3.31+world.x*2.72)+.36*cos(world.x*4.1-world.z*2.19)+.13*sin(world.x*6.7+world.z*5.3);
-        puddle=rain*smoothstep(.49-.34*rain,.57-.34*rain,basin-.46*data.z)*smoothstep(.82,.94,n.y);
-        vec2 ripple=fract(world.xz*2.3)-.5;
-        float age=fract(time*1.18+47.1*sin(dot(floor(world.xz*2.3),vec2(7.,16.))));
-        float ring=fall.x*(1.-smoothstep(.0,.029,abs(length(ripple)-.47*age)))*(1.-age);
+      if(world.y<.18)rain*=1.-max(porch,smoothstep(.6,1.,stamps.b)*inYard);
+      if(id==4.||id==16.){
+        float raised=smoothstep(.055,.54,world.y);
+        rain*=1.-.67*raised*(1.-fall.x)*(1.-smoothstep(.16,.78,rain));
+        float beach=coast*smoothstep(17.8,22.6,world.z+.62*sin(world.x))*smoothstep(8.,14.,abs(world.x));
+        tint*=mix(vec3(1.),vec3(.71,.77,.85),rain*beach);
+        gleam+=rain*(.041*beach+.029*scaleDetail*max(0.,data.z));
+      }
+      if(id==8.)gleam+=.051*rain*smoothstep(.052,.29,data.z)*scaleDetail;
+      tint*=1.-air*(rain*((id==4.||id==16.)?.226:.127)+.13*sun);
+      if((id==11.||id==4.)&&rain>.005&&world.y<.026){
+        // Retain water at the foot of the slopes and along the worn paths.
+        // Wet blades darken uniformly and never turn into little mirrors.
+        vec2 site=world.xz;
+        vec2 swale=(site-vec2(-7.3,14.8))*vec2(.55,1.31);
+        vec2 bend=(site-vec2(13.82,6.37))*vec2(.97,.58);
+        float low=1.-min(dot(swale,swale),dot(bend,bend));
+        float lane=9.2+2.25*sin(.25*site.x)+.8*sin(.58*site.x);
+        float path=max(1.-smoothstep(.18,.9,abs(site.y-lane)),
+          (1.-smoothstep(.39,.92,abs(site.x)))*smoothstep(4.42,5.,site.y));
+        float dripEdge=softrect(site.y-4.28,.086,.218)*softrect(site.x,8.1,.4);
+        path=max(path,dripEdge*.84);
+        float basin=pattern(limestone,site*.109).z;
+        float waterline=clamp(.45*low,-1.,1.);
+        float wetPath=smoothstep(.16-.135*rain,.25-.13*rain,basin-.32*data.z)*path;
+        float wetBasin=smoothstep(.34-.23*rain,.47-.27*rain,waterline+basin-.21*data.z);
+        float exposure=smoothstep(.968,.997,normalize(norm).y)*inYard*(1.-smoothstep(.2,.5,stamps.g));
+        puddle=air*exposure*max(.51*wetBasin*sqrt(rain),(id==4.?.39:.72)*wetPath*rain);
+        if(id==11.)gleam+=.04*rain*exposure;
+        float ring=0.;
+        if(quality>.5&&scaleDetail>.07&&puddle>.03){
+          vec2 cell=world.xz*1.57;
+          vec2 seed=fract(sin(vec2(dot(floor(cell),vec2(7.,16.)),dot(floor(cell),vec2(59.,13.))))*1317.723);
+          vec2 ripple=fract(cell)-.5-(seed-.5)*.42;
+          float age=fract(time*(.76+.37*seed.y)+seed.x*2.98);
+          float rate=max(fall.x,dripEdge*fall.w);
+          ring=rate*scaleDetail*(1.-smoothstep(.0,.028,abs(length(ripple)-.278*age)))*(1.-age);
+        }
         rippleEdge=ring;
         tint=mix(tint,sky*(.32+.31*ring),.45*puddle);
         gleam+=puddle*(.061+.19*ring);
@@ -490,7 +533,7 @@ void main(){
   diffuse+=rim*fiber*(.25+.75*sunbeam)*(.42+tint);
   if(id==8.)diffuse+=vec3(.198,.163,.051)*sunbeam*pow(max(.0,-dot(l,eye)),2.);
   if(placed>.5){
-    for(int i=0;i<4;i++){
+    for(int i=0;i<lampCount;i++){
       vec3 delta=emitters[i]-world;
       float d=dot(delta,delta);
       float fall=max(0.,1.-d*(i==0?.125:.178));
@@ -500,8 +543,7 @@ void main(){
       float mask=lamplight(delta,i);
       if(quality>1.){
         float occlusion=0.;
-        for(int j=0;j<6;j++){
-          if(float(j)>=visitors)break;
+        for(int j=0;j<int(visitors);j++){
           vec3 v=bodies[j].xyz-world;
           if(dot(v,v)<min(2.83,d))occlusion=max(occlusion,penumbra(v,bodies[j].w,dir));
         }
@@ -576,15 +618,13 @@ void main(){
     // furniture, another pet, a wall or a patch of lawn below it.
     if(world.y<4.93){
       float block=0.;
-      for(int i=0;i<6;i++){
-        if(float(i)>=visitors)break;
+      for(int i=0;i<int(visitors);i++){
         vec3 delta=bodies[i].xyz-world;
         if(dot(delta,delta)<3.2)block=max(block,penumbra(delta,bodies[i].w,l));
       }
       diffuse*=1.-block*(.139+.34*direct*sun*side);
     }
-    float border=max(abs(world.x)-8.61,abs(world.z-7.)-14.81);
-    float haze=smoothstep(.0,9.,border)*(.275+.21*max(climate.z,climate.w));
+    float haze=smoothstep(.21,9.21,estateEdge)*(.275+.21*max(climate.z,climate.w));
     vec3 horizon=mix(vec3(.075,.19,.235),vec3(.685,.751,.8),smoothstep(.1,.31,sun));
     diffuse=mix(diffuse,horizon*sky,haze);
   }
@@ -657,10 +697,12 @@ export function finishMaterial(){
   const m=new T.ShaderMaterial({vertexShader,fragmentShader,toneMapped:false,vertexColors:true,
     uniforms:{
       ...lightVolumes(),...mirrorInputs(),...cutawayInputs(),
+      yardRect:value(new T.Vector4(0,0,1,1)),
       slides:value(new Float32Array(28)),
       limestone:value(maps[4]),boucle:value(maps[5]),oak:value(maps[0]),linen:value(maps[1]),glaze:value(maps[2]),grass:value(maps[3]),shade:value(base),
-      quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),season:value(0),
+      quality:value(1),sun:value(1),sag:value(0),time:value(0),meter:value(1),placed:value(0),season:value(0),coast:value(0),
       scaleDetail:value(1),gridPitch:value(0),seatMarks:value([new T.Vector4(0,0,0,0),new T.Vector4(0,0,0,0)]),
+      lampCount:value(0),houseShell:value(0),
       feet:value(Array.from({length:4},()=>vector(0,-200,0))),contact:value(vector(1,0,0)),trunk:value(vector()),cheek:value(vector()),
       climate:value(new T.Vector4(-.31,1,0,0)),dent:value(new T.Vector4(0,0,0,0)),
       wind:value(new T.Vector4(1,0,.16,1)),drift:value(new T.Vector4(0,0,0,0)),fall:value(new T.Vector4(0,0,0,0)),
@@ -681,6 +723,8 @@ export function finishMaterial(){
 // between the legs of a table and the seat of a raised sofa.
 export function castShadows(mats,layout){
   const H=globalThis.QPetHabitat,u=mats.china.uniforms;
+  const {l,r,b,f}=H.bounds;
+  u.yardRect.value.set(l,b,r-l,f-b);
   u.placed.value=1;
   u.gridPitch.value=layout.plan?H.blueprint.pitch:0;
   const emitter=u.emitters.value;
@@ -697,23 +741,24 @@ export function castShadows(mats,layout){
     const p=H.local(f,0,-.575);
     emitter[lamp++].set(p.x,(H.baseY?.(f)||0)+1.10,p.z);
   }
+  u.lampCount.value=lamp===1&&emitter[0].y<0?0:lamp;
   if(typeof document==='undefined')return;
   if(!u.shade.value.isCanvasTexture){
     const img=document.createElement('canvas');
-    img.width=img.height=512;
+    img.width=1024;img.height=512;
     const map=new T.CanvasTexture(img);
     map.flipY=false;
     u.shade.value=map;
   }
   const ctx=u.shade.value.image.getContext('2d');
-  ctx.resetTransform();ctx.fillStyle='#000';ctx.fillRect(0,0,512,512);
-  ctx.scale(512/18.4,512/29.2);ctx.translate(8.4,7.6);
+  ctx.resetTransform();ctx.fillStyle='#000';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
+  ctx.scale(ctx.canvas.width/(r-l),ctx.canvas.height/(f-b));ctx.translate(-l,-b);
   function paint(r,width=.13,q=0,strength=.083,upper=false){
     if(!r.w||!r.d)return;
     ctx.save();ctx.translate(r.x,r.z);ctx.rotate(-q*Math.PI/2);
     for(let i=0;i<4;i++){
       const t=(i+.5)/4,b=t*width;
-      const ink=upper?'rgba(0,255,0,':r.z>3.6?'rgba(255,255,0,':'rgba(255,0,0,';
+      const ink=upper?'rgba(0,255,0,':H.outside(r)?'rgba(255,255,0,':'rgba(255,0,0,';
       ctx.fillStyle=ink+strength*(1.-t*.65)+')';
       ctx.beginPath();
       ctx.roundRect(-r.w*.5-b,-r.d*.5-b,r.w+2*b,r.d+2*b,.026+t*width);
@@ -731,8 +776,8 @@ export function castShadows(mats,layout){
     const {w,d}=H.catalog[item.type];
     paint({x:item.x,z:item.z,w:w-.023,d:d-.039},.153,item.q,.206);
   }
-  if(H.plots)for(const r of H.plots)paint(r,.07);
-  for(const m of H.landmarks)paint(m,.22);
+  for(const bed of H.fields(layout).plots)paint(bed,.07);
+  for(const m of H.landmarks)if(m.type||H.outcrops.includes(m))paint(m,.22);
   // Green is a separate grass exclusion mask. Use additive blending so
   // placing a rug never erases the contact shadows in the red channel.
   ctx.globalCompositeOperation='lighter';ctx.fillStyle='#0f0';
@@ -748,11 +793,17 @@ export function castShadows(mats,layout){
   // Green belongs to the upper room indoors, and to grass outdoors.
   // A ground-floor rug or bookcase near the door must not leave its
   // footprint in the bedroom directly overhead.
-  ctx.save();ctx.beginPath();ctx.rect(-8.4,3.6,18.4,18);ctx.clip();
+  const B=H.blueprint;
+  ctx.save();ctx.beginPath();
+  ctx.rect(l,B.front,r-l,f-B.front);
+  ctx.rect(l,b,B.left-l,B.front-b);
+  ctx.rect(B.right,b,r-B.right,B.front-b);
+  ctx.clip();
+  for(const p of H.fields(layout).plots)ctx.fillRect(p.x-p.w/2,p.z-p.d/2,p.w,p.d);
   for(const item of layout.items){
-    if(item.z<2.56||item.deck)continue;
+    if(!H.outside(item,2.56)||item.deck)continue;
     const b=H.catalog[item.type];
-    if(item.z>3.66&&H.solid(item)&&b.w>.56)covered.set(item.id,{...item});
+    if(H.outside(item,3.66)&&H.solid(item)&&b.w>.56)covered.set(item.id,{...item});
     ctx.beginPath();
     ctx.save();ctx.translate(item.x,item.z);ctx.rotate(-item.q*Math.PI/2);
     ctx.roundRect(-b.w*.5-.02,-b.d*.5-.02,b.w+.04,b.d+.04,.064);ctx.fill();ctx.restore();

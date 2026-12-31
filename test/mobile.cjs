@@ -27,7 +27,7 @@ const surface={platform:'android',version,tablet:false,floating:false,paused:fal
 let sensing=false,weatherCalls=0,locateCalls=0;
 const errors=[];
 const dragEvents=[];
-let requestPermission=true, dictateId=0, transcript='窗边的朋友';
+let requestPermission=true;
 const careConfig={private:true,allowed:false};
 const modelProbes=[];
 let incomingCare='';
@@ -49,15 +49,6 @@ ipcMain.on('test:mobile',(e,method,value,operation)=>{
     const sender=e.sender;
     setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+value+','+
       JSON.stringify(JSON.stringify(careConfig))+')'),30);
-  }
-  if(method==='dictate'){
-    if(operation==='start'||operation.startsWith('start:'))dictateId=value;
-    else if(dictateId){
-      const id=dictateId,sender=e.sender;
-      const data={text:operation==='stop'?transcript:''};
-      setTimeout(()=>sender.executeJavaScript('window.QPetSurface?.result('+id+','+JSON.stringify(JSON.stringify(data))+')'),40);
-      dictateId=0;
-    }
   }
   if(method==='modelConfig')reply=JSON.stringify(link);
   if(method==='authorizeRouter'&&operation!=='cancel'){
@@ -150,10 +141,10 @@ app.whenReady().then(async()=>{
   const js=(code)=>wc.executeJavaScript(code,true);
   const api=expr=>js('window.qpet.'+expr);
   const click=async sel=>{
-    if(['#seedBox','#furnish','#roomFriends'].includes(sel)&&
-      await js("document.body.classList.contains('in-world')&&document.querySelector('#houseTools "+sel+"')&&!document.querySelector('#placeSheet:not([hidden])')")){
-      await click('#places');
-      await until("document.querySelector('#houseTools "+sel+"')?.getClientRects().length");
+    if(sel==='#roomFriends'){
+      await click('#quickSwitch');
+      await until("document.querySelector('#visitCards:not([hidden]) [data-op=visits]')");
+      return click('#visitCards [data-op=visits]');
     }
     return js('document.querySelector('+JSON.stringify(sel)+')?.click()');
   };
@@ -210,9 +201,14 @@ app.whenReady().then(async()=>{
   assert.equal(await js("document.querySelector('#name').value"),await js("qpetI18n.t('图图')"));
   await js("qpetI18n.apply('zh-CN',true)");
   await change({controlsInsets:[59,0,19,0]});
-  assert.ok(await js(`document.querySelector('#close').getBoundingClientRect().top>=59 &&
-    document.querySelector('#adopt').getBoundingClientRect().bottom<=innerHeight-19 &&
-    document.body.getBoundingClientRect().top===0`),'the oak background fills the cutout, both adoption controls stay clear');
+  const welcomeEdges=await js(`({
+    close:document.querySelector('#close').getBoundingClientRect().top,
+    adopt:document.querySelector('#adopt').getBoundingClientRect().bottom,
+    top:document.body.getBoundingClientRect().top,height:innerHeight,
+    density:devicePixelRatio,style:document.documentElement.style.cssText
+  })`);
+  assert.ok(welcomeEdges.close>=59&&welcomeEdges.adopt<=welcomeEdges.height-19&&welcomeEdges.top===0,
+    'the oak background fills the cutout, both adoption controls stay clear '+JSON.stringify(welcomeEdges));
   await change({controlsInsets:[0,0,0,0]});
   await snap('welcome');
   const mounts={};
@@ -287,15 +283,36 @@ app.whenReady().then(async()=>{
       // The device stub records the request without granting the permission.
       if(await js("!!document.querySelector('#firstSteps [data-connect]')"))await click('#firstSteps [data-connect]');
       assert.equal(floatingRequested,1);
-      assert.ok(await js("!document.querySelector('#firstSteps').hidden && document.querySelector('#firstSteps p').textContent.includes('心有灵犀')"),'A permission round-trip keeps the model introduction');
-      if(await js("!!document.querySelector('#firstSteps [data-next]')"))await click('#firstSteps [data-next]');
+      assert.ok(await js("document.querySelector('#firstSteps').hidden && !document.querySelector('#firstCare').hidden"),'A permission round-trip returns to real care');
       break;
     }
     if(await js("!!document.querySelector('#firstSteps [data-next]')"))await click('#firstSteps [data-next]');
     else break;
   }
   assert.equal(overlayIntro,true,'The guide reaches the overlay permission step');
-  if(await js("!!document.querySelector('#firstSteps [data-connect]:not([hidden])')"))await click('#firstSteps [data-connect]');
+  assert.ok(await js("document.querySelector('#firstCare').dataset.goal==='pat'&&!document.querySelector('#firstSteps').getClientRects().length"));
+  await click('#firstCare button:last-child');
+  assert.ok((await api('bootstrap()')).keeper.intro.includes('end'));
+  assert.equal(await js("document.querySelector('#worldBag').getClientRects().length"),0,'the pantry belongs in the manor');
+  await click('#roomInbox');
+  await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#mailbox[open] .mail-empty')");
+  await js("window.QPetSurface.back()");
+  await until("!document.querySelector('#settingsSheet')");
+  await click('#quickSwitch');
+  await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#memoryBook[open]:not([aria-busy]) #petStory')?.placeholder");
+  await js("(()=>{const d=document.querySelector('#settingsSheet').contentDocument;d.querySelector('#petStory').value='慢热，但是亲人';d.querySelector('#saveStory').click()})()");
+  await until("document.querySelector('#settingsSheet').contentDocument.querySelector('#memoryStatus').textContent");
+  assert.equal((await api('notebook()')).character,'慢热，但是亲人');
+  await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#defaultStory').click()");
+  await until("!document.querySelector('#settingsSheet').contentDocument.querySelector('#petStory').value");
+  assert.equal((await api('notebook()')).character,'');
+  assert.equal(await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#gardenTouchRow').hidden"),false);
+  await js("(()=>{const d=document.querySelector('#settingsSheet').contentDocument;d.querySelector('[data-tab=comfort]').click();const el=d.querySelector('#gardenTouch');if(el.checked)el.click()})()");
+  assert.equal(await js("localStorage.getItem('qpet.garden.touch')"),'0');
+  await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#gardenTouch').click()");
+  assert.equal(await js("localStorage.getItem('qpet.garden.touch')"),'1');
+  await js("window.QPetSurface.back()");
+  await until("!document.querySelector('#settingsSheet')");
   if(await js("!!document.querySelector('#settingsSheet')")){
     await until("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#brain:not([hidden])') && document.querySelector('#settingsSheet').contentDocument.querySelector('#btnClose')");
     await js("document.querySelector('#settingsSheet')?.contentDocument?.querySelector('#btnClose')?.click()");
@@ -458,7 +475,7 @@ app.whenReady().then(async()=>{
     for(const f of layout.items.filter(f=>H.catalog[f.type].category!==5))
       assert.ok(keys.includes('object'+f.id),'map omits '+f.type+' '+f.id);
     assert.equal(keys.filter(k=>k.startsWith('window')).length,H.windows.length*(layout.plan?.stairs?2:1));
-    assert.equal(keys.filter(k=>k.startsWith('plot')).length,H.plots.length);
+    assert.deepEqual(keys.filter(k=>k.startsWith('plot')).sort(),H.gardenBeds.map(b=>'plot'+b.slots[0]).sort());
     assert.equal(keys.filter(k=>k==='pier').length,1);
     await click('#atlasItems [data-point="'+key+'"]');
     await until("document.querySelector('#room.map-place #atlasShade[hidden]') && !document.querySelector('#atlasBack').hidden");
@@ -888,40 +905,20 @@ app.whenReady().then(async()=>{
   assert.deepEqual((await api('getState()')).life.lastCare,beforeLab);
   assert.equal(JSON.parse(save).config.debugUnlocked,true);
   await click('#roomChat');
-  assert.ok(await js("!!document.querySelector('#chatInput').clientWidth&&!document.querySelector('#dictate').clientWidth"));
-  await js("document.querySelector('#chatInput').value='草稿'");
-  await click('#chatMode');
-  assert.ok(await js("!document.querySelector('#chatInput').clientWidth&&!!document.querySelector('#dictate').clientWidth&&!document.querySelector('#chatSend').clientWidth"));
-  await click('#chatMode');
-  assert.equal(await js("document.querySelector('#chatInput').value"),'草稿');
-  await js("document.querySelector('#chatInput').value=''");
-  await click('#chatMode');
-  const speak=async()=>{
-    await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
-    await until("document.getElementById('dictate').dataset.voice==='listening'");
-    await js("document.getElementById('dictate').dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
-    await until("document.getElementById('voiceState').hidden&&!document.getElementById('chatSend').disabled");
-  };
-  await speak();
-  assert.ok(await js("!document.getElementById('chatInput').value && !document.getElementById('voiceState').textContent"));
-  assert.ok(await js("document.querySelector('#voiceCaption').hidden && !document.querySelector('#voiceCaption').textContent"));
-  await api("saveConfig({experience:{voiceCaptions:true}})");
-  transcript='来只蝴蝶';
-  await speak();
-  assert.equal(await js("document.querySelector('#chatbar').classList.contains('hidden')"),true);
-  assert.ok(await js("document.querySelector('#voiceCaption').clientHeight>0 && document.querySelector('#voiceCaption').textContent==='来只蝴蝶'"));
-  await until("document.querySelector('#voiceCaption').hidden && !document.querySelector('#voiceCaption').textContent");
-  await api("saveConfig({experience:{voiceCaptions:false}})");
-  // Switching immediately after a spoken butterfly request must restore
-  // actual furniture and the room picker, even while the visitor is nearby.
+  assert.ok(await js("!!document.querySelector('#chatInput').clientWidth&&!document.querySelector('#dictate,#chatMode,#voiceCaption')"));
+  await js("document.querySelector('#chatInput').value='来只蝴蝶'");
+  await click('#chatSend');
+  await until("document.querySelector('#chatbar').classList.contains('hidden')");
+  assert.equal(await js("document.querySelector('#chatInput').value"),'');
+  // Changing rooms during a visitor's arrival must restore the actual furniture.
   await click('#worldMode');
   await until("document.body.classList.contains('in-world')");
   await firstHome();
   await wait(580);
   await click('#places');
-  await until("document.querySelector('#placeSheet:not([hidden]) #zoneTiles [data-zone]')");
-  assert.ok(await js("!!document.querySelector('#houseTools #furnish')&&!document.querySelector('#visitList,#goArea,#visitUse')"));
-  await click('#placesClose');
+  await until("document.body.classList.contains('arranging')");
+  assert.ok(await js("!document.querySelector('#zoneTiles,#placeSheet,#houseTools,#roomCalendar')"));
+  await click('#studioCancel');
   await click('#worldMode');
   await until("!document.body.classList.contains('in-world')");
   await resize(850,620);
@@ -1306,23 +1303,24 @@ app.whenReady().then(async()=>{
   await leaveAtlas();
   await click('#seedBox');
   await until("document.querySelector('#gardenBook[open][data-page=plots] [data-plot=\"0\"]')");
-  await click('#gardenBook [data-plot="0"]');
-  await until("document.querySelector('#gardenBook[open] [data-op=harvest]')");
+  await until("document.querySelector('#gardenBook[open] [data-plot=\"0\"][data-op=harvest]')");
   await wait(1100);
   await snap('garden');
   await click('#gardenBook [data-op=harvest]');
   await until("document.querySelector('#gardenBook [data-op=plant]')");
   assert.equal(JSON.parse(save).config.garden.stock.pumpkin,3);
   await click('#gardenBook [data-op=plant][data-id=carrot]');
-  await click('#gardenBook [data-op=water]');
+  await click('#gardenBook [data-plot="0"][data-op=plant]');
+  await until("document.querySelector('#gardenBook [data-plot=\"0\"][data-op=water]')");
+  await click('#gardenBook [data-plot="0"][data-op=water]');
   assert.equal(JSON.parse(save).config.garden.homes.cat.plots[0].watered,true);
-  await click('#gardenBook nav [data-garden-tab=kitchen]');
+  await click('#gardenBook .gf [data-garden-tab=kitchen]');
   await click('#gardenBook [data-recipe=pumpkinMeal]');
   await click('#gardenBook [data-op=craft]');
   assert.equal(JSON.parse(save).config.garden.stock.pumpkinMeal,1);
   await click('#gardenClose');
   const furnishedCount=(await api('homeLayout()')).items.length;
-  await click('#furnish');
+  await click('#places');
   await until("document.body.classList.contains('arranging')");
   await click('#openBlueprint');
   await until("document.querySelector('.drawer.building #buildTools:not([hidden]) [data-pencil=wall][aria-pressed=true]')");
@@ -1360,27 +1358,8 @@ app.whenReady().then(async()=>{
   assert.equal(savedHouse.items.length,furnishedCount+1);
   assert.equal(savedHouse.items.at(-1).color,3);
   assert.equal(savedHouse.items.at(-1).q,1);
-  await click('#places');
-  // Reopen before the next render. The selection must refer to the
-  // destination and the location pin must remain with the pet.
-  const choices=await js(`(()=>{
-    const $=s=>document.querySelector(s);
-    const pin=()=>$('#zoneTiles svg').closest('button').dataset.zone;
-    const where=pin();
-    return [1,5,2,1].map(i=>{
-      $('#zoneTiles [data-zone="'+i+'"]').click();
-      if(!$('#placeSheet').hidden)return false;
-      $('#places').click();
-      const current=$('#zoneTiles [aria-pressed=true]');
-      return !$('#placeSheet').hidden&&current?.dataset.zone===String(i)&&pin()===where;
-    });
-  })()`);
-  assert.deepEqual(choices,[true,true,true,true],'reopening the room picker reflects the current view immediately');
-  await click('#placesClose');
-  await click('#worldMode');
-  assert.equal(JSON.parse(save).config.littleWorld,false);
-  assert.match(await nestImage(),/places\/siamese\.webp/);
-  await click('#seedBox');
+  assert.ok(await js("['#seedBox','#worldBag','#places'].every(id=>document.querySelector(id).getClientRects().length)"));
+  await click('#worldBag');
   await until("document.querySelector('#gardenBook[open][data-page=bag]')");
   await click('#gardenBook [data-recipe=pumpkinMeal]');
   await click('#gardenBook [data-op=serve]');
@@ -1388,6 +1367,10 @@ app.whenReady().then(async()=>{
   assert.equal(JSON.parse(save).config.garden.stock.pumpkinMeal,0);
   assert.equal(JSON.parse(save).config.garden.stock.pumpkin,2);
   assert.equal(JSON.parse(save).config.habitat.items.length,furnishedCount+1);
+  await click('#worldMode');
+  assert.equal(JSON.parse(save).config.littleWorld,false);
+  assert.match(await nestImage(),/places\/siamese\.webp/);
+  assert.ok(await js("['#seedBox','#worldBag','#places'].every(id=>!document.querySelector(id).getClientRects().length)"));
   await click('#roomHeart');
   await until(frame+".querySelector('[data-tab=brain].active')");
   assert.deepEqual(errors,[]);

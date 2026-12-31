@@ -8,6 +8,10 @@
 'use strict';
 const width=42,depth=28,count=width*depth,pitch=.4,height=3;
 const left=-8.4,right=8.4,back=-7.6,front=3.6;
+// Side terraces start behind the old front-door line. Callers may offset
+// that line for an awning, but the edges of the two gables never move.
+const outsideXZ=(x,z,threshold=front)=>z>threshold||x<left||x>right;
+const outside=(point,threshold)=>outsideXZ(point.x,point.z,threshold);
 const materials=['raw','plank','walnut','tile','jade','stone','vertical'];
 const revisions=new WeakMap();
 const revision=plan=>revisions.get(plan)||0;
@@ -372,7 +376,7 @@ function holes(plan){
   }
   return out;
 }
-return {width,depth,count,pitch,height,left,right,back,front,materials,at,index,cell,tile,surface,paint,touch,revision,
+return {width,depth,count,pitch,height,left,right,back,front,outside,outsideXZ,materials,at,index,cell,tile,surface,paint,touch,revision,
   deckOf,baseY,styleOf,hasUpper,validPoint,preset,clean,snapTo,draw,pick,target,aperture,erase,move,end,
   direction,landing,onFlight,staircase,stairBox,validStairs,segments,holes};
 });

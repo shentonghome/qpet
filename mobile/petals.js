@@ -4,12 +4,12 @@ import {smooth} from '../renderer/math.js';
 // One two-sided mesh for the whole estate. The central rib curls up and
 // catches the sun while the tip of a spinning leaf dips into shade.
 const seeds=[
-  [-7.82,6.73],[6.05,23.33],[3.52,4.84],[7.33,9.18],
-  [-3.18,4.59],[-5.23,23.82],[7.66,5.29],[-7.41,13.53],
-  [-1.87,22.94],[.66,5.28],[-6.32,8.25],[4.14,13.14],
-  [6.4,16.13],[-7.87,17.89],[-4.23,12.21],[8.28,20.19],
-  [2.2,24.21],[-7.03,4.68],[4.16,8.75],[-2.45,9.82],
-  [-6.02,16.3],[7.05,14.16],[-5.82,19.22],[3.05,18.68]
+  [-15.46,12.31],[18.12,11.92],[3.52,4.84],[7.33,9.18],
+  [-3.18,4.59],[-5.23,23.82],[12.47,5.29],[-23.41,4.53],
+  [-1.87,22.94],[.66,5.28],[-6.32,8.25],[24.14,13.14],
+  [6.4,16.13],[-18.87,17.89],[-4.23,12.21],[8.28,20.19],
+  [2.2,24.21],[-10.03,4.68],[4.16,8.75],[-25.45,9.82],
+  [-6.02,16.3],[27.05,14.16],[-15.82,19.22],[18.05,2.68]
 ];
 
 export function petals(mats){
@@ -26,15 +26,15 @@ export function petals(mats){
   geo.setIndex(indices);
   geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   geo.setAttribute('seed',new T.Float32BufferAttribute(sources,3));
-  geo.boundingSphere=new T.Sphere(new T.Vector3(0,1.44,14),15.7);
+  geo.boundingSphere=new T.Sphere(new T.Vector3(0,1.44,12),Math.hypot(globalThis.QPetHabitat.bounds.r+4,15));
   const mat=new T.ShaderMaterial({
     transparent:true,side:T.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false,
     uniforms:{wind:u.wind,sun:u.sun,sky:u.sky,season:u.season,time:u.time,
-      wet:u.fall,meter:u.meter,home:u.home,amount:{value:0}},
+      wet:u.fall,meter:u.meter,home:u.home,amount:{value:0},rim:{value:globalThis.QPetHabitat.bounds.r}},
     vertexShader:`
       attribute vec3 seed;
       uniform vec4 wind,wet;
-      uniform float time,season,meter,sun,amount;
+      uniform float time,season,meter,sun,amount,rim;
       uniform vec3 home,sky;
       varying vec4 ink;
       void main(){
@@ -69,10 +69,10 @@ export function petals(mats){
         float visibility=smoothstep(.0,.081,age)*(1.-smoothstep(.8,1.,age));
         // Wind can carry leaves along a wall but never into the room,
         // through the bridge or over the miniature's rim.
-        visibility*=smoothstep(4.06,4.41,pos.y)*(1.-smoothstep(8.29,9.05,abs(pos.x)));
+        visibility*=smoothstep(0.,.35,max(pos.y-4.06,abs(pos.x)-8.65))*(1.-smoothstep(rim-.11,rim+.65,abs(pos.x)));
         visibility*=1.-river*(1.-smoothstep(.77,1.09,abs(pos.x)));
         visibility*=1.-smoothstep(9.,21.,-mv.z*meter);
-        float inside=1.-smoothstep(3.31,3.67,home.z);
+        float inside=1.-smoothstep(0.,.36,max(home.z-3.31,abs(home.x)-8.23));
         visibility*=1.-inside*(1.-smoothstep(-.43,.1,-mv.z*meter-length((modelViewMatrix*vec4(home,1.)).xyz)*meter));
         vec3 autumn=mix(vec3(.793,.114,.018),vec3(1.,.62,.035),r);
         vec3 bloom=mix(vec3(1.,.47,.57),vec3(1.,.918,.779),r);

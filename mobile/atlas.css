@@ -42,7 +42,7 @@
 .touch.index #room.map-place .room-top,
 .touch.index:is(.arranging,.retrieving,.playing-yarn,.photographing,.floating,.docked,.in-travel-view,.fishing,.river-time) #room #atlas,
 .touch.index #room:is(.choosing-view,.time-lapse) #atlas,
-.touch.index #room:has(#placeSheet:not([hidden]),#studio:not([hidden])) #atlas,
+.touch.index #room:has(#studio:not([hidden])) #atlas,
 .touch.index:has(#settingsSheet:not([hidden]),#gardenBook[open],.chatbar:not(.hidden),.radial:not(.hidden),#hud:not(.hidden),#moveIn[open],#visitCards:not([hidden])) #room #atlas{display:none!important}
 .touch.index #room.map-open .room-lenses{bottom:var(--bottom)!important;right:var(--edge)!important}
 .touch.index #room #roomProfile.holding{touch-action:none;animation:profile-hold .365s cubic-bezier(.2,.54,.51,1) forwards}
@@ -54,4 +54,23 @@
 @media(max-height:520px){
   #atlasShade section{max-height:calc(100vh - 64px)}
   #atlas nav{top:calc(var(--titlebar,0px) + 8px)}
+}
+/* Keep every map control inside the live safe rectangle after rotation;
+   the location list is a sheet, and need not track a pin off-screen. */
+#room.handheld #atlas nav{
+  left:max(10px,var(--safe-left));top:max(10px,var(--safe-top));
+  max-width:calc(100% - max(10px,var(--safe-left)) - max(10px,var(--safe-right)));
+}
+#room.handheld #atlasShade:not([hidden]){
+  display:grid;place-items:center;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  padding:max(10px,var(--safe-top)) max(10px,var(--safe-right)) max(14px,var(--safe-bottom)) max(10px,var(--safe-left));
+}
+#room.handheld #atlasShade section{position:static;width:min(100%,336px);max-height:min(100%,480px)}
+.touch.index #room.handheld #atlas button{min-height:44px}
+.touch.index #room.handheld #atlas :is(#atlasToggle,header button){min-width:44px}
+@media(orientation:landscape) and (max-height:520px){
+  #room.handheld #atlas nav{
+    top:max(10px,var(--tap-top,var(--safe-top)));
+    left:max(10px,var(--tap-left,var(--safe-left)));
+  }
 }

@@ -66,6 +66,7 @@ function observe(data,state,home,raw,sky,now=Date.now()){
   const see=state.pet.breed;
   const scene={...facts,
     kind:layout.kind,style:H.styleOf(layout),deck:home.deck===1?1:0,local:home.local,
+    tankStock:items.some(f=>f.type==='aquarium')&&garden?.river?.tank?Math.min(garden.river.tank.length,999):undefined,
     spots:items.filter(o=>known(places,o.air)&&!['dry','open'].includes(o.air)).slice(0,7)
       .map(o=>({id:o.id,type:o.type,air:o.air})),
     inside:life?{fire:layout.items.some(f=>f.type==='hearth')?life.fireLit!==false:null,open:life.windowOpen===true}:undefined,
@@ -75,7 +76,7 @@ function observe(data,state,home,raw,sky,now=Date.now()){
     bowls:garden?.bowls.map(b=>({qty:b.qty,drink:b.drink,suitable:b.suitable,occupied:occupied.has(b.item)})),
     garden:garden&&[...garden.plots,...garden.pots].flatMap((p,i)=>{
       if(!p.id)return [];
-      const plot=i<garden.plots.length&&H.plots[i],flower=G.crops.find(c=>c.id===p.id)?.group==='flower';
+      const plot=i<garden.plots.length&&H.fields(layout).plots[i],flower=G.crops.find(c=>c.id===p.id)?.group==='flower';
       return [{id:p.id,dry:p.dry,faded:p.faded,ready:p.ready,phase:p.phase,flower,
         location:!plot?'盆栽':plot.z<9?'近门':plot.z>14?'近河':plot.x<0?'西园':'东园'}];
     }).sort((a,b)=>Number(b.dry)-Number(a.dry)||Number(b.ready)-Number(a.ready)).slice(0,6),
@@ -131,7 +132,7 @@ function signature(home){
   const s=home?.scene;
   if(!s)return '';
   return [s.visitor?.id,s.visitor?.state,s.game?.phase,s.action?.kind,s.action?.item,
-    s.deck,s.activity,s.destination,s.goal,s.inside?.fire,s.sky?.ground,s.sky?.wet,
+    s.deck,s.activity,s.destination,s.goal,s.inside?.fire,s.sky?.ground,s.sky?.wet,s.tankStock,
     sample(s.guests,2).map(g=>g?.breed).join(','),sample(s.occupied,8).join(','),
     sample(s.bowls,6).map(b=>b?.qty).join(','),sample(s.garden,4).map(p=>[p.id,p.phase,+p.dry].join('.')).join(',')].join('/');
 }
@@ -148,6 +149,7 @@ function changed(before,after,target){
   if(target){
     if(b.occupied.includes(target))return true;
     const old=before.items?.find(f=>f.id===target),current=after.items?.find(f=>f.id===target);
+    if(old&&!current||old?.type==='aquarium'&&a.tankStock!==b.tankStock)return true;
     if(old&&current&&(current.type!==old.type||current.use!==old.use||!!current.deck!==!!old.deck))return true;
     if(before.sites?.includes(target)&&!after.sites?.includes(target))return true;
     if(current&&contacts.has(before)&&contacts.has(after)&&contacts.get(before).get(target)!==contacts.get(after).get(target))return true;

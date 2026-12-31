@@ -279,7 +279,7 @@ export class Blanket {
 
   update(a, dt) {
     const p = a.lastPose;
-    const show = a.covered && cos(p.flip) > 0.965 && !a.encounter && p.sleep > 0.76 && (a.action === 'sleep' || a.mods.sleeping);
+    const show = a.covered && !a.seekingShelter && cos(p.flip) > 0.965 && !a.encounter && p.sleep > 0.76 && (a.action === 'sleep' || a.mods.sleeping);
     const before = this.amount;
     this.amount = clamp(before + clamp(dt, 0, 0.1) * (show ? 1.4 : -4.6));
     const k = a.quiltWeight = smooth(0, 1, this.amount);

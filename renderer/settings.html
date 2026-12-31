@@ -99,6 +99,24 @@
     </div>
     <div id="diaryBody">
       <div class="bond"><b id="trust"></b><span id="bondScore"></span><progress id="progress" aria-label="本级默契" max="10"></progress></div>
+      <details id="memoryBook" hidden>
+        <summary>我们记住的事</summary>
+        <div class="memory-title"><label for="petStory">它的性格</label>
+          <button type="button" id="defaultStory" class="paperEdit">恢复默认</button>
+        </div>
+        <textarea id="petStory" translate="no" rows="3" maxlength="360" autocomplete="off"></textarea>
+        <div class="memory-actions">
+          <p class="hint">启用模型后，相关内容可能随对话发送。</p>
+          <button type="button" id="saveStory" class="mini-btn">保存</button>
+        </div>
+        <h3>我们的回忆</h3>
+        <form id="pinForm">
+          <input id="newMemory" maxlength="120" placeholder="想让它一直记住的小事" autocomplete="off">
+          <button class="mini-btn" type="submit">记下来</button>
+        </form>
+        <p id="memoryStatus" class="hint" role="status"></p>
+        <div id="memoryEntries"></div>
+      </details>
       <div id="physique" hidden>
         <svg id="petRadar" role="img" viewBox="0 0 180 180" aria-labelledby="radarTitle">
           <title id="radarTitle">伙伴状态</title>
@@ -130,28 +148,6 @@
         <p id="dayEntry" aria-live="polite" translate="no"></p>
       </section>
       <section id="petAlbum" aria-labelledby="albumName" translate="no" hidden></section>
-      <details id="memoryBook" hidden>
-        <summary>我们记住的事</summary>
-        <p class="hint">给当前伙伴留一句话，或修正称呼、日程与回忆。启用模型后，相关内容可能随对话发送。</p>
-        <form id="pinForm">
-          <input id="newMemory" maxlength="120" placeholder="想让它一直记住的小事" autocomplete="off">
-          <button class="mini-btn" type="submit">记下来</button>
-        </form>
-        <p id="memoryStatus" class="hint" role="status"></p>
-        <div id="memoryEntries"></div>
-      </details>
-      <details id="lessons">
-        <summary>它记住的相处偏好</summary>
-        <p class="hint" id="inferred"></p>
-        <label>当我说正在开会时
-          <select id="meeting"><option value="">自然回应</option><option value="lie">安静趴好</option><option value="sit">安静坐好</option><option value="loaf">收起爪子做猫面包</option></select>
-        </label>
-        <label>减少主动邀请
-          <select id="less"><option value="">保持原样</option><option value="offer_paw">击掌</option><option value="seek_touch">摸摸</option><option value="invite_play">玩游戏</option></select>
-        </label>
-        <label class="check"><input type="checkbox" id="forgetHabits">保存时清除这只伙伴推测的习惯</label>
-        <p class="hint">主人直接说过的约定优先。日常回应会逐渐影响它的选择，未回应不会降低感情。清除习惯会保留约定、日记和成长。</p>
-      </details>
       <h3>上次照顾</h3>
       <dl id="careTimes"></dl>
       <h3>一起经历的小事</h3>
@@ -182,7 +178,6 @@
         <output id="levelText" for="soundLevel"></output>
       </div>
       <label class="check"><input type="checkbox" data-pref="voice">动物叫声和呼噜声</label>
-      <label class="check"><input type="checkbox" data-pref="voiceCaptions">显示语音消息字幕</label>
       <label class="check"><input type="checkbox" data-pref="autoVoice">允许偶尔自主出声</label>
       <div class="sound-row voice-preview">
         <label for="voiceMood" id="voiceLabel">听听叫声</label>
@@ -266,9 +261,22 @@
     <div class="weather-box">
       <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">隐藏道具手，关闭时显示半透明的手</label>
       <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">在小小世界轻倾手机拨球</label>
+      <label id="gardenTouchRow" class="check" hidden><input type="checkbox" id="gardenTouch">田间触感</label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>
+    <details id="lessons">
+      <summary>它记住的相处偏好</summary>
+      <p class="hint" id="inferred"></p>
+      <label>当我说正在开会时
+        <select id="meeting"><option value="">自然回应</option><option value="lie">安静趴好</option><option value="sit">安静坐好</option><option value="loaf">收起爪子做猫面包</option></select>
+      </label>
+      <label>减少主动邀请
+        <select id="less"><option value="">保持原样</option><option value="offer_paw">击掌</option><option value="seek_touch">摸摸</option><option value="invite_play">玩游戏</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="forgetHabits">保存时清除这只伙伴推测的习惯</label>
+      <p class="hint">主人直接说过的约定优先。日常回应会逐渐影响它的选择，未回应不会降低感情。清除习惯会保留约定、日记和成长。</p>
+    </details>
     <div id="careAlerts" hidden>
       <h3>小窝来信</h3>
       <div class="weather-box">

@@ -872,12 +872,6 @@ header small {
   background: var(--sage);
   color: white;
 }
-#dictate {display:grid;place-items:center;background:transparent;color:#426f63;touch-action:none;user-select:none;flex:none;padding:5px}
-#dictate:focus-visible,#dictate:hover {background:#efe9db}
-#dictate[aria-pressed=true] {color:white;background:#c16359}
-.touch #dictate {width:39px;height:39px;border-radius:50%}
-#voiceState, #voiceCaption {position:absolute;bottom:calc(100% + 6px);right:0;border-radius:14px;padding:6px 12px;
-  color:#744835;background:#fff6eb;box-shadow:0 2px 9px #71513227;font-size:12px}
 .chatbar button:hover {
   background: #19594e;
 }
@@ -1167,23 +1161,7 @@ body.edge-ready:not(.docked)::after {
   #firstSteps p {max-height:4em}
   #firstSteps .step-footer {flex-wrap:wrap}
 }
-#dictate {color:#893a53;border-radius:50%; background:#ffe4e8}
-#dictate:hover,#dictate:focus-visible {background:#ffcfd7}
-#dictate[aria-pressed=true] {background:#b33a59}
-#voiceState, #voiceCaption {
-  pointer-events:none;max-width:100%;text-wrap:pretty;white-space:normal;overflow-wrap:anywhere;
-  max-height:6em;overflow:hidden;color:#873957;background:#fff6f7;
-  line-height:1.4; border-radius:8px;
-}
-#voiceCaption {z-index:45;bottom:56px;right:8px;left:8px;margin:auto;width:fit-content;max-width:min(460px,90vw)}
-.touch #voiceCaption {bottom:88px}
-.floating #voiceCaption {display:none}
-@keyframes pet-listens {
-  0%,100% {box-shadow:0 0 0 1px #ed567027}
-  50% {box-shadow:0 0 0 5px #ed567035}
-}
 @media(prefers-reduced-motion:no-preference) {
-  #dictate[data-voice=listening] {animation:pet-listens 1.13s ease-in-out infinite}
   #firstSteps i {transition:width .2s,background .2s}
 }
 #chatSend {background:#aa3c58;white-space:nowrap}
@@ -1194,3 +1172,21 @@ body.edge-ready:not(.docked)::after {
   .chatbar {gap:3px;padding-inline:6px 4px}
   .chatbar #chatSend {font-size:11px;padding-inline:7px}
 }
+
+#firstCare{
+  position:fixed;z-index:22;bottom:6px;left:50%;translate:-50% 0;box-sizing:border-box;
+  display:flex;align-items:center;gap:6px;width:max-content;max-width:min(380px,94vw);
+  border-radius:18px;background:#fffcf1ed;box-shadow:0 2px 0 #bd8c5685,0 4px 14px #58250b18;
+  padding:4px 6px 4px 13px;color:#623c2e;font-size:12px;line-height:1.38;pointer-events:none
+}
+#firstCare span{overflow-wrap:anywhere;min-width:0}
+#firstCare button{font:inherit;border:0;border-radius:14px;color:#975134;cursor:pointer;pointer-events:auto;min-height:30px;min-width:30px;background:transparent;flex:none}
+#firstCare button:first-of-type{color:white;background:#8c364a;max-width:36%;padding:4px 8px}
+#firstCare button:last-child{font-size:18px}
+.touch #firstCare{top:calc(max(10px,var(--tap-top,var(--safe-top,0px))) + 60px);bottom:auto;font-size:13px}
+.touch #firstCare button{min-height:40px;min-width:40px}
+body:is(.floating,.docked,.in-world,.pc-world,.handoff,.switching-pet,.photographing,[data-parcel],[data-arriving]) #firstCare,
+body:has(.chatbar:not(.hidden),.radial:not(.hidden),.hud:not(.hidden),#firstSteps:not([hidden]),#settingsSheet:not([hidden]),#bubble.show,#invitation:not([hidden]):not(.hidden),#moveIn[open]) #firstCare,
+#firstCare[hidden],#firstCare button[hidden]{display:none!important}
+#room button[data-lesson]{outline:3px solid #e99c44;outline-offset:3px}
+@media(max-width:300px){#firstCare{font-size:11px;padding:2px 3px 2px 8px}}

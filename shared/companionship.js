@@ -4,6 +4,35 @@
 })(typeof self !== 'undefined' ? self : this, function (catalog) {
   'use strict';
   const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, Number(v) || 0));
+  // Free text stays in the private state. Only the locally understood
+  // temperament and boundaries travel with a visitor's public pet card.
+  const characterRules=[
+    ['tsundere',/慢热|胆小|怕生|害羞|傲娇|保守|谨慎|独立|shy|cautious|timid|reserved|人見知り|臆病|낯가림|소심|tímid|timide|réserv/i],
+    ['clingy',/亲人|热情|黏人|粘人|亲近|贴贴|clingy|affectionate|cuddly|friendly|甘えん坊|人懐|애교|다정|친근|cariños|affectueu/i],
+    ['mischievous',/调皮|淘气|爱捣蛋|搞怪|mischievous|naughty|いたずら|장난꾸러기|travies|espiègle/i],
+    ['lively',/活泼|好动|好奇|爱跑|精力旺盛|playful|energetic|active|元気|活発|활발|juguet|actif|joueu/i],
+    ['lazy',/慵懒|贪睡|懒洋洋|安静|沉稳|lazy|calm|sleepy|のんびり|おとなしい|느긋|얌전|tranquil|paresseu/i],
+    ['glutton',/贪吃|吃货|foodie|gourmand|食いしん坊|먹보|glotón/i],
+    ['goofy',/憨憨|傻乎乎|呆萌|goofy|おとぼけ|엉뚱|torpe|maladroit/i]
+  ];
+  function character(s,source){
+    const value=typeof source==='string'?source.trim().slice(0,360):'';
+    const breed=catalog.byId[s.pet.breed];
+    let temperament=breed?.temper||'clingy';
+    if(value){
+      const desc=value.replace(/(?:不再|不太|并不|不是|很少|不|never |not )(?:喜欢|那么|很|太)?(?:慢热|胆小|亲人|热情|黏人|粘人|安静|活泼|害羞|调皮|贪吃|shy|friendly|playful|calm)/ig,'');
+      temperament=characterRules.find(([,pattern])=>pattern.test(desc))?.[0]||temperament;
+      s.character=value;
+    }else delete s.character;
+    s.pet={...s.pet,personality:temperament};
+  }
+  const sensitiveParts={tail:/尾巴|尾っぽ|しっぽ|꼬리|tail|cola|queue/i,paw:/爪子|肉垫|爪爪|paw|肉球|발바닥|patas|pattes/i,
+    belly:/肚|腹|belly|tummy|おなか|배를|barriga|ventre/i,ear:/耳朵|耳を|ear[s]?\b|귀를|oreja|oreille/i};
+  function avoids(s,part){
+    if(!s.character||!Object.hasOwn(sensitiveParts,part))return false;
+    return s.character.split(/[，。；、,.!！\n]/).some(v=>sensitiveParts[part].test(v)&&
+      /不.*[碰摸拍]|讨厌|不喜欢|不要|不让|别摸|敏感|dislike|avoid|don.t|hates?|sensitive|嫌|苦手|싫어|no le gusta|n.aime pas/i.test(v));
+  }
   const day = (t) => {
     const d = new Date(t);
     return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
@@ -698,7 +727,7 @@
     return { sit: 'lie', come: 'head_tilt', run: 'roll', flex_paw: 'wave', hop: 'play_bow' }[id];
   }
   return {
-    day,
+    day,character,avoids,
     learn,
     habits,
     clean,

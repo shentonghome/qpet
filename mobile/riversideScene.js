@@ -1,3 +1,4 @@
+import {riverEdge} from './riverEdge.js';
 import * as T from '../renderer/three.js';
 import {Craft,daisy,release} from './craft.js';
 import {fishShape,fishPaint} from './tankFish.js';
@@ -18,8 +19,14 @@ function managed(mesh){
 // floor is distorted by the current, rather than rotating with the camera.
 function riverSurface(mats){
   const u=mats.china.uniforms;
-  const g=new T.PlaneGeometry(20.49,4.33,84,16);
-  g.rotateX(-Math.PI/2);g.translate(0,waterLevel,23.63);
+  const g=new T.PlaneGeometry(57,4.33,200,16);
+  g.rotateX(-Math.PI/2);
+  const ps=g.attributes.position;
+  for(let i=0;i<ps.count;i++){
+    const [a,b]=riverEdge(ps.getX(i));
+    ps.setXYZ(i,ps.getX(i),waterLevel,lerp(a,b,1-g.attributes.uv.getY(i)));
+  }
+  g.computeBoundingSphere();
   const mat=new T.ShaderMaterial({
     toneMapped:false,
     uniforms:{...mirrorInputs(u),sky:u.sky,time:u.time,fall:u.fall,sun:u.sun,wind:u.wind,
@@ -27,6 +34,7 @@ function riverSurface(mats){
     vertexShader:`
       varying vec3 river;
       varying vec2 current;
+      varying float bank;
       uniform float time;
       uniform vec4 wind;
       void main(){
@@ -35,12 +43,13 @@ function riverSurface(mats){
         current=vec2(cos(6.9*p.z-1.24*t+sin(p.x*2.-t)),
                      sin(3.9*p.x-t*1.16+sin(p.z*4.+t*.66)));
         p.y+=.0028*(current.x+current.y);
-        river=p;
+        river=p;bank=min(uv.y,1.-uv.y)*4.33;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying vec3 river;
       varying vec2 current;
+      varying float bank;
       uniform float time,sun,quality;
       uniform vec3 sky;
       uniform vec4 fall,splash;
@@ -52,7 +61,7 @@ function riverSurface(mats){
         vec2 p=river.xz;
         float q=sin(5.4*p.x-1.41*time)*cos(7.17*p.y+.786*time);
         float ripple=sin(31.*p.y-1.271*time+q*1.3+4.*sin(p.x*4.2-.88*time));
-        float shore=min(p.y-21.46,25.8-p.y)+.06*current.y;
+        float shore=bank+.06*current.y;
         float depth=smoothstep(-.19,1.53,shore+.4*sin(p.x*.34));
         vec3 gravel=vec3(.578,.66,.37);
         vec3 color=mix(mix(gravel,vec3(.178,.641,.55),smoothstep(-.18,.5,shore)),
@@ -231,12 +240,21 @@ function banks(mats,spots){
       if(i%8===0||x< -5.39&&i%3===0)reed(p,x,z+(edge?-.18:.17),k);
     }
   }
-  for(const i of [-1,1]){
-    for(let j=0;j<17;j++){
-      const x=i*(10.2+.076*cos(j*3.42)),z=21.604+j*.256;
+  // Beyond the fishing lane the stream widens into two natural pools.
+  for(const sign of [-1,1])for(let j=0;j<=60;j++){
+    const x=sign*(10.24+j*.304);
+    const pair=riverEdge(x);
+    for(const [i,bank] of pair.entries()){
+      const z=bank+.121*sin(x*4),r=.28+.21*cos(x*3+i*.57);
+      if(j%6===1&&r>.2)reed(p,x,z,j);
       p.surface='stone';
-      p.e(x,.026,z,.495,.357,.508,rocks[j%5],.26,j*2.4);
-      if(j%5===0)reed(p,x*.981,z,j);
+      p.e(x,.011,z,.33+r,r*.5,.26+r,rocks[(j+i)%5],.26,j*2.4);
+      if(j%13===1){
+        p.surface='leaf';
+        const d=i?-.4:.4;
+        p.e(x,.031,z+d,.54,.026,.5,'#85ba55');
+        daisy(p,x,.064,z+d,.22);
+      }
     }
   }
   // Clumps of floating lily leaves stay out of the casting lanes.

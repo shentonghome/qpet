@@ -72,6 +72,7 @@ final class PetSession {
     private final SharedPreferences prefs;
     private final MutableContextWrapper context;
     private final TiltSensor tilt;
+    private final GardenHaptics gardenHaptics = new GardenHaptics();
     private MainActivity activity;
     private PetOverlayService overlay, parked;
     private WebView web;
@@ -502,6 +503,7 @@ final class PetSession {
         boolean consent = CompanionSignals.enabled(app), connected = CompanionSignals.running();
         String next = "{\"platform\":\"android\",\"tablet\":" + tablet(owner)
                 + ",\"controlsInsets\":" + (overlay==null && activity!=null ? activity.controlsInsets : "[0,0,0,0]")
+                + ",\"controlsRow\":" + (overlay==null && activity!=null ? activity.controlsRow : "null")
                 + ",\"refreshRate\":" + (display==null?60:display.refreshRate)
                 + ",\"thermal\":" + (display==null?0:display.thermal)
                 + ",\"locales\":" + JSONObject.quote(owner.getResources().getConfiguration().getLocales().toLanguageTags())
@@ -859,6 +861,15 @@ final class PetSession {
 
     final class Host {
         private final int generation=hostGeneration;
+        @JavascriptInterface public void gardenTouch(String kind) {
+            if (!GardenHaptics.accepts(kind)) return;
+            long when = android.os.SystemClock.uptimeMillis();
+            ui.post(() -> {
+                if (generation != hostGeneration || !inRoom() || web == null || !web.isShown() ||
+                        !activity.hasWindowFocus() || screenLocked(app)) return;
+                gardenHaptics.play(web, kind, when);
+            });
+        }
         @JavascriptInterface public void adminData(int id,String op) {
             ui.post(()->{
                 if(generation!=hostGeneration || !inRoom() || checkingAdmin){hostResult(id,null);return;}
@@ -981,12 +992,6 @@ final class PetSession {
             ui.post(()->{
                 if(!inRoom()){hostResult(id,null);return;}
                 activity.setCareNotices(id,patch);
-            });
-        }
-        @JavascriptInterface public void dictate(int id,String op){
-            ui.post(()->{
-                if(inRoom())activity.dictate(id,op);
-                else if(id>0)hostResult(id,null);
             });
         }
         @JavascriptInterface public void locateWeather(int id) {

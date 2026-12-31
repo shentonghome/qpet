@@ -1,4 +1,13 @@
 QPetLocale.register(`
+轻轻拍一下我的背吧。|Give my back a little pat.|背中を軽くポンとしてね。|등을 살짝 톡톡 해 줘.|Dame una palmadita en el lomo.|Tapote doucement mon dos.
+用左键轻轻拍拍我的背吧。|Give my back a pat.|背中をポンとしてね。|등을 가볍게 두드려 줘.|Una palmadita en el lomo.|Une petite tape sur le dos.
+顺着我的毛滑一滑。|Stroke my fur.|毛並みに沿ってなでてね。|털을 따라 쓰다듬어 줘.|Acaríciame el pelo.|Caresse mon pelage.
+按住右键，顺着我的毛滑一滑。|Stroke my fur with the right button.|右ボタンで毛並みに沿ってなでてね。|오른쪽 버튼으로 털을 쓰다듬어 줘.|Acaríciame con el botón derecho.|Caresse-moi avec le bouton droit.
+一起吃点东西，或喝口水吧。|A bite or a sip together?|ごはんかお水にしようよ。|밥이나 물을 좀 먹을까?|¿Algo de comida o agua?|Une bouchée ou un peu d’eau ?
+想让我记住更多一起做的事吗？|Want me to remember more of our time together?|ふたりのこと、もっと覚えていい？|우리의 추억을 더 기억할까?|¿Quieres que recuerde más momentos juntos?|Je garde encore plus de souvenirs de nous ?
+一起去小小世界看看新家吧。|Let’s see our new home in Little World.|小さな世界の新しい家を見に行こう。|작은 세상에 새집을 보러 가자.|Vamos a ver nuestro nuevo hogar.|Allons voir notre nouvelle maison.
+稍后再看|Later|あとで|나중에|Más tarde|Plus tard
+换个地方摸摸吧。|Pet me somewhere else.|別のところをなでて。|다른 곳을 쓰다듬어 줘.|Acaríciame en otro sitio.|Caresse-moi ailleurs.
 给你一片叶子，夹在日记里啦。|I tucked a leaf in your diary.|日記に葉っぱを挟んだよ。|일기장에 나뭇잎을 끼워 뒀어.|Te dejé una hoja en el diario.|J’ai glissé une feuille dans ton journal.
 给你的小石头，收在日记里啦。|A pebble for you, in your diary.|日記に小石をしまったよ。|일기장에 조약돌을 넣어 뒀어.|Te dejé una piedrita en el diario.|Un petit galet pour toi dans le journal.
 我在日记里留了张短笺。|I left you a note in your diary.|日記にお手紙を入れたよ。|일기장에 쪽지를 남겼어.|Te dejé una nota en el diario.|J’ai laissé un mot dans ton journal.

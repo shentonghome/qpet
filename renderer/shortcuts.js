@@ -1,4 +1,5 @@
 import {icon} from './icons.js';
+import {envelope} from './keepsakeAlbum.js';
 import {PetGallery} from './gallery.js';
 import {disposePet} from './petModel.js';
 
@@ -9,6 +10,10 @@ window.QPetLocale.register(`
 猫咪的家|Cat cottage|猫のおうち|고양이 집|Casa de gatos|Maison des chats
 狗狗的家|Dog cottage|犬のおうち|강아지 집|Casa de perros|Maison des chiens
 正在陪你|With you|一緒にいるよ|함께 있어요|Contigo|Avec toi
+在猫宅做客|Visiting the cats|猫の家にお呼ばれ|고양이 집 방문 중|De visita con los gatos|Chez les chats en visite
+在狗宅做客|Visiting the dogs|犬の家にお呼ばれ|강아지 집 방문 중|De visita con los perros|Chez les chiens en visite
+住在猫宅|Lives with the cats|猫の家に同居中|고양이 집에 거주|Vive con los gatos|Vit chez les chats
+住在狗宅|Lives with the dogs|犬の家に同居中|강아지 집에 거주|Vive con los perros|Vit chez les chiens
 暂时无法切换伙伴|Can’t switch pets right now|今は切り替えられません|지금은 변경할 수 없어요|No se puede cambiar ahora|Changement impossible pour le moment
 `);
 
@@ -23,7 +28,7 @@ export class Shortcuts{
     tray.hidden=true;
     const make=(id,key,title,fn)=>{
       const b=document.createElement('button');
-      b.id=id;b.type='button';b.innerHTML=icon(key);b.title=title;
+      b.id=id;b.type='button';b.innerHTML=key==='mail'?envelope:icon(key);b.title=title;
       b.setAttribute('aria-label',title);
       b.onclick=()=>{this.hide();fn();};
       tray.append(b);
@@ -31,6 +36,28 @@ export class Shortcuts{
     make('desktopHome','nook','小小世界',()=>api.world?.('open'));
     make('desktopChat','chat','聊天',chat);
     make('desktopSwitch','friends','切换伙伴',()=>this.choose());
+    make('desktopInbox','mail','收件箱',()=>api.openSettings('inbox'));
+    const mail=tray.querySelector('#desktopInbox');
+    mail.classList.add('inbox-button');
+    let ticket=0;
+    const refreshMail=()=>{
+      const key=++ticket;
+      void api.inbox?.({op:'count'}).then(r=>{
+        if(key!==ticket||!r)return;
+        for(const b of document.querySelectorAll('.inbox-button'))b.classList.toggle('has-mail',r.count>0);
+      }).catch(()=>{});
+    };
+    this.refreshMail=refreshMail;
+    let editing=false;
+    api.onConfig(c=>{
+      if(editing&&!c.settingsOpen)refreshMail();
+      editing=c.settingsOpen;
+    });
+    api.onProgress?.(e=>{if(e.souvenir)refreshMail();});
+    window.addEventListener('qpet-mail',refreshMail);
+    api.onReset(refreshMail);
+    window.addEventListener('focus',refreshMail);
+    refreshMail();
     tray.onpointerenter=()=>clearTimeout(this.fade);
     tray.onpointerleave=()=>this.linger();
     document.body.append(tray);
@@ -64,7 +91,7 @@ export class Shortcuts{
     this.wait=setTimeout(()=>{
       this.wait=null;
       if(!this.allowed()||this.open)return;
-      this.tray.querySelector('#desktopSwitch').hidden=!(this.snapshot().keeper?.used>1);
+      this.tray.querySelector('#desktopSwitch').hidden=false;
       this.tray.hidden=false;this.refresh();
     },260);
   }
@@ -155,13 +182,21 @@ export class Shortcuts{
         const b=document.createElement('button');b.type='button';
         b.className='pet-option';b.dataset.breed=breed;
         const current=state.pet.breed===breed;
-        b.disabled=current;b.setAttribute('aria-current',String(current));
+        b.setAttribute('aria-current',String(current));
         b.innerHTML='<img alt=""><span translate="no"></span><small></small>';
         b.querySelector('img').src='./portraits/'+breed+'.webp';
         b.querySelector('span').textContent=companions?.[breed]?.name||def.name;
-        b.querySelector('small').textContent=current?'正在陪你':def.species==='dog'?'切换并回狗宅':'切换并回猫宅';
+        const place=companions?.[breed];
+        if(!current&&place?.role&&place.role!=='home'){
+          const away=document.createElement('small');
+          away.textContent=place.role==='guest'?(place.at==='dog'?'在狗宅做客':'在猫宅做客'):
+            (place.at==='dog'?'住在狗宅':'住在猫宅');
+          b.append(away);
+        }
+        b.querySelector('small').textContent=current?'伙伴档案':def.species==='dog'?'切换并回狗宅':'切换并回猫宅';
         b.onclick=async()=>{
-          if(n!==this.ticket||current)return;
+          if(n!==this.ticket)return;
+          if(current){this.close();return this.api.openSettings('profile');}
           options.inert=true;b.setAttribute('aria-busy','true');
           try{
             await this.switchTo(breed,companions?.[breed]?.outfit);

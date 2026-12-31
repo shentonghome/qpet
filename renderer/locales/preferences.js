@@ -1,4 +1,13 @@
 QPetLocale.register(`
+田间触感|Garden haptics|畑の振動|텃밭 진동|Vibración del huerto|Vibrations du jardin
+它的性格|Personality|この子の性格|나의 성격|Personalidad|Sa personnalité
+我们的回忆|Our memories|ふたりの思い出|우리의 추억|Nuestros recuerdos|Nos souvenirs
+恢复默认|Reset|初期設定に戻す|기본값 복원|Restablecer|Réinitialiser
+一起做过的事|Time together|一緒にしたこと|함께한 일|Momentos juntos|Moments partagés
+珍藏|Keep|大切にする|간직하기|Guardar|Garder
+查看片段|View moments|出来事を見る|기록 보기|Ver momentos|Voir les moments
+可写性格、习惯和过往，也可以留空|Personality, habits or past (optional)|性格や習慣、これまでのこと（任意）|성격, 습관, 지나온 이야기 (선택)|Carácter, hábitos y pasado (opcional)|Caractère, habitudes et passé (facultatif)
+启用模型后，相关内容可能随对话发送。|Relevant details may be shared with your enabled AI.|AIを使うと、関連する内容が会話に含まれることがあります。|AI를 켜면 관련 내용이 대화와 함께 전송될 수 있어요.|La IA activada puede recibir datos relevantes.|Une IA activée peut recevoir les informations pertinentes.
 空闲时接收小礼物和短笺|Receive little gifts and notes when free|手が空いたときに小さな贈り物と手紙を受け取る|한가할 때 작은 선물과 쪽지 받기|Recibir regalos y notas en ratos libres|Recevoir des cadeaux et des mots quand je suis libre
 QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de QPet
 桌宠画质|Desktop pet|デスクトップペット|데스크톱 펫|Mascota de escritorio|Compagnon de bureau
@@ -118,7 +127,6 @@ QPet 设置|QPet settings|QPet 設定|QPet 설정|Ajustes de QPet|Réglages de Q
 开启音效|Sound effects|効果音|효과음|Efectos de sonido|Effets sonores
 音量|Volume|音量|음량|Volumen|Volume
 动物叫声和呼噜声|Pet voices and purring|鳴き声とゴロゴロ|울음소리와 골골송|Voces y ronroneos|Voix et ronrons
-显示语音消息字幕|Show voice message captions|音声メッセージの字幕|음성 메시지 자막 표시|Subtítulos de voz|Sous-titres des messages vocaux
 允许偶尔自主出声|Occasional spontaneous calls|ときどき自分から鳴く|가끔 먼저 소리 내기|Voces espontáneas ocasionales|Petits cris spontanés
 听听叫声|Try a voice|鳴き声の試聴|소리 들어 보기|Probar voz|Aperçu des voix
 回应|Reply|返事|대답|Respuesta|Réponse

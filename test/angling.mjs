@@ -190,7 +190,12 @@ for(const breed of ['siamese','samoyed']){
   no('swapBeds',move);
   s.config.garden=garden.clean(s.config.garden,now,kind);
   assert.deepEqual(info().plots[17],before);
-  assert.deepEqual(info().plots[0],target);
+  assert.deepEqual(info().plots[0],{...target,group:'crop'});
+  assert.equal(info().plots[17].group,'crop');
+  ok('harvest',{slot:17,id:before.id,start:before.start});
+  assert.equal(info().plots[17].group,'flower','after a legacy swap, bare soil follows its physical field');
+  no('plant',{slot:17,id:'carrot',seedBook:true});
+  ok('plant',{slot:17,id:'daisy',seedBook:true});
   no('riverCast',{...cast,bait:'2'});
   no('riverCast',{...cast,spot:'yard'});
   no('riverCast',{...cast,across:Infinity});

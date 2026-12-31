@@ -157,7 +157,7 @@ export class DesktopRoom {
   build(){
     const {api,ui}=this;
     const adapter={
-      desktop:true,exportPhoto:api.exportPhoto,saveConfig:api.saveConfig,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
+      desktop:true,inbox:api.inbox,exportPhoto:api.exportPhoto,saveConfig:api.saveConfig,considerCall:api.considerCall,openSettings:api.openSettings,interact:api.interact,
       onState:api.onState,onConfig:api.onConfig,onAction:api.onAction,onUi:api.onUi,
       onReset:cb=>this.resets.push(cb),onTilt:()=>{},connectHome:()=>{},
       homeMode:()=>this.active,homeMind:()=>{

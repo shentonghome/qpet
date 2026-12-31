@@ -6,7 +6,7 @@
   const valid=lang=>Object.hasOwn(names,lang);
   const originals=new WeakMap();
   const attrs=['aria-label','aria-description','aria-valuetext','title','placeholder','alt'];
-  const exclude='textarea,script,style,[contenteditable],[translate=no],[data-verbatim],#chatHistory,#voiceCaption,#diaryTitle,#modelName[data-user],select[data-language]';
+  const exclude='textarea,script,style,[contenteditable],[translate=no],[data-verbatim],#chatHistory,#diaryTitle,#modelName[data-user],select[data-language]';
   let followSystem=true;
   let lang=document.querySelector('select[data-language][data-device-default]')
     ?window.QPetLocale.deviceLanguage(navigator.languages?.length?navigator.languages:navigator.language)

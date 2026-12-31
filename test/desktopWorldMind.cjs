@@ -130,12 +130,16 @@ try {
       assert.equal(active.steps[0].say, kind === 'chat' ? '击掌呀！' : '');
       const removed = propose(kind, 'sofa', { steps: ['look_back'], reply: '我在呢。' });
       world.data.habitat.items = world.data.habitat.items.filter(i => i.type !== 'sofa');
-      assert.equal(removed.run().action, 'sit');
+      // A removed item invalidates an in-flight reply. Leave any newer
+      // activity in place, just like a moved object or a changed aquarium.
+      const beforeRemoved=log.acted.length;
+      assert.deepEqual(removed.run(),{action:null,notice:kind==='chat'});
+      assert.equal(log.acted.length,beforeRemoved);
       assert.equal(log.sent.length, 2);
-      assert.ok(log.acted.at(-1).plan.steps.every(s => s.autoQuiet));
       const unavailable = propose(kind, 'desk', { steps: ['head_tilt'], reply: '我在呢。' });
       host.awake = false;
       assert.equal(unavailable.run().action, 'sit');
+      assert.ok(log.acted.at(-1).plan.steps.every(s => s.autoQuiet));
       host.awake = true;
       world.occupied = true;
       const count = log.acted.length;

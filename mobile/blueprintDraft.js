@@ -2,7 +2,7 @@
 const H=globalThis.QPetHabitat||globalThis.window.QPetHabitat,B=H.blueprint;
 const copy=x=>JSON.parse(JSON.stringify(x));
 const gate=H.doors.at(-1);
-const outside=f=>f.z>B.front&&!f.deck;
+const outside=f=>!f.deck&&H.outside(f);
 function untouched(source){
   if(!source.moveIn||source.plan||source.stored?.length)return false;
   const pack=H.fresh(source.kind);

@@ -365,8 +365,16 @@ async function check(win, phase) {
     })()`);
     const menuOpen = () => run(`!document.querySelector('#radialMenu').classList.contains('hidden')`);
     const hold = async () => {
+      // Measure from the delivered event. Under concurrent GPU stress the
+      // synthetic mouseDown itself may be queued for a whole compositor frame.
+      await run(`window.ringDown=new Promise(resolve=>{
+        const timer=setTimeout(()=>resolve(false),1600);
+        addEventListener('pointerdown',e=>{clearTimeout(timer);resolve(e.button===2);},{once:true,capture:true});
+      });true`);
       mouse('mouseDown');
-      await wait(710);
+      assert.equal(await run('window.ringDown'),true,'the pet received the press');
+      await wait(560);
+      for(let i=0;i<12&&!await menuOpen();i++)await wait(40);
       assert.ok(await menuOpen(), 'held right button opens menu');
     };
     // Releasing at the original screen point always cancels.
@@ -664,6 +672,32 @@ async function check(win, phase) {
     assert.equal(seed.state.pet.name, '小贝');
     assert.equal(seed.config.petSize, 'medium');
     await checkSounds();
+    {
+      const {once}=require('node:events');
+      const pending=once(require('electron').app,'browser-window-created');
+      assert(await run("!!document.querySelector('#desktopInbox.inbox-button')"));
+      await run("document.querySelector('#desktopInbox').click()");
+      const [,inbox]=await pending;
+      inbox.webContents.on('console-message',(_,severity,message)=>{if(severity>=3)console.warn('inbox error:',String(message).slice(0,300))});
+      if(inbox.webContents.isLoading())await once(inbox.webContents,'did-finish-load');
+      const shown=await inbox.webContents.executeJavaScript(`new Promise(resolve=>{
+        const timer=setTimeout(()=>resolve(false),6000);
+        const ready=()=>{
+          if(document.querySelector('#mailbox[open] .mail-empty,#mailbox[open] .mail-row')){
+            clearTimeout(timer);resolve(true);
+          }else requestAnimationFrame(ready);
+        };ready();
+      })`);
+      if(!shown)console.warn('Inbox state',inbox.isVisible(),await inbox.webContents.executeJavaScript(`({
+        page:location.pathname+location.hash,dialog:document.querySelector('#mailbox')?.open,
+        status:document.querySelector('.mail-status')?.textContent,api:typeof window.qpet?.inbox,
+        ready:!!document.querySelector('#btnSaveSettings')?.onclick
+      })`));
+      assert(shown,'the desktop envelope opens a usable personal inbox');
+      const closed=once(inbox,'closed');
+      await inbox.webContents.executeJavaScript("document.querySelector('.mail-close').click()").catch(()=>{});
+      await closed;
+    }
     await checkEdge();
     await chooseSmall();
     await ring('sleep');

@@ -4,6 +4,9 @@ import Homes from '../shared/homes.js';
 globalThis.QPetHabitat=H;
 const {estateDistance}=await import('../mobile/homeView.js');
 const {blocks}=await import('../mobile/cottage.js');
+const {points,clusters}=await import('../mobile/atlas.js');
+const {CompanyWalk}=await import('../mobile/companyWalk.js');
+const {materialAt}=await import('../mobile/footfalls.js');
 const start={x:0,z:.4};
 const item=(type,id,x,z,q=0)=>({id,type,x,z,q,color:id%6});
 const blank=()=>({version:1,walls:0,floor:0,items:[],stored:[],likes:{}});
@@ -39,6 +42,37 @@ for(const kind of ['cat','dog']){
   assert.deepEqual(rebuilt.likes,old.likes);assert.deepEqual(old,unchanged);
 }
 const estate=H.fresh(),dog=H.fresh('dog');
+// A side terrace remains outdoors even behind the old front-door line.
+// The same space must work for the guest entrance, paws, toys and weather.
+for(const home of [estate,dog]){
+  const pins=points(home,{x:0,z:22},{});
+  assert.deepEqual(pins.filter(p=>p.group).map(p=>p.group),['crop','flower','fiber']);
+  for(const p of pins){p.left=195+p.x*5;p.top=380+p.z*6;}
+  const map=clusters(pins,390,844,{top:102,bottom:48,left:43,right:43});
+  assert.equal(map.filter(g=>g.key.startsWith('plot')).length,H.gardenBeds.length);
+  for(const a of map)for(const b of map)if(a!==b)
+    assert.ok(Math.abs(a.x-b.x)>=56||Math.abs(a.y-b.y)>=44,'distinct reachable pins');
+  for(const radius of [.22,.31,.36]){
+    const floor=new H.Floor(home,radius);
+    for(const x of [-27,-17,-12,11,17,25]){
+      const at={x,z:1.5};
+      assert.equal(H.roomAt(x,at.z).id,'garden');
+      assert.equal(materialAt(home,at),'grass');
+      assert.equal(H.valid(home,item('birdBowl',142,x,at.z)),true);
+      assert(!floor.free({...at,deck:1}));
+      assert(H.comfort(home,at,{breed:'siamese'},{rainRate:1}).damp);
+      let prev=start;
+      for(const next of floor.route(start,at,0)){assert.ok(floor.clear(prev,next));prev=next;}
+      assert.ok(H.gap(prev,at)<.001);
+      const group=new CompanyWalk({walk:{at,space:floor,sequence:[]}});
+      const gate=group.gate({walk:{space:floor,at:start,sequence:[]}});
+      assert.ok(gate&&floor.free(gate)&&Math.abs(gate.x-x)<7);
+      assert.equal(gate.z,H.gardenPath(gate.x));
+    }
+    for(const rock of H.outcrops)assert(!floor.free(rock));
+    for(const [a,b,back] of H.terraces)assert(!floor.free({x:(a+b)/2,z:back-.3}));
+  }
+}
 // A serialized 0.11.1 home. Keep the fixture independent of both current
 // starter arrays, so changes to new homes cannot change the old input.
 const furniture111=[

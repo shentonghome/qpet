@@ -17,7 +17,7 @@ export function materialAt(layout,at,support){
     if(H.deckOf(f)!==H.deckOf(at)||H.catalog[f.type].category!==5)continue;
     if(H.edge(f,at)>=0)return 'fabric';
   }
-  if(z<=3.6)return H.blueprint.surface(layout.plan,at)||'wood';
+  if(!H.outside(at))return H.blueprint.surface(layout.plan,at)||'wood';
   for(const slab of H.stones){
     const dx=x-slab.x,dz=z-slab.z;
     const a=dx*slab.cos-dz*slab.sin,b=dz*slab.cos+dx*slab.sin;
@@ -39,8 +39,8 @@ export class Footfalls{
     const spot=kind==='land'?at:Number.isFinite(hit.x)&&Number.isFinite(hit.z)?
       {x:root.x+hit.x,z:root.z+hit.z}:{x:at.x+c*side+s*front,z:at.z-s*side+c*front};
     this.ui.foley?.(kind,{surface:materialAt(layout,{...spot,deck:at.deck,stair:at.stair},support),
-      snow:!support&&spot.z>3.92?this.ui.home?.world?.snowDepth||0:0,
-      wet:!support&&spot.z>3.9?this.ui.home?.world?.moisture||0:0,
+      snow:!support&&H.outside(spot,3.92)?this.ui.home?.world?.snowDepth||0:0,
+      wet:!support&&H.outside(spot,3.9)?this.ui.home?.world?.moisture||0:0,
       dog:!!actor.rig.S.dog,breed:actor.breed||state.pet.breed,paw,speed,pan:hit.pan,distance:hit.distance,
       turn:hit.turn,run:hit.run,stealth:hit.stealth});
   }

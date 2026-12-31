@@ -1,5 +1,6 @@
 // Only the room knows where a visible foot can land. The host persists
 // validated contacts and destinations, never callbacks or a live scene.
+import {noticeOwner,endWelcome} from './gardenWelcome.js';
 const H=globalThis.QPetHabitat,C=globalThis.QPetCore;
 const wrap=yaw=>Math.atan2(Math.sin(yaw),Math.cos(yaw));
 
@@ -87,8 +88,8 @@ function nextCorner(h,state,record,seconds,weather){
   // Only an actual need warrants a new journey. Rank by route length,
   // accounting for walls. No portion or care record is spent off-screen.
   const {energy,fullness,hydration,boredom}=state.stats;
-  const from=h.walk.ground||h.walk.at,wet=H.habits.sky(weather)==='rain';
-  const exposed=h.walk.at.z>4.29&&wet;
+  const from=h.walk.ground||h.walk.at;
+  const exposed=!H.canRest(h.layout,h.walk.at,state.pet,weather);
   const hungry=Math.min(fullness,hydration)<42;
   const tired=energy<34||weather?.isDay===false||exposed;
   if(!hungry&&!tired&&!(boredom>68&&seconds>=900))return;
@@ -97,7 +98,7 @@ function nextCorner(h,state,record,seconds,weather){
   if(!hungry&&!exposed&&seat&&comfortable.has(H.catalog[seat.type].use))return;
   const options=[];
   for(const f of h.layout.items){
-    if(f===seat||f.on||wet&&f.z>4.29)continue;
+    if(f===seat||f.on||!H.canRest(h.layout,f,state.pet,weather))continue;
     const use=H.affordance(f,state.pet,h.layout);
     if(!use)continue;
     const bowl=bowls?.find(b=>b.item===f.id&&b.suitable&&b.qty);
@@ -121,6 +122,7 @@ function resumeRest(h,state,record,seconds){
   if(!record?.rest||!h.walk.perch||h.effect||h.walk.moving||seconds>=12||state.sick||
     state.sleeping||state.doze||state.waking||state.pendingOffer||state.behavior?.source==='llm')return;
   const item=h.layout.items.find(f=>f.id===h.walk.perch.id),{action,left}=record.rest;
+  if(!H.canRest(h.layout,h.walk.at,state.pet,h.ui.snapshot().weather))return;
   if(!item||left<=seconds+.25||!C.planAllowed(state,action,Date.now()))return;
   const duration=left-seconds;
   h.api.homeMotion(action,duration);
@@ -161,6 +163,11 @@ function continueGoal(h,actor,s,goal,seconds,savedAt,order){
 
 export function suspendRoom(h){
   h.company?.pause();
+  endWelcome(h);
+  if(h.refuge?.task){
+    if(h.trip?.source==='refuge')h.stopRoute('suspend');
+    h.refuge.reset();
+  }
   if(!h.roomBreed||h.pausedAt!=null)return;
   h.pausedAt=Date.now();
   h.pausedRecord=checkpoint(h,'pause',true);
@@ -177,6 +184,7 @@ export function resumeRoom(h,actor){
   const justCalled=h.calls.pending?.firstFrame;
   if(justCalled)h.calls.pending.firstFrame=false;
   h.roomBreed=breed;h.pausedAt=null;h.pausedRecord=null;
+  if(h.refuge)h.refuge.next=0;
   if(record&&(!live||seconds>=12)){
     h.restoring=true;
     try{
@@ -193,6 +201,7 @@ export function resumeRoom(h,actor){
     h.stopRoute('meal-changed');
   }
   if(!justCalled&&!h.calls.pending)resumeRest(h,s,record,seconds);
+  if(record&&!record.goal&&!justCalled&&!h.calls.pending&&seconds>=14)noticeOwner(h,seconds);
   checkpoint(h,'resume',true);
   h.emit('resume');
 }

@@ -773,7 +773,8 @@ export class Riverside{
     if(!this.scene||this.tankView)return;
     this.aquarium(w);
     this.watch.hidden=true;
-    if(!this.active&&this.available&&h.ui.free()&&!h.navigator?.openPanel&&!h.navigator?.lapsing&&!w.exterior){
+    const passing=h.refuge?.task||h.welcome||h.company?.meeting||h.company?.pair;
+    if(!this.active&&!passing&&this.available&&h.ui.free()&&!h.navigator?.openPanel&&!h.navigator?.lapsing&&!w.exterior){
       const at=w.aim||h.walk.at;
       const site=h.layout.items.filter(f=>f.type==='aquarium'&&(f.deck||0)===(w.deck||0)&&gap(f,at)<3.63)
         .sort((a,b)=>gap(a,at)-gap(b,at))[0];
@@ -790,7 +791,7 @@ export class Riverside{
       if(!this.pin.hidden)this.place(this.pin,p,camera);
       return;
     }
-    if(!this.available||!h.ui.free()||h.navigator?.openPanel||h.navigator?.lapsing||
+    if(passing||!this.available||!h.ui.free()||h.navigator?.openPanel||h.navigator?.lapsing||
       h.walk.at.z<17.82&&w.aim?.z<18.87){
       this.marker.hidden=true;return;
     }

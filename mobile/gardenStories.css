@@ -1,0 +1,78 @@
+/* One open page, four illustrated fabric tabs. Keep the outer notebook
+   responsible for scrolling, safe areas and touch/keyboard dismissal. */
+#gardenBook .garden-stories{
+  --gs-ink:#5e412b;
+  --gs-action:#316960;
+  color:var(--gs-ink);
+  font-size:14px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+}
+#gardenBook .gs-index{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:clamp(3px,1vw,7px);
+  padding-inline:4px;
+}
+#gardenBook .gs-art{display:block;width:29px;flex:none;aspect-ratio:1}
+#room #gardenBook button.gs-tab{
+  --gs-cloth:#f2cd80;
+  display:flex;flex-direction:column;justify-content:flex-start;align-items:center;
+  min-height:56px;padding:6px 1px 5px;
+  gap:0;font-size:clamp(11px,3.3vw,14px);color:var(--gs-ink);
+  border:1px solid #9e64353b;
+  border-bottom:0;
+  background:var(--gb-twill),linear-gradient(#fffdf55e,#fff9dc00),var(--gs-cloth);
+  border-radius:13px 13px 2px 2px;
+  box-shadow:inset 0 2px #fffcde99,inset 0 -5px 5px #92522117;
+}
+#room #gardenBook button.gs-tab:nth-child(2){--gs-cloth:#f5beac}
+#room #gardenBook button.gs-tab:nth-child(3){--gs-cloth:#b9d3b2}
+#room #gardenBook button.gs-tab:nth-child(4){--gs-cloth:#f3cecc}
+#room #gardenBook button.gs-tab[aria-pressed=true]{
+  z-index:1;
+  color:#4e3221;
+  background:#fffaf0;
+  box-shadow:inset 0 4px var(--gs-cloth),0 2px #fffaf0,0 -1px 2px #92522119;
+}
+#room #gardenBook button.gs-tab[aria-pressed=true] .gs-art{transform:rotate(-6deg)}
+#gardenBook .gs-entry{
+  border:1px solid #dfbd92;border-radius:7px 7px 19px 12px;
+  background:linear-gradient(165deg,#fffaf0 45%,#fff4df);
+  box-shadow:0 2px 0 #ebd0a7,0 4px 7px #a7693521;
+  padding:clamp(12px,4vw,18px);
+}
+#gardenBook .gs-title{margin:0 0 12px}
+#gardenBook .gs-question{font:inherit;font-size:clamp(16px,4.5vw,19px);font-weight:850;margin:0}
+#gardenBook .gs-hint{font:inherit;margin:5px 0 0;color:#78553e}
+#room #gardenBook :is(button.gs-next,button.gs-more){
+  display:flex;align-items:center;justify-content:center;gap:7px;width:100%;
+  border-radius:15px;padding:5px 11px;min-height:45px;
+  font-size:14px;line-height:1.35;color:#fff9e5;background:var(--gs-action);
+  border:1px solid #235850;box-shadow:inset 0 1px 0 #f6ffe73d,0 2px #204b44;
+}
+#room #gardenBook button.gs-next::after{content:"›";font:700 22px/1 system-ui}
+#room #gardenBook button.gs-next:active{transform:translateY(1px);box-shadow:0 1px #204b44}
+#room #gardenBook button.gs-more{
+  width:auto;min-height:42px;margin:4px auto 0;
+  background:none;color:var(--gs-action);border:0;box-shadow:none;font-size:13px;
+}
+#gardenBook .gs-marks{list-style:none;margin:14px 0 0;padding:0}
+#gardenBook .gs-note{
+  display:flex;align-items:center;gap:8px;
+  border-top:1px dashed #d9b489;padding:7px 0 5px;font-size:13px;
+}
+#gardenBook .gs-note .gs-art{width:26px}
+#gardenBook .gs-date{font-size:12px;margin-left:auto;color:#805f47;white-space:nowrap}
+@media (min-width:460px),(orientation:landscape) and (max-height:510px){
+  #room #gardenBook button.gs-tab{flex-direction:row;justify-content:center;gap:4px;min-height:45px}
+  #gardenBook .gs-index .gs-art{width:24px}
+}
+@media (orientation:landscape) and (max-height:510px){
+  #gardenBook .garden-stories{font-size:13px}
+  #gardenBook .gs-entry{padding:10px 12px}
+  #gardenBook .gs-title{margin-bottom:8px}
+  #gardenBook .gs-marks{margin-top:9px}
+  #gardenBook .gs-index .gs-art{width:20px}
+  #room #gardenBook button.gs-tab{font-size:12px}
+}

@@ -25,7 +25,7 @@ export function listenAt(house,weather={}){
     return {distance:d,pan};
   };
   const wide=cap((world.range-5)/21);
-  const outside=cap((at.z-3.18)/.86);
+  const outside=Math.max(cap((at.z-3.18)/.86),cap((Math.abs(at.x)-8.14)/.58));
   const nearest=closest(H?.windows||windowFallback,at);
   const sill=point(nearest);
   const open=H?.windowGap?H.windowGap(world.windowStates?world:weather,nearest,world.deck):Number(!!weather.windowOpen);
@@ -72,17 +72,23 @@ export function listenAt(house,weather={}){
   // Match the actual horizon, including a custom home with a different
   // exterior and visits by a companion of another species.
   const coast=(world.room?.kind||H?.styleOf?.(layout)||layout.kind)==='dog';
+  // Near the west footpath the cascade (or wave-cut arch) takes over
+  // the existing water bed. Don't run another audio loop in the distance.
+  const falls=point({x:-22.1,z:-6.7});
+  const rush=outside*cap(1-falls.distance/12)*falloff(falls.distance,5.4);
+  const spring=coast?0:rush*(.85-.36*snow);
+  const springSource=spring>stream?falls:water;
   const bank=point({x:cap(at.x,-10,10),z:22.3});
   const shore=cap((at.z-11)/8)*falloff(bank.distance,7);
-  const waterline=coast?.31*exposure+.69*shore:.46*shore;
+  const waterline=coast?.31*exposure+.69*shore+.98*rush:.46*shore;
   const waves=waterline*(.235+.23*wind)*(1-.53*rain)*(1-.72*snow);
   const air=.019+(coast?.133:.095)*Math.sqrt(wind)+.47*wind**1.29;
   const layers=[
     ['firewood',detail*fireplace,fire.pan,1980+9421*falloff(fire.distance,4)],
     ['rainroom',detail*rainPower*(.36+.68*exposure),.35*outdoorPan,muffled],
     ['wind',detail*air*exposure*(1-.59*snow),windPan*.396,488+exposure*(1280+2496*wind)],
-    ['spring',detail*stream,water.pan,2400+9110*falloff(water.distance,2.93)],
-    ['surf',detail*waves,bank.pan*.56,950+exposure*(coast?820:210)+2300*shore]
+    ['spring',detail*Math.max(stream,spring),springSource.pan,2400+9110*falloff(springSource.distance,2.93)],
+    ['surf',detail*waves,coast&&rush>.05?falls.pan*.72:bank.pan*.56,950+exposure*(coast?820:210)+2300*(shore+(coast?rush:0))]
   ];
   const accents=[];
   const add=(id,weight,pan,interval,cutoff)=>{

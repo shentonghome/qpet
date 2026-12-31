@@ -33,37 +33,15 @@ import org.robolectric.shadows.ShadowSettings;
 @Config(sdk={26, 35}, qualifiers="sw390dp-w390dp-h825dp")
 public final class PetSessionTest {
     private static final String SAVE = "{\"version\":1,\"state\":{\"pet\":{\"name\":\"柚子\",\"breed\":\"orange\"}}}";
-    @Test public void dictationDoesNotChooseAnUnrelatedLanguage(){
-        assertTrue(Dictation.supports(java.util.Arrays.asList("en","zh_Hans_CN"),"zh-CN"));
-        assertFalse(Dictation.supports(java.util.Arrays.asList("en","ja-JP"),"zh-CN"));
-    }
-
-    @Test public void aFullVoiceBufferIsNeverSentAsAPartialSentence(){
-        assertEquals(20000,OfflineVoice.MAX_PRESS_MS);
-        assertEquals(16000*2*20,OfflineVoice.PCM_LIMIT);
+    @Test public void applicationDoesNotRequestAudioInput() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
-        for(int n:new int[]{OfflineVoice.PCM_LIMIT,OfflineVoice.PCM_LIMIT+2}){
-            byte[] pcm=new byte[n];
-            java.util.Arrays.fill(pcm,(byte)7);
-            java.util.List<String> responses=new java.util.ArrayList<>();
-            new OfflineVoice().decode(app,pcm,n,(text,error)->{
-                assertNull(text);
-                responses.add(error);
-            });
-            shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(Collections.singletonList("这句话太长了，请分开说"),responses);
-            assertArrayEquals(new byte[n],pcm);
-            java.util.Arrays.fill(pcm,(byte)5);
-            OfflineVoice cancelled=new OfflineVoice();
-            cancelled.cancel();
-            cancelled.decode(app,pcm,n,(text,error)->fail("cancelled audio was delivered"));
-            shadowOf(Looper.getMainLooper()).idle();
-            assertArrayEquals(new byte[n],pcm);
-        }
+        String[] permissions=app.getPackageManager().getPackageInfo(app.getPackageName(),
+                android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
+        assertFalse(java.util.Arrays.asList(permissions).contains(android.Manifest.permission.RECORD_AUDIO));
+        for(java.lang.reflect.Method method:PetSession.Host.class.getDeclaredMethods())
+            assertNotEquals("dictate",method.getName());
     }
-    @Test public void offlineWordsAreJoinedAndForeignSignalsAreOptional() throws Exception {
-        assertEquals("图图你好",OfflineVoice.sentence("{\"text\":\"图 图 你 好\"}"));
-        assertEquals("hello cat",OfflineVoice.sentence("{\"text\":\"hello cat\"}"));
+    @Test public void foreignSignalsAreOptional() throws Exception {
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
         assertFalse(CompanionSignals.enabled(app));
         assertFalse(app.session.listeningWindow());
@@ -104,31 +82,24 @@ public final class PetSessionTest {
     }
 
     @Test public void permissionSheetsAreExplicitAndNeverOverlap() {
-        String microphone=android.Manifest.permission.RECORD_AUDIO;
         String location=android.Manifest.permission.ACCESS_COARSE_LOCATION;
         CompanionApp app=(CompanionApp)org.robolectric.RuntimeEnvironment.getApplication();
-        shadowOf(app).denyPermissions(microphone,location);
+        shadowOf(app).denyPermissions(location);
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity owner=c.get();
             assertNull(shadowOf(owner).getLastRequestedPermission());
             c.windowFocusChanged(true);
-            assertTrue(owner.canDictate());
-            assertEquals(android.content.pm.PackageManager.PERMISSION_DENIED,owner.checkSelfPermission(microphone));
-            owner.dictate(111,"start:zh-CN");
-            assertEquals(Dictation.PERMISSION,shadowOf(owner).getLastRequestedPermission().requestCode);
+            assertTrue(owner.askPermission(location,WeatherLocation.PERMISSION));
+            assertEquals(WeatherLocation.PERMISSION,shadowOf(owner).getLastRequestedPermission().requestCode);
             assertFalse(owner.askPermission(location,WeatherLocation.PERMISSION));
-            owner.dictate(0,"cancel");
-            c.windowFocusChanged(false);
-            assertFalse(owner.canDictate());
-            owner.onRequestPermissionsResult(Dictation.PERMISSION,new String[]{microphone},
+            owner.onRequestPermissionsResult(WeatherLocation.PERMISSION,new String[]{location},
                     new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
-            c.windowFocusChanged(true);
             owner.locateWeather(112);
             assertEquals(WeatherLocation.PERMISSION,shadowOf(owner).getLastRequestedPermission().requestCode);
             owner.onRequestPermissionsResult(WeatherLocation.PERMISSION,new String[]{location},
                     new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
             c.pause();
-            assertFalse(owner.askPermission(microphone,Dictation.PERMISSION));
+            assertFalse(owner.askPermission(location,WeatherLocation.PERMISSION));
             c.resume();
         }
         shadowOf(app).grantPermissions(location,android.Manifest.permission.POST_NOTIFICATIONS);
@@ -314,7 +285,7 @@ public final class PetSessionTest {
                 assertArrayEquals(new String[]{permission},shadowOf(owner).getLastRequestedPermission().requestedPermissions);
                 owner.onRequestPermissionsResult(MainActivity.SAVE_PHOTO,new String[]{permission},
                         new int[]{android.content.pm.PackageManager.PERMISSION_DENIED});
-                assertTrue(owner.askPermission(android.Manifest.permission.RECORD_AUDIO,Dictation.PERMISSION));
+                assertTrue(owner.askPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION,WeatherLocation.PERMISSION));
             }
             assertEquals(SAVE,host.load());
         }

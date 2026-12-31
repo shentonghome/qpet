@@ -308,7 +308,9 @@ export function envelope(mats,kind,loft=false){
   // is already open by the time the player can see the floor beneath it.
   const source=mats.china;
   const mat=new T.ShaderMaterial({vertexShader:source.vertexShader,fragmentShader:source.fragmentShader,
-    defines:{HOUSE_SHELL:1},uniforms:source.uniforms,vertexColors:true,toneMapped:false});
+    // Use the same program as the furniture, but keep the moving roof cut
+    // local to this material. The light and weather uniforms remain shared.
+    uniforms:{...source.uniforms,houseShell:{value:1}},vertexColors:true,toneMapped:false});
   for(const mesh of group.children){
     mesh.material=mat;
     mesh.geometry.addEventListener('dispose',()=>mat.dispose());

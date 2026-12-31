@@ -1,5 +1,5 @@
 'use strict';
-// node scripts/update-delta.cjs 0.13.0 0.14.0 [sourceDir] [targetDir] [outputDir]
+// node scripts/update-delta.cjs 0.13.0 0.14.0 [sourceDir] [targetDir] [outputDir] [--android-only]
 // Only the smaller, verified .qpd files need to be uploaded as optional assets.
 const fs=require('node:fs');
 const path=require('node:path');
@@ -64,12 +64,17 @@ function verified(dir,v){
   return parsed.hashes;
 }
 async function main(){
-  const [from,to,src='dist/github-v'+from,dst='dist/github-v'+to,out=dst+'/deltas']=process.argv.slice(2);
+  const args=process.argv.slice(2);
+  const android=args.at(-1)==='--android-only';
+  if(android)args.pop();
+  if(args.length>5||args.some(a=>a.startsWith('--')))throw Error('Unexpected delta arguments');
+  const [from,to,src='dist/github-v'+from,dst='dist/github-v'+to,out=dst+'/deltas']=args;
   if(!release.newer(to,from))throw Error('Expected two ascending release numbers');
   const sources=verified(src,from),targets=verified(dst,to);
   fs.mkdirSync(out,{recursive:true});
   const report=[];
   for(const [name,digest] of Object.entries(targets)){
+    if(android&&name!=='QPet-'+to+'-android.apk')continue;
     const previous=name.replace('QPet-'+to+'-','QPet-'+from+'-');
     const base=path.join(src,previous),full=path.join(dst,name);
     const patch=path.join(out,name+'.from-'+from+'.qpd');
@@ -97,7 +102,9 @@ async function main(){
       if(!publish)fs.rmSync(patch,{force:true});
     }
   }
-  fs.writeFileSync(path.join(out,'report.json'),JSON.stringify({from,to,report},null,2)+'\n');
+  if(android&&report.length!==1)throw Error('Missing Android release');
+  const log=android?'android-from-'+from+'.json':'report.json';
+  fs.writeFileSync(path.join(out,log),JSON.stringify({from,to,report},null,2)+'\n');
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
 module.exports={makeDelta};

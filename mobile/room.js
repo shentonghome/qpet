@@ -72,7 +72,7 @@ export function attachRoom(api, state, ui) {
     </div>
     <div class="room-rail">
       <button type="button" id="worldMode">${charm('home')}<span>小小世界</span></button>
-      <button type="button" id="places" aria-label="布置">${charm('brush')}<span>布置</span><i></i></button>
+      <button type="button" id="places" aria-label="布置">${charm('brush')}<span>布置</span></button>
       <button type="button" id="roomFriends" aria-label="约朋友来玩" title="约朋友来玩">${icon('friends')}</button>
     </div>
     <div class="room-lenses">
@@ -349,7 +349,6 @@ export function attachRoom(api, state, ui) {
   if(handheld) {
     house.nookWalk=new NookWalk(house,ui);
     attachNest(api,ui,house.nookWalk);
-    $('#cameraMode').after(house.pouch);
     // Only measure when the card opens or its contents change. Reading
     // layout in the 3D render loop would wake a hidden WebView on every tick.
     const hud=document.getElementById('hud');

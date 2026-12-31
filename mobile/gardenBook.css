@@ -1,3 +1,5 @@
+@import url("./gardenField.css");
+@import url("./gardenStories.css");
 /* Cotton tabs, pressed paper and enamel counters. The scene stays alive
  * behind a modal sheet; only the notebook body needs to scroll. */
 #gardenBook{
@@ -304,14 +306,51 @@
   #gardenBook .gb-tab .gb-picture{width:22px}
   #room #gardenBook .gb-garden-links button.gb-action{flex-direction:column;font-size:11px;gap:1px}
 }
-#room #gardenBook[data-page="plots"] button:is([data-op="plant"],[data-op="water"],[data-op="prune"],[data-op="harvest"]){touch-action:none;user-select:none;cursor:grab}
-#room #gardenBook[data-page="plots"] button:is([data-op="water"],[data-op="prune"],[data-op="harvest"])::after{content:'↗';opacity:.72;margin-inline-start:.45em}
-#gardenBook.gb-working{overflow:visible}
-#gardenBook.gb-working::backdrop{background:transparent}
-#gardenBook .gb-brush,#gardenBook .gb-check{position:fixed;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:12;border:2px solid #fff5db;box-shadow:0 3px 8px #55250f53;color:#fff;background:#487055;border-radius:50%;font:700 16px/1 system-ui}
-#gardenBook .gb-brush{top:0;left:0;width:46px;height:46px;background:#fff1d5}
-#gardenBook .gb-brush b{position:absolute;bottom:-3px;right:-14px;background:#984a32;border-radius:14px;padding:4px;font-size:13px}
-#gardenBook .gb-check{width:23px;height:23px;transform:translate(-50%,-50%);font-style:normal}
 #room #gardenFind:not([hidden]){display:grid;place-items:center;position:absolute;bottom:calc(112px + env(safe-area-inset-bottom));left:calc(50% + 34px);width:48px;height:48px;padding:5px;pointer-events:auto;z-index:5;border-radius:50% 50% 50% 12%;border:2px solid #fff3d6;background:#fff9eb;box-shadow:0 3px 10px #583d3075;animation:gb-bloom .35s ease-out both}
 #gardenFind svg{width:100%;height:100%}
 @keyframes gb-bloom{from{opacity:0;transform:translateY(8px) scale(.7)}to{opacity:1;transform:none}}
+#gardenBook .gb-note:empty{display:none}
+#gardenBook .gb-vacant{display:grid;place-items:center;min-height:150px}
+#gardenBook .gb-vacant .gb-picture{width:90px}
+#gardenBook .gb-filters{position:sticky;top:0;z-index:3;background:var(--paper);padding-bottom:6px}
+#room #gardenBook .gb-filters .gb-chip{flex:auto;min-width:43px;min-height:40px;font-size:12px;white-space:normal}
+#gardenBook .gb-detail{border-bottom:1px dashed #d6a982;padding-bottom:8px}
+#gardenBook .gb-detail b{text-align:left;font-size:15px}
+#gardenBook .gb-detail .gb-picture{width:52px}
+#gardenBook .gb-owned{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));align-items:stretch}
+#room #gardenBook .gb-item b{overflow-wrap:anywhere;white-space:normal;line-height:1.24}
+#gardenBook .gb-recipe-title{display:block;text-align:center;margin:3px 0 8px;color:#435642;font-size:15px}
+#gardenBook .gb-recipe-info .gb-subtitle{margin:4px 0 8px}
+#gardenBook .gb-page:has(>.gb-options){display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;gap:10px}
+#gardenBook .gb-options{min-width:0;min-height:0;display:flex;flex-direction:column}
+#gardenBook .gb-options .gb-recipes,#gardenBook .gb-recipe-info{
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 3px 8px;align-content:start;min-height:0;
+}
+#gardenBook .gb-options .gb-recipes{grid-template-columns:repeat(auto-fit,minmax(80px,1fr))}
+#gardenBook .gb-recipe-pane{display:flex;flex-direction:column;border-top:1px dashed #c6986b;min-width:0;min-height:0}
+#gardenBook .gb-recipe-info{max-height:24dvh}
+#room #gardenBook .gb-recipe-pane>button{flex-shrink:0;margin:4px auto}
+#gardenBook:has(>.gb-page>.gb-options){height:min(80dvh,760px)}
+#gardenBook .gb-page:has(>.gb-options){flex:1}
+#gardenBook .gb-recipe-pane .gb-explain{margin:5px}
+@media(min-aspect-ratio:59/50){
+  #gardenBook:has(.gb-options){
+    width:min(720px,calc(100vw - var(--safe-left,0px) - var(--safe-right,0px) - 24px));
+    height:min(560px,calc(100dvh - max(10px,var(--safe-top,0px)) - max(10px,var(--safe-bottom,0px)) - var(--titlebar,0px)));
+    inset:max(8px,var(--safe-top,0px)) max(8px,var(--safe-right,0px)) max(8px,var(--safe-bottom,0px)) max(8px,var(--safe-left,0px));margin:auto;
+  }
+  #gardenBook .gb-page:has(>.gb-options){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #gardenBook .gb-recipe-pane{border-top:0;border-left:1px dashed #c6986b;padding-left:9px}
+  #gardenBook .gb-recipe-info{max-height:none;flex:1}
+  #gardenBook .gb-options .gb-chips{margin-bottom:3px}
+  #room #gardenBook .gb-options .gb-chip{min-width:0;overflow-wrap:anywhere;white-space:normal;font-size:12px}
+  #gardenBook .gb-recipe-pane .gb-stock.gb-cost{grid-template-columns:1fr}
+  #gardenBook .gb-cost .gb-ingredient{justify-content:start;text-align:left}
+  #gardenBook .gb-cost .gb-ingredient b{margin-left:auto}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #gardenBook .gb-recipe-info{padding-block:1px 3px}
+  #gardenBook .gb-recipe-title{margin:0 0 3px;font-size:14px}
+  #gardenBook .gb-recipe-info .gb-subtitle{margin:2px 0 4px}
+  #gardenBook:has(.gb-options) .gb-note{font-size:11px;padding:4px 8px;max-height:13vh;overflow:auto}
+}

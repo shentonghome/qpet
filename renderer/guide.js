@@ -29,25 +29,73 @@ export class Guide {
       <div class="step-footer"><span></span><button type="button" data-connect hidden>去设置</button><button type="button" data-next></button></div>`;
     document.body.appendChild(card);
     this.done = done;
+    this.practice=document.createElement('aside');
+    this.practice.id='firstCare';this.practice.hidden=true;
+    this.practice.innerHTML='<span aria-live="polite"></span><button type="button" hidden></button><button type="button" aria-label="稍后再看">×</button>';
+    document.body.append(this.practice);
+    this.practice.querySelector('button').onclick=()=>{this.mark('link');connect();};
+    this.practice.lastElementChild.onclick=()=>this.mark('end');
+    this.learned=new Set();
     window.addEventListener('qpet-language',()=>{
       if(this.open&&this.index===0&&this.meeting?.helloKey)this.title();
+      this.hint();
     });
     card.querySelector('[data-connect]').onclick = () => {
       if(this.offering){
         // Returning from the system overlay permission screen should resume
         // this introduction, even if permission was refused.
-        this.go(this.index+1);
+        this.finish();
         window.qpet.requestFloat();
         return;
       }
       this.finish();
       connect();
     };
-    card.querySelector('[data-skip]').onclick = () => this.finish();
+    card.querySelector('[data-skip]').onclick = () => {
+      if(!this.meeting?.friend)this.mark('end');
+      this.finish();
+    };
     card.querySelector('[data-next]').onclick = () => {
       if (this.index + 1 === this.steps.length) this.finish();
       else this.go(this.index + 1);
     };
+  }
+  restore(keeper,config){
+    this.learned=new Set(keeper?.intro||[]);
+    this.touch=config.capabilities.touch;
+    this.hint();
+  }
+  mark(step){
+    if(this.learned.has(step))return;
+    if(step!=='begin'&&step!=='end'&&!this.learned.has('begin'))return;
+    this.learned.add(step);
+    window.qpet.learn?.(step);
+    this.hint();
+  }
+  hint(){
+    const a=this.practice;
+    document.querySelectorAll('[data-lesson]').forEach(el=>el.removeAttribute('data-lesson'));
+    const known=k=>this.learned.has(k);
+    a.hidden=true;
+    if(!known('begin')||known('end')||this.open)return;
+    const touched=known('pet')||known('pat')||known('care');
+    const task=[
+      ['pat',this.touch?'轻轻拍一下我的背吧。':'用左键轻轻拍拍我的背吧。'],
+      ['pet',this.touch?'顺着我的毛滑一滑。':'按住右键，顺着我的毛滑一滑。'],
+      ['menu',this.touch?'长按我或下方头像，打开环形菜单。轻点选择道具。':'按住右键滑选道具。睡着后，可以盖毯子。','#roomProfile'],
+      ['care','一起吃点东西，或喝口水吧。','#roomFeed'],
+      ['link','想让我记住更多一起做的事吗？','#roomHeart'],
+      ['estate','一起去小小世界看看新家吧。','#worldMode']
+    ].find(([id])=>!known(id)&&(id!=='link'||touched));
+    if(!task)return;
+    const [id,line,target]=task;
+    a.dataset.goal=id;a.hidden=false;
+    a.querySelector('span').textContent=line;
+    const link=a.querySelector('button');
+    link.hidden=id!=='link';link.textContent='心有灵犀';
+    if(target)document.querySelector(target)?.setAttribute('data-lesson','');
+    if(id==='link')a.lastElementChild.onclick=()=>this.mark('link');
+    else a.lastElementChild.onclick=()=>this.mark('end');
   }
   get open() { return !this.card.hidden; }
   // The introduction varies in height with language, nickname and system font.
@@ -80,10 +128,19 @@ export class Guide {
     heading.translate=!welcome;
     heading.textContent=welcome?window.qpetI18n.format(welcome,this.meeting.name):this.steps[this.index][0];
   }
-  start(config,meeting) {
+  start(config,meeting,resume=false) {
+    if(resume){
+      // Replay the help cards, but only prompt for unfinished activities.
+      this.learned.add('begin');this.learned.delete('end');
+      window.qpet.learn?.('resume');
+    }
     const touch = config.capabilities.touch;
     const overlay = config.capabilities.overlay;
     this.meeting = meeting;
+    this.practice.hidden=true;
+    if(meeting&&!meeting.friend){
+      this.learned.add('begin');window.qpet.learn?.('begin');
+    }
     const play = ['先打个招呼', touch ? '轻点拍拍，滑动顺毛。双击试试说「贴贴」。'
         : '左键拍拍，右键顺毛。点气泡说「贴贴」。'];
     const care = ['和我一起玩', touch ? '长按我或下方头像，打开环形菜单。轻点选择道具。'
@@ -94,11 +151,7 @@ export class Guide {
       ['今天起，我们是一家人啦', '听到你叫我，我就会过来。现在让我挨着你坐一会儿吧。', firstWords[meeting.breed][1]]
     ] : meeting ? [
       [meeting.hello, firstWords[meeting.breed][0]],
-      ['靠近一点点',play[1],firstWords[meeting.breed][1]],
-      ...(touch?[[...care,'look']]:[]),
-      offer ? ['想带我去桌面吗？','开启悬浮小窗后，我可以陪你看别的应用。要先允许我显示在其他应用上层哦。','gaze','overlay'] :
-        touch ? ['看看我的状态','点我的头像看看心情，点旁边就能收起。','gaze'] : [...care,'gaze'],
-      ['想和我多聊聊吗？','可以在「心有灵犀」连接大模型。晚点再说也好，我会一直陪你。','slow_blink']
+      ...(offer?[['想带我去桌面吗？','开启悬浮小窗后，我可以陪你看别的应用。要先允许我显示在其他应用上层哦。','gaze','overlay']]:[])
     ] : [
       play, care,
       ['换个角度看', touch ? '在空白处单指拖动环视，双指轻点回正。'
@@ -117,13 +170,12 @@ export class Guide {
     this.index = index;
     const el = this.card;
     const [, line, action] = this.steps[index];
-    const connect = this.meeting && !this.meeting.friend && index === this.steps.length-1;
     this.offering=this.steps[index][3]==='overlay';
     const preview=el.querySelector('.float-sample');
     preview.hidden=!this.offering;
     if(this.offering)preview.querySelector('img').src='./portraits/'+this.meeting.breed+'.webp';
     const link=el.querySelector('[data-connect]');
-    link.hidden = !connect&&!this.offering;
+    link.hidden = !this.offering;
     link.textContent=this.offering?'开启小窗':'去设置';
     if(action)this.meeting?.play(action);
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -138,7 +190,7 @@ export class Guide {
       if (i === index) dot.classList.add('current');
       return dot;
     }));
-    el.querySelector('[data-next]').textContent = this.offering?'暂时不用':connect ? '以后再说' : index + 1 === this.steps.length ? '知道啦' : '下一步';
+    el.querySelector('[data-next]').textContent = this.offering?'暂时不用':index + 1 === this.steps.length ? '知道啦' : '下一步';
   }
   finish() {
     if (!this.open) return;
@@ -146,5 +198,6 @@ export class Guide {
     this.watch(false);
     this.meeting = null;
     this.done();
+    this.hint();
   }
 }

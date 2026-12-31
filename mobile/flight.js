@@ -1,3 +1,4 @@
+import {riverEdge} from './riverEdge.js';
 // The flight field uses the same metres, wall segments, room openings and
 // furniture transforms as paw navigation. No screen-space boundary checks.
 const H=globalThis.QPetHabitat;
@@ -73,8 +74,11 @@ export class Airspace {
   }
   hit(p,r=.112){
     const {x,y,z}=p;
-    if(!Number.isFinite(x+y+z)||Math.abs(x)>10.3-r||z< -9.55+r||z>26.69-r||y>12-r)return 'edge';
-    if(y<.023+r)return z>21.46&&z<25.795?'water':'floor';
+    if(!Number.isFinite(x+y+z)||Math.abs(x)>H.bounds.r+2-r||z< -9.55+r||z>26.69-r||y>12-r)return 'edge';
+    if(y<.023+r){
+      const [edge,far]=riverEdge(x);
+      return z>edge&&z<far?'water':'floor';
+    }
     if(z>=21.47-r&&z<=25.86+r&&Math.abs(x)<.69+r){
       const arch=.75*(1-Math.min(1,((z-23.665)/2.195)**2));
       if(y>=arch-.16-r&&y<=arch+r+.055+(Math.abs(x)>.565-r?.472:0))return 'bridge';

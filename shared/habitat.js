@@ -5,7 +5,7 @@
   else root.QPetHabitat=make(root.QPetCatalog,root.QPetHomeHabits,root.QPetTraces,root.QPetBlueprint);
 })(globalThis,function(breeds,habits,traces,blueprint){
 'use strict';
-const {deckOf,baseY,styleOf}=blueprint;
+const {deckOf,baseY,styleOf,outside,outsideXZ}=blueprint;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const step=v=>Math.round(v*20)/20;
 // Rotating a table with a flowerpot in 1° increments must not walk
@@ -13,27 +13,152 @@ const step=v=>Math.round(v*20)/20;
 const childPoint=v=>Math.round(v*1e7)/1e7;
 // Extensions are outside the old perimeter. Keep the original doors and
 // partitions in place so furniture and planted beds in 0.11 homes do not move.
-const bounds={l:-8.4,r:8.4,b:-7.6,f:21.6};
-const capacity=128,landmarks=[{type:'mill',x:-7.45,z:10.02,w:1.28,d:1.22}];
+// The house and the gate keep their original world coordinates. Extensions
+// are terraces, each with its own back edge. The same data masks the path
+// grid, placement and terrain. Add a terrace without renumbering any bed.
+const terraces=[
+  [-28.4,-16.4,-4.6],[-16.4,-8.4,-.4],[-8.4,8.4,-7.6],
+  [8.4,14.4,-4.2],[14.4,28.4,-2.4]
+];
+const bounds={l:terraces[0][0],r:terraces.at(-1)[1],b:-7.6,f:21.6};
+const upperEdges=[[bounds.l,blueprint.left],[blueprint.right,bounds.r]].map(([l,r])=>({
+  x:(l+r)/2,z:(blueprint.back+blueprint.front)/2,w:r-l,d:blueprint.front-blueprint.back
+}));
+const margins=terraces.filter(([, ,back])=>back>bounds.b).map(([l,r,back])=>({
+  x:(l+r)/2,z:(back+bounds.b)/2,w:r-l,d:back-bounds.b
+}));
+const outcrops=[[-24,1,4,4],[-19,16.3,2.2,2.3],[-10,6.1,2.1,2.1],[12.6,5,2,2],
+  [23.7,9.6,4.4,3.8],[11.6,17,3.5,2.7],[-4,18,1.7,1.6],[6.9,14.6,1.65,1.7]]
+  .map(([x,z,w,d])=>({x,z,w,d}));
+const capacity=128,landmarks=[{type:'mill',x:-7.45,z:10.02,w:1.28,d:1.22},...margins,...outcrops];
+const gardenPath=x=>9.2+2.25*Math.sin(.25*x)+.8*Math.sin(.58*x);
+// Ground height is separate from the storey and jump in a saved pose.
+// Both shelves return to the undisturbed original garden and river bank.
+function terrace(t){
+  return t<=0?0:t>=1?1:t*t*(3-2*t);
+}
+function relief(x,z){
+  if(x>19&&z<7.55)return .95*terrace((x-19)/4.9)*terrace((7.55-z)/4.66);
+  if(x< -18.09&&z>1.97&&z<19.32)
+    return .78*terrace((-x-18.09)/4.27)*terrace((z-1.97)/4.08)*terrace((19.32-z)/4.23);
+  return 0;
+}
+function slopeFree(x,z,w,d){
+  if(x-w*.5>=-18.09&&x+w*.5<=19)return true;
+  const y=relief(x,z);
+  for(const u of [x-w*.5,x,x+w*.5])for(const v of [z-d*.5,z,z+d*.5])
+    if(Math.abs(relief(u,v)-y)>.012)return false;
+  return true;
+}
 const rooms=[
   {id:'living',name:'暖炉客厅',x:0,z:-2,w:4.6,d:11.2,focus:[0,.4]},
   {id:'bedroom',name:'云朵卧室',x:-5.35,z:-4,w:6.1,d:7.2,focus:[-4.45,-2.9]},
   {id:'kitchen',name:'奶油厨房',x:5.35,z:-4,w:6.1,d:7.2,focus:[4.6,-3.2]},
   {id:'studio',name:'午后书房',x:5.35,z:1.6,w:6.1,d:4,focus:[3.55,1.6]},
   {id:'porch',name:'花草茶室',x:-5.35,z:1.6,w:6.1,d:4,focus:[-4.45,1.8]},
-  {id:'garden',name:'风铃花园',x:0,z:12.6,w:16.8,d:18,focus:[0,10.35]}
+  {id:'garden',name:'风铃花园',x:0,z:12.6,w:bounds.r-bounds.l,d:18,focus:[0,10.35]}
 ];
 function roomAt(x,z){
-  return rooms[z>=3.6?5:x< -2.3?(z<-.4?1:4):x>2.3?(z<-.4?2:3):0];
+  return rooms[z>=3.6||Math.abs(x)>8.4?5:x< -2.3?(z<-.4?1:4):x>2.3?(z<-.4?2:3):0];
 }
-// Never move the ten original beds. Four additional islands leave a wide
-// central footpath and a crossway between each pair, even for a large dog.
-const plots=Array.from({length:10},(_,i)=>({
-  x:i<8?3.42+(i%2)*1.43:7.13,
-  z:(i>=4&&i<8?8.97:5.89)+(i<8?Math.floor((i%4)/2):i%2)*1.08,w:1.27,d:.94
+// Keep every saved slot id (including mixed legacy plantings) independent
+// of its current position. Touch cells tile the whole bed, including paths.
+const plots=[],gardenBeds=[],cropRows=[];
+function gardenBed(group,x,z,cols,slots){
+  const dx=1.43,dz=1.08,rows=slots.length/cols,w=cols*dx,d=rows*dz;
+  const bed={group,slots,cols,rows,x:x+(cols-1)*dx/2,z:z+(rows-1)*dz/2,w,d,dx,dz};
+  gardenBeds.push(bed);
+  slots.forEach((slot,i)=>{
+    const row=Math.floor(i/cols);
+    // Leave one traversable furrow between each pair of planted ridges.
+    const offset=rows===1?0:row===1?-.17:row===2?.17:0;
+    plots[slot]={x:x+i%cols*dx,z:z+row*dz,w:dx,d:dz,offset};
+  });
+  if(rows===1)cropRows.push({x:bed.x,z,w:w-.14,d:d-.18});
+  else for(const side of [-1,1])cropRows.push({x:bed.x,z:bed.z+side*1.21,w:w-.14,d:1.46});
+}
+gardenBed('crop',3.42,5.89,3,[0,1,10,2,3,11,12,13,18,19,20,21]);
+gardenBed('flower',-16.77,11.54,3,[4,5,14,6,7,15,16,17,22,23,24,25]);
+gardenBed('fiber',17.42,11.77,2,[8,9]);
+// An absent field is the original layout (including old gardens). An empty
+// array is a deliberate lawn. Positions and plants share the same slot order.
+const fieldGroups=['crop','flower','fiber'],fieldLimit=144;
+const cellWidth=1.43,cellDepth=1.08;
+const cm=n=>Math.round(n*100);
+const fieldKey=(x,z)=>cm(x)+','+cm(z);
+const defaultField=plots.map(({x,z},slot)=>({
+  x:cm(x)/100,z:cm(z)/100,group:gardenBeds.find(b=>b.slots.includes(slot)).group
 }));
-for(const [x,z] of [[3.08,12.62],[-5.77,12.62],[4.23,16.39],[-4.16,16.39]]){
-  for(let i=0;i<4;i++)plots.push({x:x+i%2*1.43,z:z+Math.floor(i/2)*1.08,w:1.27,d:.94});
+const initialFields={plots,gardenBeds,cropRows,cells:defaultField};
+const fieldCache=new WeakMap();
+function fields(layout){
+  const cells=layout?.field;
+  if(!Array.isArray(cells))return initialFields;
+  if(fieldCache.has(cells))return fieldCache.get(cells);
+  const dx=cellWidth,dz=cellDepth,plots=[],gardenBeds=[],cropRows=[];
+  const index=new Map(cells.map(({x,z},i)=>[fieldKey(x,z),i]));
+  const visited=new Set();
+  for(const [first,c] of cells.entries()){
+    if(visited.has(first))continue;
+    const slots=[first],group=c.group;
+    const at=(x,z)=>{
+      const i=index.get(fieldKey(x,z));
+      return i!=null&&cells[i].group===group?i:-1;
+    };
+    visited.add(first);
+    let x0=c.x,x1=c.x,z0=c.z,z1=c.z;
+    for(let j=0;j<slots.length;j++){
+      const slot=slots[j],{x,z}=cells[slot];
+      x0=Math.min(x,x0);x1=Math.max(x,x1);z0=Math.min(z,z0);z1=Math.max(z,z1);
+      for(const i of [at(x-dx,z),at(x+dx,z),at(x,z-dz),at(x,z+dz)]){
+        if(i>=0&&!visited.has(i)){slots.push(i);visited.add(i);}
+      }
+    }
+    slots.sort((i,j)=>cells[i].z-cells[j].z||cells[i].x-cells[j].x);
+    const cols=Math.round((x1-x0)/dx)+1,rows=Math.round((z1-z0)/dz)+1;
+    const bed={x:(x0+x1)*.5,z:(z0+z1)*.5,w:cols*dx,d:rows*dz,cols,rows,dx,dz,group,slots};
+    const edges=[];
+    let run;
+    for(const i of slots){
+      const {x,z}=cells[i];
+      const offset=rows<4?0:Math.round((z-z0)/dz)%4===1?-.17:Math.round((z-z0)/dz)%4===2?.17:0;
+      const p=plots[i]={x,z,w:dx,d:dz,offset};
+      if(typeof relief==='function')p.y=relief(x,z);
+      if(run&&run.z===z&&Math.abs(run.x+run.w/2-x+dx/2+.07)<.001){
+        run.x+=dx*.5;run.w+=dx;
+      }else{
+        run={x,z,w:dx-.14,d:dz-.25};cropRows.push(run);
+      }
+      for(const [sx,sz] of [[-1,0],[1,0],[0,-1],[0,1]])if(at(x+sx*dx,z+sz*dz)<0)
+        edges.push({x:x-bed.x+sx*dx*.5,z:z-bed.z+sz*dz*.5,sx,sz,slot:i});
+    }
+    if(slots.length!==cols*rows)bed.edges=edges;
+    gardenBeds.push(bed);
+  }
+  const result={plots,gardenBeds,cropRows,cells};
+  fieldCache.set(cells,result);
+  return result;
+}
+function fieldReason(layout,c,other=[]){
+  if(!c||!Number.isFinite(c.x)||!Number.isFinite(c.z)||!fieldGroups.includes(c.group))return 'invalid';
+  const p={x:cm(c.x)/100,z:cm(c.z)/100,w:cellWidth,d:cellDepth};
+  if(!within(p))return 'boundary';
+  if(Math.abs(p.x)<8.6+p.w/2&&p.z<4.4+p.d/2)return 'house';
+  if(landmarks.some(b=>crosses(p,b,.09)))return 'obstacle';
+  if(stones.some(s=>Math.abs(s.x-p.x)<p.w/2+.53&&Math.abs(s.z-p.z)<p.d/2+.36))return 'route';
+  if(typeof slopeFree==='function'&&!slopeFree(p.x,p.z,p.w,p.d))return 'slope';
+  if(layout?.items?.some(f=>!deckOf(f)&&!f.on&&crosses(box(f),p,.01)))return 'occupied';
+  if(other.some(q=>Math.abs(q.x-p.x)<p.w-.001&&Math.abs(q.z-p.z)<p.d-.001))return 'overlap';
+  return '';
+}
+function cleanField(cells,layout){
+  if(!Array.isArray(cells)||cells.length>fieldLimit)return;
+  const result=[];
+  for(const c of cells){
+    if(fieldReason(layout,c,result))return;
+    result.push({x:cm(c.x)/100,z:cm(c.z)/100,group:c.group});
+  }
+  return result;
 }
 // The footprint used for each stone also controls contact sounds.
 const stones=Array.from({length:32},(_,i)=>{
@@ -263,7 +388,8 @@ function crosses(a,b,pad=.005){
     overlapsAxis(a,b,pad)&&overlapsAxis(b,a,pad);
 }
 function within(a){
-  return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03;
+  return a.x-a.w/2>=bounds.l+.03&&a.x+a.w/2<=bounds.r-.03&&a.z-a.d/2>=bounds.b+.03&&a.z+a.d/2<=bounds.f-.03&&
+    !margins.some(m=>crosses(m,a));
 }
 const hanging=f=>f.type==='clock'||f.type==='print'||f.type==='shelf'||f.type==='tv';
 const small=f=>['blossom','flowerpot','teapot','pressedFrame','vase','starVase','pumpkinLamp'].includes(f.type);
@@ -313,7 +439,7 @@ function wallSpots(f,room,layout){
     for(let i=1;i<count;i++){
       const along=wall.along?'x':'z',t=i/count-.5;
       const p=mount({...f,[along]:wall[along]+(wall.along?wall.w:wall.d)*t},wall,side);
-      if(p&&roomAt(p.x,p.z)===room)options.push(p);
+      if(p&&(!room||roomAt(p.x,p.z)===room))options.push(p);
     }
   }
   return options.sort((a,b)=>gap(a,f)-gap(b,f));
@@ -358,9 +484,11 @@ function reason(layout,item,ignore=item.id){
   const b=box(item),flat=catalog[item.type].category===5;
   if(!within(b))return 'boundary';
   const deck=deckOf(item),level=geometry(layout,deck);
-  if(deck&&(!layout.plan?.stairs||b.z+b.d/2>3.56||level.holes.some(r=>crosses(r,b))))return 'floor';
+  if(deck&&(b.x-b.w/2<blueprint.left+.03||b.x+b.w/2>blueprint.right-.03||!layout.plan?.stairs||
+    b.z+b.d/2>blueprint.front-.04||level.holes.some(r=>crosses(r,b))))return 'floor';
   if(level.stairs&&crosses(level.stairs,b))return 'stair';
-  if(item.type==='birdBowl'&&b.z-b.d*.5<3.74)return 'outside';
+  if(item.type==='birdBowl'&&Math.abs(b.x)-b.w*.5<8.4&&b.z-b.d*.5<3.74)return 'outside';
+  if(!deck&&!item.on&&!slopeFree(b.x,b.z,b.w,b.d))return 'slope';
   if(item.on){
     const parent=layout.items.find(o=>o.id===item.on);
     if(!small(item)||!onTopOf(item,parent)||item.y!==catalog[parent.type].h)return 'support';
@@ -368,7 +496,7 @@ function reason(layout,item,ignore=item.id){
     const p=wallSpot(item,layout);
     if(!p||gap(item,p)>.001||item.q!==p.q||item.y!==p.y)return 'mount';
   }else if(item.y&&!sillPlant(item))return 'support';
-  if(!deck&&(plots.some(p=>crosses(p,b))||landmarks.some(p=>crosses(p,b))))return 'garden';
+  if(!deck&&(fields(layout).plots.some(p=>crosses(p,b))||landmarks.some(p=>crosses(p,b))))return 'garden';
   if(level.walls.some(w=>crosses(w,b)))return 'wall';
   if(!flat&&level.doors.some(d=>crosses(d.outer===false?
     {...d,w:d.along?Math.min(d.w,1.16):d.w,d:d.along?d.d:Math.min(d.d,1.16)}:d,b,-.02)))return 'door';
@@ -460,6 +588,8 @@ function clean(data,kind='cat'){
   // A 0.13 or earlier layout has no flag. Never cover an existing home
   // with the first-run chooser, including when its owner emptied every room.
   if(data.moveIn===true)layout.moveIn=true;
+  const field=cleanField(data.field,layout);
+  if(field)layout.field=field;
   const plan=blueprint.clean(data.plan);
   // A damaged plan can strand upstairs pieces. Keep their ids in storage
   // and let the owner choose a new shell. Older single-floor saves are valid.
@@ -470,7 +600,7 @@ function clean(data,kind='cat'){
   const sketch=blueprint.clean(data.sketch);
   if(sketch)layout.sketch=sketch;
   const placed=data.items.slice(0,capacity),saved=Array.isArray(data.stored)?data.stored.slice(0,capacity):[];
-  const ids=new Set();
+  const ids=new Set(),displaced=new Map();
   // A table may come later than its flowerpot in a player's item list.
   const unpack=(f,stored)=>{
     if(!f||!number(f.id,1e7)||!Object.hasOwn(catalog,f.type)||typeof f.type!=='string'||
@@ -489,16 +619,41 @@ function clean(data,kind='cat'){
       }
       if(hanging(next)&&next.type!=='shelf')next.y=next.type==='clock'?1.45:1.33;
       if(!next.on&&planter(next)&&f.y===1.092)next.y=f.y;
-      if(!valid(layout,next))return;
+      const blocked=reason(layout,next);
+      // Consolidated beds can cover a former lawn. Store those pieces and
+      // their tabletop objects together instead of silently losing either.
+      if(!next.deck&&(blocked==='slope'||blocked==='garden'&&[...fields(layout).plots,...outcrops].some(b=>crosses(b,box(next)))))displaced.set(next.id,next);
+      if(blocked)return;
       layout.items.push(next);
     }
     ids.add(f.id);
   };
   for(const f of placed)if(!f?.on)unpack(f,false);
   for(const f of placed)if(f?.on)unpack(f,false);
+  for(const f of saved)unpack(f,true);
+  for(const f of displaced.values()){
+    if(ids.has(f.id))continue;
+    const children=placed.filter(o=>o?.on===f.id);
+    if(layout.stored.length+1+children.length<=capacity){
+      unpack(f,true);
+      for(const child of children)unpack(child,true);
+      continue;
+    }
+    // A full old storeroom is legal. Look on the new terraces first,
+    // shifting the entire table setting by exactly the same amount.
+    const side=f.x<0?-1:1;
+    search:for(const sign of [side,-side])for(let x=10.5;x<=bounds.r-1;x+=.75){
+      for(let z=4.75;z<=bounds.f-1;z+=.75){
+        const target={...f,x:sign*x,z};
+        if(!valid(layout,target))continue;
+        unpack(target,false);
+        for(const o of children)unpack({...o,x:o.x+target.x-f.x,z:o.z+target.z-f.z},false);
+        break search;
+      }
+    }
+  }
   const index=new Map(placed.map((f,i)=>[f?.id,i]));
   layout.items.sort((a,b)=>index.get(a.id)-index.get(b.id));
-  for(const f of saved)unpack(f,true);
   if(recover)for(const f of placed)if(layout.stored.length<capacity)unpack(f,true);
   for(const f of layout.stored)if(f.on&&!layout.stored.some(o=>o.id===f.on&&supports(o)))delete f.on;
   layout.nextId=nextId(layout);
@@ -535,6 +690,10 @@ function gap(p,r){return Math.hypot(p.x-r.x,p.z-r.z);}
 function looseToy(f){return catalog[f.type]?.use==='ball'||f.type==='fetchBall'||f.type==='fetchBird'||f.type==='fetchDisc';}
 function solid(f){return !f.y&&!looseToy(f)&&catalog[f.type].use!=='soft';}
 const cell=.2,W=Math.round((bounds.r-bounds.l)/cell)+1,H=Math.round((bounds.f-bounds.b)/cell)+1;
+// Flood fills are synchronous. Only their parent maps escape; reuse the
+// queue across pets and precompute neighbours rather than allocating an
+// array at every cell (the wider terraces now contain over 40,000 cells).
+const queue=new Int32Array(W*H),neighbours=[1,W,-1,-W,W+1,W-1,-W+1,-W-1];
 const world=i=>({x:i%W*cell+bounds.l,z:Math.floor(i/W)*cell+bounds.b});
 const cellAt=p=>clamp(Math.round((p.x-bounds.l)/cell),0,W-1)+W*clamp(Math.round((p.z-bounds.b)/cell),0,H-1);
 
@@ -545,7 +704,7 @@ class Clearance {
     this.radius=radius;
     this.deck=deck;
     const level=geometry(layout,deck);
-    this.solids=[...level.walls,...(deck?level.holes:[...plots,...landmarks]),...objects.map(box)];
+    this.solids=[...level.walls,...(deck?[...level.holes,...upperEdges]:[...fields(layout).cropRows,...landmarks]),...objects.map(box)];
     if(level.stairs&&!deck)this.solids.push(level.stairs);
   }
   free({x,z}){
@@ -614,9 +773,23 @@ class Lane extends Clearance {
   nearest(p,mask=this.cells){
     const start=cellAt(p);
     if(mask[start])return start;
+    // Most taps are just inside a chair or ridge. A point within 8 cells
+    // cannot be beaten by anything outside the 17x17 local square.
     let best=-1,dist=Infinity;
-    for(let i=0;i<mask.length;i++)if(mask[i]){
-      const d=gap(p,world(i));if(d<dist){best=i;dist=d;}
+    const x=start%W,z=Math.floor(start/W);
+    for(const n of [8,Math.max(W,H)]){
+      const left=Math.max(0,x-n),right=Math.min(W-1,x+n),end=Math.min(H-1,z+n);
+      for(let j=Math.max(0,z-n);j<=end;j++){
+        const dz=bounds.b+j*cell-p.z;
+        if(dz*dz>dist)continue;
+        for(let i=left;i<=right;i++){
+          const index=j*W+i;
+          if(!mask[index])continue;
+          const dx=bounds.l+i*cell-p.x,d=dx*dx+dz*dz;
+          if(d<dist){best=index;dist=d;}
+        }
+      }
+      if(dist<(n*cell)**2)break;
     }
     return best;
   }
@@ -627,16 +800,19 @@ class Lane extends Clearance {
   }
   fill(start){
     if(this.lastFill?.start===start)return this.lastFill.parent;
-    const q=new Int32Array(W*H),parent=new Int32Array(W*H);
+    const q=queue,parent=new Int32Array(W*H);
     let n=1;
     q[0]=start;parent[start]=-1;
     for(let head=0;head<n;head++){
       const v=q[head];
-      for(const d of [1,W,-1,-W,W+1,W-1,-W+1,-W-1]){
+      for(let i=0;i<8;i++){
+        const d=neighbours[i];
         const next=v+d;
         if(!this.cells[next]||parent[next])continue;
-        if(Math.abs(d)!==1&&Math.abs(d)!==W&&
-            (!this.cells[v+Math.sign(d)*W]||!this.cells[next-Math.sign(d)*W]))continue;
+        if(i>=4){
+          const row=i<6?W:-W;
+          if(!this.cells[v+row]||!this.cells[next-row])continue;
+        }
         parent[next]=v;
         q[n++]=next;
       }
@@ -837,8 +1013,14 @@ function affordance(item,pet,layout,now){
 // Weather is sampled at the place, not just at the centre of the house.
 // Labels are fixed vocabulary for the model. No user-entered names escape.
 function comfort(layout,f,pet,weather={}){
-  const deck=deckOf(f),outside=!deck&&f.z>3.61;
-  const roof=outside&&(f.type==='tent'||Math.abs(f.x)<1.25&&f.z<4.38);
+  const deck=deckOf(f),outside=!deck&&blueprint.outside(f,3.61);
+  // A saved paw contact carries coordinates and support, never the type of
+  // the furniture. Require a real footprint below the body, including a
+  // kennel, rather than declaring every point near a canopy dry.
+  const hut=outside&&layout.items.some(i=>!deckOf(i)&&
+    (i.type==='tent'||i.type==='kennel')&&Math.abs(f.x-i.x)<.64&&Math.abs(f.z-i.z)<.64&&
+    gap(f,i)<.49&&(f.y||0)<.33);
+  const roof=outside&&(hut||Math.abs(f.x)<1.12&&f.z<4.29);
   const shelter=!outside||roof;
   const precipitation=(weather?.snowRate||0)>.02||(weather?.rainRate||0)>.03;
   const frost=!shelter&&((weather?.ground?.snow||0)>.085||(weather?.snowRate||0)>.13);
@@ -859,12 +1041,22 @@ function comfort(layout,f,pet,weather={}){
   const hardy=['husky','samoyed'].includes(pet.breed);
   const cold=feel<(hardy?7:17),hot=feel>(hardy?25:30);
   const air=frost?'snow':damp?'wet':fire?'fire':cold?'cold':hot?'hot':sunny?'sun':roof?'cover':outside?'open':'dry';
-  return {air,cold,hot,damp,frost,fire,shelter,hardy,sunny,feel};
+  return {air,cold,hot,damp,frost,fire,shelter,hardy,sunny,feel,outside,roof};
+}
+const restingUses=new Set(['rest','soft','warm','tent','perch','high','climb','hide']);
+function canRest(layout,point,pet,weather){
+  const c=comfort(layout,point,pet,weather);
+  // Being hardy affects how long it is pleasant to play in snow, not
+  // whether it is a sensible bed. Keep the dry room as the last resort.
+  return !c.damp&&!c.frost&&!(c.outside&&!c.roof&&(c.cold||c.hot));
+}
+function safeUse(layout,point,use,pet,weather){
+  return !restingUses.has(use)||canRest(layout,point,pet,weather);
 }
 function appeal(layout,f,pet,weather,use=catalog[f.type]?.use){
   if(!weather)return 1;
   const c=comfort(layout,f,pet,weather);
-  const settle=['rest','soft','warm','tent','perch','high'].includes(use);
+  const settle=restingUses.has(use);
   if(settle&&(c.frost||c.damp))return 0;
   if(use==='warm'&&weather.fireLit===false)return .06;
   if(c.fire&&weather.tempC<15&&!c.hardy)return use==='warm'?17.5:settle?4.4:1.3;
@@ -945,7 +1137,7 @@ function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,s
     const f=layout.items.find(i=>i.id===info.id);
     const c=comfort(layout,f,pet,weather);
     info.air=c.air;
-    if((c.frost||c.damp)&&['rest','soft','warm','perch','high'].includes(info.use))info.use='sniff';
+    if(!safeUse(layout,f,info.use,pet,weather))info.use='sniff';
   }
   const interest=habits.interest(layout,pet,now,weather);
   // Describe only things this animal could investigate from this layout.
@@ -968,6 +1160,7 @@ function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,s
 // Respond to the scent or sound left by an owner, without taking over
 // their task. Called at most once for each recent household activity.
 function investigate(layout,state,activity,at,random=Math.random){
+  const {plots}=fields(layout);
   const {pet,stats}=state;
   if(!activity||state.sleeping||state.sick||state.pendingOffer||state.doze||stats.energy<29||
     state.preferences?.quiet||!['plant','waterPlants','harvest','cook','craft','decorate'].includes(activity.kind))return null;
@@ -995,27 +1188,27 @@ function investigate(layout,state,activity,at,random=Math.random){
   if(!plot||gap(at,plot)>10.7)return null;
   return {plot,gesture:special&&!dog||activity.kind==='waterPlants'&&!dog?'look':'sniff'};
 }
-// The sleep clock still decides when a nap starts. This is only the
-// choice of a safe resting place in the few seconds after the first yawn.
-function bedtime(layout,state,walk,random=Math.random,weather){
+const bedTypes=new Set(['sofa','bed','nest','tent','kennel','cushion','hammock','strawNest']);
+// The care clock decides when to sleep. The same check runs during the
+// first yawn, after rain starts and when a sleeping contact is restored.
+function bedtime(layout,state,walk,random=Math.random,weather,blocked=[]){
   const {at,space,perch,ground}=walk;
   const seat=layout.items.find(f=>f.id===perch?.id);
-  const safe=['sofa','bed','nest','tent','cushion','hammock','strawNest'];
-  if(seat&&safe.includes(seat.type)||state.sick||state.sleeping)return null;
   const {stats,pet}=state,cat=breeds.byId[pet.breed]?.species==='cat';
+  const escape=!canRest(layout,at,pet,weather);
+  if(!escape&&(seat&&bedTypes.has(seat.type)||state.sick||state.sleeping))return null;
   const cozy=state.roomC<19;
   const choices=[];
   for(const f of layout.items){
-    if(!safe.includes(f.type)||!appeal(layout,f,pet,weather))continue;
+    if(!bedTypes.has(f.type)||f===seat||blocked.includes(f.id)||!canRest(layout,f,pet,weather))continue;
     const d=gap(ground||at,f);
-    if(!seat&&stats.energy<6&&d>3.3)continue;
-    if(f.z>3.6&&(cozy||stats.energy<14))continue;
-    let score={sofa:cat?2.9:1.95,bed:cat?3.7:2.6,nest:cat?3.5:4.6,strawNest:cat?3.4:4.2,tent:1.09,cushion:1.3,hammock:1.8}[f.type];
+    if(outside(f)&&(escape||cozy||stats.energy<14))continue;
+    let score={sofa:cat?2.9:1.95,bed:cat?3.7:2.6,nest:cat?3.5:4.6,strawNest:cat?3.4:4.2,tent:1.09,kennel:1.36,cushion:1.3,hammock:1.8}[f.type];
     score*=appeal(layout,f,pet,weather);
     if(cozy&&f.type==='nest')score*=1.9;
     if(pet.personality==='clingy'&&f.type==='sofa')score*=1.27;
     if(pet.personality==='lazy'&&f.type==='bed')score*=1.6;
-    const visits=layout.likes[pet.breed]?.[f.type]||0;
+    const visits=layout.likes?.[pet.breed]?.[f.type]||0;
     score*=Math.sqrt(habits.likes(pet.breed,f.type))*(1+Math.min(9,visits)*.14);
     const quiet=stats.energy<19?.12:.044;
     choices.push({f,weight:score/(1+quiet*d*d)});
@@ -1076,7 +1269,8 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now(),
   for(const [f,w] of pool)if(w>0&&(draw-=w)<0)return f;
   return null;
 }
-return {habits,noteVisit,sense,bounds,rooms,walls,doors,plots,roomAt,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,comfort,appeal,stones,pause,investigate,affordance,gap,
-  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,siteNames,sites,siteRoute,shoreOpen,
-  capacity,landmarks,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,sillPlant};
+return {habits,noteVisit,sense,bounds,terraces,outcrops,rooms,walls,doors,plots,gardenBeds,roomAt,outside,outsideXZ,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,comfort,appeal,stones,pause,investigate,affordance,gap,
+  fields,fieldGroups,cellWidth,cellDepth,fieldLimit,cleanField,fieldReason,relief,slopeFree,
+  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,siteNames,sites,siteRoute,shoreOpen,canRest,safeUse,
+  capacity,landmarks,gardenPath,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,sillPlant};
 });

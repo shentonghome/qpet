@@ -233,6 +233,12 @@ export class WeatherRoom {
     this.pinned='';
   }
   configure(config) {
+    // The same WebView can move straight to the tiny overlay without
+    // pausing. Dispose the old host's window before its first frame.
+    if(!!config?.floating!==!!this.config?.floating){
+      this.clear();
+      this.checked=0;
+    }
     this.config=config;
   }
   cancel() {
@@ -263,7 +269,9 @@ export class WeatherRoom {
       this.checked=now+1.5;
     }
     const eligible=actor && quiet.has(actor.action)&&!actor.layer&&!actor.mods?.sleeping&&!actor.drag?.active&&!actor.flight;
-    if(this.pending&&!blocked&&eligible&&!muted&&!this.pinned){
+    // Keep the forecast for lighting and behaviour, but save automatic
+    // rain/snow scenes for the next time the full window is visible.
+    if(this.pending&&!this.config?.floating&&!blocked&&eligible&&!muted&&!this.pinned){
       this.pending=null;
       this.briefUntil=now+7.36;
       this.toneUntil=now+22;

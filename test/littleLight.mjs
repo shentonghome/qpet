@@ -18,6 +18,10 @@ const buddy={left:686,right:730,top:186,bottom:230};
 assert.equal(markerY(694,100,[topBar,buddy],100,351),118);
 assert.equal(markerY(694,150,[topBar,buddy],100,351),150);
 assert.equal(markerY(694,210,[topBar,buddy],100,351),null);
+const centreTap={left:346,right:366,top:160,bottom:180};
+assert.equal(markerY(356,132,[centreTap],100,301),132);
+assert.equal(markerY(356,158,[centreTap],100,189),132);
+assert.equal(markerY(356,169,[centreTap,{left:310,right:395,top:94,bottom:112}],100,189),null);
 const P=(x,y,z)=>new T.Vector3(x,y,z);
 const near=(a,b,error=1e-5)=>assert(Math.abs(a-b)<error,a+' != '+b);
 const scene=new T.Scene(),view={zoom:1},camera=new T.PerspectiveCamera(26,1.55,.1,300);
@@ -67,6 +71,14 @@ assert(sun.camera.layers.isEnabled(29)&&echo.camera.layers.isEnabled(29)&&home.s
 assert.equal(draws.filter(q=>q.cam===sun.camera).length,1);
 const lamps=draws.filter(q=>q.cam===sun.lamp).length;
 assert(lamps===u.emitters.value.filter(e=>e.y>0).length&&lamps>0&&u.lampDepth.value);
+assert.equal(u.lampCount.value,lamps);
+assert.equal(u.houseShell.value,0);
+for(const part of home.room.shell.group.children){
+  if(part===home.room.shell.smoke)continue;
+  assert.equal(part.material.uniforms.houseShell.value,1);
+  assert.equal(part.material.uniforms.lampCount,u.lampCount);
+  assert.equal(part.material.fragmentShader,home.mats.china.fragmentShader);
+}
 assert.equal(draws.filter(q=>q.scene===veil.scene).length,1);
 assert.equal(draws.filter(q=>q.scene===echo.scene).length,1);
 assert(veil.rows.size&&veil.screen.visible);

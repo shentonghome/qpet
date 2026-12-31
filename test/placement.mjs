@@ -6,6 +6,8 @@ globalThis.window={QPetHabitat:H,QPetLocale:locale,qpetI18n:{t:x=>x}};
 globalThis.QPetHabitat=H;globalThis.QPetLocale=locale;
 const {Decorate}=await import('../mobile/decorate.js');
 const {edgeSpeed}=await import('../mobile/blueprintInput.js');
+const {changeWall,slideOnWall,wallFrame}=await import('../mobile/wallMount.js');
+const {sheets,tile}=await import('../mobile/furnitureTiles.js');
 const {selectHouse}=await import('../mobile/blueprintDraft.js');
 const B=H.blueprint;
 const area={left:17,right:341,top:68,bottom:517};
@@ -59,7 +61,64 @@ edit.add('cushion');assert.deepEqual(edit.draft,baseline);
 assert.equal(edit.pending.source,'new');const id=edit.selection.id;
 edit.placeAt(2,0);assert.ok(edit.confirmPlace());assert.equal(edit.draft.items.at(-1).id,id);
 edit.undo();assert.deepEqual(edit.draft,baseline);
+// The editor can pan between areas without changing its title. The first
+// preview must use the area in view, not the room selected on entry.
+for(const x of [-15,18]){
+  world.editShift={x:x-edit.zone.x,z:1.5-edit.zone.z};
+  edit.add('birdBowl');
+  assert.equal(edit.selection.x,x);
+  assert.equal(edit.selection.z,1.5);
+  assert.ok(edit.confirmPlace());
+  assert.equal(H.clean(edit.draft).items.at(-1).x,x);
+  edit.undo();assert.deepEqual(edit.draft,baseline);
+}
 
+const labels=sheets.flatMap(([,cols,rows,ids])=>{
+  assert.ok(ids.length<=cols*rows);return ids.filter(Boolean);
+});
+assert.deepEqual(labels.sort(),Object.keys(H.catalog).sort());
+assert.equal(tile('no-such-thing'),'');
+for(const type of labels)assert.match(tile(type),/background-position/);
+const terrace={...baseline,items:[...baseline.items,{id:999,type:'bench',x:16,z:1.4,q:1,color:3}]};
+assert.deepEqual(selectHouse(terrace,'dog',true).items.find(f=>f.id===999),terrace.items.at(-1));
+for(const kind of ['cat','dog'])for(const deck of [0,1])for(const type of ['tv','shelf','clock','print']){
+  const dwelling=selectHouse(H.fresh(kind),kind,false,true);
+  edit.draft=dwelling;edit.history=[];edit.redo=[];world.deck=deck;world.floorChoice=deck;
+  world.editShift={x:0,z:0,zoom:1.14};
+  const before=structuredClone(edit.draft);
+  edit.add(type);
+  const start=edit.selection;
+  assert.ok(H.valid(edit.draft,start));assert.equal(H.deckOf(start),deck);
+  assert.equal(world.wallView.item,start);
+  const fixedAxis=start.q%2?'x':'z';
+  assert.equal(slideOnWall(start,20,20)[fixedAxis],start[fixedAxis]);
+  edit.placeAt(20,20);
+  assert.ok(edit.pending.issue);assert.ok(!edit.confirmPlace());assert.deepEqual(edit.draft,before);
+  edit.select(null);assert.equal(world.wallView,null);
+  edit.add(type);
+  const qty=world.wallView.options.length;
+  assert.ok(qty>1);
+  changeWall(edit,1);
+  const to=edit.selection;
+  const frame=wallFrame(world.wallView,{aspect:390/844,fov:24},{set(){}});
+  assert.equal(frame.azimuth,to.q*Math.PI/2);
+  assert(frame.elevation>0&&frame.elevation<.5);
+  if(world.wallView.oppositeFace){
+    changeWall(edit,0);
+    assert.equal(edit.selection.q,(to.q+2)%4);
+  }
+  assert(H.valid(edit.draft,edit.selection));
+  assert.ok(edit.confirmPlace(),kind+' '+deck+' '+type);
+  assert.equal(world.wallView,null);assert.equal(world.editShift.zoom,1.14);
+  const hung=edit.draft.items.at(-1);
+  assert.equal(H.deckOf(hung),deck);
+  assert.deepEqual(H.clean(edit.draft),edit.draft);
+  assert.equal(H.reason(edit.draft,{...hung,id:1111}),'occupied');
+  edit.select(hung);edit.store();assert.equal(edit.draft.stored.at(-1).id,hung.id);
+  edit.add('',hung.id);assert.ok(edit.confirmPlace());assert.equal(edit.draft.stored.length,0);
+  edit.undo();edit.undo();edit.undo();
+  assert.deepEqual(edit.draft,before);
+}
 const plan=B.preset('cat',true);
 B.draw(plan,0,[{x:-4,z:-2},{x:4,z:-2}]);
 B.draw(plan,0,[{x:0,z:-6},{x:0,z:2}]);

@@ -131,7 +131,7 @@ function fixture(breed='siamese'){
 {
   const f=fixture(),{s,ok,no,advance,info}=f;
   const layout=copy(s.config.habitat),id=H.nextId(layout);
-  const pot={id,type:'flowerpot',q:0,color:0,x:4.13,z:7.94};
+  const pot={id,type:'flowerpot',q:0,color:0,x:4.13,z:10.44};
   layout.items.push(pot);assert(s.furnish(layout));
   const previous=info().plots[4];
   ok({op:'lift',id:'daisy',slot:4,start:previous.start});

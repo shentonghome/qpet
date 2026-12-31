@@ -27,10 +27,10 @@ public final class MainActivity extends Activity {
     // Physical pixels, in CSS shorthand order. A moving WebView uses these
     // only while hosted in the activity, never in its tiny overlay window.
     String controlsInsets = "[0,0,0,0]";
+    String controlsRow = "null";
     private PetSession session;
     RoomDisplay display;
     private WeatherLocation weather;
-    private final Dictation dictation=new Dictation(this);
     private boolean resumed;
     private boolean awaitingPermission;
     private int fileRequest, careRequest, pendingPermission;
@@ -98,13 +98,39 @@ public final class MainActivity extends Activity {
         view.setPadding(0,0,0,keyboard);
         String next = "[" + safe.top + "," + safe.right + "," +
                 Math.max(0,safe.bottom-keyboard) + "," + safe.left + "]";
-        if (!next.equals(controlsInsets)) {
+        String row = Build.VERSION.SDK_INT >= 30 ?
+                topButtonGuards(window, safe, getResources().getDisplayMetrics().density) : "null";
+        if (!next.equals(controlsInsets) || !row.equals(controlsRow)) {
             controlsInsets = next;
+            controlsRow = row;
             if (session!=null) session.refresh();
         }
         if (Build.VERSION.SDK_INT >= 30) return WindowInsets.CONSUMED;
         if (Build.VERSION.SDK_INT >= 28) window = window.consumeDisplayCutout();
         return window.consumeSystemWindowInsets();
+    }
+
+    // The corner buttons handle taps, never a swipe starting at the screen
+    // edge. A hidden status bar's pull-down zone or a centre camera need not
+    // push the whole row down. Drawers and continuous drags keep the full
+    // mandatory gesture and cutout insets above.
+    @android.annotation.TargetApi(30)
+    static String topButtonGuards(WindowInsets window, Rect safe, float density) {
+        Insets bars = window.getInsets(WindowInsets.Type.systemBars());
+        int top = bars.top, left = safe.left, right = safe.right;
+        Rect hole = new Rect();
+        android.view.DisplayCutout camera = window.getDisplayCutout();
+        if (camera == null) top = Math.max(top, window.getInsets(WindowInsets.Type.displayCutout()).top);
+        if (camera != null) {
+            Insets curved = camera.getWaterfallInsets();
+            top = Math.max(top, curved.top);
+            hole = camera.getBoundingRectTop();
+            if (hole.isEmpty() && camera.getSafeInsetTop() > 0) top = safe.top;
+            int rowBottom = top + Math.round(72 * density);
+            if (camera.getBoundingRectLeft().top > rowBottom) left = Math.max(bars.left, curved.left);
+            if (camera.getBoundingRectRight().top > rowBottom) right = Math.max(bars.right, curved.right);
+        }
+        return "[" + top + "," + left + "," + right + "," + hole.left + "," + hole.right + "]";
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -148,7 +174,6 @@ public final class MainActivity extends Activity {
         room.setKeepScreenOn(false);
         display.stop();
         resumed = false;
-        dictation.cancel();
         weather.pause();
         session.pause(this);
         super.onPause();
@@ -157,7 +182,6 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
         if (resumed && focused) immersive();
-        if (!focused) dictation.cancel();
         if (session != null) session.roomFocusChanged(this);
     }
 
@@ -240,13 +264,6 @@ public final class MainActivity extends Activity {
         }else session.hostResult(id,session.care.configure(text));
     }
 
-    void dictate(int id,String op){
-        if("start".equals(op)||op!=null&&op.startsWith("start:"))
-            dictation.request(id,op.length()>6?op.substring(6):"");
-        else if("stop".equals(op))dictation.stop();
-        else dictation.cancel();
-    }
-
     void locateWeather(int id) { weather.request(id); }
 
     @Override public void onRequestPermissionsResult(int id, String[] permissions, int[] result) {
@@ -263,9 +280,6 @@ public final class MainActivity extends Activity {
 
     boolean isVisible() {
         return resumed && !isFinishing() && !isDestroyed();
-    }
-    boolean canDictate() {
-        return isVisible() && hasWindowFocus() && !PetSession.screenLocked(this);
     }
 
     static final int SAVE_PHOTO = 7502;
