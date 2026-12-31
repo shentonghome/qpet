@@ -5,3 +5,6 @@ check success
 windows success
 mac success
 linux success
+publish=cancelled
+see run=53026666354
+[{"conclusion":"success","failed":[],"name":"start"},{"conclusion":"success","failed":[],"name":"mac"},{"conclusion":"success","failed":[],"name":"linux"},{"conclusion":"success","failed":[],"name":"windows"},{"conclusion":"success","failed":[],"name":"check"},{"conclusion":null,"failed":[],"name":"publish"}]
