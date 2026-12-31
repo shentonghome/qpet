@@ -1,5 +1,6 @@
 import * as T from '../renderer/three.js';
 import {lookingGlass} from './lookingGlass.js';
+import {backCushion} from './seatPlaces.js';
 import {makeProp} from './props.js';
 import {keepsake} from './keepsakes.js';
 import {Craft,palette,book,daisy,pot,release} from './craft.js';
@@ -190,22 +191,25 @@ export function makeFurniture(mats,item){
         snow.computeVertexNormals();p.cast(snow,0,h+.003,0,1,1,1,'#f4fbff');snow.dispose();
         break;
       }
-      p.b(0,.65,-.34,w-.12,.815,.235,main,.11,-.1);
+      // Leave room for a full turn on landing without moving the front
+      // paws beyond the seat. The piping and tuft buttons follow the pad.
+      p.b(0,.65,-.389,w-.12,.815,.142,main,.068,-.042);
       p.surface='plush';
       p.b(0,.349,.059,1.81,.117,.762,light,.046);
+      const back=backCushion,button=back.z+back.depth*.5-.002;
       for(const x of sides){
         p.pillow(.439*x,.336,.046,.901,.158,.798,light,main,0,0,0,true);
-        p.pillow(.437*x,.723,-.235,.909,.246,.64,light,main,1.435,0,0,true);
+        p.pillow(.437*x,.723,back.z,.909,back.depth,back.height,light,main,Math.PI/2-back.tilt,0,0,true);
         p.b(.93*x,.44,.024,.19,.52,d+.04,main,.092);
         p.pillow(.933*x,.674,.02,.243,.177,d+.058,light,pale,0,0,0,true);
         // Flank the armrests so both cushions have a clear landing.
-        p.pillow(.863*x,.77,-.17,.298,.175,.349,x<0?cream:pale,main,1.39,-x*.24,x*.22);
+        p.pillow(.863*x,.77,-.236,.298,.175,.349,x<0?cream:pale,main,1.39,-x*.24,x*.22);
         p.surface='cloth';
-        daisy(p,.843*x,.775,-.063,.084,main,honey,true);
+        daisy(p,.843*x,.775,-.129,.084,main,honey,true);
         for(let j=-1;j<=1;j++){
           const px=.437*x+.193*j;
-          p.e(px,.733,-.114,.03,.031,.025,main);
-          p.e(px,.736,-.099,.008,.007,.004,pale);
+          p.e(px,.733,button,.03,.031,.025,main);
+          p.e(px,.736,button+.015,.008,.007,.004,pale);
         }
         p.surface='wood';
         p.b(.925*x,.236,.485,.148,.037,.015,deep,.007);

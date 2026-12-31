@@ -155,6 +155,10 @@ export class Journey {
     const onSeat=item&&this.perch?.id===item.id&&levels.length;
     if(this.perch&&!onSeat){
       const {back}=this.perch;
+      // Straighten on the cushion before turning or gathering for the
+      // jump. Otherwise the first route frame forces a full standing pose.
+      if(['sofa','bed','longtable'].includes(this.perch.type))
+        next.push({mode:'rise',time:approach.slow?.54:.42});
       back.forEach((p,i)=>leap(back[i-1]||this.at,p,
         i===back.length-1?null:{...this.perch,back:back.slice(i+1),level:back.length-2-i}));
     }
@@ -230,7 +234,11 @@ export class Journey {
     let turn=0,gait=0,aim=0,tempo=1.96;
     const nav={x:0,z:0,walk:0,run:0,yaw:this.heading,turn:0,look:0,gaze:0,cadence:0,watch:0,ready:1};
     if(step.toy)nav.carry=1;
-    if(step.mode==='pick'||step.mode==='drop'){
+    if(step.mode==='rise'){
+      nav.ready=ease(step.age/step.time);
+      nav.rising=1;
+      if(step.age>=step.time)done();
+    }else if(step.mode==='pick'||step.mode==='drop'){
       const pick=step.mode==='pick',u=clamp(step.age/step.time);
       nav.carry=pick?ease((u-.25)/.45):1-ease((u-.41)/.49);
       nav.watch=-.48*Math.sin(Math.PI*u);

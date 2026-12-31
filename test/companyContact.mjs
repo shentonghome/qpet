@@ -7,10 +7,11 @@ import core from '../shared/petCore.js';
 import H from '../shared/habitat.js';
 import locale from '../shared/locale.js';
 import {footContacts} from '../renderer/pawTiming.js';
+import {seatBack} from '../mobile/seatPlaces.js';
 
 const close=(a,b,why)=>assert.ok(Math.abs(a-b)<1e-6,why+' '+a+' vs '+b);
 const anchor=new Vector3();
-let checks=0;
+let checks=0,brushChecks=0;
 for(const {id} of core.BREEDS){
   const pet=buildPet(id,.012),rig=pet.rig;
   const actor=new PetAnimator(rig,pet,()=>2.42);
@@ -60,8 +61,45 @@ for(const {id} of core.BREEDS){
       checks++;
     }
   }
+  // Exercise the rendered curve, not just the seat reservation or the
+  // eight control points. An arched tail can vanish through the middle of
+  // the sofa even when the base and tip are both on the correct side.
+  let spline;
+  rig.kit.traverse(o=>{
+    if(o.material?.defines?.BRUSH_TAIL)spline=o.material.uniforms.frame.value;
+  });
+  assert.equal(spline.length,21);
+  const point=new Vector3();
+  for(const q of [0,1,2,3])for(const pad of [-.414,0,.414]){
+    const sofa={type:'sofa',x:-1.43,z:2.21,q};
+    const at=H.local(sofa,pad,pad===0?.11:.169),yaw=q*Math.PI/2;
+    const landing=seatBack({at,sequence:[{mode:'leap',to:at,support:sofa}]});
+    const rest=seatBack({at,perch:sofa,sequence:[]});
+    assert.deepEqual(landing,rest);
+    assert.equal(seatBack({at,perch:{...sofa,type:'bed'}}),null);
+    for(const size of [.91,1])for(const action of ['stand','sit','lie','sniff']){
+      actor.setModifiers(core.createState(id),{size},{awake:1});
+      actor.play(action,6000,'',{mode:'hold'});actor.blendFrom=null;
+      for(const turn of [Math.PI,Math.PI/2,.54,0,-.54]){
+        actor.seatBack=rest;
+        actor.homeYaw=yaw+turn;
+        actor.update(.016);framePose();
+        rig.kit.updateMatrix();rig.root.updateMatrix();
+        for(const joint of spline){
+          point.setFromMatrixPosition(joint).applyMatrix4(rig.kit.matrix).applyMatrix4(rig.root.matrix);
+          const depth=rest.gap+meter*(point.x*rest.s+point.z*rest.c);
+          assert.ok(depth>.018,[id,q,pad,size,action,turn,depth]);
+          brushChecks++;
+        }
+      }
+    }
+    actor.seatBack=null;
+    framePose();
+    assert.equal(rig.seatBack,null);
+  }
   disposePet(pet);
 }
+console.log('Sofa tail clearance: '+brushChecks+' spline samples across sizes and orientations.');
 console.log('Guest contact: '+checks+' furniture/pose pairs across all '+core.BREEDS.length+' breeds.');
 
 // Regression for different host and guest animation clocks. Sample the real

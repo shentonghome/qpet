@@ -2,7 +2,7 @@ import * as T from '../three.js';
 import { V, PI, TAU, sq, gauss, smooth, spow } from '../math.js';
 import { makeStudio, devonCurl } from './surface.js';
 import { makeFace } from './face.js';
-import { makeBack } from './back.js';
+import { makeBack, fitTailToSeat } from './back.js';
 import { catalog } from '../catalog.js';
 import { trimHair } from './trimmings.js';
 import { pearlNecklace } from './pearls.js';
@@ -274,6 +274,7 @@ export function createCompanion({geometry, ...S}) {
       C = V(),
       radii = path.map((_, i) => radius(i / 20));
     return function update(points, width = 1, depth = 1, haunch = 0) {
+      if(tail&&rig.seatBack)fitTailToSeat(rig,points);
       material.uniforms.haunch.value = haunch;
       spline.points = points;
       box.makeEmpty();

@@ -1,5 +1,29 @@
 import * as T from '../three.js';
 
+// Bring the backrest into the same frame as the tail spline. Do this
+// before the curve is sampled, including custom grooming and sleep poses.
+// The socket stays welded to the hips. The brush bends along the cushion
+// as it meets it, with a soft onset instead of snapping to a flat plane.
+export function fitTailToSeat(rig,points){
+  const {seatBack:b,root,kit,avatar,S}=rig;
+  const yaw=root.rotation.y-b.yaw,s=Math.sin(yaw),c=Math.cos(yaw);
+  const normal=new T.Vector3(-s,0,c),across=new T.Vector3(c,0,s);
+  const offset=(b.gap/avatar.meter+b.s*root.position.x+b.c*root.position.z)/root.scale.x+
+    kit.position.dot(normal);
+  const roll=kit.quaternion.clone().invert();
+  normal.applyQuaternion(roll);
+  across.applyQuaternion(roll);
+  const clearance=.265*S.build[4]+.042+.09*rig.brush.hackles.value.y;
+  const ease=.13;
+  for(let i=1;i<points.length;i++){
+    const p=points[i],d=clearance-offset-p.dot(normal);
+    if(d<=-ease)continue;
+    const push=d>=ease?d:(d+ease)**2/(4*ease);
+    p.addScaledVector(normal,push);
+    p.addScaledVector(across,b.side*push/(1+.29*push));
+  }
+}
+
 // y along the bind mesh runs from the pelvis (-1) towards the neck (+1).
 // In a quadruped stance positive z faces down. The advancing shoulder and
 // opposite hip roll around the rib cage; the soft waist flexes between them.

@@ -105,12 +105,29 @@ for(const type of ['sofa','bed','longtable']){
   by(()=>!w.moving&&!a.walk.moving&&!b.walk.moving);
   assert.equal(w.perch?.id,item.id);
   assert.equal(a.walk.perch?.id,item.id);
+  assert.equal(!!h.actor.seatBack,type==='sofa');
+  assert.equal(!!a.actor.seatBack,type==='sofa');
   assert.equal(b.walk.perch?.id,table?item.id:undefined);
   assert.ok(H.gap(w.at,a.at)>.79);
   if(table)assert.ok(H.gap(w.at,b.at)>.79&&H.gap(b.at,a.at)>.79);
   const place={...a.at};
   assert.ok(h.move(null,{x:0,z:13.45}));
+  const start={...w.at};
+  let readiness=0,riseFrames=0;
+  while(w.sequence[0]?.mode==='rise'){
+    frame();
+    const nav=h.actor.stroll;
+    assert.ok(nav.rising&&nav.ready>readiness&&nav.ready<=1);
+    assert.equal(nav.walk,0);
+    assert.deepEqual(w.at,start);
+    assert.equal(w.perch?.id,item.id);
+    readiness=nav.ready;riseFrames++;
+    assert.ok(riseFrames<30);
+  }
+  assert.ok(riseFrames>=4&&readiness===1);
   by(()=>!w.moving);
+  assert.ok(!h.actor.seatBack);
+  assert.equal(!!a.actor.seatBack,type==='sofa');
   if(!table){
     assert.ok(c.to(b,null,{item,use}));
     by(()=>!b.walk.moving);

@@ -6,7 +6,7 @@ export function floorLift(layout,at,support){
   // Perch heights in the route are never changed, including during a leap.
   if(support){
     if(Math.abs(at.y-H.baseY(support)-H.catalog[support.type].h)>.05)return base;
-    return base+(({sofa:-.008,tree:0,nest:.002,bed:-.004,box:0,tent:.024,cushion:.008})[support.type]||0);
+    return base+(({sofa:.002,tree:0,nest:.002,bed:-.004,box:0,tent:.024,cushion:.008})[support.type]||0);
   }
   const {x,z}=at,y=at.y-H.baseY(at);
   if(y>.032||at.stair)return base;

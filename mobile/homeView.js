@@ -29,9 +29,10 @@ const softSeats=new Set(['sofa','bed','cushion','nest','tree','rattan']);
 // and each occupant has an independent spring, including visiting pets.
 function cushion(mark,dt,actor,walk,seat){
   const at=walk?.at,step=walk?.sequence?.[0];
-  const grounded=seat&&softSeats.has(seat.type)&&!actor.carried&&
-    Math.abs(at.y-H.baseY(seat)-H.catalog[seat.type].h)<.048&&
-    (!walk.moving||step?.mode==='turn'||step?.mode==='arrive'||step?.landed);
+  const support=seat&&softSeats.has(seat.type)&&!actor.carried;
+  const lift=support?Math.abs(at.y-H.baseY(seat)-H.catalog[seat.type].h):Infinity;
+  const grounded=lift<.048&&(!walk.moving||step?.mode==='turn'||step?.mode==='rise'||
+    step?.mode==='arrive'||step?.landed||step?.mode==='leap'&&walk.perch?.id===seat.id);
   let pressure=0;
   if(grounded){
     pressure=Math.min(.047,(seat.type==='tree'?.014:.031)*actor.avatar.dimensions().radius/.262);
@@ -40,7 +41,7 @@ function cushion(mark,dt,actor,walk,seat){
   }
   mark.w=lerp(mark.w,pressure,1-Math.exp(-(grounded?9.4:2.23)*dt));
   if(mark.w<.00008)mark.w=0;
-  return grounded?mark.w*.83:0;
+  return grounded?mark.w*.83*(1-lift/.048):0;
 }
 
 function gardenArea(layout,index){

@@ -65,6 +65,7 @@ export class ProceduralBody {
   }
   apply(actor,pose,gait,post,dt){
     prepareRig(actor);
+    this.rig.seatBack=actor.seatBack;
     poseRig(this.rig,pose,actor.ambientTime,actor.phase,gait);
     finishDaily(actor,pose,post);
     settleStroke(actor,dt);

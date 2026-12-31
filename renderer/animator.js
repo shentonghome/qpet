@@ -681,11 +681,12 @@ export class PetAnimator {
     if(awake&&this.cursorVisit)visitPose(this.cursorVisit,p,this.rig.S.dog);
     if (this.stroll && awake) {
       const nav=this.stroll;
-      p.x=nav.x;
-      p.z=nav.z;
+      const rest=nav.rising?1-nav.ready:0;
+      p.x=rest?lerp(nav.x,p.x,rest):nav.x;
+      p.z=rest?lerp(nav.z,p.z,rest):nav.z;
       // Store poses in body space. Putting the route yaw in lastPose here
       // would apply it a second time when blending to a seated action.
-      p.yaw=0;
+      p.yaw=rest?shortArc(0,p.yaw)*rest:0;
       p.walk=nav.walk;
       p.run=nav.run||0;
       p.stand=lerp(p.stand,1,nav.ready);
@@ -919,7 +920,7 @@ export class PetAnimator {
       (Math.sin(this.ambientTime * amb.tailRate) + 0.26 * Math.sin(this.ambientTime * 2.76));
     this.happyTail.update(p,dt,this.rig.S.dog,this.mods.mood??70,
       this.mods.sleeping||this.mods.sick||p.brace>.08||['sulk','refuse','hiss','growl','sleep','paws_sleep','nod_off'].includes(this.action));
-    if(this.stroll&&awake)p.yaw=this.stroll.yaw;
+    if(this.stroll&&awake)p.yaw=this.stroll.yaw+(this.stroll.rising?p.yaw:0);
     else if(Number.isFinite(this.homeYaw))p.yaw+=this.homeYaw;
     this.petX = p.x;
     this.petYaw = p.yaw;

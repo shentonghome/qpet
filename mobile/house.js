@@ -17,7 +17,7 @@ import {HomeView} from './homeView.js';
 import {Decorate} from './decorate.js';
 import {YarnGame} from './yarn.js';
 import {Riverside} from './riverside.js';
-import {bookSeat} from './seatPlaces.js';
+import {bookSeat,seatBack} from './seatPlaces.js';
 import {accepts,gather,watch,watchRoute,shore} from './sharedOuting.js';
 import {GardenFinds} from './gardenFinds.js';
 import {FarmCompanion} from './farmCompanion.js';
@@ -223,6 +223,7 @@ export class House {
       if(this.actor){
         this.actor.stroll=this.actor.homeRoute=this.actor.habitatGesture=null;
         this.actor.homeYaw=0;
+        this.actor.seatBack=null;
       }
     }
     if(this.observing)this.observe(false);
@@ -811,6 +812,7 @@ export class House {
     this.ramble??=new Ramble(this);
     actor.treeScratch=false;
     actor.stroll=null;actor.homeRoute=null;actor.homeYaw=0;actor.habitatGesture=null;
+    actor.seatBack=null;
     this.dt=dt=clamp(dt,.001,.09);
     const {state:s,config:c}=this.ui.snapshot();
     if((this.walk.inTray||this.walk.enteringTray)&&
@@ -821,7 +823,7 @@ export class House {
     if(!this.inRoom||c.settingsOpen||document.hidden){
       this.lenses?.exit();
       if(this.enabled){this.contacts?.flush();suspendRoom(this);}
-      if(this.inRoom)actor.homeYaw=this.walk.heading;
+      if(this.inRoom){actor.homeYaw=this.walk.heading;actor.seatBack=seatBack(this.walk);}
       return;
     }
     this.age+=dt;
@@ -880,6 +882,7 @@ export class House {
     }
     this.company?.update(dt);
     actor.homeYaw=this.ui.stage(true)&&!actor.drag?.active?this.walk.heading:0;
+    actor.seatBack=seatBack(this.walk);
     if(this.world.homecoming?.heading!=null)actor.homeYaw=this.world.homecoming.heading;
   }
   // Compose the subject into the space left by the book. An off-axis

@@ -1,5 +1,5 @@
 import {CompanyWalk,bearing,turnTo} from './companyWalk.js';
-import {spare} from './seatPlaces.js';
+import {spare,seatBack} from './seatPlaces.js';
 import {guestView} from './sharedOuting.js';
 import {playStats} from './companyTag.js';
 import {CompanyMenu} from './companyMenu.js';
@@ -503,6 +503,7 @@ export class Company extends CompanyWalk{
     // Root motion, the gait phase and the skeleton must agree on every
     // displayed frame. WorldDetail budgets hair by projected size instead.
     contactFrame(m);
+    a.seatBack=seatBack(w);
     a.update(dt);
     m.sampleDue=true;
   }
