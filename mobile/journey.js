@@ -171,6 +171,7 @@ export class Journey {
           leap(previous,to,null,true);continue;
         }
         next.push({to,mode:'walk',swift:!!approach.swift&&!point.stair,speed:point.stair?speed*.84:speed,
+          leadPace:point.stair?1:approach.leadPace,
           stair:!!point.stair,stalk:!!approach.stalk&&!point.stair});
       }
     }
@@ -262,7 +263,10 @@ export class Journey {
         const run=step.swift&&runHz&&sprint?ease((this.speed-.44)/.46)*ease((dist-.22)/.67):0;
         tempo=(step.swift?2.38:1.96+.24*clamp((dist-2.3)*1.5))*step.speed;
         const foot=dims.step*range(stride,sprint||stride,run);
-        const hz=range(walkHz*tempo,(runHz||walkHz)*1.53,run);
+        // A skipped guide stop can hurry a clear run. The same clock
+        // drives travel, gait animation and foot contacts; turns and
+        // stairs keep their ordinary cadence.
+        const hz=range(walkHz*tempo,(runHz||walkHz)*1.53*(step.leadPace||1),run);
         const travel=Math.min(dist,dt*foot*hz*this.speed);
         if(dist>.00001){
           const k=dist-travel<.005?1:travel/dist;

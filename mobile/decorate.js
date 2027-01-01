@@ -330,6 +330,13 @@ export class Decorate{
     finally {this.saving=false;this.$('#studio').inert=false;}
     if(!this.open||saving!==this.draft)return;
     if(!ok)return this.ui.toast('没有保存成功，请再试一次');
+    if(this.history.length&&this.home.layout&&this.ui.guide){
+      const old=this.home.layout,changed=(a,b)=>JSON.stringify(a)!==JSON.stringify(b);
+      if(changed(old.items,saving.items)||changed(old.plan,saving.plan)||changed(old.theme,saving.theme))
+        this.ui.guide?.mark?.('arrange');
+      if(saving.items.some(f=>!old.items.some(p=>p.id===f.id&&p.type===f.type)))
+        this.ui.guide?.mark?.('place');
+    }
     if(this.history.length)this.ui.foley?.('finish');
     if(this.swept)this.world.traces?.trail.reset();
     this.home.owner={kind:'decorate',at:Date.now()};

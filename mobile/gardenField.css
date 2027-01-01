@@ -22,7 +22,7 @@
   box-shadow:none;overflow:hidden;animation:none;touch-action:none;outline:none;transform:none;
 }
 #room #gardenBook.gb-open-field::backdrop{background:none;backdrop-filter:none}
-#room #gardenBook.gb-open-field>:not(.gf,#worldTitlebar),#gardenBook:not(.gb-open-field) .gf,
+#room #gardenBook.gb-open-field>:not(.gf,#worldTitlebar,.lesson-layer),#gardenBook:not(.gb-open-field) .gf,
 #room #gardenBook .gf [hidden]{display:none!important}
 body.tending-field #room>:not(#gardenBook,#worldTitlebar),body.tending-field :is(#toast,#invitation,.poop-btn){visibility:hidden!important}
 #gardenBook .gf{

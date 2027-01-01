@@ -17,6 +17,8 @@ import { invitedVisitor } from './visitors.js';
 import { EdgeTab } from './edgeTab.js';
 import { Parcel } from './parcel.js';
 import { Guide } from './guide.js';
+import { lessonOpen } from './lesson.js';
+import { Adventure } from './adventure.js';
 import { Orbit } from './orbit.js';
 import {Shortcuts} from './shortcuts.js';
 import { Handoff, greetingKind } from './handoff.js';
@@ -145,12 +147,39 @@ const guide = new Guide(() => {
   config.hintGestureSeen = true;
   qpet.markHintSeen();
   refreshHover();
-}, () => qpet.openSettings('brain'));
+}, () => qpet.openSettings('brain'), {
+  arrival(kind){
+    if(arrival||parcel||!pet)return;
+    arrival=kind;
+    firstMeeting();
+  },
+  ready:()=>!!animator&&!dragState&&!rightPress&&!radialOpen&&!chatOpen&&!handoff&&!previewTimer&&
+    !config.paused&&!config.floating&&!config.docked&&!config.settingsOpen&&!document.hidden&&
+    !config.worldActive&&!yarn?.inRoom&&!shortcuts?.open&&!nook.opened&&!playdate&&!parcel&&!arrival&&
+    !$('#maker')?.getClientRects().length,
+  world:()=>config.capabilities.touch?$('#worldMode')?.click():qpet.world?.('open'),
+  refresh:refreshHover
+});
 let parcel=null, arrival=null;
+const unwrap=document.createElement('button');
+unwrap.id='openParcel';unwrap.type='button';unwrap.hidden=true;
+unwrap.innerHTML=`<svg aria-hidden="true" viewBox="0 0 86 94" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <circle cx="22" cy="19" r="13" stroke="#fff9dc" stroke-width="3"/>
+  <path d="M35 75C29 72 13 65 11 58C10 52 15 48 20 50L31 55L17 25C13 16 24 12 28 20L38 40C37 32 45 30 49 35C51 28 58 27 62 32C70 28 73 34 77 44C81 54 80 60 76 67L78 72L50 85C47 82 45 79 35 75Z" fill="#fffbee" stroke="#aa674c" stroke-width="3"/>
+  <path d="M47 83L77 69L81 77L51 91Z" fill="#ffb99a" stroke="#aa674c" stroke-width="3"/>
+</svg><span>点点盒子，和我见面吧</span>`;
+document.body.append(unwrap);
+function openParcel(){
+  if(!parcel?.unwrap())return;
+  unwrap.hidden=true;
+  if(!state.preferences?.quiet&&!platform.night(prefs))sound.effect({clip:'tuck',rate:1.24,level:.2},sound.motion);
+}
+unwrap.onclick=openParcel;
 function clearParcel(keepScene=false){
   if(parcel){
     parcel.dispose();parcel=null;animator.parcel=null;
     $('#skipParcel').hidden=true;
+    unwrap.hidden=true;
     delete document.body.dataset.parcel;
     camCur.ready=false;
   }
@@ -165,20 +194,22 @@ function meet(){
   const helloKey=pet.species==='dog'?'汪！我是{0}':'喵～我是{0}';
   const hello=window.qpetI18n.format(helloKey,name);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  guide.start(config,{hello,helloKey,name,breed:pet.breed,friend:kind==='friend',play(actionId){
+  guide.start(config,{hello,helloKey,name,breed:pet.breed,friend:kind==='friend',replay:kind==='replay',play(actionId){
     if(reduced||state.sleeping||!core.ACTIONS[actionId])return;
     animator.play(actionId,core.ACTIONS[actionId].dur,'');
   }});
   // Consume the per-pet invitation only when the player can actually see it.
   // A forced exit behind settings or during the lid animation can safely retry.
-  delete state.arrival;
-  void qpet.introduced?.(pet.breed);
+  if(kind==='first'||kind==='friend'){
+    delete state.arrival;
+    void qpet.introduced?.(pet.breed);
+  }
   if(!reduced&&!state.sleeping){
     const actionId=pet.species==='dog'?'welcome_wag':'wave';
     const dur=core.ACTIONS[actionId].dur;
     animator.play(actionId,dur,hello);
     respondWithSound({actionId,dur,source:'welcome',say:hello});
-  }
+  }else resumePet();
 }
 function firstMeeting(){
   if(!arrival||parcel||config.settingsOpen||config.floating||config.docked||config.paused||
@@ -186,13 +217,16 @@ function firstMeeting(){
   if(location.hash==='#hello')history.replaceState(null,'',location.pathname);
   document.body.dataset.arriving=arrival;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if(reduced)return meet();
+  const brief=arrival==='friend';
+  if((brief&&reduced)||arrival==='resume')return meet();
   animator.play('sit',4500,'',{mode:'hold'});
-  parcel=new Parcel(scene,pet,true);
+  parcel=new Parcel(scene,pet,true,{manual:!brief,brief,reduced});
   animator.parcel=parcel;
   $('#skipParcel').hidden=false;
   document.body.dataset.parcel='home';
+  unwrap.hidden=brief;
   $('#skipParcel').onclick=()=>meet();
+  refreshHover();
 }
 const frames=new SurfaceFrames(loop);
 let fastUntil=0;
@@ -289,7 +323,7 @@ const budget=new FrameBudget();
 let firstFrame = true;
 let screenShadow = null;
 let scene = null;
-let yarn = null,roomUi,desktopRoom,worldGeneration=0,shortcuts;
+let adventure,yarn = null,roomUi,desktopRoom,worldGeneration=0,shortcuts;
 let skySample;
 function worldSky(){
   const h=yarn||desktopRoom?.house;
@@ -806,6 +840,7 @@ function loop(timestamp = 0) {
   updateDebug(dt);
   if(slotNotice)revealSlot();
   if(souvenirNotice)revealSouvenir();
+  adventure?.tick(timestamp);
   weather?.draw(camera);
   const busyScene = !!(nook.opened || nook.friend || nook.purr || weather?.current?.brief || yarn?.active || chatOpen || radialOpen || orbit.active || dragState || handoff ||
     rightPress || previewTimer || config?.settingsOpen || state.sleeping || state.preferences?.quiet);
@@ -1112,8 +1147,7 @@ function revealSouvenir(){
       $('#hud:not(.hidden),#toast.show,#bubble.show,#slotUnlock:not([hidden]),dialog[open]'))return;
   const notice=giftNotice(n.item,n.season);
   if(notice){
-    showToast(notice.text,true,3600);
-    $('#toast').prepend(notice.icon);
+    adventure?.notify(notice.text,notice.icon);
   }
   souvenirNotice=null;
 }
@@ -1883,6 +1917,7 @@ async function sendChat() {
   input.placeholder = '它正在回应…';
   try {
     const result = await qpet.chat(text);
+    if(result&&!result.error)guide.mark('chat');
     if (result?.notice && result.reply) {
       if (result.action==='walk' || result.reply.length>20) showBubble(result.reply,0,result.source==='llm');
       else showToast(result.reply,result.source==='llm');
@@ -1919,6 +1954,7 @@ function overPetModel(x, y) {
 }
 
 function computeInteractive(target, x, y) {
+  if(parcel||guide.open||lessonOpen()||target?.closest?.('#letterAlert,#promiseMark,#adventureBook'))return true;
   if(shortcuts&&(shortcuts.open||!shortcuts.tray.hidden))return true;
   if (nook.opened || orbit.active || chatOpen || radialOpen || rightPress || dragState) return true;
   if (target?.closest?.('.hud,.chatbar,.radial-item,.poop-btn,#firstSteps,#firstCare,#skipParcel,#invitation,#bubble.heartbeat')) return true;
@@ -1960,7 +1996,7 @@ function bindUi() {
     // start a stroke or open the tool wheel over the new friend's greeting.
     e.preventDefault();
     e.stopImmediatePropagation();
-    meet();
+    if(e.button===0&&(e.target.closest?.('#openParcel')||parcel.hit(e.clientX,e.clientY,innerWidth,innerHeight)))openParcel();
   },true);
   document.addEventListener('keydown', () => sound.unlock(), true);
   document.addEventListener('visibilitychange', configureExperience);
@@ -2407,7 +2443,7 @@ function bindIpc() {
     clearGain();
     lastCare=careSample(state);
     if(p.keeper)keeper=p.keeper;
-    if(p.keeper&&p.reset)guide.restore(p.keeper,config);
+    if(p.keeper&&p.reset){guide.restore(p.keeper,config);adventure?.reset(p.keeper);}
     if(p.reset){slotNotice=null;$('#slotUnlock').hidden=true;}
     configureExperience();
     if (Array.isArray(p.tools)) tools = p.tools;
@@ -2461,6 +2497,11 @@ function bindIpc() {
     if(what?.type==='together')return playdate?.suggest(what.token,what.plan);
     if (what?.type === 'edge-ready') return document.body.classList.toggle('edge-ready',!!what.side);
     if (what?.type === 'notice') return showToast(what.text);
+    if(what?.type==='replay'){
+      dismissFromBlur();
+      void adventure?.replay(what.chapter);
+      return;
+    }
     if (what === 'guide') {
       dismissFromBlur();
       guide.start(config,null,true);
@@ -2516,6 +2557,8 @@ async function boot() {
   keeper=b.keeper;
   config = b.config;
   guide.restore(keeper,config);
+  adventure=new Adventure(qpet,guide,()=>({config,keeper,home:yarn,busy:!!(parcel||arrival||
+    handoff||chatOpen||radialOpen||dragState||previewTimer||nook.opened||shortcuts?.open||playdate)}));
   maker({config,state});
   if(config.capabilities.touch)await makerComposed();
   configureExperience();

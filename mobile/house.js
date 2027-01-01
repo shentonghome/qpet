@@ -127,6 +127,7 @@ export class House {
       }
       if(this.tools.open)this.tools.pause(c);
       if(c.settingsOpen||c.paused||c.floating||c.docked){
+        this.discovery.suspend();
         this.fixtures.hide();
         this.lenses?.exit();
         if(this.enabled){this.contacts?.flush();suspendRoom(this);}
@@ -152,7 +153,7 @@ export class House {
     });
     window.addEventListener('pagehide',()=>{this.contacts?.flush();if(this.inRoom)this.remember('pause',true);});
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden&&this.enabled){this.contacts?.flush();suspendRoom(this);}
+      if(document.hidden&&this.enabled){this.discovery.suspend();this.contacts?.flush();suspendRoom(this);}
     });
   }
   emit(kind,detail={}){
@@ -206,7 +207,7 @@ export class House {
     },delay);
   }
   setMode(on){
-    if(!on&&this.discovery?.goal)this.discovery.cancel();
+    if(!on)this.discovery?.cancel();
     this.riverside?.close();
     this.photo?.close();
     this.fixtures.hide();
@@ -228,7 +229,10 @@ export class House {
     }
     if(this.observing)this.observe(false);
     this.enabled=on;
-    if(on)this.ui.guide?.mark?.('estate');
+    if(on){
+      this.discovery?.enter();
+      this.ui.guide?.mark?.('estate');
+    }
     this.navigator?.mode(on);
     this.ui.home=on?this:null;
     this.root.classList.toggle('little-world',on);
@@ -301,6 +305,8 @@ export class House {
           const space=new H.Floor(layout,.36);
           if(!space.connected()||!space.approach(this.walk.ground||this.walk.at,f))continue;
           if(!await this.api.saveLayout(layout))return {ok:false,message:'没有保存成功，请再试一次'};
+          this.ui.guide?.mark?.('place');
+          this.ui.guide?.mark?.('arrange');
           this.owner={kind:'decorate',at:Date.now()};
           this.layout=this.api.homeLayout();
           this.world.setLayout(this.layout);
@@ -318,8 +324,16 @@ export class House {
     if(result.ok){
       if(request.op==='plant')this.ui.guide?.mark?.('seed');
       if(request.op==='harvest'||request.op==='prune')this.ui.guide?.mark?.('harvest');
-      if(request.op==='craft')this.ui.guide?.mark?.('craft');
-      if(result.letter)window.dispatchEvent(new Event('qpet-mail'));
+      if(['plant','harvest','prune'].includes(request.op)&&
+          globalThis.QPetGarden?.supplies.some(c=>c.group==='flower'&&c.id===(result.crop||request.id)))
+        this.ui.guide?.mark?.('flower');
+      if(request.op==='insertStem')this.ui.guide?.mark?.('vase');
+      if(request.op==='craft'&&globalThis.QPetGarden?.recipe(request.id)?.kind==='meal')this.ui.guide?.mark?.('craft');
+      if(request.op==='serve')this.ui.guide?.mark?.('meal');
+      if(result.letter){
+        window.dispatchEvent(new Event('qpet-mail'));
+        window.dispatchEvent(new Event('qpet-letter'));
+      }
       if(request.op==='editField'){
         this.layout=this.api.homeLayout();
         this.walk.setFloor(this.layout,this.walk.space.radius);
@@ -647,7 +661,7 @@ export class House {
     };
     const sill=plan?.sill;
     const yaw=sill?Math.atan2(sill.x-item.x,sill.z-item.z):watching?.yaw??options.yaw;
-    const ok=this.walk.follow(target,item,use,species,done,{yaw,swift:options.swift,slow:options.slow,
+    const ok=this.walk.follow(target,item,use,species,done,{yaw,swift:options.swift,slow:options.slow,leadPace:options.leadPace,
       stalk:options.stalk,skip:options.skip,route:place?.route||watching?.route||options.route,seat:place?.seat});
     if(ok){
       this.trip=trip;
@@ -846,7 +860,6 @@ export class House {
       if(!this.tools.open&&!takingShelter&&!this.welcome){
         this.calls.advance?.(this);
         this.farmFriend?.update();
-        this.discovery?.tick();
         this.routeCue(actor,s);
       }
       if(this.walk.moving){
@@ -959,6 +972,7 @@ export class House {
       if(this.tools.open)this.world.select(this.tools.selection);
     }
     this.tools.update(this.walk.at,llm);
+    this.discovery?.update();
     if(this.age>=this.nextPlants){
       this.nextPlants=this.age+2;
       const info=this.gardenInfo(),{plots}=info;
@@ -981,13 +995,14 @@ export class House {
         this.walk.sequence[0]?.support?.id,this.trip?.item,this.supper?.meal?.item?.id,
         ...(this.company?.supports||[])].filter(Boolean),
       together:this.company?.together,sharedTarget:this.effect?.outing?.item,fetch:this.retrieve?.shot,
-      welcome:this.welcome,
+      welcome:this.welcome,trail:this.discovery?.trail?.shot,
       perch:this.walk.sequence[0]?.landed?this.walk.sequence[0].support?.id:this.walk.perch?.id,
       calling:this.photo?.active?null:this.calls.voice,age:this.age,observing:this.observing,cinema:!!this.cinema,config:c,story:this.life.story||this.guests?.shot
     });
     if(this.book.field.active)this.book.field.frame(camera);
+    this.discovery?.trail?.frame(camera);
     this.finds?.frame(camera);
-    if(!this.lenses?.immersive&&!this.navigator?.lapsing)this.fixtures.frame(camera);
+    if(!this.lenses?.immersive&&!this.navigator?.lapsing&&!(this.discovery?.trail?.farewell>this.age))this.fixtures.frame(camera);
     else this.fixtures.hide();
     this.company?.sign?.frame(camera);
     this.riverside?.frame(camera);

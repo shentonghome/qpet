@@ -119,7 +119,9 @@ function info(garden,layout){
 function pool({bait,reach,across},sky,log={},variety){
   const first=!Object.keys(log).length;
   const {hour,season}=sky;
-  const night=hour>=19||hour<5.5,dawn=hour>=5&&hour<8||hour>=16.5&&hour<19.5;
+  const sunrise=sky.sunrise??5.5,sunset=sky.sunset??19;
+  const night=sky.isDay===false||(sky.isDay!==true&&(hour>=sunset||hour<sunrise));
+  const dawn=hour>=sunrise-.5&&hour<sunrise+2.5||hour>=sunset-2.5&&hour<sunset+.5;
   const site=water({across,reach}),reeds=site==='rushes',bridge=site==='bridge',deep=site==='pool';
   const near=reach<.44,far=reach>.68,wet=sky.rainRate>0||sky.snowRate>0;
   const weights={
@@ -131,6 +133,11 @@ function pool({bait,reach,across},sky,log={},variety){
     weights.bass=3+(deep?12:0)+(far?7:0)+(bait===1?6:0);
     const seasonal={spring:'cherry',summer:'lotus',autumn:'maple',winter:'frost'}[season];
     if(seasonal)weights[seasonal]=4+(dawn?5:0)+(bait===2?5:bait===3?11:0)+(reeds?4:0);
+    // Harvested rice gives a small chance to fill missing pages even for
+    // players using local seasons. First catches stay in the easy pool.
+    if(bait===3)for(const id of ['cherry','lotus','maple','frost']){
+      if(id!==seasonal&&!log[id])weights[id]=.72;
+    }
     if(wet)weights.raindrop=9+(bridge?6:0)+(sky.rainRate>4?4:0);
     if(night||dawn)weights.moon=1+(night?4:0)+(reeds&&near?5:0);
     if(night&&far)weights.star=1+(deep?3:0)+(bait===1?2:0);

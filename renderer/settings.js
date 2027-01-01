@@ -1,5 +1,6 @@
 import {connection,autoSave,fillResonance} from './connection.js';
 import {setupNotebook,showDaybook} from './notebook.js';
+import {openAdventureBook} from './adventure.js';
 import {albumPages,showAlbum,openMailbox} from './keepsakeAlbum.js';
 import '../mobile/gardenLabels.js';
 import {gardenTouchOn,setGardenTouch} from '../mobile/gardenTouch.js';
@@ -1040,13 +1041,16 @@ async function boot() {
       $('[data-tab=diary]').click();
       $('#memoryBook').open=true;
       $('main').scrollTop=0;
-    }else if(page==='inbox')openMailbox(qpet,companions,location.hash==='#inbox');
+    }else if(['inbox','newmail'].includes(page))openMailbox(qpet,companions,['#inbox','#newmail'].includes(location.hash),page==='newmail');
   };
   qpet.onOpenPage?.(openPage);
   openPage(location.hash.slice(1));
   $('#btnSaveSettings').onclick = () => save();
   $('#btnSaveSettings').disabled=false;
-  $('#showGuide').onclick = () => qpet.showGuide();
+  $('#showGuide').onclick = () => openAdventureBook(keeper,async chapter=>{
+    await window.flushPreferences();
+    await qpet.showGuide(chapter);
+  });
   const close=async()=>{await window.flushPreferences();qpet.closeSettings();};
   $('#btnClose').onclick=close;
   window.addEventListener('keydown', (e) => {

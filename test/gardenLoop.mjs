@@ -39,12 +39,13 @@ function fixture(breed='siamese'){
 
 // Compare the same scene at two rates. Only the light's phase is rescaled,
 // so the weather generator, season and crop timestamps remain independent.
-function weatherRun(minutes,seconds,hour=9,season=0){
-  const c=sky.checkpoint(null,base);
+function weatherRun(minutes,seconds){
+  const arrival=sky.changeTime({},null,base,'begin');
+  const c={...arrival,until:base+90000};
   let prev,days=0,weather=0;
   for(let i=0;i<=seconds;i++){
     const now=base+i*1000;
-    const worldClock={...c,at:now,phase:sky.fastDay*(hour/24+i/(minutes*60)),season:season*day*7+i*1000};
+    const worldClock={...c,at:now,phase:c.phase+sky.fastDay*i/(minutes*60),season:c.season+i*1000};
     const next=sky.scene({worldClock},null,null,now);
     if(prev){
       if(next.isDay!==prev.isDay)days++;
@@ -57,15 +58,16 @@ function weatherRun(minutes,seconds,hour=9,season=0){
 {
   const rates=[];
   for(const seconds of [89,374,914]){
-    for(const minutes of [25,40]){
+    for(const minutes of [25,35,40]){
       const result=weatherRun(minutes,seconds);
       if(seconds===89)assert.deepEqual(result,{days:0,weather:0});
       rates.push({minutes,seconds,...result});
     }
+    assert.equal(new Set(rates.filter(r=>r.seconds===seconds).map(r=>r.weather)).size,1);
   }
   console.log('Garden clock comparison',rates);
-  assert.equal(sky.fastDay,25*60000);
-  for(const [i,season] of ['spring','summer','autumn','winter','spring'].entries()){
+  assert.equal(sky.fastDay,35*60000);
+  for(const [i,season] of ['summer','autumn','winter','spring','summer'].entries()){
     const worldClock=sky.checkpoint(null,base);
     assert.equal(sky.calendar({worldClock},base+i*7*day).season,season);
   }
@@ -83,6 +85,22 @@ function weatherRun(minutes,seconds,hour=9,season=0){
   }finally{
     if(old===undefined)delete process.env.TZ;
     else process.env.TZ=old;
+  }
+}
+
+// Short cycles are available from the first packet tray, long ones can be
+// left overnight, and an old carrot's saved deadline survives migration.
+{
+  const quick=Object.fromEntries(G.crops.filter(c=>c.minutes<=4).map(c=>[c.id,c.minutes]));
+  assert.deepEqual(quick,{carrot:3,pea:4,turnip:2});
+  const before=G.fresh(base);
+  before.homes.cat.plots[1]={id:'carrot',start:base,end:base+360000,wet:base,watered:false};
+  assert.equal(G.clean(before,base+60000,'cat').homes.cat.plots[1].end,base+360000);
+  for(const [id,hours] of [['daisy',48],['sunflower',60],['rose',72]]){
+    const plant={id,start:base-360000,end:base,wet:base};
+    assert.equal(G.progress(plant,base+hours*3600000-1).faded,false);
+    assert.equal(G.progress(plant,base+hours*3600000).faded,true);
+    assert.equal(G.progress(plant,base+90*day).ready,true);
   }
 }
 

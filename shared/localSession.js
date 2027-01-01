@@ -172,7 +172,7 @@
         this.weather=data;
         this.fetchedAt=now;
         this.config.yard=seasons.observe(this.config.yard,this.config.weather,data,now);
-        garden.rain(this.config.garden,data,now,this.config);
+        if(!seasons.calendar(this.config,now).welcoming)garden.rain(this.config.garden,data,now,this.config);
       }
       if(!this.state)return;
       this.state.roomC=this.room();
@@ -244,7 +244,7 @@
       const now=this.now(),cfg=this.config;
       const actual=cfg.weather.enabled&&this.fetchedAt&&now-this.fetchedAt<Math.max(60,cfg.weather.refreshMinutes*2)*60000?this.weather:null;
       const viewSky=seasons.scene(cfg,cfg.household[cfg.habitat.kind],undefined,now);
-      const sky=actual?{...viewSky,...seasons.profile(actual),isDay:viewSky.isDay,realWeather:true}:viewSky;
+      const sky=actual&&!viewSky.welcoming?{...viewSky,...seasons.profile(actual),isDay:viewSky.isDay,realWeather:true}:viewSky;
       const view=sceneMind.observe(cfg,this.state,home.sense(),home.liveScene?.(),sky,now);
       if(available)return view;
       // Temporarily unable to start a journey (e.g. sick, walking or
@@ -280,7 +280,7 @@
       if(patch?.weather) this.weather=null;
       // Settings opened earlier must not roll back a newer harvest or layout.
       const now=this.now();
-      const worldClock=seasons.changeTime(this.config,this.config.littleWorld?patch?.restUntil:null,now);
+      const worldClock=seasons.changeTime(this.config,this.config.littleWorld?patch?.restUntil:null,now,patch?.firstSummer);
       this.config=configFor({...patch,...homes.fields(this.config),yard:this.config.yard,worldClock},this.config,now,this.state.pet.breed);
       if(seasons.zone(this.config.weather)!==this.config.yard.zone)this.config.yard=seasons.clean();
       const s=this.state;
@@ -659,6 +659,11 @@
     }
     tick(input={}) {
       const now=this.now(),pending=this.pendingSave;
+      if(this.state&&this.config.littleWorld&&!input.floating&&!input.locked&&input.visible!==false&&
+          (!this.nextShower||this.nextShower<=now||this.nextShower>now+30000)){
+        this.nextShower=now+30000;
+        if(garden.shower(this.config,now)){this.persist();this.publish('config');}
+      }
       this.advance(input,now);
       // Use the existing clock. A transaction or a direct action in this
       // tick already saved the latest state, including all pending changes.

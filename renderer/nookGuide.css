@@ -1,0 +1,84 @@
+#openParcel[hidden] {display:none}
+#openParcel {
+  position:fixed;z-index:31;left:50%;top:min(calc(50% + 43vmin),calc(100% - 34px - var(--safe-bottom,0px)));
+  translate:-50% -36%;width:max-content;max-width:92vw;cursor:pointer;
+  outline-offset:3px;background:transparent;border:0;padding:3px 0;
+  text-align:center;color:#70442e;font:650 clamp(12px,3.7vmin,16px)/1.35 system-ui,sans-serif;
+  touch-action:manipulation;
+}
+#openParcel span {
+  display:block;background:#fff9ecf7;box-shadow:0 2px 1px #b9895baa,0 5px 18px #71422320;
+  padding:7px 15px;border-radius:22px;border:1.5px solid #fff;
+}
+#openParcel svg {
+  width:clamp(46px,22vmin,94px);position:absolute;left:calc(50% + 2vmin);
+  bottom:calc(100% + 9vmin);opacity:.84;filter:drop-shadow(1px 2px 3px #653e3340);
+  pointer-events:none;
+}
+body[data-parcel] #stage {cursor:pointer}
+body.touch.index #skipParcel {
+  top:calc(12px + var(--safe-top,0px));right:calc(12px + var(--safe-right,0px));
+  min-height:42px;padding-inline:15px
+}
+/* Let the ordinary desktop shortcut strip be the actual highlighted target.
+   Its hover timeout keeps running, so leave the hidden state untouched. */
+body[data-nook-tour] #petShortcuts[hidden],body[data-nook-tour] #petShortcuts {
+  display:flex!important;animation:none;
+}
+body[data-nook-tour] #petShortcuts #desktopSwitch[hidden]{display:grid!important}
+body[data-nook-tour] :is(#bubble,#toast,#emote){visibility:hidden}
+body:has(#firstCare:not([hidden])) #petShortcuts,
+body[data-parcel] #petShortcuts {display:none!important}
+/* The smallest desktop window is roughly 188 by 280 px. Keep the action
+   buttons visible without scrolling, even with the longer Latin labels. */
+@media(max-width:330px){
+  body[data-nook-tour] .lesson-layer .lesson-card {
+    padding:10px;border-radius:15px;outline-offset:-4px;scrollbar-width:thin
+  }
+  body[data-nook-tour] .lesson-head {gap:4px;flex-wrap:nowrap}
+  body[data-nook-tour] .lesson-count {padding:2px 5px;font-size:10px;white-space:nowrap}
+  body[data-nook-tour] .lesson-title {font-size:13px;overflow-wrap:anywhere}
+  body[data-nook-tour] .lesson-card .lesson-text {font-size:12px;margin:5px 0;line-height:1.34}
+  body[data-nook-tour] #qpetSpotlight .lesson-card .lesson-keys {gap:2px}
+  body[data-nook-tour] #qpetSpotlight .lesson-card .lesson-keys button {
+    font-size:11px!important;line-height:1.18!important;min-height:26px!important;
+    padding:4px 5px!important;border-radius:10px!important
+  }
+}
+#firstSteps[data-meeting] {
+  background:linear-gradient(172deg,#fffef7,#fff1e2);border:1.5px solid #fffdfa;
+  box-shadow:0 2px 0 #bd835da6,0 8px 24px #5a2e1d26;
+}
+#firstSteps[data-meeting] .step-header {color:#783e29}
+#firstSteps[data-meeting] [data-next],#firstCare button:first-of-type {
+  background:#9e3d48;color:#fffdf9;border-radius:20px;
+}
+#firstSteps[data-meeting] [data-connect]:not([hidden]) + [data-next]{background:#f5e5e6;color:#724962}
+#firstCare button:first-of-type {max-width:35%;white-space:normal}
+.touch.index #firstCare {
+  top:calc(max(10px,var(--tap-top,var(--safe-top,0px))) + 65px);
+  max-width:min(395px,calc(100vw - var(--safe-left,0px) - var(--safe-right,0px) - 28px));
+}
+@media(orientation:landscape) and (max-height:510px){
+  .touch.index #firstCare {
+    top:calc(var(--safe-top,0px) + 10px);
+    max-width:min(340px,calc(100vw - 172px - var(--safe-left,0px) - var(--safe-right,0px)));
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  #openParcel{animation:unseal-in .32s 1.5s ease-out both}
+  #openParcel svg {animation:unseal-tap 2.3s 1.88s ease-in-out infinite}
+  #openParcel circle {transform-origin:22px 19px;animation:unseal-ripple 2.3s 1.88s ease-out infinite}
+  #firstCare:not([hidden]) {animation:unseal-in .28s ease-out both}
+  @keyframes unseal-in {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes unseal-tap {
+    0%,65%,100%{transform:translate(0,0)}
+    19%,48%{transform:translate(-6%,-12%) scale(.92)}
+    32%{transform:translate(-1%,-2%)}
+  }
+  @keyframes unseal-ripple {
+    0%,18%,46%{opacity:0;transform:scale(.35)}
+    20%,48%{opacity:1;transform:scale(.65)}
+    38%,67%,100%{opacity:0;transform:scale(1.4)}
+  }
+}

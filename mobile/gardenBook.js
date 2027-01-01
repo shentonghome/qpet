@@ -390,6 +390,16 @@ export class GardenBook {
     this.render(info);
     this.status.dataset.outcome=ok?'ok':'error';
     this.status.textContent=message;
+    if(ok&&result.letter){
+      const letter=button('gb-open-letter');
+      letter.textContent=message+' ›';
+      letter.onclick=e=>{
+        e.stopPropagation();
+        this.close();
+        this.home.api.openSettings('newmail');
+      };
+      this.status.replaceChildren(letter);
+    }
     if(ok&&['harvest','prune'].includes(op)){
       const c=info.crops.find(c=>c.id===id);
       if(c)this.status.append(' · '+t(c.name)+' +'+(op==='prune'?1:c.yield));

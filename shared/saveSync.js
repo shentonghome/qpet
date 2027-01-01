@@ -69,8 +69,11 @@
           reject('CORRUPT');
       }
       const k=valid.keeper;
+      const first=k.adventure?.letter;
+      const journey=k.adventure?{adventure:{at:{...k.adventure.at},
+        ...first?{letter:pick(first,['at','breed','read','kept'])}:{}}}:{};
       return {version:1,config:pick(valid.config,['habitat','otherHabitat','household','garden']),
-        keeper:{...pick(k,['version','slots','xp10','days','album']),today:pick(k.today,['day','earned','counts','last','gift'])},
+        keeper:{...pick(k,['version','slots','xp10','days','album','intro']),...journey,today:pick(k.today,['day','earned','counts','last','gift'])},
         state:portablePet(valid.state),companions:Object.fromEntries(Object.entries(valid.companions)
           .map(([id,v])=>[id,{pausedAt:v.pausedAt,petState:portablePet(v.petState)}]))};
     });
@@ -124,6 +127,8 @@
     result.config={...copy(doc.config),...copy(portion.config)};
     // The transfer only carries the item. Reattach a locally written letter
     // when it still belongs to the same pet and the very same event.
+    const memo=doc.keeper?.adventure?.letter,next=result.keeper?.adventure?.letter;
+    if(memo?.text&&next?.at===memo.at&&next.breed===memo.breed)Object.assign(next,pick(memo,['lang','text']));
     if(doc.keeper?.album){
       const letters=new Map([...doc.keeper.album.pending,...doc.keeper.album.gifts].filter(g=>g.text)
         .map(g=>[g.breed+'/'+g.at,g]));

@@ -421,7 +421,7 @@ export class WorldNav{
     const hours=S.skipHours(value,S.calendar(config,now));
     if(!hours)return;
     h.api.homeIntent();
-    this.lapsing={value,config,start:performance.now(),hours};
+    this.lapsing={value,config,at:now,start:performance.now(),hours};
     this.lapse.hidden=false;this.root.classList.add('time-lapse');
     try{
       await h.api.saveConfig({restUntil:value});
@@ -431,10 +431,9 @@ export class WorldNav{
     const a=this.lapsing;if(!a)return;
     const progress=Math.min(1,(performance.now()-a.start)/4800);
     if(progress===1){this.endSkip();return;}
-    const S=window.QPetSeasons,worldClock=S.checkpoint(a.config.worldClock,now);
-    const offset=a.hours*S.fastDay/24*progress*progress*(3-2*progress);
-    worldClock.phase+=offset;worldClock.season+=offset;
-    return {...config,worldClock};
+    const S=window.QPetSeasons,worldClock=S.checkpoint(a.config.worldClock,a.at);
+    const hours=a.hours*progress*progress*(3-2*progress);
+    return {...config,worldClock:S.checkpoint(S.warp(worldClock,hours),now)};
   }
   endSkip(){
     if(!this.lapsing)return;

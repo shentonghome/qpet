@@ -397,6 +397,7 @@ export class Riverside{
     if(this.busy||this.round||this.guideOpen||this.landed)return;
     const result=await this.request('riverCast',{spot:this.spot.id,bait:this.bait,reach:this.aim.reach,across:this.aim.x});
     if(!result)return;
+    this.home.ui.guide?.mark?.('river');
     this.round=new this.api.Round(result.plan);
     this.sfx('riverCast');this.inform('');this.refresh();
   }
@@ -441,8 +442,11 @@ export class Riverside{
   }
   async decide(op){
     if(this.busy||!this.landed)return;
+    const fish=this.api.fish(this.landed.id);
     const result=await this.request(op,{serial:this.landed.serial});
     if(!result)return;
+    if(fish?.min&&['riverKeep','riverCook','riverTank'].includes(op))this.home.ui.guide?.mark?.('fish');
+    if(op==='riverCook')this.home.ui.guide?.mark?.('craft');
     this.landed=null;this.first=false;this.refresh();
     if(op==='riverRelease'){this.scene?.ripple(this.home.world.t);this.sfx('riverSplash');}
     if(op==='riverCook'){

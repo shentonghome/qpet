@@ -316,7 +316,7 @@ console.log('Farm journal: legacy access, 6 languages, 15 pets, blooms, new seed
   fault=false;
   assert.equal(session.gardenInfo().compost,3);
   assert(use('plant',{slot:2,id:'carrot'}).enriched);
-  assert.equal(session.gardenInfo().plots[2].remaining,288);
+  assert.equal(session.gardenInfo().plots[2].remaining,144);
   assert.equal(boot(copy(save)).gardenInfo().compost,2);
   assert.deepEqual(sync.portable(save).config.garden,session.config.garden);
 }

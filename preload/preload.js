@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('qpet', {
   markHintSeen: function () {
     return ipcRenderer.invoke('qpet:markHintSeen');
   },
-  showGuide: () => ipcRenderer.invoke('qpet:guide'),
+  showGuide: chapter => ipcRenderer.invoke('qpet:guide',chapter),
   learn:step=>ipcRenderer.invoke('qpet:learn',step),
   exportPhoto:data=>ipcRenderer.invoke('qpet:photo',data),
   backup: password=>ipcRenderer.invoke('qpet:backup',password),

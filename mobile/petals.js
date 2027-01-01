@@ -40,7 +40,7 @@ export function petals(mats){
       void main(){
         float r=seed.z;
         float river=step(21.65,seed.y);
-        float spring=1.-step(.5,season);
+        float spring=1.-step(.5,min(season,4.-season));
         float damp=smoothstep(.06,.82,wet.x+.42*wet.z);
         float age=fract(time*(.073+.053*r)+r);
         float spin=age*6.283*(2.+r*2.4)+r*72.;
@@ -98,8 +98,10 @@ export function updatePetals(view){
   const u=view.mats.china.uniforms,mesh=view.petals;
   const season=u.season.value,range=view.wasSolid?0:view.range;
   const count=[4,9,16,24][u.quality.value];
-  mesh.visible=!view.placing&&(season===0||season===2)&&u.drift.value.x<.25&&range<22;
+  const spring=Math.min(season,4-season),autumn=Math.abs(season-2);
+  const colour=1-smooth(.02,.5,Math.min(spring,autumn));
+  mesh.visible=!view.placing&&colour>.01&&u.drift.value.x<.25&&range<22;
   if(!mesh.visible)return;
   mesh.geometry.setDrawRange(0,count*24);
-  mesh.material.uniforms.amount.value=(1-smooth(12,22,range))*(season===0?.82:.974);
+  mesh.material.uniforms.amount.value=(1-smooth(12,22,range))*(spring<.5?.82:.974)*colour;
 }

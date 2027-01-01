@@ -463,7 +463,7 @@ export class RiverScene{
     const active=game.active,visible=active||!view.eye||view.aim.z+view.range*.74>16;
     // No per-fish draws or animation while the camera is in the house.
     this.school.visible=!!visible;
-    const fireflies=visible&&this.mats.china.uniforms.season.value===1&&
+    const fireflies=visible&&Math.abs(this.mats.china.uniforms.season.value-1)<=.5&&
       !!(view.day?.night||view.day?.dusk)&&!view.day.wet;
     if(fireflies&&!this.flies){
       this.flies=glowWorms(this.mats);this.root.add(this.flies);

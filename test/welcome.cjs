@@ -244,7 +244,7 @@ async function check(w, app, phase, getMenu, press) {
   assert.equal(b.config.keys.length,4);
   if (phase === 'adopt') {
     assert.equal(b.config.hintGestureSeen,false);
-    if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
+    {
       for(let i=0;i<120&&!await js("document.body.dataset.parcel");i++)await wait(35);
       assert.equal(await js("document.body.dataset.parcel"),'home',
         await js("JSON.stringify([document.visibilityState,document.body.dataset,document.querySelector('#err')?.textContent])"));
@@ -253,12 +253,23 @@ async function check(w, app, phase, getMenu, press) {
       wc.send('pet:action',{actionId:'yawn',source:'local',directed:true,dur:2400});
       await wait(130);
       assert.equal(await js("document.body.dataset.parcel"),'home','ignore an unsolicited nighttime reminder');
+      await wait(3700);
+      assert.equal(await js("document.body.dataset.parcel"),'home','the box never opens on a timer');
+      assert.ok(await js("document.querySelector('#openParcel svg').getBoundingClientRect().width>36"));
       await snap(w,'unbox');
-      await js("document.getElementById('skipParcel').click()");
+      await js(`document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown',{
+        button:0,clientX:2,clientY:innerHeight-3,bubbles:true,cancelable:true}))`);
+      assert.equal(await js("document.querySelector('#openParcel').hidden"),false,'a stray touch leaves the box closed');
+      await js(`document.querySelector('#stage').dispatchEvent(new PointerEvent('pointerdown',{
+        button:0,clientX:innerWidth/2,clientY:innerHeight/2,bubbles:true,cancelable:true}))`);
+      assert.equal(await js("document.querySelector('#openParcel').hidden"),true);
+      if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches"))
+        assert.equal(await js("document.body.dataset.parcel"),'home','tap starts the actual unwrapping');
+      for(let i=0;i<320&&await js("!!document.body.dataset.parcel");i++)await wait(50);
     }
     assert.ok(await js("document.getElementById('firstSteps').querySelector('b').textContent.includes("+JSON.stringify(b.state.pet.name.slice(0,9))+")"));
     await snap(w, 'guide');
-    for (let i=0; i<1; i++) {
+    for (let i=0; i<2; i++) {
       assert.ok(await js("document.querySelector('#firstSteps [data-connect]').hidden"));
       const title = await js(`(() => {
         const panel = document.querySelector('#firstSteps');
@@ -273,14 +284,55 @@ async function check(w, app, phase, getMenu, press) {
     assert.ok((await api('bootstrap()')).config.hintGestureSeen);
     assert.ok(await js("document.getElementById('firstSteps').hidden"));
     assert.ok(await js("!document.getElementById('firstCare').hidden&&document.getElementById('firstCare').dataset.goal==='pat'"));
+    assert.ok((await api('bootstrap()')).keeper.intro.includes('nookMeet'));
     return;
   }
   assert.ok(b.config.hintGestureSeen);
   assert.equal(await js("!!document.body.dataset.parcel"),false);
   assert.ok(await js("document.getElementById('firstSteps').hidden"));
+  assert.equal(await js("document.querySelector('#firstCare').dataset.goal"),'pat','restart resumes unfinished practice');
+  const step=()=>js("document.querySelector('#firstCare button').click()");
+  for(const goal of ['pat','pet','menu','care']){
+    assert.equal(await js("document.querySelector('#firstCare').dataset.goal"),goal);
+    await step();
+  }
+  for(let i=0;i<80&&!await js("!!document.querySelector('.lesson-card')");i++)await wait(65);
+  for(const [index,title] of ['聊天','我的伙伴','收件箱','换个角度看','心有灵犀','小小世界'].entries()){
+    assert.equal(await js("document.querySelector('.lesson-title')?.textContent"),await js("window.qpetI18n.t("+JSON.stringify(title)+")"));
+    if(index<3)assert.ok(await js("document.querySelector('.lesson-rim').getBoundingClientRect().width>=30"));
+    assert.ok(await js(`(()=>{
+      const card=document.querySelector('.lesson-card'),r=card.getBoundingClientRect();
+      const next=card.querySelector('.lesson-next').getBoundingClientRect();
+      return next.left>=r.left&&next.right<=r.right+1&&next.bottom<=r.bottom+1;
+    })()`),'the desktop lesson must keep its action visible: '+title);
+    if(index===0&&shots){
+      await wait(700);
+      await snap(w,'buttons');
+    }
+    await js("document.querySelector('.lesson-"+(index>=4?'skip':'next')+"').click()");
+  }
+  const progress=(await api('bootstrap()')).keeper.intro;
+  for(const id of ['nookTouch','nookUI','link','end'])assert.ok(progress.includes(id),id);
+  for(const id of ['pat','pet','menu','care','estate','skipAll'])assert.ok(!progress.includes(id),id+' must not be falsely credited');
   await api('showGuide()');
-  assert.equal(await js("document.getElementById('firstSteps').hidden"),false);
-  await js("document.querySelector('[data-skip]').click()");
+  assert.equal(await js("document.getElementById('firstCare').hidden"),false);
+  await js("document.querySelector('#firstCare button:last-child').click()");
+  assert.deepEqual((await api('bootstrap()')).keeper.intro,progress,'review does not change milestones');
+  await api("showGuide('heart')");
+  for(let i=0;i<100&&!await js("!!document.querySelector('.lesson-card')");i++)await wait(50);
+  assert.equal(await js("document.querySelector('.lesson-title')?.textContent"),await js("window.qpetI18n.t('心有灵犀')"));
+  await js("document.querySelector('.lesson-skip').click()");
+  await api("showGuide('parcel')");
+  for(let i=0;i<120&&!await js("!!document.body.dataset.parcel||!document.querySelector('#firstSteps').hidden");i++)await wait(50);
+  if(await js("!!document.body.dataset.parcel")){
+    assert.ok(await js("!document.querySelector('#openParcel').hidden"));
+    await js("document.querySelector('#skipParcel').click()");
+  }
+  assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('雪糕')"));
+  await js("document.querySelector('#firstSteps [data-next]').click();document.querySelector('#firstSteps [data-next]').click()");
+  assert.ok(await js("document.querySelector('#firstSteps').hidden&&document.querySelector('#firstCare').hidden"));
+  assert.deepEqual((await api('bootstrap()')).keeper.intro,progress,'replaying the parcel grants no credits');
+  assert.equal((await api('getState()')).arrival,undefined);
   async function settingsPage(start){
     const opened=once(app,'browser-window-created');
     await start();

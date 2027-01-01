@@ -453,9 +453,10 @@ void main(){
       }
       if(id==4.||id==8.||id==16.){
         float leaf=step(.86*tint.r,tint.g);
-        if(season==1.)tint*=mix(vec3(1.),vec3(.83,.968,.91),leaf);
-        if(season==2.)tint*=mix(vec3(1.),id==8.?vec3(2.04,.73,.51):vec3(1.46,.86,.71),leaf);
-        if(season==3.)tint=mix(tint,vec3(.27,.32,.173),.27*leaf);
+        vec3 warmth=leaf*(1.-smoothstep(vec3(0.),vec3(1.),abs(vec3(1.,2.,3.)-season)));
+        tint*=mix(vec3(1.),vec3(.83,.968,.91),warmth.x);
+        tint*=mix(vec3(1.),id==8.?vec3(2.04,.73,.51):vec3(1.46,.86,.71),warmth.y);
+        tint=mix(tint,vec3(.27,.32,.173),.27*warmth.z);
       }
       // Snow belongs to the ground, not to the falling-particle switch.
       // Depth, exposure and local relief determine which tips remain visible.

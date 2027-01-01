@@ -4,6 +4,7 @@
 @import url("./atlas.css");
 @import url("./lenses.css");
 @import url("./blueprint.css");
+@import url("./manorTrail.css");
 .touch.index #room :is(#visitList,#catalog) i.tool-tile{display:grid;place-items:center;background:none;color:#6e4734}
 .touch.index #room i.tool-tile svg{width:40px;height:40px;fill:#efad6c}
 .touch.index #room i.tool-tile.fetchBall svg{fill:#f1847b}

@@ -10,18 +10,23 @@ export function lighting(previous,weather,hour,dt,fast=false){
   const ease=(key,target)=>previous&&Math.abs(previous[key]-target)>.001?lerp(previous[key],target,k):target;
   day.sun=ease('sun',day.sun);
   day.key=ease('key',day.key);
-  day.dark=ease('dark',day.night?1:0);
-  day.damp=ease('damp',day.wet?1:0);
-  day.tint=ease('tint',day.dusk?1:0);
+  day.dark=ease('dark',day.dark);
+  day.damp=ease('damp',day.damp);
+  day.tint=ease('tint',day.tint);
   // Sunrise, midday and sunset use the same bearing as the shadow map,
   // the moving light on the floor and the optical centre of the lens.
-  const arc=Math.max(0,Math.sin(Math.PI*Math.min(1,Math.max(0,(day.hour-5.7)/13.8))));
-  day.height=ease('height',day.night?.69:.24+.76*arc);
-  day.rainMix=ease('rainMix',day.rain?1:0);
-  day.snowMix=ease('snowMix',day.snow?1:0);
-  day.clear=ease('clear',day.wet?0:1-Math.min(1,(weather?.cloud||0)/100)*.88);
+  const sunrise=weather?.sunrise??5.7,sunset=weather?.sunset??19.5;
+  const arc=Math.sin(Math.PI*Math.min(1,Math.max(0,(day.hour-sunrise)/(sunset-sunrise))));
+  day.height=ease('height',lerp(.24+.76*arc,.69,day.dark));
+  day.rainMix=ease('rainMix',day.rain?day.damp:0);
+  day.snowMix=ease('snowMix',day.snow?day.damp:0);
+  day.clear=ease('clear',(1-day.damp)*(1-Math.min(1,(weather?.cloud||0)/100)*.88));
   day.blend=k;
   return day;
+}
+const duskLight=new T.Color('#ffce9b'),wetLight=new T.Color('#c6d1d8'),nightLight=new T.Color('#a8bbc4');
+export function skyLight(target,day){
+  return target.setHex(0xfff8ef).lerp(duskLight,day.tint).lerp(wetLight,day.damp).lerp(nightLight,day.dark);
 }
 
 // A wrap-around watercolour wash. Store the silhouette and the sunlit

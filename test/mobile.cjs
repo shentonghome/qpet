@@ -148,6 +148,17 @@ app.whenReady().then(async()=>{
     }
     return js('document.querySelector('+JSON.stringify(sel)+')?.click()');
   };
+  async function touch(type,...coords) {
+    await wc.debugger.sendCommand('Input.dispatchTouchEvent',{
+      type:'touch'+type, touchPoints:coords.map(([x,y],id)=>({x,y,id:id+1}))
+    });
+    await wait(68);
+  }
+  const middle = selector => js("(()=>{const b=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()");
+  const tap=async selector=>{
+    await touch('Start',await middle(selector));
+    await touch('End');
+  };
   async function firstHome(){
     const before=await api('homeLayout()');
     if(!before.moveIn)return;
@@ -163,6 +174,27 @@ app.whenReady().then(async()=>{
     await click('#moveInConfirm');
     await until("!document.querySelector('#moveIn[open]')",360);
     assert.ok(!(await api('homeLayout()')).moveIn);
+    const intro=(await api('bootstrap()')).keeper.intro||[];
+    if(!intro.includes('skipAll')&&!intro.includes('estateUI')){
+      // The original regression was deterministic on a clean install,
+      // including after the player dismissed the care practice.
+      await until("document.querySelector('#room.learning-estate')&&document.querySelector('.lesson-layer .lesson-rim:not([hidden])')",360);
+      await snap('estate-highlight');
+      for(const id of ['worldMove','findPet','overview','viewModes','seedBox','worldBag','places','quickSwitch','worldMode']){
+        const hit=await js(`(()=>{
+          const dot=document.getElementById('${id}').getBoundingClientRect();
+          const rim=document.querySelector('.lesson-rim').getBoundingClientRect();
+          return dot.width>0&&rim.width>=dot.width-1&&rim.left<=dot.left+1&&rim.right>=dot.right-1&&rim.top<=dot.top+1&&rim.bottom>=dot.bottom-1;
+        })()`);
+        assert.ok(hit,'manor tour highlights '+id);
+        if(id==='worldMode')break;
+        await tap('.lesson-next');
+        await wait(90);
+      }
+      await tap('.lesson-all');
+      await until("!document.querySelector('.lesson-layer')");
+      assert.ok((await api('bootstrap()')).keeper.intro.includes('skipAll'));
+    }
     await wait(350);
   }
   async function until(code,retries=80) {
@@ -238,14 +270,19 @@ app.whenReady().then(async()=>{
   await click('#adoptConfirm');
   await loaded;
   await until("window.__qpetReady");
+  wc.debugger.attach('1.3');
   assert.equal((await api('getState()')).pet.name,'柚子');
   assert.equal((await api('bootstrap()')).presence.surprisesReady,false);
-  if(!await js("matchMedia('(prefers-reduced-motion: reduce)').matches")){
+  {
     assert.equal(await js("document.body.dataset.parcel"),'home');
     assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length)"));
-    await wait(735);
+    await wait(2100);
+    assert.ok(await js("!document.querySelector('#openParcel').hidden"));
     await snap('home-parcel');
-    await click('#skipParcel');
+    await touch('Start',[195,405]);
+    await touch('End');
+    assert.ok(await js("document.querySelector('#openParcel').hidden&&(!!document.body.dataset.parcel||matchMedia('(prefers-reduced-motion: reduce)').matches)"));
+    await until("!document.body.dataset.parcel",240);
   }
   assert.ok(await js("document.querySelector('#firstSteps b').textContent.includes('柚子')"));
   assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length) && !!document.querySelector('#nestBackdrop').getClientRects().length"),'Keep the shy introduction clear of the toolbar');
@@ -406,18 +443,6 @@ app.whenReady().then(async()=>{
   await wait(620);
   assert.ok(!(await api('bootstrap()')).config.capabilities.tracking);
   assert.equal(await js("getComputedStyle(document.querySelector('.float-controls')).display"),'none');
-  wc.debugger.attach('1.3');
-  async function touch(type,...coords) {
-    await wc.debugger.sendCommand('Input.dispatchTouchEvent',{
-      type:'touch'+type, touchPoints:coords.map(([x,y],id)=>({x,y,id:id+1}))
-    });
-    await wait(68);
-  }
-  const middle = selector => js("(()=>{const b=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]})()");
-  const tap=async selector=>{
-    await touch('Start',await middle(selector));
-    await touch('End');
-  };
   const checkStrip=async()=>{
     assert.deepEqual(await js("Array.from(document.querySelectorAll('.room-actions button'),e=>e.id)"),
       ['roomFeed','roomWater','roomProfile','worldMode','roomChat']);

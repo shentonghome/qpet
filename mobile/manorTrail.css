@@ -1,0 +1,48 @@
+/* A small, unmodal trail ribbon. Focus stays on the moving animal. */
+#room #manorTrail{position:absolute;inset:0;z-index:24;pointer-events:none;--trail-bottom:calc(var(--bottom,14px) + 95px)}
+#room #manorTrail>div{
+  display:flex;gap:4px;align-items:center;position:absolute;left:50%;transform:translateX(-50%);
+  bottom:var(--trail-bottom);padding:5px;border-radius:32px;background:#fff6e4;
+  box-shadow:0 3px #b17751,0 6px 14px #42251440,inset 0 0 0 2px #fffcf4;
+  max-width:calc(100% - 16px);pointer-events:auto;border:1px solid #b77949;
+  color:#754b31;white-space:nowrap;touch-action:manipulation
+}
+#room #manorTrail strong{font-weight:800;font-size:13px;overflow:hidden;text-overflow:ellipsis;margin:0 6px 0 11px}
+#room #manorTrail button{
+  border-radius:22px;background:#f6e4c8;box-shadow:inset 0 -2px #c37b4754;
+  min-width:42px;min-height:42px;border:0;color:#74402e;font:inherit;font-size:13px;padding:0 9px;
+  display:flex;gap:3px;align-items:center;justify-content:center;pointer-events:auto
+}
+#room #manorTrail button:nth-of-type(2){
+  color:#fff7e4;background:linear-gradient(#c9693d,#a74329);
+  padding:0 15px;box-shadow:inset 0 -2px #7b2f1e
+}
+#room #manorTrail button:last-of-type{background:transparent;box-shadow:none}
+#room #manorTrail p{
+  position:absolute;left:clamp(29%,var(--head-x,50%),71%);top:clamp(106px,calc(var(--head-y,50%) - 12px),68%);
+  padding:10px 15px;border-radius:21px;margin:0;width:max-content;max-width:min(56vw,280px);
+  background:#fffdf4;color:#543a29;box-shadow:0 3px #a66e4960,0 5px 14px #48270835;
+  transform:translate(-50%,-100%);font-size:14px;text-align:center;line-height:1.4;text-wrap:balance
+}
+#room #manorTrail p:after{
+  content:"";position:absolute;top:calc(100% - 6px);left:calc(50% - 6px);width:13px;height:13px;
+  border-radius:0 0 4px;background:#fffdf4;transform:rotate(45deg)
+}
+#room:not(.little-world) #manorTrail,
+body:is(.retrieving,.playing-yarn,.river-time,.docked,.floating,.arranging,.photographing,.switching-pet) #room #manorTrail,
+body:has(dialog[open],#settingsSheet:not([hidden]),#hud:not(.hidden),#visitCards:not([hidden]),.chatbar:not(.hidden),.radial:not(.hidden)) #room #manorTrail,
+#room:is(.map-open,.choosing-view,.time-lapse) #manorTrail{display:none!important}
+#room.learning-estate #worldTip,
+#room:has(#manorTrail:not([hidden])) :is(#nearFixture,#gardenFind,#ripePlants,#waypoint,#worldTip){visibility:hidden!important}
+#gardenBook .gb-note .gb-open-letter{width:100%;min-height:36px;border:0;border-radius:18px;background:#fff4cc;color:#854628;font-weight:800}
+@media (orientation:portrait) and (max-width:444px){
+  #room.handheld #manorTrail>div{left:calc(50% - 25px);max-width:calc(100% - 82px)}
+}
+@media (max-width:389px){
+  #room #manorTrail strong{display:none}
+  #room #manorTrail button{font-size:12px;padding-inline:6px}
+}
+@media (orientation:landscape) and (max-height:530px){
+  #room #manorTrail{--trail-bottom:var(--bottom,12px)}
+  #room #manorTrail p{top:max(90px,calc(var(--head-y,50%) - 10px));padding:7px 11px;font-size:13px}
+}

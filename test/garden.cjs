@@ -53,15 +53,15 @@ async function run(){
   assert.equal(info().stock.pumpkin,3);
   ok('plant',0,'carrot');no('harvest',0);
   ok('water',0);no('water',0);
-  assert.equal(info().plots[0].remaining,252);
+  assert.equal(info().plots[0].remaining,126);
   no('plant',2,'daisy');no('plant',6,'cotton');no('plant',9,'carrot');
   ok('plant',4,'daisy');ok('plant',9,'cotton');
   const at=t,config=snapshot().config;
-  const restored=new LocalSession({data:snapshot(),now:()=>at+252000});
+  const restored=new LocalSession({data:snapshot(),now:()=>at+126000});
   assert.equal(restored.gardenInfo().plots[0].ready,true);
   assert.equal(info().plots[0].ready,false);
   const earlier=new LocalSession({data:snapshot(),now:()=>at-604800000});
-  assert.equal(earlier.gardenInfo().plots[0].remaining,252);
+  assert.equal(earlier.gardenInfo().plots[0].remaining,126);
   t+=1200000;
   s.saveConfig({experience:{sound:false}});
   for(const i of [0,4,8,9])ok('harvest',i);

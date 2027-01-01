@@ -58,7 +58,7 @@ class DesktopWorld{
     const ownerActivity=this.activity?.until>Date.now()?this.activity.id:'';
     const actual=this.host.weather?.();
     const sky=Seasons.scene(this.host.current().config,this.data.household[this.data.habitat.kind]);
-    const weather=actual?{...sky,...Seasons.profile(actual),isDay:sky.isDay,realWeather:true}:sky;
+    const weather=actual&&!sky.welcoming?{...sky,...Seasons.profile(actual),isDay:sky.isDay,realWeather:true}:sky;
     const layout=this.data.habitat;
     if(this.space?.layout!==layout)this.space=new Habitat.Floor(layout,state.pet.species==='dog'?.31:.285);
     const home=Habitat.sense(layout,state.pet,{x,z,deck},{perch:this.perch||undefined,ownerActivity,

@@ -135,7 +135,9 @@ export class HouseTour{
       }
       if(!this.walking&&t>2.36){
         this.walking=true;
-        if(this.awake())h.goTo({x:0,z:2.52},{yaw:Math.PI,swift:true});
+        // The walk points into the house. At the doorway turn on the paws
+        // before handing the camera back, so our host greets us face to face.
+        if(this.awake())h.goTo({x:0,z:2.52},{yaw:-.11,swift:true});
       }
       if(this.walking&&!h.walk.moving)this.studio.finishMove();
       return;

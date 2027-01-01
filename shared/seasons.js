@@ -99,94 +99,207 @@ const dayMs=24*hour;
 // A synthetic year has four equal weeks. Its date and hour are for the
 // scenery alone. Care, gardens, promises and birthdays use the device clock.
 const epoch=Date.UTC(2026,0,5);
-const fastDay=25*60000,seasonMs=7*dayMs;
-// Clock checkpoints belong to the whole household. Keep the phase of the
-// old sky when importing 0.13. The season is deliberately a separate cycle.
-// Never feed a synthetic timestamp into inventory, memory or pet care.
+const minute=60000,fastDay=35*minute,seasonMs=7*dayMs;
+const welcomeLimit=30*minute,release=2*minute;
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=t=>(t=cap(t),t*t*(3-2*t));
+const turn=(a,b,t,period)=>mod(a+(mod(b-a+period*.5,period)-period*.5)*t,period);
+// Spend more real minutes with the garden in sunlight. These maps must be
+// inverse, including the midnight wrap, for sleep and its camera time-lapse.
+const dial=[0,5,8,12,16,19,24],minutes=[0,3,7,14,23,28,35];
+function toScale(value,source,target){
+  let i=1;
+  while(value>source[i])i++;
+  return mix(target[i-1],target[i],(value-source[i-1])/(source[i]-source[i-1]));
+}
+const atHour=h=>Math.floor(h/24)*fastDay+minute*toScale(mod(h,24),dial,minutes);
+const hourAt=phase=>Math.floor(phase/fastDay)*24+toScale(mod(phase,fastDay)/minute,minutes,dial);
+const morning=atHour(9),welcomeRate=(atHour(9.5)-morning)/welcomeLimit;
+// Convert a persisted 25-minute clock once, at the instant of loading.
+// No client should see its own clock jump from afternoon to morning.
 function checkpoint(saved,now=Date.now(),legacy=false){
   if(saved&&Number.isSafeInteger(saved.at)&&saved.at>=0&&
      Number.isFinite(saved.phase)&&saved.phase>=0&&saved.phase<1e15&&
      Number.isFinite(saved.season)&&saved.season>=0&&saved.season<1e15){
     const elapsed=Math.max(0,now-saved.at);
-    return {at:now,phase:saved.phase+elapsed,season:saved.season+elapsed};
+    const seed=Number.isInteger(saved.seed)?saved.seed>>>0:(saved.at-saved.season)>>>0;
+    const state={v:2,at:now,seed,phase:saved.phase+elapsed,season:saved.season+elapsed};
+    if(saved.v!==2)state.phase=atHour((saved.phase+elapsed)/(25*minute)*24);
+    else if(saved.fresh===true)state.fresh=true;
+    else if(Number.isSafeInteger(saved.welcomeAt)&&saved.welcomeAt>=0&&saved.welcomeAt<=saved.at){
+      const limit=saved.welcomeAt+welcomeLimit;
+      const until=Number.isSafeInteger(saved.until)?Math.min(limit,Math.max(saved.welcomeAt,saved.until)):limit;
+      state.phase-=Math.max(0,Math.min(now,until)-saved.at)*(1-welcomeRate);
+      if(now<until+release){
+        // Rewinding the device clock must not grant another entire tutorial.
+        const shift=Math.min(0,now-saved.at);
+        state.welcomeAt=Math.max(0,saved.welcomeAt+shift);
+        state.until=Math.max(0,until+shift);
+      }
+    }
+    return state;
   }
   if(legacy){
     const elapsed=now-epoch;
-    return {at:now,phase:mod(elapsed/dayMs*365/28,365)*fastDay,season:mod(elapsed,seasonMs*4)};
+    return {v:2,at:now,seed:now>>>0,phase:atHour(mod(elapsed/dayMs*365/28,365)*24),season:mod(elapsed,seasonMs*4)};
   }
-  return {at:now,phase:fastDay*9/24,season:0};
+  return {v:2,at:now,seed:now>>>0,phase:morning,season:seasonMs,fresh:true};
 }
 function skipHours(value,clock){
   return !clock.realTime&&value===6?6:0;
 }
-function changeTime(config,value,now=Date.now()){
+function warp(clock,hours){
+  if(!hours)return clock;
+  return {...clock,phase:atHour(hourAt(clock.phase)+hours)};
+}
+function changeTime(config,value,now=Date.now(),firstSummer){
   const current=checkpoint(config.worldClock,now);
-  const delta=skipHours(value,calendar({...config,worldClock:current},now))*fastDay/24;
-  return {...current,phase:current.phase+delta,season:current.season+delta};
+  if(firstSummer==='begin'&&current.fresh){
+    delete current.fresh;
+    Object.assign(current,{phase:morning,season:seasonMs,welcomeAt:now,until:now+welcomeLimit});
+  }
+  const hours=skipHours(value,{realTime:config.experience?.realTime===true});
+  if((firstSummer==='finish'||hours)&&now<current.until)current.until=now;
+  return warp(current,hours);
 }
 function calendar(config,now=Date.now()){
   const real=config?.experience?.realTime===true;
-  const time=checkpoint(config?.worldClock||{at:epoch,phase:fastDay*9/24,season:0},now);
-  const virtual=time.phase/fastDay;
-  const day=mod(time.season/(seasonMs*4),1)*365;
-  const date=real?new Date(now):new Date(Date.UTC(2025,2,1)+day*dayMs);
-  const month=(real?date.getMonth():date.getUTCMonth())+1;
-  const dateDay=real?date.getDate():date.getUTCDate();
-  const h=real?date.getHours()+date.getMinutes()/60+date.getSeconds()/3600:mod(virtual,1)*24;
+  const time=checkpoint(config?.worldClock||{v:2,at:epoch,phase:morning,season:0,seed:0},now);
+  const welcome=time.until==null?0:1-smooth((now-time.until)/release);
+  const virtual=hourAt(time.phase);
+  const local=new Date(now);
   const south=real&&config?.weather?.enabled&&config.weather.openMeteo?.lat<0;
-  const index=real?Math.floor(mod(month-3+(south?6:0),12)/3):Math.floor(mod(time.season,seasonMs*4)/seasonMs);
-  const year=real?date.getFullYear():Math.floor(time.season/(seasonMs*4))+1;
-  const slot=real?(now-epoch)/hour:virtual*24;
+  const monthOffset=mod(local.getMonth()-2+(south?6:0),12);
+  let index=real?Math.floor(monthOffset/3):Math.floor(mod(time.season,seasonMs*4)/seasonMs);
+  let stage=mod(time.season,seasonMs)/seasonMs;
+  let localStart,localEnd;
+  if(real){
+    const start=Date.UTC(local.getFullYear(),local.getMonth()-monthOffset%3,1);
+    const end=Date.UTC(local.getFullYear(),local.getMonth()-monthOffset%3+3,1);
+    stage=(Date.UTC(local.getFullYear(),local.getMonth(),local.getDate())-start)/(end-start);
+    localStart=new Date(local.getFullYear(),local.getMonth()-monthOffset%3,1).getTime();
+    localEnd=new Date(local.getFullYear(),local.getMonth()-monthOffset%3+3,1).getTime();
+  }
+  // Blend foliage for two days on either side of high season. Use one
+  // continuous angle to keep sunset, distant trees and nearby grass in sync.
+  const fraction=stage*7;
+  const foliage=index+(fraction<2?-.5*(1-smooth(fraction/2)):fraction>5?.5*smooth((fraction-5)/2):0);
+  const palette=turn(foliage,1,welcome,4);
+  const arbour=arr=>mix(arr[Math.floor(palette)],arr[(Math.floor(palette)+1)%4],mod(palette,1));
+  const sunrise=arbour([6,5,6.3,7]),sunset=arbour([18.5,19.7,18,17.2]);
+  // Keep the simulated date inside the named season, also across Dec–Feb.
+  const simStart=Date.UTC(2025,2+3*index,1);
+  const simEnd=Date.UTC(2025,5+3*index,1);
+  const date=new Date(mix(simStart,simEnd,stage));
+  const present=real&&welcome<.5;
+  const month=present?local.getMonth()+1:real?6:date.getUTCMonth()+1;
+  const dateDay=present?local.getDate():real?1:date.getUTCDate();
+  let h=mod(virtual,24);
+  if(real){
+    if(welcome<1){
+      const target=local.getHours()+local.getMinutes()/60+local.getSeconds()/3600;
+      // Keep the departure hour fixed while the camera eases back to
+      // local time. Passing the twelve-hour antipode must not flip the dial.
+      if(welcome>0){
+        const from=9+.5*(time.until-time.welcomeAt)/welcomeLimit;
+        const zone=new Date(time.until);
+        const at=zone.getHours()+zone.getMinutes()/60+zone.getSeconds()/3600;
+        const distance=mod(at-from+12,24)-12;
+        h=mod(from+(distance+mod(target-at+12,24)-12)*(1-welcome),24);
+      }else h=target;
+    }
+  }
+  const year=real?local.getFullYear():Math.floor(time.season/(seasonMs*4))+1;
+  const slot=real?(now-epoch)/hour:virtual;
+  const climateIndex=index;
+  if(welcome>=.5)index=1;
+  const seasonalDay=real&&!present?1:1+Math.floor(fraction);
   return {realTime:real,hour:h,month,day:dateDay,year,season:seasons[index],slot,index,
-    seasonPhase:time.season,seasonDay:1+Math.floor(mod(time.season,seasonMs)/fastDay),
+    climateIndex,seasonPhase:time.season,seasonDay:seasonalDay,seed:time.seed,
+    ...(real?{seasonStart:time.season+localStart-now,seasonEnd:time.season+localEnd-now}:{}),
+    seasonStage:seasonalDay<=2?'early':seasonalDay<=5?'peak':'late',foliage:palette,
+    welcome,welcoming:welcome>0,sunrise,sunset,
     date:[year,month,dateDay].map(n=>String(n).padStart(2,'0')).join('-'),
-    isDay:h>=[6,5,6.3,7][index]&&h<[18.5,19.7,18,17.2][index]};
+    isDay:h>=sunrise&&h<sunset};
 }
-const patterns=[
-  ['sunshine','sunshine','breeze','breeze','wind','drizzle','drizzle','rain'],
-  ['sunshine','sunshine','sunshine','breeze','breeze','drizzle','rain','storm'],
-  ['sunshine','sunshine','breeze','breeze','wind','wind','drizzle','rain'],
-  ['sunshine','breeze','wind','flurry','flurry','flurry','snow','sunshine']
+// Clear · scattered cloud · light precipitation · steady · heavy · windy.
+// Choose by real elapsed time independent of sleep, FPS and reload count.
+const chance=[
+  [40,25,20,8,2,5],[55,20,10,6,5,4],[48,24,10,5,3,10],[38,25,22,8,4,3]
 ];
+const mild=['sunshine','breeze','drizzle','rain','storm','wind'];
+const cold=['sunshine','breeze','flurry','snowfall','snow','wind'];
 function roll(n){
   n=Math.imul(n^(n>>>16),0x45d9f3b);
   n=Math.imul(n^(n>>>16),0x45d9f3b);
   return ((n^(n>>>16))>>>0)/4294967296;
 }
-function forecastAt(slot,index,h){
-  const seed=slot*13+771;
-  const name=patterns[index][Math.floor(roll(seed)*8)];
-  const [condition,,windSpeed,windGust]=presets[name];
-  const temp=[15,26,13,-1][index]+(roll(seed+1)-.5)*7+3.8*Math.cos((h-14)*Math.PI/12);
+// Jitter either end by at most 3.75 minutes. Segments last 10–25 minutes,
+// with direct lookup even when a pet returns after months of absence.
+const span=17.5*minute;
+const boundary=(id,seed)=>id*span+(roll(id*31+seed)-.5)*7.5*minute;
+function forecastAt(id,index,salt){
+  const seed=id*31+salt+1;
+  let p=roll(seed)*100,k=0;
+  while(k<5&&(p-=chance[index][k])>=0)k++;
+  const name=(index===3?cold:mild)[k];
+  const [condition,,windSpeed,windGust]=name==='snowfall'?['中雪',-2,9,16]:presets[name];
+  const temp=[15,26,13,-1][index]+(roll(seed+1)-.5)*7;
   const speed=windSpeed*(.54+roll(seed+2)*.76);
   return profile({condition,tempC:/雪/.test(condition)?Math.min(temp,0):temp,
     windDirection:roll(seed+3)*360,windSpeed:speed,windGust:Math.max(speed,windGust),
     cloud:(name==='sunshine'?4:name==='wind'||name==='breeze'?42:78)+roll(seed+4)*19});
 }
-// Integrate the most recent weather in fixed blocks. No timer, extra save
-// or accumulation on re-entry. The oldest contributions fade continuously.
+function blendSky(a,b,t){
+  if(!t)return a;
+  if(t>=1)return b;
+  const result={...a,condition:t<.5?a.condition:b.condition,windDirection:turn(a.windDirection,b.windDirection,t,360)};
+  for(const key of ['rainRate','snowRate','cloud','tempC','windSpeed','windGust'])result[key]=mix(a[key],b[key],t);
+  return result;
+}
 function generated(c){
-  const block=4,id=Math.floor(c.slot/block),phase=c.slot-id*block;
-  const sky=forecastAt(id,c.index,c.hour);
+  const seed=c.seed,time=c.seasonPhase;
+  let id=Math.floor(time/span);
+  if(time<boundary(id,seed))id--;
+  else if(time>=boundary(id+1,seed))id++;
+  const start=boundary(id,seed),end=boundary(id+1,seed);
+  const weather=k=>{
+    const at=boundary(k,seed);
+    const index=c.realTime?mod(c.climateIndex+(at<c.seasonStart?-1:at>=c.seasonEnd?1:0),4):
+      Math.floor(mod(at,4*seasonMs)/seasonMs);
+    return forecastAt(k,index,seed);
+  };
+  // Start bringing in the next bank of clouds in the closing minute.
+  const f=smooth((time-end+minute)/minute);
+  const current=weather(id);
+  const sky=blendSky({...current},weather(id+1),f);
+  sky.tempC+=3.8*Math.cos((c.hour-14)*Math.PI/12);
+  if(sky.snowRate)sky.tempC*=1-smooth(sky.snowRate/.35)*Number(sky.tempC>0);
   const ground={snow:0,shade:0,roof:0,wet:0,drip:0};
-  for(let i=12;i>=0;i--){
-    const dt=i?block:phase;
-    const elapsed=i*block+phase;
-    const season=c.realTime?c.index:Math.floor(mod(c.seasonPhase-elapsed*fastDay/24,4*seasonMs)/seasonMs);
-    const w=i?forecastAt(id-i,season,mod(c.hour-elapsed+2,24)):sky;
-    const sun=w.cloud<35?1:.33;
-    const melt=.04+.057*Math.max(0,w.tempC)+sun*.11+w.rainRate*.21;
-    const fall=w.snowRate*(i===12?1-phase/block:1);
-    const decay=(n,rate,flow)=>n*Math.exp(-rate*dt)+flow*(1-Math.exp(-rate*dt))/rate;
-    const prev=ground.roof;
-    ground.snow=decay(ground.snow,melt,fall);
-    ground.roof=decay(ground.roof,melt*1.47,fall*.81);
-    ground.shade=decay(ground.shade,melt*.61,fall*.93);
-    const runOff=Math.max(0,prev-ground.roof)/Math.max(.001,dt);
-    ground.wet=cap(decay(ground.wet,.23+Math.max(0,w.tempC)*.014+sun*.12,w.rainRate*.83+runOff));
-    ground.drip=cap(decay(ground.drip,1.52,w.rainRate*1.8+runOff*.71));
+  // Recent precipitation settles and fades with its own age, never the
+  // solar clock. Integrating a finite kernel keeps segment boundaries
+  // continuous even when we re-enter the room in another season.
+  for(let k=id;k>=id-9;k--){
+    const age=Math.max(0,(time-boundary(k+1,seed))/minute);
+    if(age>=90)break;
+    const w=k===id?current:weather(k);
+    const elapsed=(time-boundary(k,seed))/minute;
+    const load=length=>smooth(1-age/length)-smooth(1-elapsed/length);
+    if(w.snowRate){
+      ground.snow+=w.snowRate*load(65)*3;
+      ground.shade+=w.snowRate*load(90)*4;
+      ground.roof+=w.snowRate*load(46)*2.5;
+      ground.wet+=.23*load(85);
+      ground.drip+=.09*load(60);
+    }
+    if(w.rainRate){
+      const water=Math.min(1,Math.sqrt(w.rainRate)*.65);
+      ground.wet+=water*load(11);
+      ground.drip+=water*load(3);
+    }
   }
-  return {sky,ground};
+  ground.wet=cap(ground.wet);ground.drip=cap(ground.drip);
+  return {sky,ground,duration:end-start};
 }
 function scene(config,home,preview,now=Date.now()){
   const clock=calendar(config,now);
@@ -196,9 +309,13 @@ function scene(config,home,preview,now=Date.now()){
   const fresh=!!(place&&w?.hasData&&w.fetchedAt<=now&&now-w.fetchedAt<Math.max(hour,(config.weather.refreshMinutes||30)*120000));
   const v=fresh?w.data:s.last&&now<=s.until?s.last:null;
   const local=v?null:generated(clock);
-  const sky=v?profile(v):local.sky;
+  let sky=v?profile(v):local.sky;
   if(!v&&!s.last)s=local.ground;
-  if(!clock.realTime||typeof sky.isDay!=='boolean')sky.isDay=clock.isDay;
+  if(clock.welcoming){
+    sky=blendSky(sky,profile({condition:'晴',tempC:24,cloud:9,windDirection:283,windSpeed:5,windGust:9}),clock.welcome);
+    for(const k of ['snow','shade','roof','wet','drip'])s[k]*=1-clock.welcome;
+  }
+  if(!clock.realTime||clock.welcoming||typeof sky.isDay!=='boolean')sky.isDay=clock.isDay;
   if(Object.hasOwn(presets,preview)){
     const [condition,tempC,windSpeed,windGust]=presets[preview];
     Object.assign(sky,profile({condition,tempC,windSpeed,windGust,isDay:true}),{preview:true});
@@ -211,10 +328,13 @@ function scene(config,home,preview,now=Date.now()){
   }
   const {snow,shade,roof,wet,drip}=s;
   const {hour:clockHour,month,day,year,season,date,realTime}=clock;
-  return {...sky,seasonDay:clock.seasonDay,hour:clockHour,month,day,year,season,date,realTime,realWeather:!!v&&!sky.preview,
+  return {...sky,seasonDay:clock.seasonDay,hour:clockHour,month,day,year,season,date,realTime,
+    seasonStage:clock.seasonStage,foliage:clock.foliage,sunrise:clock.sunrise,sunset:clock.sunset,
+    welcoming:clock.welcoming,realWeather:!!v&&!sky.preview&&!clock.welcoming,
+    weatherDuration:local&&!sky.preview?local.duration:null,
     ground:{snow,shade,roof,wet,drip},
     fireLit:home?.fireLit!==false,windowOpen:home?.windowOpen===true,
     ...(home?.windowStates?{windowStates:home.windowStates}:{})};
 }
-return {clean,profile,zone,observe,advance,scene,calendar,presets,checkpoint,skipHours,changeTime,fastDay};
+return {clean,profile,zone,observe,advance,scene,calendar,presets,checkpoint,skipHours,changeTime,warp,fastDay};
 });

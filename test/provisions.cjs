@@ -74,7 +74,7 @@ function fixture(breed='siamese'){
     assert(!G.rain(s.config.garden,{rainRate:2,observedAt:when()-2*3600000},when()));
     assert(!G.rain(s.config.garden,{rainRate:0},when()));
     assert(G.rain(s.config.garden,{rainRate:2,observedAt:when()},when()));
-    assert.equal(info().plots[slot].remaining,Math.round(initial*.7));
+    assert.equal(info().plots[slot].remaining,Math.ceil(initial*.7));
     const after=copy(s.config.garden);
     assert(!G.rain(s.config.garden,{rainRate:2,observedAt:when()},when()+5000));
     assert.deepEqual(s.config.garden,after);
@@ -142,6 +142,8 @@ function fixture(breed='siamese'){
   assert.equal(flower().start,previous.start);
   assert.equal(info().nursery.length,0);
   advance(9*3600000);
+  assert(!flower().faded);
+  advance(39*3600000);
   assert(flower().faded);
   ok({op:'prune',id:'daisy',item:id});
   no({op:'prune',id:'daisy',item:id});

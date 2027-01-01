@@ -34,11 +34,20 @@ function loop(g,side,mat){
 }
 
 export class Parcel {
-  constructor(scene,pet,arrival=false){
+  constructor(scene,pet,arrival=false,{manual=false,brief=false,reduced=false}={}){
     this.scene=scene;
     this.age=0;
-    this.duration=arrival?3.34:2.31;
+    this.duration=brief?2.04:arrival?3.34:2.31;
     this.arrival=arrival;
+    // Keep the rig, lid and camera on one timeline. The idle clock is
+    // separate so even a long wait can't advance the opening pose.
+    this.idle=0;
+    this.opened=!manual;
+    this.reduced=manual&&reduced;
+    this.peek=0;
+    this.idleLean=0;
+    this.jump=({bichon:.32,husky:.29,tuxedo:.25,devon:.19,ragdoll:.035,british:.045,calico:.1})[pet.breed]??.14;
+    this.peekSide=['siamese','devon','shiba','collie'].includes(pet.breed)?-1:1;
     this.pet=pet;
     this.dog=pet.species==='dog';
     const world=this.world=group(scene);
@@ -98,22 +107,37 @@ export class Parcel {
       [gold,rose,card][i%3],0,0,0));
     this.shade=dot(world,new T.MeshBasicMaterial({color:0x754b41,transparent:true,opacity:.134,
       depthWrite:false}),0,-.076,0,2.03,.014,1.66);
-    this.draw(0);
+    this.draw(this.reduced?.31:0);
+  }
+
+  unwrap(){
+    if(this.opened)return false;
+    this.opened=true;
+    return true;
+  }
+
+  // Only the box and the illustrated invitation open the parcel. This
+  // deliberately leaves the edges of the screen safe for stray taps.
+  hit(x,y,width,height){
+    const unit=Math.min(width,height);
+    return Math.abs(x-width/2)<unit*.41&&Math.abs(y-height/2)<unit*.38;
   }
 
   draw(progress){
     const u=clamp(progress), dog=this.dog;
-    const spin=smooth(0,.31,u), bounce=smooth(.22,.285,u)*(1-smooth(.285,.35,u));
-    const a=smooth(.25,.466,u), lift=smooth(.43,.643,u), out=smooth(.57,.843,u);
-    const tilt=sin(u*53)*smooth(.233,.31,u)*(1-smooth(.36,.426,u));
+    const spin=smooth(0,.31,u), bounce=smooth(.22,.26,u)*(1-smooth(.26,.31,u));
+    const a=smooth(.31,.466,u), lift=smooth(.43,.643,u), out=smooth(.57,.843,u);
+    const tilt=sin(u*53)*smooth(.31,.35,u)*(1-smooth(.36,.426,u));
     const settle=1-smooth(.413,.721,u);
     const {world,inside,lid}=this;
     const s=.016+.984*smooth(0,.214,u);
-    world.position.y=1.57*(1-smooth(.07,.277,u))+.168*bounce;
+    const lean=this.idleLean,peek=this.peek;
+    world.position.y=1.57*(1-smooth(.07,.277,u))+.168*bounce+1.57*Math.abs(lean);
     world.rotation.y=(this.arrival?.43:PI+.21)*(1-spin)+.136*settle;
+    world.rotation.z=lean;
     world.scale.set(s*(1+.043*bounce),s*(1-.113*bounce),s*(1+.043*bounce));
-    lid.rotation.z=.061*tilt+.255*a+.348*lift;
-    lid.position.set(-.348*lift,2.08+.062*tilt+.77*a+1.64*lift,-1.25*lift);
+    lid.rotation.z=.061*tilt+.164*a+.348*lift+peek*this.peekSide*.087;
+    lid.position.set(-.348*lift,2.08+.062*tilt+1.26*a+1.31*lift+.91*peek*(1-a),-1.25*lift);
     lid.rotation.x=-.5*lift;
     lid.scale.setScalar(Math.max(.001,1-smooth(.471,.623,u)));
     for(const [j,wall] of this.walls.entries()){
@@ -126,11 +150,14 @@ export class Parcel {
     this.shade.scale.z=1.66*this.carton.scale.x;
     // Peek with the top of the very same rig. The lifted lid clears both
     // ears before the whole weight shifts forward and lands on the desk.
-    const rise=smooth(.319,.578,u);
+    const rise=Math.max(smooth(.319,.578,u),.42*peek);
     inside.visible=u>.268;
     const size=.41+.255*rise+.335*out;
     inside.scale.setScalar(size);
-    inside.position.set(0,.056+.697*rise*(1-smooth(.588,.796,u))+.11*sin(PI*out),-.12+out*.12);
+    const hop=sin(PI*out);
+    inside.position.set(.17*this.peekSide*peek,
+      .056+.697*rise*(1-smooth(.588,.796,u))+this.jump*hop,-.12+out*.12+.13*hop);
+    inside.rotation.z=-.05*this.peekSide*peek;
     inside.rotation.y=(dog?.093:-.136)*(1-out);
     for(let i=0;i<this.stars.length;i++){
       const star=this.stars[i], t=clamp((u-.433-.012*(i%4))/.397);
@@ -143,8 +170,22 @@ export class Parcel {
   }
 
   frame(dt,camera){
-    this.age+=Math.min(.08,dt);
+    if(this.reduced&&this.opened)return false;
+    const delta=this.reduced?0:Math.min(.08,dt);
+    if(this.reduced)this.age=this.duration*.31;
+    this.age+=delta;
+    if(!this.opened&&this.age>=this.duration*.31){
+      this.age=this.duration*.31;
+      this.idle+=delta;
+      const t=this.idle%6.5;
+      this.idleLean=.052*sin(18*t)*smooth(.12,.42,t)*(1-smooth(.55,1.19,t));
+      this.peek=smooth(3.2,3.87,t)*(1-smooth(4.48,5.01,t));
+    }else{
+      // A tap in the middle of the peek mustn't slam the lid on the ears.
+      this.idleLean*=Math.exp(-delta*14);
+    }
     const u=clamp(this.age/this.duration);
+    if(this.opened&&this.peek)this.peek=Math.min(this.peek,1-smooth(.444,.57,u));
     this.draw(u);
     const mix=1-smooth(.677,1,u);
     const dist=Math.max(11.46,10.44/camera.aspect);

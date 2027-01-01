@@ -487,7 +487,7 @@
       sheet=document.createElement('iframe');
       sheet.id='settingsSheet';
       sheet.title='陪伴手册';
-      sheet.src='./settings.html'+(['brain','update','profile','inbox'].includes(tab)?'#'+tab:'');
+      sheet.src='./settings.html'+(['brain','update','profile','inbox','newmail'].includes(tab)?'#'+tab:'');
       document.body.appendChild(sheet);
       contact();
       send('config');
@@ -621,6 +621,7 @@
       window.dispatchEvent(new CustomEvent('qpet-restore',{detail}));
     },
     back() {
+      if(!window.dispatchEvent(new Event('qpet-lesson-back',{cancelable:true})))return;
       if(surface.floating)return send('dismissFloatMenu');
       const dismiss=doc=>{
         const dialog=doc?.querySelector('#confirmAdoption[open]')||doc?.querySelector('dialog[open]');
@@ -853,8 +854,8 @@
       return false;
     },
     markHintSeen:async()=>{session.saveConfig({hintGestureSeen:true});return config();},
-    learn:async step=>!surface.locked&&window.QPetKeeper.learn(session.keeper,step,()=>session.persist(true)),
-    showGuide:()=>{closeSettings();send('ui','guide');},
+    learn:async step=>!surface.locked&&window.QPetKeeper.learn(session.keeper,step,()=>session.persist(true),session.state?.pet?.breed),
+    showGuide:chapter=>{closeSettings();send('ui',chapter?{type:'replay',chapter}:'guide');},
     adoptSlot: async info=>!!sheet && session.adoptSlot(info),
     testHome,
     onProgress:listen('progress'),

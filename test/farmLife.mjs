@@ -63,7 +63,13 @@ ok('movePot',move);no('movePot',move);
 assert(!info().plots[4].id);
 assert.deepEqual(pet().pots[pot],daisy);
 reload();
-now+=9*3600000;
+now+=24*3600000;
+assert(!info().pots[0].faded&&info().pots[0].dry);
+ok('water',{item:pot,id:'daisy'});
+reload();
+now+=25*3600000;
+assert(!info().pots[0].faded,'watered potted bloom should last beyond two days');
+now+=24*3600000;
 const watered=ok('water',{item:pot,id:'daisy'});
 assert.match(watered.message,/修剪/);
 assert(!info().pots[0].dry&&info().pots[0].faded);
@@ -182,7 +188,9 @@ let requests=0;
 const h={layout:session.config.habitat,tools:{},calls:{},walk:{at:{x:0,z:-2.5}},age:132,inRoom:true,book:{},game:{},
   company:{others:[guest]},world:{mats,group:new Scene()},ui:{snapshot:()=>({state:{}})},gardenInfo:info,
   api:{gardenAct:req=>{requests++;return session.gardenAct(req);}}};
-globalThis.window={qpetI18n:{t:x=>x}};
+let notices=0;
+globalThis.window=Object.assign(new EventTarget(),{qpetI18n:{t:x=>x}});
+window.addEventListener('qpet-letter',()=>notices++);
 const supper=new Supper(h);
 supper.picnic();
 assert(supper.guest(guest,.05));supper.farewell(guest);
@@ -193,6 +201,7 @@ for(let i=0;i<140;i++){
   supper.guest(guest,.05);await Promise.resolve();
 }
 assert.equal(requests,1);assert.equal(info().picnic.qty,4);
+assert.equal(notices,1);
 assert.equal(info().sharing.letters.length,2);
 assert(info().sharing.stars);
 assert(guest.leavesAt<h.age+3);

@@ -141,7 +141,7 @@
 .touch.index #room.little-world .room-lenses #overview{background:#fceacc;color:#864829}
 .touch.index #room.little-world .room-lenses #worldMove[aria-pressed=true]{background:#ffdf98;color:#6d4022}
 .touch.index #room.little-world .room-lenses button:active{transform:scale(.92);background:#edd3ab}
-.touch.index #room.handheld.little-world:not(.free-camera) .room-lenses :is(#worldMove,#findPet){display:none}
+.touch.index #room.handheld.little-world:not(.free-camera,.learning-estate) .room-lenses :is(#worldMove,#findPet){display:none}
 .touch.index #room.little-world:is(.map-open,.map-place) .room-lenses #overview{display:none}
 .touch.index #room.little-world.map-open .room-lenses{display:none!important}
 .touch.index #room.little-world :is(.room-top,.room-rail,.room-lenses,.room-actions,.room-games,#quickSwitch,#nearFixture){
@@ -158,11 +158,3 @@
 @media(prefers-reduced-motion:reduce){
   .touch.index #room.little-world.quiet-controls :is(.room-top,.room-rail,.room-lenses,.room-actions,.room-games,#quickSwitch,#nearFixture,#waypoint){transition:none}
 }
-
-.touch.index #room #leadMe{position:absolute;z-index:12;bottom:calc(var(--bottom) + 115px);left:var(--edge);background:#fff4d2;color:#723f2b;padding:8px 15px;min-height:44px;pointer-events:auto}
-.touch.index #room #leadMe:before{content:'';width:9px;height:9px;background:#de705e;border-radius:50%;box-shadow:inset 0 1px #fff6bc}
-.touch.index #room:not(.little-world) #leadMe,.touch.index #room #leadMe[hidden],
-.touch.index:is(.retrieving,.playing-yarn,.fishing,.docked,.floating,.arranging,.photographing,.switching-pet) #room #leadMe,
-.touch.index:has(dialog[open],#settingsSheet:not([hidden]),#hud:not(.hidden),#visitCards:not([hidden]),.chatbar:not(.hidden),.radial:not(.hidden)) #room #leadMe,
-.touch.index #room:is(.map-open,.choosing-view,.time-lapse) #leadMe{display:none!important}
-@media(orientation:landscape){.touch.index #room.handheld #leadMe{bottom:var(--bottom)}}

@@ -2,15 +2,15 @@
 // Progress is saved as timestamps, counts and a short illustrated journal.
 // No growing or eating timer runs when the room is off-screen.
 (function(root,build){
-  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'),require('./angling'),require('./blueprint'),require('./habitat'));
-  else root.QPetGarden=build(root.QPetCatalog,root.QPetAngling,root.QPetBlueprint,root.QPetHabitat);
-})(globalThis,function(catalog,river,blueprint,H){
+  if(typeof module==='object'&&module.exports)module.exports=build(require('./catalog'),require('./angling'),require('./blueprint'),require('./habitat'),()=>require('./seasons'));
+  else root.QPetGarden=build(root.QPetCatalog,root.QPetAngling,root.QPetBlueprint,root.QPetHabitat,()=>root.QPetSeasons);
+})(globalThis,function(catalog,river,blueprint,H,seasons){
 'use strict';
 const crops=[
-  ['pumpkin','金蜜南瓜',15,3],['carrot','甜脆胡萝卜',6,3],
+  ['pumpkin','金蜜南瓜',15,3],['carrot','甜脆胡萝卜',3,3],
   ['corn','奶油玉米',12,3],['potato','紫心薯',9,3],
-  ['pea','翡翠豌豆',8,4],['rice','月光稻',16,5],
-  ['berry','草莓',14,3],['turnip','樱桃萝卜',7,3],
+  ['pea','翡翠豌豆',4,4],['rice','月光稻',16,5],
+  ['berry','草莓',15,3],['turnip','樱桃萝卜',2,3],
   ['daisy','奶油雏菊',10,3,'flower'],['sunflower','向日葵',19,4,'flower'],
   ['rose','蔷薇',16,3,'flower'],['viola','三色堇',12,3,'flower'],
   ['cosmos','波斯菊',9,3,'flower'],['snapdragon','金鱼草',16,4,'flower'],
@@ -83,6 +83,9 @@ const soilGroup=(home,i)=>crop(home.plots[i]?.id)?.group||(home.custom?home.grou
 const plotsCount=26;
 const rowTypes=()=>Array.from({length:plotsCount},(_,i)=>groupOf(i));
 const HOUR=3600000;
+const legacyMinutes={carrot:6,pea:8,turnip:7};
+const bloomSpan=id=>(['rose','bluebell','twinDaisy'].includes(id)?72:['sunflower','zinnia','snapdragon'].includes(id)?60:48)*HOUR;
+const bloomEnd=p=>p.bloomUntil??p.end+bloomSpan(p.id);
 const copy=v=>JSON.parse(JSON.stringify(v));
 const key=n=>Number.isSafeInteger(n)&&n>0&&n<=LIMIT;
 const integer=(n,max,otherwise=0)=>Number.isSafeInteger(n)&&n>=0&&n<=max?n:otherwise;
@@ -98,7 +101,7 @@ function plant(id,start){
 function grounds(now,kind){
   const plots=Array.from({length:plotsCount},()=>({id:null}));
   plots[0]=plant('pumpkin',now-901000);
-  plots[1]=plant(kind==='dog'?'potato':'carrot',now-182000);
+  plots[1]=kind==='dog'?plant('potato',now-182000):plant('carrot',now-91000);
   plots[4]=plant('daisy',now-601000);
   plots[5]=plant(kind==='dog'?'sunflower':'rose',now-638000);
   plots[8]=plant('cotton',now-288000);
@@ -115,9 +118,10 @@ function cleanPlant(p,now,flowersOnly=false){
   // Clock corrections preserve the remaining length of a cycle, and never
   // move a seed into the future. Old four-bed saves have no wet timestamp.
   const start=Math.min(now,Math.max(0,p.start));
-  const duration=Math.max(0,Math.min(p.end-p.start,spec.minutes*60000));
+  const duration=Math.max(0,Math.min(p.end-p.start,(legacyMinutes[p.id]||spec.minutes)*60000));
   const wet=Math.max(start,Math.min(now,integer(p.wet,Number.MAX_SAFE_INTEGER,start)));
   return {id:p.id,start,end:start+duration,watered:p.watered===true,wet,
+    ...(spec.group==='flower'&&timestamp(p.bloomUntil)>start+duration&&p.bloomUntil<=wet+bloomSpan(p.id)?{bloomUntil:p.bloomUntil}:{}),
     ...(spec.group==='crop'&&p.companions===true?{companions:true}:{})};
 }
 const vessels={dish:{key:'kibble',capacity:3},water:{key:'spring',capacity:5},waterBowl:{key:'spring',capacity:3}};
@@ -231,18 +235,21 @@ function progress(p,now=Date.now()){
   if(!p?.id)return {id:null,ready:false,watered:false,progress:0,remaining:0,phase:0};
   const remaining=Math.max(0,Math.ceil((p.end-now)/1000)),flower=crop(p.id).group==='flower';
   const ratio=remaining?Math.max(0,(now-p.start)/Math.max(1,p.end-p.start)):1;
-  const moisture=Math.min(1,Math.max(0,1-(now-(p.wet??p.start))/(flower?8*HOUR:dayLength)));
-  const faded=flower&&!remaining&&now-p.end>=8*HOUR;
+  const moisture=Math.min(1,Math.max(0,1-(now-(p.wet??p.start))/dayLength));
+  const faded=flower&&!remaining&&now>=bloomEnd(p);
   const phase=faded?5:!remaining?4:ratio<.08?0:ratio<.32?1:ratio<.68?2:3;
   return {id:p.id,ready:!remaining,remaining,watered:p.watered,progress:ratio,phase,
     moisture,dry:moisture<.18,faded,canWater:moisture<=.7||!p.watered&&remaining>0,start:p.start,
     ...(p.companions?{companions:true}:{})};
 }
-function irrigate(p,now){
+function irrigate(p,now,inPot=false){
   if(!p?.id)return false;
   const row=progress(p,now);
   if(!row.canWater)return false;
   p.wet=now;
+  // Watering a living potted flower prolongs its bloom. Once wilted it
+  // needs pruning, and can still be harvested without losing any petals.
+  if(inPot&&flower(p.id)&&row.ready&&!row.faded)p.bloomUntil=now+bloomSpan(p.id);
   if(!p.watered&&p.end>now){
     p.watered=true;
     p.end=now+Math.ceil(.7*(p.end-now));
@@ -251,23 +258,33 @@ function irrigate(p,now){
 }
 // Consume one rain observation per quarter hour. Never use a forecast or
 // turn the time spent off-line into additional showers.
-function rain(g,weather,now=Date.now(),household){
+function rain(g,weather,now=Date.now(),household,ongoing=false){
   if(!g?.homes||!Number.isFinite(weather?.rainRate)||weather.rainRate<.05||weather.preview||weather.manual)return false;
   const observed=weather.observedAt??weather.at??now;
   if(!Number.isFinite(observed)||observed>now+900000||now-observed>90*60000)return false;
   const bucket=Math.floor(Math.min(observed,now)/900000)*900000;
-  if(bucket<=g.rainedAt)return false;
+  if(bucket<g.rainedAt||bucket===g.rainedAt&&!ongoing)return false;
+  // A newly planted seed can catch the same sustained shower as its
+  // neighbours. Existing wet soil causes neither another boost nor a save.
+  let changed=bucket!==g.rainedAt;
   g.rainedAt=bucket;
-  for(const area of Object.values(g.homes))for(const p of area.plots)irrigate(p,now);
+  for(const area of Object.values(g.homes))for(const p of area.plots)if(irrigate(p,now))changed=true;
   // The eave shelters the porch up to the drip line, even in a cutaway
   // view. Only the current placement matters, never the pot's saved
   // position on the storage shelf or the contents of the nursery tray.
   for(const layout of [household?.habitat,household?.otherHabitat]){
     if(!layout)continue;
     const home=g.homes[kindOf(layout)];
-    for(const f of layout.items)if(f.type==='flowerpot'&&blueprint.outside(f,4.29))irrigate(home.pots[f.id],now);
+    for(const f of layout.items)if(f.type==='flowerpot'&&blueprint.outside(f,4.29)&&irrigate(home.pots[f.id],now,true))changed=true;
   }
-  return true;
+  return changed;
+}
+// Sample only while visiting. No off-screen timer and no way to replay
+// yesterday's rain. Real observations go through rain() when fetched.
+function shower(config,now=Date.now(),garden=config?.garden,household=config){
+  if(!garden?.homes)return false;
+  const sky=seasons().scene(config,null,null,now);
+  return !sky.realWeather&&!sky.welcoming&&rain(garden,sky,now,household,true);
 }
 const tastes={
   siamese:'pumpkinMeal',british:'gardenMeal',american:'riceMeal',orange:'tunaMeal',
@@ -356,7 +373,7 @@ function seedBook(g){
 function flowering(home,layout,now){
   const ids=new Set();
   const add=p=>{
-    if(flower(p?.id)&&p.end<=now&&now-p.end<8*HOUR)ids.add(p.id);
+    if(flower(p?.id)&&p.end<=now&&now<bloomEnd(p))ids.add(p.id);
   };
   home.plots.forEach(add);
   for(const item of layout.items)if(item.type==='flowerpot'&&blueprint.outside(item,4.29))add(home.pots[item.id]);
@@ -672,7 +689,7 @@ function handlePlants(home,g,req,now,layout){
   }
   if(op==='water'){
     const before=p.end;
-    if(!irrigate(p,now))return stale();
+    if(!irrigate(p,now,inPot))return stale();
     return yes(p.end<before?'喝饱水了，长得更快啦':progress(p,now).faded?'土已浇湿，修剪后才会再开花。':'土壤湿润啦');
   }
   if(op==='lift'&&crop(p.id).group==='flower'){
@@ -937,5 +954,5 @@ function act(h,req={}){
   if(op==='riverLand')h.notice('主人在小河钓到了'+river.fish(result.catch.id).name,now);
   return result;
 }
-return {editLetter,crops,supplies,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,nutrition};
+return {editLetter,crops,supplies,recipes,placeables,clean,fresh,progress,favorite,reaction,recipe,info,act,reconcile,rain,shower,nutrition};
 });

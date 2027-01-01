@@ -1033,7 +1033,7 @@ function openSettingsWindow(tab) {
     if(lab)settingsWin.webContents.send('qpet:openLab');
     if(tab==='brain')settingsWin.webContents.send('qpet:openBrain');
     if(tab==='update')settingsWin.webContents.send('qpet:openUpdate');
-    if(tab==='inbox'||tab==='profile')settingsWin.webContents.send('qpet:openPage',tab);
+    if(tab==='newmail'||tab==='inbox'||tab==='profile')settingsWin.webContents.send('qpet:openPage',tab);
     return;
   }
   const area = (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).workArea;
@@ -1065,7 +1065,7 @@ function openSettingsWindow(tab) {
   // ready-to-show. Defer those reads, then apply the normal visibility checks.
   let settleFirstPaint;
   settingsShown = new Promise(resolve=>{settleFirstPaint=resolve;});
-  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':['brain','update','profile','inbox'].includes(tab)?'#'+tab:''));
+  settingsWin.loadURL('app://qpet/renderer/settings.html'+(lab?'#debug':['brain','update','profile','inbox','newmail'].includes(tab)?'#'+tab:''));
   settingsWin.on('blur',()=>adminHold('cancel'));
   settingsWin.once('ready-to-show', function () {
     const page=settingsWin;
@@ -1799,7 +1799,8 @@ async function loadWeather(force) {
   if (res?.status?.hasData&&!res.status.error){
     const now=Date.now(),data=res.status.data;
     config.yard=require('../shared/seasons').observe(config.yard,config.weather,data,now);
-    if(require('../shared/garden').rain(desktopWorld.data.garden,data,now,desktopWorld.data)){
+    if(!require('../shared/seasons').calendar(config,now).welcoming&&
+       require('../shared/garden').rain(desktopWorld.data.garden,data,now,desktopWorld.data)){
       scheduleSave();
       if(desktopWorld.active)sendToRenderer('pet:world',{type:'rain',serial:desktopWorld.serial,garden:desktopWorld.data.garden});
     }
@@ -3763,10 +3764,18 @@ function lifeTick(now) {
   }
   return true;
 }
+let nextShower=0;
 function schedulerTick() {
   if (state) core.visit(state);
   if (!state) return;
   const now = Date.now();
+  if(desktopWorld.active&&!envLocked&&!quitting&&(now>=nextShower||nextShower>now+30000)){
+    nextShower=now+30000;
+    if(require('../shared/garden').shower(config,now,desktopWorld.data.garden,desktopWorld.data)){
+      scheduleSave();
+      sendToRenderer('pet:world',{type:'rain',serial:desktopWorld.serial,garden:desktopWorld.data.garden});
+    }
+  }
   if(!SMOKE&&app.isPackaged&&!envLocked&&!quitting)updater?.tick();
   if(!SMOKE&&meetingNow(now)&&!envLocked&&petWindowVisible())return;
   const absent = envLocked || presenceInfo.away || !petWindowVisible();
@@ -4130,7 +4139,7 @@ function setupIpc() {
         config.llm.configured=true;
     }
     config.worldClock=require('../shared/seasons').changeTime(config,
-      desktopWorld.active&&e.sender===win?.webContents?patch.restUntil:null);
+      desktopWorld.active&&e.sender===win?.webContents?patch.restUntil:null,Date.now(),e.sender===win?.webContents?patch.firstSummer:undefined);
     config.experience = preferences(config.experience, patch.experience);
     if (!config.experience.systemEvents) desk.reset();
     if (config.dockSide && !config.experience.snap) setDock(null);
@@ -4261,11 +4270,12 @@ function setupIpc() {
     return publicConfig();
   });
   ipcMain.handle('qpet:learn',(e,step)=>e.sender===win?.webContents&&!envLocked&&
-    keeper.learn(home,step,saveStateNow));
-  ipcMain.handle('qpet:guide', () => {
+    keeper.learn(home,step,saveStateNow,state?.pet?.breed));
+  ipcMain.handle('qpet:guide', (e,chapter) => {
     if (!win || envLocked) return;
     showExistingPet();
-    sendToRenderer('pet:ui', 'guide');
+    if(settingsWin?.isVisible())settingsWin.close();
+    sendToRenderer('pet:ui',typeof chapter==='string'?{type:'replay',chapter}:'guide');
   });
 
   ipcMain.handle('qpet:setApiKey', function (e, key) {
@@ -4530,7 +4540,7 @@ function setupIpc() {
     return true;
   });
   ipcMain.handle('qpet:openSettings', function (event,tab) {
-    openSettingsWindow(['brain','profile','inbox'].includes(tab)?tab:undefined);
+    openSettingsWindow(['brain','profile','inbox','newmail'].includes(tab)?tab:undefined);
   });
   ipcMain.handle('qpet:closeSettings', function () {
     if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close();

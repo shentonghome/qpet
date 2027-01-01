@@ -164,6 +164,7 @@ export class Supper {
       result=await h.api.gardenAct({op:'bite',kind,breed,item:item.id,
         id:b.id,revision:b.revision,token:b.token,site:meal.site});
     }catch{result=null;}
+    if(result?.ok&&b.id!=='kibble'&&b.id!=='spring')h.ui.guide?.mark?.('meal');
     meal.pending=false;
     if(this.meal!==meal)return;
     if(!result?.ok){
@@ -231,7 +232,7 @@ export class Supper {
     }
     d.served=true;
     h.nextPlants=0;
-    h.ui.toast?.(t('收到一封爪印回信'));
+    window.dispatchEvent(new Event('qpet-letter'));
   }
   // Visitors wait their turn for a separate, complimentary saucer. Never
   // spend the owner's portions, change the guest's save, or award care XP.

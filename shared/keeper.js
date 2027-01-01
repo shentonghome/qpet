@@ -146,11 +146,23 @@
     Object.assign(gift,was);return false;
   }
   function inbox(h,garden,inventory,edit,save){
-    const mail=inventory?.sharing?.letters||[],keeps=h?.album?.gifts||[];
+    const mail=inventory?.sharing?.letters||[],keeps=[...(h?.album?.gifts||[])];
+    const letter=h?.adventure?.letter;
+    if(letter)keeps.push({...letter,item:'letter',adventure:true,claimed:true});
     const count=()=>keeps.filter(m=>m.read===false||m.claimed===false).length+
       mail.filter(m=>m.read===false||m.claimed===false).length;
     if(edit?.op==='count')return {count:count()};
-    const result=!edit?'ok':edit.mailId?garden.editLetter(inventory,edit,save):keep(h,edit,save)?'ok':'failed';
+    let result='ok';
+    if(edit?.adventure){
+      if(!letter||edit.at!==letter.at||!['read','keep'].includes(edit.op))result='failed';
+      else{
+        const field=edit.op==='read'?'read':'kept',was=letter[field];
+        letter[field]=field==='read'||edit.kept===true;
+        try{if(save()===false)result='failed';}catch{result='failed';}
+        if(result==='failed')letter[field]=was;
+        keeps.at(-1)[field]=letter[field];
+      }
+    }else if(edit)result=edit.mailId?garden.editLetter(inventory,edit,save):keep(h,edit,save)?'ok':'failed';
     const rows=mail.map(l=>({...l,mealName:garden.recipe(l.id)?.name,
       giftName:garden.supplies.find(s=>s.id===l.gift)?.name}));
     return {result,count:count(),messages:[...keeps.map(r=>({...r})),...rows].sort((a,b)=>b.at-a.at)};
@@ -164,6 +176,16 @@
   // private memories, nicknames, locations, or conversation history.
   const attempted=new WeakSet();
   function letterTurn(h,s,now,prefs){
+    const first=h?.adventure?.letter;
+    if(first&&!first.read&&!first.text&&first.breed===s?.pet?.breed&&prefs?.souvenirs&&
+        languages.includes(prefs.language)&&!s.sleeping&&!s.sick&&!s.preferences?.quiet&&!attempted.has(first)){
+      attempted.add(first);
+      const lang=prefs.language;
+      return {p:first,first:true,lang,messages:[
+        {role:'system',content:'Write a warm little first-person note as this pet to its human. We planted a seed, harvested a crop and shared our first homemade meal. One sentence under 110 characters. No other events, names, gifts, dates, requests, commands or rewards. Return only JSON {"note":"..."}.'},
+        {role:'user',content:JSON.stringify({language:lang,breed:first.breed,voice:catalog.byId[first.breed].temper})}
+      ]};
+    }
     const p=ready(h,s,now,prefs?.souvenirs);
     if(!p||p.item!=='letter'||p.text||attempted.has(p)||!languages.includes(prefs.language))return;
     attempted.add(p);
@@ -174,7 +196,10 @@
     return {p,lang,messages};
   }
   function finishLetter(h,s,now,prefs,turn,content){
-    if(!turn||turn.lang!==prefs?.language||turn.p!==ready(h,s,now,prefs?.souvenirs)||turn.p.text)return false;
+    if(!turn||turn.lang!==prefs?.language||turn.p?.text)return false;
+    if(turn.first){
+      if(!prefs.souvenirs||!turn.p||turn.p!==h?.adventure?.letter||turn.p.read||turn.p.breed!==s?.pet?.breed)return false;
+    }else if(turn.p!==ready(h,s,now,prefs?.souvenirs))return false;
     let text;
     try{text=letterText(JSON.parse(content).note);}catch{return false;}
     if(!text)return false;
@@ -206,6 +231,14 @@
       const {version,slots,xp10,days,today:t}=raw;
       const ledger={version,slots:slots.slice(),xp10,days,today:{...t,counts:{...t.counts},last:{...t.last}},album:album(raw.album,slots)};
       if(raw.intro)ledger.intro=lessons.filter(step=>Array.isArray(raw.intro)&&raw.intro.includes(step));
+      if(record(raw.adventure)){
+        const {at,letter}=raw.adventure;
+        const valid=v=>unsigned(v)&&v>0&&v<8640000000000000;
+        ledger.adventure={at:Object.fromEntries(lessons.filter(k=>valid(at?.[k])).map(k=>[k,at[k]]))};
+        if(valid(letter?.at)&&known(letter.breed)&&slots.includes(letter.breed))
+          ledger.adventure.letter={at:letter.at,breed:letter.breed,kept:letter.kept===true,read:letter.read===true,
+            ...languages.includes(letter.lang)&&letterText(letter.text)?{lang:letter.lang,text:letterText(letter.text)}:{}};
+      }
       expand(ledger);
       return ledger;
     }
@@ -232,14 +265,33 @@
     slots[slot]=breed;
     return {...h,slots};
   }
-  const lessons=['begin','pet','pat','menu','care','link','estate','seed','flower','river','harvest','craft','end'];
-  function learn(h,step,save){
-    if(!h||step!=='resume'&&!lessons.includes(step))return false;
-    if(h.intro?.includes(step))return true;
-    const before=h.intro;
-    h.intro=step==='resume'?[...new Set(['begin',...(before||[])])].filter(k=>k!=='end'):[...(before||[]),step];
+  // Tutorial control flags may be cleared for replay. Action receipts and the
+  // keepsake belong to the household, never to a transient play-through.
+  const flags=['end','skipAll','parcelSeen','nookMeet','nookTouch','nookUI','link','estateUI',
+    'tour','tourSeed','tourFlower','tourRiver','tourHome','farmUI','bagUI','fishingUI','buildUI','folded'];
+  const lessons=['begin','pet','pat','menu','care','chat','estate','seed','flower','river','harvest',
+    'craft','meal','place','arrange','fish','vase',...flags];
+  function learn(h,step,save,breed=h?.slots?.[0],now=Date.now()){
+    if(!h||typeof step!=='string')return false;
+    const unset=step.startsWith('-'),id=unset?step.slice(1):step;
+    if(unset?!flags.includes(id):step!=='resume'&&!lessons.includes(id))return false;
+    const before=h.intro,previous=h.adventure;
+    if(unset?!before?.includes(id):before?.includes(id))return true;
+    const intro=new Set(before||[]);
+    if(unset)intro.delete(id);
+    else if(step==='resume'){intro.add('begin');intro.delete('end');intro.delete('skipAll');}
+    else intro.add(id);
+    h.intro=[...intro];
+    const at={...previous?.at};
+    if(!unset&&step!=='resume'&&!at[id])at[id]=now;
+    h.adventure={...previous,at};
+    if(!previous?.letter&&['estate','seed','harvest','craft','meal'].every(k=>intro.has(k))&&
+        known(breed)&&h.slots.includes(breed)){
+      h.adventure.letter={breed,at:now,read:false,kept:false};
+    }
     try{if(save()!==false)return true;}catch{}
     if(before)h.intro=before;else delete h.intro;
+    if(previous)h.adventure=previous;else delete h.adventure;
     return false;
   }
   function summary(h,now=Date.now()) {
@@ -247,7 +299,7 @@
     const next=level===maxLevel?null:thresholds[level];
     const nextSlot=cap<total?unlockLevel(cap+1):null;
     const t=dayKey(now)>h.today.day?today():h.today;
-    return { level,maxLevel,intro:h.intro?.slice(),xp:h.xp10/10,base,next,
+    return { level,maxLevel,intro:h.intro?.slice(),journey:{...h.adventure?.at},memento:h.adventure?.letter?.at,xp:h.xp10/10,base,next,
       slots:h.slots.slice(),total,used:h.slots.filter(Boolean).length,
       examples:['feed','water','play','chat','touch'].map(id=>groups[id][0]),
       nextSlot,goal:nextSlot?thresholds[nextSlot-1]:null,days:h.days,

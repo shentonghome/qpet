@@ -86,7 +86,7 @@ export function showAlbum(book,breed){
   el.replaceChildren(heading,shelf);
 }
 
-export function openMailbox(api,companions,direct=false){
+export function openMailbox(api,companions,direct=false,latest=false){
   if(document.querySelector('#mailbox'))return;
   const {t,lang}=window.qpetI18n;
   const dialog=make('dialog','mailbox'),header=make('div','mail-top');
@@ -100,8 +100,8 @@ export function openMailbox(api,companions,direct=false){
   status.setAttribute('role','status');dialog.append(header,page,status);
   document.body.append(dialog);
   let selected,busy=false,offset=0,rows=[];
-  const key=m=>m.mailId?'m'+m.mailId:'p'+m.day+m.breed;
-  const label=m=>m.mailId?t('爪印回信'):t(items[m.item]);
+  const key=m=>m.adventure?'homecoming':m.mailId?'m'+m.mailId:'p'+m.day+m.breed;
+  const label=m=>m.adventure?t('今天我们有家了'):m.mailId?t('爪印回信'):t(items[m.item]);
   const author=m=>companions[m.to||m.breed]?.name||t(window.QPetCatalog?.byId?.[m.to||m.breed]?.name||'附近的伙伴');
   const stamp=m=>new Date(m.at).toLocaleDateString(lang,{month:'short',day:'numeric',year:'numeric'});
   function portrait(m){
@@ -134,7 +134,11 @@ export function openMailbox(api,companions,direct=false){
     const note=make('article','mail-note');
     const heading=make('div','mail-author');
     heading.append(portrait(m),make('strong','',author(m)),make('time','',stamp(m)));
-    const body=m.mailId?t(m.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。'):
+    if(m.adventure){
+      note.classList.add('first-letter');
+      note.append(make('strong','first-stamp',t('今天我们有家了')));
+    }
+    const body=m.adventure&&m.text&&m.lang===lang?m.text:m.adventure?t('从第一粒种子到第一顿亲手做的饭，我都记得。以后每次回家，我都会给你留个位置。'):m.mailId?t(m.guest?'野餐真开心，下次再一起吃吧！':'谢谢你的心意，给你留了一份小礼物。'):
       m.text&&m.lang===lang?m.text:[t(events[m.event]),t(voices[m.voice])].join(/^zh|^ja/.test(lang)?'':' ');
     note.append(heading,make('p','',body));
     const pin=make('button','mail-pin',t(m.kept?'已收藏':'珍藏'));
@@ -162,10 +166,18 @@ export function openMailbox(api,companions,direct=false){
     if(busy)return;
     busy=true;page.inert=true;status.textContent='';
     try{
-      const result=await api.inbox(m?{op,breed:m.breed,day:m.day,mailId:m.mailId,at:m.at,to:m.to,kept:!m.kept}:undefined);
+      const result=await api.inbox(m?{op,adventure:m.adventure,breed:m.breed,day:m.day,mailId:m.mailId,at:m.at,to:m.to,kept:!m.kept}:undefined);
       if(!dialog.open)return;
       if(!result)throw Error();
       rows=result.messages;
+      if(latest&&!m){
+        latest=false;
+        const fresh=rows.filter(x=>x.read===false||x.claimed===false);
+        if(fresh.length===1){
+          selected=key(fresh[0]);
+          if(!fresh[0].read){busy=false;return await update(fresh[0],'read');}
+        }
+      }
       const open=rows.find(r=>key(r)===selected);
       if(open)detail(open);else list();
       if(result.result==='full')status.textContent=t('背包装满了');

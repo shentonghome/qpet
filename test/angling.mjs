@@ -97,6 +97,12 @@ for(const f of river.species){
   assert(night.star&&night.moon&&night.raindrop&&night.lotus&&night.boot&&night.letter);
   const day=river.pool(cast,{hour:11,season:'winter'},log);
   assert(day.frost&&!day.moon&&!day.raindrop&&!day.star&&!day.lotus);
+  const rice={...cast,bait:3};
+  assert(!river.pool(rice,sky).maple);
+  const offSeason=river.pool(rice,sky,{...log,cherry:{}});
+  assert(offSeason.frost&&offSeason.maple&&!offSeason.cherry&&offSeason.lotus>10*offSeason.maple);
+  const equinox=river.pool(cast,{hour:18,season:'winter',sunrise:7,sunset:17.2,isDay:false},log);
+  assert(equinox.moon&&equinox.star);
   assert.equal(river.spots.length,1);
   assert(river.pool({...cast,across:-.5,reach:.16,bait:0},sky,log).reed>night.reed);
   assert(river.pool({...cast,across:.67},sky,log).letter>night.letter);

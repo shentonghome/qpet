@@ -161,6 +161,13 @@ async function check(win,errors){
       'the map should only move the camera');
     await stageTap();
   };
+  if(phase==='decorate'){
+    await wait('document.querySelector("#qpetSpotlight .lesson-next")');
+    await checkTitle();
+    await shot('estate-lesson');
+    await click('#qpetSpotlight .lesson-all');
+    await wait('!document.querySelector("#qpetSpotlight")');
+  }
   await checkTitle();
   assert.equal(await js("qpet.world('garden',{serial:0,value:{op:'harvest',slot:0}})"),false);
   await shot('living');

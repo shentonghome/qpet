@@ -4,7 +4,7 @@ import {RoomTraces} from './traces.js';
 import {Silvering} from './lookingGlass.js';
 import {Sunlight} from './sunlight.js';
 import {outsideLight} from '../renderer/daylight.js';
-import {firmament,lighting} from './daySky.js';
+import {firmament,lighting,skyLight} from './daySky.js';
 import {clamp,lerp,smooth} from '../renderer/math.js';
 import {materials,release,Craft} from './craft.js';
 import {castShadows} from './surfaces.js';
@@ -150,7 +150,7 @@ function environment(view,settings,day,dt){
     lerp(drift.z,rate(ground.roof,depth,130),blend),lerp(drift.w,rate(w.cloud,day.wet?81:16,100)*.01,blend));
   u.sun.value=sunlightLevel(u.sun.value,drift.w,view.t);
   const fall=u.fall.value;
-  fall.set(rain>0?clamp(.18+Math.sqrt(rain/17)):0,snow>0?clamp(.18+Math.sqrt(snow/3.5)):0,
+  fall.set(clamp(.18+Math.sqrt(rain/17))*smooth(0,.08,rain),clamp(.18+Math.sqrt(snow/3.5))*smooth(0,.08,snow),
     lerp(fall.z,wet,blend),lerp(fall.w,rate(ground.drip,day.rain?.61:0),blend));
   u.fire.value=lerp(u.fire.value,w.fireLit===false||u.emitters.value[0].y<-.1?0:1,blend);
   view.mats.fire.visible=u.fire.value>.16;
@@ -627,9 +627,9 @@ export class HomeView {
     const day=this.day=lighting(this.eye?this.day:null,sky,settings.hour??sky?.hour,dt,settings.lapse);
     this.dome.material.uniforms.air.value.set(day.dark,day.tint,day.damp,day.clear);
     u.home.value.set(at.x,at.y,at.z);
-    u.meter.value=m;u.sky.value.lerp(this.skyColor.set(day.sky),day.blend);
+    u.meter.value=m;u.sky.value.lerp(skyLight(this.skyColor,day),day.blend);
     u.time.value=t;u.sun.value=day.sun;
-    u.season.value={spring:0,summer:1,autumn:2,winter:3}[sky?.season]??0;
+    u.season.value=sky?.foliage??{spring:0,summer:1,autumn:2,winter:3}[sky?.season]??0;
     u.coast.value=Number(this.room.kind==='dog');
     this.conserve=!!settings.conserve&&settings.quality!=='battery';
     this.requestedQuality=settings.quality==='battery'?0:settings.quality==='ultra'?3:settings.quality==='fine'?2:1;
@@ -928,7 +928,8 @@ export class HomeView {
           elevation=.362;distance*=1.07;
         }else{
           this.cinemaPair=null;
-          const sunset=smooth(16.9,17.72,weather?.hour||0)*(1-smooth(18.92,19.89,weather?.hour||0));
+          const nearDusk=(weather?.hour||0)-(weather?.sunset??19.5);
+          const sunset=smooth(-2.6,-1.78,nearDusk)*(1-smooth(-.58,.39,nearDusk));
           const widen=sunset*(.5+.5*Math.cos(arc))**2;
           azimuth+=Math.sin(arc)*(rest?.17:.34);
           elevation+=.082+.067*Math.cos(arc*.69)+widen*.12;
@@ -972,6 +973,21 @@ export class HomeView {
           this.aperture=.28;
         }
       }
+    }
+    // The trail uses the same damped eye as normal play. Rise behind the
+    // welcome, lead a moving pet by half a step and include the destination
+    // when it stops. No edits to user zoom or to the animal's world pose.
+    if(settings.trail&&!this.free&&!tour&&!edit&&!settings.tend&&!settings.angling&&!settings.lenses){
+      const {near,lift}=settings.trail,k=smooth(0,1,lift);
+      const lead=move?.16:0;
+      const dx=near?clamp(near.x-at.x,-2,2)*.38:Math.sin(walk.heading)*lead;
+      const dz=near?clamp(near.z-at.z,-2,2)*.38:Math.cos(walk.heading)*lead;
+      target.set(at.x+dx,at.y+.31,at.z+dz);
+      distance=lerp(3.6,near?5.5:7.3,k)*clamp(Math.max(.95,.59/ratio),.95,1.52);
+      azimuth=-.18;
+      elevation=lerp(.405,near?.714:.972,k);
+      unfold=panorama=0;
+      this.aperture=.54;
     }
     const blend=settings.tend?.field?.editor?.drag?1:settings.tend?.brush&&this.eye?0:this.eye&&!tour&&!settings.aimThrow?.firstPerson?1-Math.exp(-Math.min(.09,dt)*(settings.tend?10:edit?9:5.8)):1;
     const turn=wrap(azimuth-(this.yaw||0))*blend;

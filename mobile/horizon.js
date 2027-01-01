@@ -36,6 +36,8 @@ void main(){
   float d=length(p.xz-vec2(0.,${centre}));
   float night=1.-smoothstep(.08,.29,sun);
   if(kind<1.5){
+    c*=mix(vec3(1.),vec3(.81,.97,.93),1.-smoothstep(.0,1.,abs(season-1.)));
+    c*=mix(vec3(1.),vec3(.93,.88,.81),1.-smoothstep(.0,1.,abs(season-3.)));
     float autumn=1.-smoothstep(.0,.81,abs(season-2.));
     if(kind<.5){
       c=mix(c,c*vec3(1.82,.89,.67),autumn);

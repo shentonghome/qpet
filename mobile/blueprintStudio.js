@@ -181,7 +181,7 @@ export class BlueprintStudio{
   update(){
     const {d,h}=this,$=this.$;
     if(this.chooser.open&&(!h.inRoom||this.source!==(this.replacing?d.draft:h.layout)))this.hideChooser();
-    if(!this.chooser.open&&h.inRoom&&h.layout.moveIn&&h.world.room&&!d.open&&!d.tray&&!h.game.active&&
+    if(!this.chooser.open&&h.inRoom&&h.layout.moveIn&&!h.discovery?.preparing&&h.world.room&&!d.open&&!d.tray&&!h.game.active&&
       !h.book.open&&!h.observing&&!h.photo?.active&&!h.ui.snapshot().config.settingsOpen&&h.ui.ready()&&!this.saving)
       this.showChooser(h.layout.kind);
     if(this.chooser.open)this.tour.tick(h.dt);
@@ -200,10 +200,11 @@ export class BlueprintStudio{
       }
     }
   }
-  showChooser(kind,replacing=false){
+  showChooser(kind,replacing=false,replay=false){
     const {d,h,$}=this;
     if(this.chooser.open)return;
     this.replacing=replacing;
+    this.replay=replay;
     this.source=replacing?d.draft:h.layout;
     this.floor=0;
     this.shell=H.styleOf(this.source);
@@ -229,7 +230,7 @@ export class BlueprintStudio{
     if(!this.proposal||kind!==this.kind)this.proposal=selectHouse(this.source,this.shell,empty,!this.replacing);
     this.kind=kind;
     if(!inside)this.floor=0;
-    $('#chooseHome').textContent=inside?keys[cards.indexOf(this.shell)]:this.replacing?'预览新户型':'挑一座新家';
+    $('#chooseHome').textContent=this.replay?'重看小屋 · 仅预览':inside?keys[cards.indexOf(this.shell)]:this.replacing?'预览新户型':'挑一座新家';
     $('#houseOptions').hidden=$('#tourHome').hidden=inside;
     $('#tourBack').hidden=$('#sampleFloors').hidden=$('#housePlans').hidden=$('#moveInConfirm').hidden=!inside;
     this.sampleFloor(this.floor);
@@ -240,22 +241,22 @@ export class BlueprintStudio{
     for(const b of $('#housePlans').children)b.setAttribute('aria-pressed',String(b.dataset.plan===(empty?'empty':'preset')));
     const ids=new Set(this.source.items.map(f=>f.id));
     const packed=this.proposal.stored.filter(f=>ids.has(f.id)).length;
-    const explain=this.replacing||packed>0||this.source.plan;
+    const explain=!this.replay&&(this.replacing||packed>0||this.source.plan);
     $('#houseScope').hidden=!inside||!explain;
     if(explain){
       const house=this.source.kind==='cat'?'仅替换猫宅两层室内':'仅替换狗宅两层室内';
       $('#houseScope').textContent=[tr(house),countText('将收起 {0} 件家具',packed),
         tr('花园、另一栋房、伙伴、收藏和个人进度都会保留'),this.replacing?tr('保存前可撤销'):''].filter(Boolean).join(' · ');
     }
-    const overflow=this.proposal.stored.length>H.capacity||this.proposal.items.length>H.capacity;
+    const overflow=!this.replay&&(this.proposal.stored.length>H.capacity||this.proposal.items.length>H.capacity);
     $('#moveInError').hidden=!overflow;
     $('#moveInError').textContent=overflow?'先从收纳箱取出一件吧':'';
     $('#moveInConfirm').disabled=overflow;
-    $('#moveInConfirm b').textContent=this.replacing?(empty?'清空室内':'使用此户型'):empty?'动手创造':'搬进新家';
+    $('#moveInConfirm b').textContent=this.replay?'回家看引导':this.replacing?(empty?'清空室内':'使用此户型'):empty?'动手创造':'搬进新家';
   }
   leave(){
     if(this.saving||this.tour?.status==='entering')return;
-    const replacing=this.replacing;
+    const replacing=this.replacing||this.replay;
     this.hideChooser();
     if(!replacing&&this.h.enabled)this.$('#worldMode').click();
   }
@@ -272,10 +273,18 @@ export class BlueprintStudio{
     this.source=this.proposal=null;
     if(!this.replacing)this.d.tray=false;
     this.replacing=false;
+    this.replay=false;
   }
   async moveIn(){
     const {d,h,$,source,proposal}=this;
     if(this.saving||!source||!this.inside||$('#moveInConfirm').disabled)return;
+    // A replay is a view-only preview. Never install the proposal, emit a
+    // move-in reward, or run enter(), which seats a new resident at the gate.
+    if(this.replay){
+      this.hideChooser();
+      h.discovery.request='review';
+      return;
+    }
     if(this.replacing){
       if(source!==d.draft)return;
       this.hideChooser(true);
@@ -309,6 +318,7 @@ export class BlueprintStudio{
     const {h,d,kind}=this;
     this.hideChooser(true);
     h.delay=10;
+    h.discovery?.movedIn();
     if(kind==='empty'){
       d.begin();
       if(d.open)this.start();
