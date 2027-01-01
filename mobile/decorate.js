@@ -7,7 +7,8 @@ import {PlacementModel} from './blueprintPreview.js';
 import {bindStudio} from './blueprintInput.js';
 import {auditPlan} from './blueprintDraft.js';
 import {snapshot,restore} from './atlas.js';
-import {wallFocus,wallOptions,changeWall,slideOnWall} from './wallMount.js';
+import {wallFocus,requestWall,flipWall,endMount,alignMount,snapOnce,slideOnWall} from './wallMount.js';
+import {gardenTouch} from './gardenTouch.js';
 import './traceLabels.js';
 import './studioLabels.js';
 const H=window.QPetHabitat;
@@ -24,9 +25,10 @@ const swatches=prefix=>H.themes.map((name,n)=>'<button type="button" data-'+pref
   '" style="--paint:'+palette[n][0]+';--halo:'+palette[n][1]+'"></button>').join('');
 const grid=x=>Math.round(x*20)/20;
 // Align bounding edges, keeping one grid cell of clearance for collision rounding.
-export function alignEdges(layout,item){
+export function alignEdges(layout,item,snap){
   if(H.hanging(item)||item.on)return item;
   const b=H.box(item),delta={x:.126,z:.126};
+  const near={};
   function test(other,wall){
     const gapX=Math.abs(b.x-other.x)-(b.w+other.w)/2,gapZ=Math.abs(b.z-other.z)-(b.d+other.d)/2;
     if(gapX>1.2||gapZ>1.2)return;
@@ -35,7 +37,10 @@ export function alignEdges(layout,item){
       const d=k==='x'?'w':'d',sign=b[k]>other[k]?1:-1;
       const snap=target=>{
         const diff=grid(target)-b[k];
-        if(Math.abs(diff)<Math.abs(delta[k]))delta[k]=diff;
+        if(Math.abs(diff)<Math.abs(delta[k])){
+          delta[k]=diff;
+          near[k]=[other.x,other.z,grid(target)].join(',');
+        }
       };
       if((k==='x'?gapZ:gapX)<.03)snap(other[k]+sign*((other[d]+b[d])/2+.05));
       if(!wall){
@@ -48,26 +53,19 @@ export function alignEdges(layout,item){
   for(const wall of H.wallsFor(layout,H.deckOf(item)))test(wall,true);
   for(const f of layout.items)if(H.deckOf(f)===H.deckOf(item)&&f.id!==item.id&&f.type===item.type&&!f.on)test(H.box(f),false);
   const x=delta.x===.126?item.x:item.x+delta.x,z=delta.z===.126?item.z:item.z+delta.z;
-  if(x===item.x&&z===item.z)return item;
+  if(!near.x&&!near.z)return item;
   const snapped=H.project(layout,{...item,x,z});
-  return H.valid(layout,snapped)?snapped:item;
+  if(!H.valid(layout,snapped))return item;
+  if(snap)snap.key=[near.x,near.z].join('/');
+  return snapped;
 }
 const roomFor=p=>H.roomAt(p.x,p.z);
-// On custom floors the shortcuts refer to regions of the plan. Calling the
-// back right corner a kitchen would be misleading in an empty studio.
-const sideNames=['屋子中央','左后区','右后区','右前区','左前区'];
-const originalWalls=H.blueprint.preset('cat').decks[0].lines;
-function zoneName(room,plan,deck){
-  if(!plan||room.id==='garden')return room.name;
-  const walls=plan.decks[deck||0].lines;
-  const standard=walls.length===originalWalls.length&&originalWalls.every(s=>
-    walls.some(w=>s.c===w.c&&s.along===w.along&&s.a===w.a&&s.b===w.b));
-  return standard?room.name:sideNames[H.rooms.indexOf(room)]||room.name;
-}
 const fabric=new Set(['sofa','bed','nest','cushion','tent','hammock','rug','mat','round','wool','basket','fetchBird','pomBall','snowMat']);
 const ceramic=new Set(['water','dish','bath','plant','flower','aquarium','lamp','waterBowl','flowerpot','blossom','teapot']);
 const assembled=new Set(['bench','table','desk','books','piano','hearth','pantry','tree','shelf','windowseat','kennel','trellis']);
 function drop(ui,type,adding=false){
+  const b=H.catalog[type];
+  gardenTouch(!H.hanging({type})&&b.category!==5&&(b.w*b.d>1.6||b.h>1.5)?'heavyPlace':'lightPlace');
   if(type==='ball'||type==='fetchBall')return ui.foley?.('bounce');
   const surface=type==='litter'?'sand':fabric.has(type)?'fabric':ceramic.has(type)?'stone':'wood';
   ui.foley?.(adding&&assembled.has(type)?'build':'place',{surface});
@@ -91,7 +89,7 @@ export class Decorate{
         <div id="draftPad"></div><div id="draftSafe" aria-hidden="true"></div>
         <div class="craftbar">
           ${frame('studioCancel','cancel','取消')}${frame('studioUndo','undo','撤销')}${frame('studioRedo','undo','重做')}
-          <div class="zone-select">${frame('areaBack','prev','上一个房间')}<b id="areaTitle"></b>${frame('areaNext','next','下一个房间')}</div>
+          <button type="button" id="openBlueprint" aria-pressed="false">${charm('brush')}<span>建筑</span></button>
           <button type="button" id="studioSave">${charm('check')}<b>保存</b></button>
         </div>
         <div id="spotHint" role="status" hidden></div>
@@ -119,8 +117,8 @@ export class Decorate{
             </button>
           </div>
           <div id="wallTools" hidden>
-            ${frame('wallPrev','prev','上一面墙')}<b>墙面</b><output id="wallNumber"></output>
-            ${frame('wallNext','next','下一面墙')}${frame('wallFlip','turn','挂到背面')}
+            <button type="button" id="wallChoose">${glyph('map-pin')}<span>选墙</span></button>
+            ${frame('wallFlip','turn','挂到背面')}
             <output id="wallHeight"></output>
           </div>
           <div id="placement" hidden>
@@ -141,19 +139,15 @@ export class Decorate{
     $('#places').onclick=()=>this.begin();
     $('#overview').onclick=()=>home.navigator?.atlas.toggle();
     $('#furnish').onclick=()=>this.begin();
-    $('#areaBack').onclick=()=>this.area(-1);
-    $('#areaNext').onclick=()=>this.area(1);
     $('#studioCancel').onclick=()=>this.discard();
     $('#studioSave').onclick=()=>this.save();
     $('#studioUndo').onclick=()=>this.undo();
     $('#studioRedo').onclick=()=>this.undo(true);
     $('#studioTidy').onclick=()=>this.tidy();
     $('#studioTurn').onclick=()=>this.turn();
-    for(const [key,direction] of [['wallPrev',-1],['wallNext',1],['wallFlip',0]]){
-      const button=$('#'+key);
-      button.title=button.getAttribute('aria-label');
-      button.onclick=()=>changeWall(this,direction);
-    }
+    $('#wallChoose').onclick=()=>{if(!this.drag)requestWall(this);};
+    $('#wallFlip').onclick=()=>flipWall(this);
+    $('#wallFlip').title=$('#wallFlip').getAttribute('aria-label');
     $('#placeHere').onclick=()=>this.confirmPlace();
     $('#cancelPlace').onclick=()=>this.select(null);
     this.model=new PlacementModel(this.world);
@@ -161,6 +155,10 @@ export class Decorate{
     $('#studioAlign').onclick=()=>{
       this.align=!this.align;
       $('#studioAlign').setAttribute('aria-pressed',String(this.align));
+      if(!this.align){
+        this.alignment=this.lastSnap=null;
+        this.guides?.draw(this);
+      }
     };
     $('#studioMore').onclick=()=>{
       const f=this.selection;
@@ -294,7 +292,7 @@ export class Decorate{
     if(!active){
       this.endTurn(false);
       this.interrupt();
-    }else if(this.pending){
+    }else if(this.pending&&!this.world.choosingWall){
       this.preview(this.selection);
     }
   }
@@ -356,13 +354,13 @@ export class Decorate{
     this.interrupt();
     this.areaId=(this.areaId+H.rooms.length+change)%H.rooms.length;
     if(this.world.floorChoice&&this.zone.id==='garden')this.areaId=change<0?H.rooms.length-2:0;
-    this.$('#areaTitle').textContent=zoneName(this.zone,this.draft?.plan,this.world.floorChoice??this.world.deck);
     this.world.editShift={zoom:1,x:0,z:0};
     this.drag=null;
     this.select(null);
     if(this.plans.open)this.plans.cancelPreview();
   }
   select(f){
+    endMount(this);
     this.turning=this.pending=null;
     this.model?.clear();
     this.hintSpot();
@@ -377,24 +375,25 @@ export class Decorate{
       j.follow(j.ground,null,null,window.QPetCore.getBreed(this.breed).species,()=>this.home.remember?.('edit',true));
     }
     if(H.sillPlant(f))this.hintSpot('窗台',true);
-    else if(H.hanging(f))this.hintSpot('靠墙摆放，自动调整朝向',true);
+    else if(H.hanging(f))this.hintSpot(f.type==='shelf'?'沿墙拖动，猫道保持可跳跃高度':'拖动可调位置和高度',true);
     else if(H.small(f)&&!f.on)this.hintSpot('挪到桌边试试',true);
   }
   syncPlacement(issue=''){
     const $=this.$,f=this.selection,pending=!!this.pending;
     $('#furnitureTools').hidden=!f;$('#editHint').hidden=!!f;
     $('#angleTools').hidden=!f||H.hanging(f)||H.sillPlant(f)||f.type==='round';
-    const wall=this.world.wallView;
+    const wall=this.world.wallView,picking=this.world.choosingWall;
+    const magnet=$('#studioAlign'),row=wall?$('#wallTools'):$('#furnitureTools');
+    if(magnet.parentElement!==row)row.insertBefore(magnet,wall?$('#wallHeight'):$('#studioTurn'));
     $('#wallTools').hidden=!wall;
-    $('#studioTurn').hidden=!!wall;
+    $('#studioTurn').hidden=!!wall||!!picking;
     if(wall){
-      $('#wallNumber').textContent=(wall.index+1)+' / '+wall.options.length;
-      $('#wallPrev').disabled=$('#wallNext').disabled=wall.options.length<2;
       $('#wallFlip').disabled=!wall.oppositeFace;
       $('#wallHeight').textContent='↑ '+((f.y||0)+(f.type==='shelf'?H.catalog.shelf.h:0)).toFixed(2)+' m';
     }
     $('#placement').hidden=!pending;
-    $('#placeHere').disabled=!!issue;
+    $('#placeHere').disabled=!!issue||!!picking;
+    $('#openBlueprint').disabled=pending;
     $('#studioSave').disabled=pending;
     $('#studioStore').hidden=$('#studioDelete').hidden=pending;
     if(!f){
@@ -407,7 +406,7 @@ export class Decorate{
     for(const b of this.root.querySelectorAll('[data-color]'))b.setAttribute('aria-pressed',String(+b.dataset.color===f.color));
     $('#studioTurn').disabled=H.hanging(f)||H.sillPlant(f)||f.type==='round';
     $('#studioMore').hidden=pending||crafts.has(f.type);
-    $('#studioAlign').hidden=H.hanging(f);
+    $('#studioAlign').hidden=!!picking;
   }
   hintSpot(text='',fades=false){
     clearTimeout(this.timer);
@@ -549,23 +548,28 @@ export class Decorate{
     const update=H.hanging(item)||!f||f.q!==item.q||f.id!==item.id||f.color!==item.color||f.y!==item.y||
       this.pending.issue!==issue;
     this.selection=item;
-    wallFocus(this,item);
     this.pending.issue=issue;
+    wallFocus(this,item);
     this.model?.show(parts,!issue);
     this.world.select(item,!issue);
     this.hintSpot(issue?issues[issue]||issues.occupied:'');
     if(update)this.syncPlacement(issue);
   }
-  placeAt(x,z){
+  placeAt(x,z,y){
     const f=this.selection;
-    if(!f||this.home.walk.moving||this.home.walk.perch?.id===f.id)return;
-    const raw=H.hanging(f)?slideOnWall(f,x,z):H.project(this.draft,{...f,x:grid(x),z:grid(z)});
-    const item=this.align?alignEdges(this.draft,raw):raw;
-    if(this.pending&&f.x===item.x&&f.z===item.z&&f.on===item.on&&f.y===item.y&&f.q===item.q)return;
+    if(!f||this.world.choosingWall||this.home.walk.moving||this.home.walk.perch?.id===f.id)return;
+    const wall=H.hanging(f),snap={};
+    const raw=wall?slideOnWall(f,x,z,y):H.project(this.draft,{...f,x:grid(x),z:grid(z)});
+    const priorAlignment=this.alignment?.key;
+    this.alignment=wall&&this.align?alignMount(this.draft,raw):null;
+    const item=this.alignment?.item||(!wall&&this.align?alignEdges(this.draft,raw,snap):raw);
+    if(this.pending&&f.x===item.x&&f.z===item.z&&f.on===item.on&&f.y===item.y&&f.q===item.q&&
+      priorAlignment===this.alignment?.key)return;
     this.preview(item);
+    if(!this.pending.issue)snapOnce(this,this.alignment?.key||snap.key||(item.on?'support-'+item.on:H.sillPlant(item)?'sill-'+item.q:null));
   }
   confirmPlace(){
-    if(!this.pending||this.drag||this.turning||!this.canMove())return;
+    if(!this.pending||this.world.choosingWall||this.drag||this.turning||!this.canMove())return;
     const item=this.selection,parts=this.parts(item),issue=this.problem(item,true,parts);
     if(issue){
       this.world.select(item,false);this.model?.show(parts,false);
@@ -595,9 +599,8 @@ export class Decorate{
     return true;
   }
   freeSpot(item,nudge=5,parts){
-    const zone=roomFor(item);
-    const fits=trial=>roomFor(trial)===zone&&!this.problem(trial,false,parts?.(trial));
-    if(H.hanging(item))return H.wallSpots(item,zone,this.draft).find(fits);
+    const fits=trial=>H.outside(trial)===H.outside(item)&&H.visibleBetween(this.draft,item,trial)&&
+      !this.problem(trial,false,parts?.(trial));
     if(fits(item))return item;
     for(let i=1;i<nudge*10;i++){
       for(let j=0;j<8*i;j++){
@@ -647,16 +650,20 @@ export class Decorate{
       Object.assign(base,{x:grid(copy.x+b.w+.05),z:copy.z,color:copy.color,q:copy.q});
     }
     if(type==='birdBowl'&&!H.outside(base))return this.hintSpot(issues.outside,true);
-    const projected=H.project(this.draft,base);
-    const item=H.hanging(base)?wallOptions(this.draft,base)[0]:this.freeSpot(projected,4,shifted)||projected;
-    if(!item)return this.hintSpot(issues.mount,true);
     this.select(null);
+    if(H.hanging(base))return requestWall(this,base,old?'stored':'new');
+    const projected=H.project(this.draft,base);
+    const item=this.freeSpot(projected,4,shifted)||projected;
     this.preview(item,old?'stored':'new');
   }
   paint(key,n){
     const source=key==='color'?this.selection:this.draft;
     if(!source||source[key]===n)return;
-    if(key==='color')this.preview({...source,color:n});
+    if(key==='color'&&this.world.choosingWall){
+      this.selection={...source,color:n};
+      this.model?.clear();this.world.select(null);
+      this.guides?.draw(this);this.syncPlacement('mount');
+    }else if(key==='color')this.preview({...source,color:n});
     else{
       this.change();source[key]=n;
       this.world.setLayout(this.draft);this.tab(6);

@@ -18,6 +18,17 @@ public final class GardenControlsTest {
     @Test public void finiteTouchEventsAndAQuickSweepNeverCatchUpAfterALateFrame() {
         for (String cue : new String[]{"plant","water","harvest","root","berry","flower","finish","craft"})
             assertTrue(GardenHaptics.accepts(cue));
+        for (String event : new String[]{"stroke","grain","ear","chin","belly","pat","rump","paw",
+                "nuzzle","purr","snap","lightPlace","heavyPlace","menu","bite"}) {
+            for (String prefix : new String[]{"", "soft.", "firm."}) {
+                assertTrue(GardenHaptics.accepts(prefix+event));
+                assertEquals(event, GardenHaptics.cue(prefix+event));
+            }
+        }
+        assertFalse(GardenHaptics.accepts("soft.firm.pat"));
+        assertFalse(GardenHaptics.accepts("firm.repeat"));
+        assertTrue(GardenHaptics.strength("soft.stroke") < GardenHaptics.strength("stroke"));
+        assertTrue(GardenHaptics.strength("firm.pat") > GardenHaptics.strength("pat"));
         GardenHaptics tap = new GardenHaptics();
         assertFalse(tap.allow(null, 0, 0));
         assertFalse(tap.allow("repeat", 0, 0));

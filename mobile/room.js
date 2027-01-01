@@ -314,8 +314,9 @@ export function attachRoom(api, state, ui) {
   house.liveScene=()=>{
     const v=house.wildlife.context(),game=house.retrieve.context(),walk=house.walk;
     const guests=(house.company?.others||[]).map(m=>({
-      breed:m.breed,room:window.QPetHabitat.roomAt(m.at.x,m.at.z).id,leaving:!!m.leaving,
-      moving:!!m.walk.moving,deck:m.at.deck===1?1:0,pose:m.actor.action,near:(m.at.deck||0)===(walk.at.deck||0)&&Math.hypot(m.at.x-walk.at.x,m.at.z-walk.at.z)<2.25
+      breed:m.breed,room:window.QPetHabitat.regionAt(house.layout,m.at),leaving:!!m.leaving,
+      moving:!!m.walk.moving,deck:m.at.deck===1?1:0,pose:m.actor.action,
+      near:Math.hypot(m.at.x-walk.at.x,m.at.z-walk.at.z)<2.25&&window.QPetHabitat.visibleBetween(house.layout,m.at,walk.at)
     }));
     const activity=house.riverside?.active?'fishing':house.lenses?.mode==='plane'?'paper':
       house.lenses?.driving?'pilot':house.tools.open?'studio':house.navigator?.lapsing?'waiting':null;

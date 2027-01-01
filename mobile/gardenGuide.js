@@ -41,6 +41,7 @@ export class GardenGuide {
     Promise.resolve(ready).then(()=>this.h.api.saveConfig({firstSummer:'finish'})).catch(()=>{});
   }
   movedIn(){
+    this.mark('estate');
     this.resume=true;
     // Opening "Move in" from the handbook before a house exists uses the
     // real chooser. It already played the tour, so don't open a second one.

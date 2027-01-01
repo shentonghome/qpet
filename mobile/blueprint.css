@@ -1,5 +1,5 @@
 .touch.index #room #floorCycle,
-.touch.index #room #studio #editHint #openBlueprint{
+.touch.index #room #studio .craftbar #openBlueprint{
   display:inline-flex;align-items:center;justify-content:center;gap:4px;background:linear-gradient(150deg,#fffdf1,#ffe6b4);
   padding:5px 11px;min-height:35px;color:#794932;border:1px solid #edca93;border-radius:19px;font-weight:800;
   box-shadow:0 2px 0 #bb815b,inset 0 0 0 2px #fff6d9;pointer-events:auto
@@ -8,7 +8,13 @@
 .touch.index #room .floor-tabs :is([data-deck],[data-sample]){gap:4px}
 .touch.index #room :is(.floor-tabs,#floorCycle) svg{width:18px;height:18px;flex-shrink:0}
 .touch.index #room :is(.floor-tabs,#floorCycle) b{font:800 13px/1.1 system-ui;letter-spacing:-.04em}
-.touch.index #room #studio #editHint #openBlueprint{background:#356b73;color:#fffdf0;box-shadow:0 2px 0 #204651,inset 0 0 0 1px #bbe1db;border-color:#32616c}
+.touch.index #room #studio .craftbar #openBlueprint{background:#356b73;color:#fffdf0;box-shadow:0 2px 0 #204651,inset 0 0 0 1px #bbe1db;border-color:#32616c}
+.touch.index #room #studio .craftbar #openBlueprint[aria-pressed=true]{background:#244952;box-shadow:inset 0 2px 3px #10262a}
+#room #studio .craftbar button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:376px),(max-width:617px) and (min-aspect-ratio:5/4){
+  .touch.index #room #studio .craftbar #openBlueprint{padding-inline:6px;font-size:12px}
+  #room #studio .craftbar #openBlueprint svg{display:none}
+}
 #room #openBlueprint svg{width:21px;height:21px}
 #room #editHint:has(#studioTidy:not([hidden]))>span{display:none}
 #room #visitList button small{position:absolute;top:5px;right:4px;font-size:10px;color:#356b73;background:#dbede4;padding:1px 3px;border-radius:6px}
@@ -24,25 +30,6 @@
 #room #moveIn [hidden]{display:none!important}
 #room #moveIn #houseSample{position:absolute;inset:0;cursor:grab!important;touch-action:none}
 #room #moveIn #houseSample:active{cursor:grabbing!important}
-#room #moveIn[data-phase=arrival] #houseSample::before,
-#room #moveIn[data-phase=arrival] #houseSample::after{
-  content:"";position:absolute;inset:-12%;pointer-events:none;
-  background:
-    radial-gradient(ellipse 18% 19% at 47% 43%,#fffef5 23%,#fffdf1bd 69%,#fffdf100),
-    radial-gradient(ellipse 32% 27% at 19% 46%,#fffbed 32%,#f8faffdf 65%,#f6f2ff00),
-    radial-gradient(ellipse 24% 21% at 31% 62%,#f3f8ff 25%,#fffcf4c2 65%,#fffdf300),
-    radial-gradient(ellipse 31% 22% at 48% 78%,#fffcf3 40%,#fffdf1b3 72%,#fffdf100),
-    radial-gradient(ellipse 31% 26% at 22% 17%,#fffef1 35%,#e2edfce4 73%,#e6edff00),
-    linear-gradient(110deg,#aad9f6 5%,#d7edffd9 40%,#d4f6ff00 73%);
-  animation:passingClouds 2.46s cubic-bezier(.47,.06,.44,.93) var(--descent,0s) both paused;
-}
-#room #moveIn[data-phase=arrival] #houseSample::after{
-  transform:rotate(180deg);animation-name:passingMist;animation-duration:2.02s;
-}
-@keyframes passingClouds{
-  from{translate:5% 0;opacity:1}to{translate:-70% 13%;opacity:0}
-}
-@keyframes passingMist{from{translate:-7% 0;opacity:1}to{translate:69% -18%;opacity:0}}
 .touch.index #room #moveIn article{
   padding:10px;margin:auto;box-sizing:border-box;position:absolute;bottom:var(--bottom);
   width:min(366px,calc(100% - 2 * var(--edge)));left:0;right:0;text-align:center;

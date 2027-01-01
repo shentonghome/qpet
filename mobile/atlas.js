@@ -60,7 +60,7 @@ export function clusters(list,width,height,margin){
     const mean=k=>Math.round(items.reduce((sum,p)=>sum+p[k],0)/items.length);
     const x=limit(mean('left'),margin.left,width-margin.right),y=limit(mean('top'),margin.top,height-margin.bottom);
     const icon=items.find(p=>p.kind===roomArt[key])||items.find(p=>p.kind!=='home'&&p.kind!=='window')||items[0];
-    const name=key==='farm'?'小农场':items[0].group||key==='pier'?items[0].name:items[0].area.name;
+    const name=key==='farm'?'小农场':items[0].group||key==='pier'?items[0].name:key==='garden'?'花园':icon.name;
     groups.push({key,items,name,icon,x,y,cx:x,cy:y});
   }
   const rows=groups.filter(g=>g.key!=='pier').sort((a,b)=>a.cx-b.cx);
@@ -156,7 +156,7 @@ export class Atlas{
     if(!items?.length)return;
     const body=this.card.querySelector('#atlasItems');
     body.replaceChildren();
-    const area=p=>p.area.id==='garden'?tr(p.area.name):((p.deck+1)+'F · '+tr(p.area.name));
+    const area=p=>p.area.id==='garden'?tr('花园'):(p.deck+1)+'F';
     const sorted=items.slice().sort((a,b)=>a.deck-b.deck||H.rooms.indexOf(a.area)-H.rooms.indexOf(b.area)||a.name.localeCompare(b.name));
     let last;
     for(const p of sorted){

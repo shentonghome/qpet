@@ -253,7 +253,9 @@ export function valley(mats,kind,trees,scenery){
   H.outcrops.forEach(({x,z},i)=>{
     if(i===0)return; // reserved for the head of the pool
     const show=sea?['','palm','lemon','palm','hut','palm','lemon','lemon']:['','pink','pink','gold','hut','pine','pink','pink'];
-    clump(x,z,show[i],[0,.96,.83,.88,.94,1,.72,.69][i]);
+    // On the west terrace, leave the flower bed's outermost row uncovered
+    // in the overhead gardening lens, including a broad palm crown.
+    clump(i===1?x-.265:x,z,show[i],[0,.672,.83,.88,.94,1,.72,.69][i]);
   });
   clump(-12,-3.86,'hut',1.13);
   gardenWing(mats,sea,scenery,trees,rnd);

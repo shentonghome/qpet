@@ -3,7 +3,7 @@ import {setupNotebook,showDaybook} from './notebook.js';
 import {openAdventureBook} from './adventure.js';
 import {albumPages,showAlbum,openMailbox} from './keepsakeAlbum.js';
 import '../mobile/gardenLabels.js';
-import {gardenTouchOn,setGardenTouch} from '../mobile/gardenTouch.js';
+import {touchLevel,setTouchLevel} from '../mobile/gardenTouch.js';
 let modelDraft,saveNotebook;
 import {icon} from './icons.js';
 import {setupAbout} from './about.js';
@@ -893,8 +893,8 @@ async function boot() {
     if(typeof window.parent.QPetSurface?.gardenTouch==='function'){
       $('#gardenTouchRow').hidden=false;
       const field=$('#gardenTouch');
-      field.checked=gardenTouchOn();
-      field.onchange=()=>setGardenTouch(field.checked);
+      field.value=String(touchLevel());
+      field.onchange=()=>setTouchLevel(Number(field.value));
     }
     if(qpet.carePreferences){
       const inputs=[...document.querySelectorAll('[data-care]')];

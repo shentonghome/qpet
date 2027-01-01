@@ -1186,7 +1186,8 @@ body.edge-ready:not(.docked)::after {
 .touch #firstCare{top:calc(max(10px,var(--tap-top,var(--safe-top,0px))) + 60px);bottom:auto;font-size:13px}
 .touch #firstCare button{min-height:40px;min-width:40px}
 body:is(.floating,.docked,.in-world,.pc-world,.handoff,.switching-pet,.photographing,[data-parcel],[data-arriving]) #firstCare,
-body:has(.chatbar:not(.hidden),.radial:not(.hidden),.hud:not(.hidden),#firstSteps:not([hidden]),#settingsSheet:not([hidden]),#bubble.show,#invitation:not([hidden]):not(.hidden),#moveIn[open]) #firstCare,
+body:has(.chatbar:not(.hidden),.radial:not(.hidden),.hud:not(.hidden),#firstSteps:not([hidden]),#settingsSheet:not([hidden]),#bubble.show,#invitation:not([hidden]):not(.hidden),#moveIn[open],dialog[open]) :is(#firstCare,#practiceShade),
+body:is(.floating,.docked,.in-world,.pc-world,.handoff,.switching-pet,.photographing) #practiceShade,
 #firstCare[hidden],#firstCare button[hidden]{display:none!important}
 #room button[data-lesson]{outline:3px solid #e99c44;outline-offset:3px}
 @media(max-width:300px){#firstCare{font-size:11px;padding:2px 3px 2px 8px}}

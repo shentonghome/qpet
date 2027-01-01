@@ -25,6 +25,9 @@ globalThis.QPetLocale?.register(`堆肥|Compost|堆肥|퇴비|Compost|Compost
 收进篮子啦|In your basket|かごに入れたよ|바구니에 담았어요|En tu cesta|Dans ton panier
 再来看看|Check back in|あとで見に来て|다시 오세요|Vuelve en|Reviens dans
 开花啦|In bloom|咲いたよ|피었어요|En flor|En fleurs
+快看，熟啦！|Look, it's ripe!|ほら、実ったよ！|봐, 다 익었어!|¡Ya maduró!|C’est mûr !
+小苗想喝水啦|Thirsty sprouts!|芽がのど渇いたって|새싹이 목말라!|¡Brotes con sed!|Les pousses ont soif !
+我来陪你呀|I'm here with you|そばにいるよ|같이 있을게|Te acompaño|Je reste avec toi
 摘一朵|Cut one|一輪摘む|한 송이 따기|Cortar una|Cueillir une fleur
 更多种子|More seeds|ほかの種|씨앗 더보기|Más semillas|Autres graines
 换片田|Switch beds|畑を切り替え|밭 전환|Cambiar de parcela|Changer de parcelle`);
@@ -106,6 +109,7 @@ export class GardenField{
     this.book.sheet.classList.remove('gb-open-field');
     document.body.classList.remove('tending-field');
     this.root.replaceChildren();this.points.clear();this.hudKey=null;
+    this.chat=null;
     // The field object lives for the entire WebView session, including
     // hours in overlay mode. Drop the previous grid, art and listeners,
     // but keep the packet choice and any in-flight transaction callback.
@@ -169,7 +173,10 @@ export class GardenField{
     const preferred=this.preferred;
     this.preferred=null;
     if(!beds.length||preferred&&!beds.some(b=>b.group===preferred))this.edit(preferred);
-    else this.suggest();
+    else{
+      this.suggest();
+      this.home.farmFriend?.enter(this);
+    }
   }
   edit(group){
     if(this.busy||this.book.brush||this.editor)return;
@@ -294,6 +301,18 @@ export class GardenField{
     this.fade=setTimeout(()=>this.notice.hidden=true,ms);
   }
   onCompanion({kind,crop}){
+    if(kind==='watch'){
+      if(!this.active||this.editor||this.book.brush)return;
+      const rows=this.bed.slots.map(i=>this.info.plots[i]);
+      const label=rows.some(p=>p.ready&&!p.faded)?(this.group==='flower'?'开花啦':'快看，熟啦！'):
+        rows.some(p=>p.canWater&&!p.ready)?'小苗想喝水啦':'我来陪你呀';
+      this.chat?.remove();
+      this.chat=el('div','gf-chat',t(label));
+      this.chat.setAttribute('role','status');this.chat.hidden=true;
+      this.stage.append(this.chat);
+      this.chatEnd=this.home.age+3.3;
+      return;
+    }
     if(this.active&&kind==='ready'&&!this.book.brush)this.say(t('成熟啦'),2000,crop);
     else if(this.active)this.story.animate([{transform:'rotate(-4deg)'},{transform:'rotate(6deg)'},{transform:'none'}],{duration:430});
   }
@@ -302,6 +321,22 @@ export class GardenField{
     if(this.editor){this.editor.frame(camera);return;}
     const v=this.vector??=new Vector3();
     const cx=innerWidth/2,cy=innerHeight/2;
+    if(this.chat){
+      if(this.home.age>this.chatEnd||this.home.walk.moving||this.book.brush){
+        this.chat.remove();this.chat=null;
+      }else{
+        const p=this.home.walk.at;
+        v.set(p.x,(p.y||0)+.78,p.z).applyMatrix4(this.home.world.group.matrixWorld).project(camera);
+        const x=cx+cx*v.x,y=cy-cy*v.y;
+        const side=this.width>this.height*1.14;
+        const l=this.inset.l+63,r=innerWidth-this.inset.r-63;
+        const u=Math.max(l,Math.min(r,x)),top=y-(side?68:58);
+        this.chat.hidden=v.z>1||v.z< -1||Math.abs(u-x)>48||top<this.inset.t||
+          p.z>this.bed.z&&Math.abs(p.x-this.bed.x)<this.bed.w*.5;
+        this.chat.style.transform='translate3d('+u+'px,'+(top-this.topOffset)+'px,0) translateX(-50%)';
+        this.chat.style.setProperty('--tail',(x-u)+'px');
+      }
+    }
     // Keep the bubbles clear of the fruit in the preceding row on short screens.
     let lift=Math.min(34,cy*.107),prev;
     for(const [slot,b] of this.points){

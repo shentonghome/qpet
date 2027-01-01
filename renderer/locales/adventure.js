@@ -1,4 +1,29 @@
 QPetLocale.register(`
+任务手账|Quest journal|冒険手帳|퀘스트 수첩|Diario de misiones|Carnet de quêtes
+任务|Quests|お題|퀘스트|Misiones|Quêtes
+新手任务|Getting started|はじめの一歩|첫걸음|Primeros pasos|Premiers pas
+伙伴心愿|Pet wishes|相棒の願い|친구의 소원|Deseos|Petits souhaits
+庄园生活|Garden life|お庭の暮らし|정원 생활|Vida en la finca|Vie au jardin
+引导结束|Tour complete|案内完了|안내 완료|Guía completada|Visite terminée
+在任务手账里继续冒险|Continue in the quest journal|続きは冒険手帳で|퀘스트 수첩에서 계속해요|Continúa en el diario de misiones|Continue dans le carnet de quêtes
+任务完成|Quest complete|お題達成|퀘스트 완료|Misión completada|Quête terminée
+新手毕业|First steps complete|一人前の証|첫걸음 완료|Buen comienzo|Premiers pas réussis
+心愿达成|All wishes granted|願いを叶えたよ|소원 달성|Deseos cumplidos|Souhaits exaucés
+已完成|Completed|達成済み|완료|Completadas|Terminées
+前往|Go|行く|가기|Ir|Aller
+展开|Expand|開く|펼치기|Ampliar|Développer
+点这里看任务、前往目标，或重看任意一节引导。|Check your quests, go straight to an activity or replay a guide.|お題の確認や移動、案内の見直しができるよ。|퀘스트를 보고 바로 이동하거나 안내를 다시 볼 수 있어요.|Consulta tus misiones, ve a una actividad o repite una guía.|Consulte tes quêtes, rejoins une activité ou revois un tutoriel.
+打开礼物，和新伙伴见面。|Open your present and meet your friend.|プレゼントを開けて相棒に会おう。|선물을 열고 친구를 만나세요.|Abre el regalo y conoce a tu mascota.|Ouvre ton cadeau et rencontre ton compagnon.
+拍拍我、摸摸我，或给我吃喝。|Pat me, stroke my fur or give me food or water.|なでたり、ごはんやお水をくれたりしてね。|쓰다듬거나 먹을 것과 물을 주세요.|Acaríciame o dame de comer o beber.|Caresse-moi ou donne-moi à manger ou à boire.
+挑一座房子，确认入住。|Choose a house and move in.|お家を選んで引っ越そう。|집을 골라 입주하세요.|Elige una casa y múdate.|Choisis une maison et emménage.
+选种子，划过空地播种。|Pick seeds and swipe over empty soil.|種を選んで空いた畑をなぞろう。|씨앗을 고르고 빈 밭을 쓸어 보세요.|Elige semillas y desliza el dedo por la tierra vacía.|Choisis des graines et glisse sur la terre libre.
+等作物成熟，用镰刀划过它。|When the crop ripens, sweep over it with the sickle.|実ったら鎌でなぞってね。|다 자라면 낫으로 쓸어 주세요.|Pasa la hoz sobre los cultivos maduros.|Passe la faucille sur les cultures mûres.
+用收获的食材做一份加餐。|Make a meal with your harvest.|収穫した食材で一品作ろう。|수확한 재료로 요리하세요.|Cocina algo con tu cosecha.|Prépare un repas avec ta récolte.
+从背包里选餐点，给我尝一口。|Pick a meal from your bag and let me taste it.|バッグから料理を選んで食べさせてね。|가방에서 요리를 골라 내게 주세요.|Dame a probar un plato de tu mochila.|Fais-moi goûter un plat de ton sac.
+和我说一句话。|Say something to me.|ひとこと話しかけてね。|내게 말을 걸어 주세요.|Dime algo.|Dis-moi un petit mot.
+在河边钓到一条鱼。|Catch a fish at the river.|川で魚を一匹釣ろう。|강에서 물고기를 잡으세요.|Pesca en el río.|Attrape un poisson dans la rivière.
+放好一件家具，记得保存。|Place a piece of furniture and save.|家具を置いたら保存しよう。|가구를 놓고 저장하세요.|Coloca un mueble y guarda.|Place un meuble et enregistre.
+采下鲜花，摆进花瓶。|Pick flowers and put them in a vase.|花を摘んで花瓶に飾ろう。|꽃을 따서 꽃병에 꽂으세요.|Recoge flores y ponlas en un jarrón.|Cueille des fleurs et mets-les dans un vase.
 第一次的冒险|Our first adventure|はじめての冒険|첫 모험|Nuestra primera aventura|Notre première aventure
 分章重看|Revisit chapters|章を選んで再生|다시 보기|Repetir capítulos|Revoir les chapitres
 我们的小约定|Our little promises|ふたりの約束|우리의 약속|Nuestras promesas|Nos petites promesses

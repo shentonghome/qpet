@@ -5,7 +5,7 @@ import {veilShader,cutawayInputs} from './cutaway.js';
 
 // Tileable relief maps. Furniture can mix a varnished foot, a fabric
 // seat and a brass button in the same geometry, using a byte per vertex.
-export const finish=Object.freeze({matte:0,wood:1,cloth:2,fabric:2,glaze:3,ceramic:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20,slate:21,curtain:22,pane:23,powder:24,crossPlank:25});
+export const finish=Object.freeze({matte:0,wood:1,cloth:2,fabric:2,glaze:3,ceramic:3,grass:4,metal:5,water:6,lit:7,leaf:8,wall:9,sling:10,stone:11,plush:12,pile:13,bark:14,mirror:15,blade:16,quilt:17,bulb:18,plank:19,tile:20,slate:21,curtain:22,pane:23,powder:24,crossPlank:25,soil:26});
 const vector=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 const value=value=>({value});
 function relief(name){
@@ -330,6 +330,11 @@ void main(){
     data=pattern(grass,uv*.819);strength=.092;contrast=.2;fiber=.136;spec=.087;
   }else if(id==16.){
     strength=0.;contrast=0.;fiber=.154;spec=0.;
+  }else if(id==26.){
+    // Fine broken loam with a sheen on the dampest pockets. The existing
+    // limestone + grass maps provide grain without shipping new textures.
+    data=.67*pattern(limestone,uv*2.6)+.33*pattern(grass,uv*3.8);
+    strength=.44;contrast=.76;spec=.012+.094*(1.-smoothstep(.08,.23,albedo.r));shine=32.;
   }else if(id==4.||id==8.){
     data=pattern(grass,uv*(id==4.?1.05:2.53));
     strength=.59;contrast=.94;fiber=.14;
@@ -479,7 +484,7 @@ void main(){
       if(id==16.)snow*=smoothstep(.0,3.,depth)*.76;
       // Ridges retain a dusting between the leaves. Their sprouts and fruit
       // need distinct silhouettes even when the lawn is buried in snow.
-      if((id==4.||id==8.)&&inYard>.5)snow*=1.-.77*smoothstep(.25,.8,stamps.g);
+      if((id==4.||id==8.||id==26.)&&inYard>.5)snow*=1.-.77*smoothstep(.25,.8,stamps.g);
       if(id==6.||id==7.||id==18.||id==23.||world.y<-.079)snow=0.;
       if(id==21.)snow*=.49+.51*smoothstep(.17,1.36,depth);
       float rain=fall.z*(1.-snow);
@@ -490,6 +495,10 @@ void main(){
         float beach=coast*smoothstep(17.8,22.6,world.z+.62*sin(world.x))*smoothstep(8.,14.,abs(world.x));
         tint*=mix(vec3(1.),vec3(.71,.77,.85),rain*beach);
         gleam+=rain*(.041*beach+.029*scaleDetail*max(0.,data.z));
+      }
+      if(id==26.){
+        tint*=mix(vec3(1.),vec3(.62,.72,.86),rain);
+        gleam+=.092*max(rain,1.-smoothstep(.084,.19,albedo.r))*smoothstep(.09,.195,data.z);
       }
       if(id==8.)gleam+=.051*rain*smoothstep(.052,.29,data.z)*scaleDetail;
       tint*=1.-air*(rain*((id==4.||id==16.)?.226:.127)+.13*sun);

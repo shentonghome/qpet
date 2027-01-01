@@ -180,7 +180,7 @@ app.whenReady().then(async()=>{
       // including after the player dismissed the care practice.
       await until("document.querySelector('#room.learning-estate')&&document.querySelector('.lesson-layer .lesson-rim:not([hidden])')",360);
       await snap('estate-highlight');
-      for(const id of ['worldMove','findPet','overview','viewModes','seedBox','worldBag','places','quickSwitch','worldMode']){
+      for(const id of ['worldMove','findPet','overview','viewModes','seedBox','worldBag','places','quickSwitch','roomJournal','worldMode']){
         const hit=await js(`(()=>{
           const dot=document.getElementById('${id}').getBoundingClientRect();
           const rim=document.querySelector('.lesson-rim').getBoundingClientRect();
@@ -275,9 +275,10 @@ app.whenReady().then(async()=>{
   assert.equal((await api('bootstrap()')).presence.surprisesReady,false);
   {
     assert.equal(await js("document.body.dataset.parcel"),'home');
-    assert.ok(await js("['.room-top','.room-actions'].every(s=>!document.querySelector(s).getClientRects().length)"));
+    assert.ok(await js("['.room-top','.room-actions'].every(s=>{const el=document.querySelector(s);return el.getClientRects().length&&getComputedStyle(el).pointerEvents==='none'})"),'Opening shows the real nook with background actions locked');
     await wait(2100);
     assert.ok(await js("!document.querySelector('#openParcel').hidden"));
+    assert.ok(await js("document.querySelector('#practiceShade').getBoundingClientRect().width>=innerWidth-1"));
     await snap('home-parcel');
     await touch('Start',[195,405]);
     await touch('End');
@@ -328,6 +329,7 @@ app.whenReady().then(async()=>{
   }
   assert.equal(overlayIntro,true,'The guide reaches the overlay permission step');
   assert.ok(await js("document.querySelector('#firstCare').dataset.goal==='pat'&&!document.querySelector('#firstSteps').getClientRects().length"));
+  await until("document.querySelector('#practiceShade i').getBoundingClientRect().width>=24");
   await click('#firstCare button:last-child');
   assert.ok((await api('bootstrap()')).keeper.intro.includes('end'));
   assert.equal(await js("document.querySelector('#worldBag').getClientRects().length"),0,'the pantry belongs in the manor');
@@ -391,9 +393,9 @@ app.whenReady().then(async()=>{
   await until("!document.querySelector('#settingsSheet').contentDocument.querySelector('#petStory').value");
   assert.equal((await api('notebook()')).character,'');
   assert.equal(await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#gardenTouchRow').hidden"),false);
-  await js("(()=>{const d=document.querySelector('#settingsSheet').contentDocument;d.querySelector('[data-tab=comfort]').click();const el=d.querySelector('#gardenTouch');if(el.checked)el.click()})()");
+  await js("(()=>{const d=document.querySelector('#settingsSheet').contentDocument;d.querySelector('[data-tab=comfort]').click();const el=d.querySelector('#gardenTouch');el.value='0';el.dispatchEvent(new Event('change',{bubbles:true}))})()");
   assert.equal(await js("localStorage.getItem('qpet.garden.touch')"),'0');
-  await js("document.querySelector('#settingsSheet').contentDocument.querySelector('#gardenTouch').click()");
+  await js("(()=>{const el=document.querySelector('#settingsSheet').contentDocument.querySelector('#gardenTouch');el.value='2';el.dispatchEvent(new Event('change',{bubbles:true}))})()");
   assert.equal(await js("localStorage.getItem('qpet.garden.touch')"),'1');
   await js("window.QPetSurface.back()");
   await until("!document.querySelector('#settingsSheet')");

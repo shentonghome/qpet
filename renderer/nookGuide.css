@@ -27,8 +27,40 @@ body[data-nook-tour] #petShortcuts[hidden],body[data-nook-tour] #petShortcuts {
 }
 body[data-nook-tour] #petShortcuts #desktopSwitch[hidden]{display:grid!important}
 body[data-nook-tour] :is(#bubble,#toast,#emote){visibility:hidden}
-body:has(#firstCare:not([hidden])) #petShortcuts,
-body[data-parcel] #petShortcuts {display:none!important}
+body:has(#firstCare:not([hidden])) #petShortcuts {display:none!important}
+body[data-parcel]:not(.touch) #petShortcuts {display:flex!important;z-index:18;animation:none;pointer-events:none}
+body[data-parcel] #room,body[data-parcel] #room *{pointer-events:none!important}
+body.touch.index[data-parcel] #skipParcel {top:calc(var(--brow,var(--safe-top,0px)) + 60px)}
+body[data-parcel]:not(.touch) #skipParcel {top:calc(4% + 46px)}
+body[data-parcel] #practiceShade,#firstCare:not([hidden]) + #practiceShade{
+  position:fixed;inset:0;pointer-events:none;z-index:21;
+}
+body[data-parcel] #practiceShade {
+  --box:min(63vw,67vh);
+  background:radial-gradient(ellipse var(--box) calc(var(--box)*.87) at 50% 52%,#fff1a600 54%,#ffeccc26 68%,#2d1c2d96 92%,#1c1425be 110%);
+  transition:opacity .4s
+}
+body[data-parcel]:has(#openParcel[hidden]) #practiceShade{opacity:0}
+#firstCare:not([hidden]) + #practiceShade{
+  --spot:clamp(64px,27vmin,135px);
+  background:radial-gradient(circle var(--spot) at var(--spot-x,50%) var(--spot-y,55%),transparent 36%,#fff6da1a 56%,#25173098 95%,#170d21aa);
+}
+#firstCare:is([data-goal=menu],[data-goal=care]) + #practiceShade{--spot:92px}
+#firstCare:not([hidden]) + #practiceShade i{
+  left:var(--spot-x,50%);top:var(--spot-y,55%);position:absolute;translate:-50% -50%;
+  border:2px solid #fff5ce;width:clamp(32px,10vmin,50px);aspect-ratio:1;border-radius:50%;
+  box-shadow:0 0 15px #ffcb66,inset 0 0 14px #ffeb99;background:#fff9ed33;
+}
+#practiceShade svg {position:absolute;left:24%;top:20%;width:133%;filter:drop-shadow(1px 2px 2px #73322384);opacity:.84}
+body[data-parcel] #practiceShade i {display:none}
+#practiceShade:not(body[data-parcel] *,#firstCare:not([hidden]) + *) {display:none}
+@media(prefers-reduced-motion:no-preference){
+  #firstCare:not([hidden]) + #practiceShade i{animation:practice-glow 1.56s ease-in-out infinite}
+  #firstCare[data-goal=pet]+#practiceShade i{animation:practice-stroke 1.8s ease-in-out infinite}
+  @keyframes practice-glow {0%,42%,100%{scale:1.1}22%,62%{scale:.88}}
+  @keyframes practice-stroke {0%,100%{opacity:0;transform:translate(-64%,-13%)}20%,69%{opacity:1}78%,96%{opacity:0;transform:translate(51%,22%)}}
+}
+body:has(#firstCare:not([hidden])) #firstCare button:first-of-type{background:transparent;color:#764935;font-weight:600}
 /* The smallest desktop window is roughly 188 by 280 px. Keep the action
    buttons visible without scrolling, even with the longer Latin labels. */
 @media(max-width:330px){
@@ -60,6 +92,7 @@ body[data-parcel] #petShortcuts {display:none!important}
   max-width:min(395px,calc(100vw - var(--safe-left,0px) - var(--safe-right,0px) - 28px));
 }
 @media(orientation:landscape) and (max-height:510px){
+  body.touch.index[data-parcel] #skipParcel{right:calc(max(10px,var(--tap-right,var(--safe-right,0px))) + 80px)}
   .touch.index #firstCare {
     top:calc(var(--safe-top,0px) + 10px);
     max-width:min(340px,calc(100vw - 172px - var(--safe-left,0px) - var(--safe-right,0px)));

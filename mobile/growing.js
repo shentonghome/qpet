@@ -1,6 +1,7 @@
 import * as T from '../renderer/three.js';
 import {Craft,release} from './craft.js';
 import {makeFurrows,roots} from './furrows.js';
+import {pumpkinGlow} from './fieldScenery.js';
 const H=globalThis.QPetHabitat;
 const leaves=['#70b332','#519e43','#b6e045','#92c633'];
 const TAU=Math.PI*2;
@@ -240,11 +241,11 @@ function shoots(mats,row,phase,single=false){
     if(!single){
       // Freshly turned ridges show the planted slot even when the seed
       // leaves are still side-on to the camera.
-      p.surface='grass';
-      p.e(x,-.009,z,.424,.162,.371,phase<2?'#b8622d':'#a5582b',0,j*.36);
+      p.surface='soil';
+      p.e(x,-.026,z,.324,.129,.286,'#78442f',0,j*.36);
       p.distant=true;
-      for(let i=0;i<4;i++)p.e(x+.179*Math.cos(i*1.61),.041,z+.143*Math.sin(i*1.76),
-        .056,.044,.061,i%2?'#efa85c':'#b26430');
+      for(let i=0;i<5;i++)p.e(x+.154*Math.cos(i*1.24),.034,z+.132*Math.sin(i*1.24),
+        .069,.057,.062,i%2?'#b56f43':'#8d4f2b');
       p.distant=false;
       p.surface='leaf';
     }
@@ -252,15 +253,18 @@ function shoots(mats,row,phase,single=false){
     const h=({sunflower:.69,snapdragon:.584,bluebell:.547,rose:.446,daisy:.38,twinDaisy:.38,flax:.591,corn:.646,
       pea:.478,rice:.431,cotton:.367}[id]||.448)+.048*Math.sin(17*j);
     if(phase<2){
-      const tip=phase===0?.168:.209;
-      p.stick([x,-.012,z],[x,tip,z],.012,dry?'#95974e':'#6ea232');
+      const tip=phase===0?.132:.229;
+      p.stick([x,-.012,z],[x,tip,z],.016,dry?'#95974e':'#6ea232');
       for(let k=0;k<(phase===0?2:4);k++){
         const a=.041+j*.451+k*(phase===0?Math.PI:2.4),len=phase===0?.205:.219;
         const color=dry?'#b6aa4b':['#c0fc43','#87e122','#75c332','#489744'][k];
         p.blade([x,tip-k*.022,z],[x+len*Math.cos(a),tip+(dry?-.064:.091)-.023*k,z+len*Math.sin(a)],
           soil,phase===0?.179:.183,color,'fan');
       }
-      if(phase===0)p.e(x+.043,.071,z+.045,.088,.068,.068,'#ffcf5f',0,j*1.65);
+      if(phase===0){
+        p.e(x+.054,.077,z+.066,.121,.091,.087,'#ffc650',.19,j*.61,-.37);
+        p.e(x+.047,.107,z+.084,.082,.042,.045,'#fff3b8',.4,j*.61,-.37);
+      }
       continue;
     }
     if(phase===2&&!single){
@@ -292,16 +296,26 @@ export class GrowingBeds{
     this.root=new T.Group();
     this.emerging=new Set();
     this.setLayout(layout);
-    this.water=new T.Group();
-    const drop=new T.SphereGeometry(.023,7,6);
-    const material=new T.MeshBasicMaterial({color:'#beeffc',toneMapped:false});
-    for(let i=0;i<18;i++)this.water.add(new T.Mesh(drop,material));
+    // One pool for the entire stroke. A new cell must not steal the spray
+    // from the previous one, even when the player sweeps a full row.
+    const drop=new T.SphereGeometry(.031,6,4);
+    const material=new T.MeshBasicMaterial({toneMapped:false});
+    this.water=new T.InstancedMesh(drop,material,24*16);
+    this.water.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.water.frustumCulled=false;
+    this.spray=new Map();
+    this.matrix=new T.Matrix4();
+    const light=new T.Color('#e3fcff'),blue=new T.Color('#70dbff');
+    for(let i=0;i<this.water.count;i++)this.water.setColorAt(i,i%3?blue:light);
+    drop.addEventListener('dispose',()=>this.water.dispose());
     this.water.visible=false;
     this.root.add(this.water);
     this.material=material;
   }
   setLayout(layout){
-    const signature=layout?.field?JSON.stringify(layout.field):'preset';
+    const style=H.styleOf(layout);
+    const reserved=(layout?.items||[]).filter(f=>f.z>3.9).map(f=>H.box(f));
+    const signature=style+':'+JSON.stringify([layout?.field,reserved]);
     if(this.signature===signature)return;
     this.signature=signature;
     if(this.ground)release(this.ground);
@@ -310,8 +324,21 @@ export class GrowingBeds{
     this.root.add(this.ground);
     this.emerging.clear();
     this.lanterns=[];
-    this.plots=makeFurrows(this.mats,this.ground,this.fields,this.lanterns);
-    if(this.water)this.water.visible=false;
+    this.plots=makeFurrows(this.mats,this.ground,this.fields,this.lanterns,style,reserved);
+    this.hedges=[];
+    this.ground.traverse(obj=>{if(obj.userData.verge)this.hedges.push(obj);});
+    this.bridges=this.ground.children.map(o=>o.userData.bridge).filter(Boolean);
+    this.glow=pumpkinGlow(this.ground,this.lanterns,this.mats);
+    if(this.water){this.water.visible=false;this.spray.clear();}
+  }
+  bridgeLift(at,support){
+    if(support||at.deck||at.stair||at.y>.032)return 0;
+    for(const b of this.bridges){
+      const x=Math.abs(at.x-b.x),z=Math.abs(at.z-b.z);
+      if(x<.6&&z<.75)return (.113-.059*Math.min(1,(z/.576)**2))*
+        Math.min(1,(.6-x)/.21,(.75-z)/.17);
+    }
+    return 0;
   }
   set(data,info){
     this.info=info;
@@ -335,7 +362,9 @@ export class GrowingBeds{
         plot.crop.rotation.y=.064*Math.sin(i*19.42);
         plot.g.add(plot.crop);plot.id=row.id;plot.stage=stage;plot.dry=row.dry;
       }
-      const wet=Math.round((row.moisture||0)*10)/10;
+      // The glistening surface dries sooner than the roots. When the next
+      // watering is available the surface has returned to its dry colour.
+      const wet=Math.max(0,Math.round(((row.moisture||0)-.7)*100)/30);
       if(plot.wet!==wet||replanted){plot.wet=wet;plot.moisten(wet,!!row.id);}
       const progress=row.progress||0;
       const scale=stage===2?.691+.362*progress:stage===3?.83+.14*progress:1;
@@ -347,10 +376,36 @@ export class GrowingBeds{
   rain(index,t){
     const p=this.fields.plots[index];
     if(!p)return;
-    this.water.position.set(p.x,p.y||0,p.z+p.offset);
-    this.until=t+1.7;this.water.visible=true;
+    this.spray.set(index,t);
+    if(this.spray.size>24)this.spray.delete(this.spray.keys().next().value);
+    this.water.visible=true;
+    this.sprinkle(t);
+  }
+  sprinkle(t){
+    let count=0;
+    for(const [slot,start] of this.spray){
+      const elapsed=t-start;
+      if(elapsed>=1.48||elapsed<-.1){this.spray.delete(slot);continue;}
+      const p=this.fields.plots[slot];
+      for(let i=0;i<16;i++){
+        const age=elapsed-.062*i;
+        if(age<0||age>.545)continue;
+        const q=Math.min(1,age/.357),s=Math.max(0,(age-.357)/.188);
+        const a=i*2.4+slot,r=(i%2?.48:.29)+s*.1;
+        const x=p.x+Math.sin(a)*r-.22*(1-q);
+        const y=(p.y||0)+.122+1.1*(1-q*q)+s*(1-s)*.53;
+        const z=p.z+p.offset+.67*Math.cos(a)*r;
+        const w=s?.81*(1-s):.96;
+        this.matrix.makeScale(w,s?w:1.5+q*1.85,w).setPosition(x,y,z);
+        this.water.setMatrixAt(count++,this.matrix);
+      }
+    }
+    this.water.count=count;
+    this.water.visible=this.spray.size>0;
+    this.water.instanceMatrix.needsUpdate=true;
   }
   update(t){
+    if(this.glow)this.glow.visible=this.mats.china.uniforms.sun.value<.44;
     for(let i=0;i<this.lanterns.length;i++){
       const lamp=this.lanterns[i],angle=t*1.98+4.21*i;
       lamp.rotation.x=-.723+.073*Math.sin(angle);
@@ -365,13 +420,7 @@ export class GrowingBeds{
     }
     // The same wind field as the orchard bends only leaf and stem vertices.
     // Root positions must stay anchored even when the gust changes direction.
-    if(!this.water.visible)return;
-    if(t>this.until){this.water.visible=false;return;}
-    this.water.children.forEach((drop,i)=>{
-      const y=((this.until-t)*1.85+i*.215)%1;
-      drop.position.set(.5*Math.sin(i*4.18),.091+.87*y,.28*Math.cos(8.37*i));
-      drop.scale.set(.71,(.27+y)*1.89,.71);
-    });
+    if(this.water.visible)this.sprinkle(t);
   }
 }
 

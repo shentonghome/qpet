@@ -114,6 +114,70 @@ assert(!shoot.parent);
 beds.rain(8,31);
 beds.update(32,8);assert(beds.water.visible);
 beds.update(33,-1);assert(!beds.water.visible&&!beds.selected);
+// The same instant may contain planting, rain and a save. A start time
+// alone must not count as watering, or a restored plot looks unchanged.
+{
+  const now=1799500217453,day=86400000;
+  const g=garden.fresh(now);
+  for(const kind of ['cat','dog']){
+    const home=g.homes[kind];
+    for(const [i,spec] of garden.crops.entries()){
+      const seed=home.plots[i]={id:spec.id,start:now,end:now+spec.minutes*60000,watered:false,wet:now};
+      const row=garden.progress(seed,now);
+      assert(!row.dry&&row.canWater&&row.moisture<.5);
+    }
+  }
+  const rows=g=>g.homes.cat.plots.map(p=>garden.progress(p,now));
+  beds.set(rows(g));
+  const before=soil.getX(center);
+  assert(garden.rain(g,{rainRate:.4},now));
+  const copy=garden.clean(g,now);
+  assert(!garden.rain(copy,{rainRate:.4},now+1000,null,true));
+  for(const kind of ['cat','dog'])for(const [i,spec] of garden.crops.entries()){
+    const p=copy.homes[kind].plots[i],row=garden.progress(p,now);
+    assert(row.watered&&!row.canWater&&row.moisture===1);
+    close(p.end-now,spec.minutes*42000);
+    assert(!garden.progress(p,now+.299*day).canWater);
+    assert(garden.progress(p,now+.3*day).canWater);
+    assert(garden.progress(p,now+day).dry);
+  }
+  beds.set(rows(copy));const wet=soil.getX(center);
+  assert(wet<before*.41);
+  const seed=copy.homes.cat.plots[0];
+  beds.set([garden.progress(seed,now+day*.15)]);
+  assert(soil.getX(center)>wet&&soil.getX(center)<before);
+  beds.set([garden.progress(seed,now+day*.3)]);close(soil.getX(center),before);
+  for(let i=0;i<3;i++)beds.rain(i,34+i*.11);
+  beds.update(34.41);
+  assert(beds.water.isInstancedMesh&&beds.water.visible&&beds.water.count>9);
+  const matrix=beds.water.instanceMatrix.array;
+  for(const index of [0,1,2]){
+    const p=H.plots[index];
+    assert(Array.from({length:beds.water.count},(_,i)=>i*16).some(i=>
+      Math.abs(matrix[i+12]-p.x)<.715&&Math.abs(matrix[i+14]-p.z-p.offset)<.54));
+  }
+  beds.update(36);assert(!beds.water.visible&&beds.water.count===0);
+  const old=beds.ground;
+  beds.setLayout(H.fresh('dog'));assert.notEqual(old,beds.ground);
+  const coast=beds.ground;
+  beds.setLayout(H.fresh('dog'));assert.equal(coast,beds.ground);
+  // The shoreline shares a batch with the pebbles and foliage. Never
+  // accidentally stitch a bank triangle to unrelated vertices.
+  coast.traverse(({geometry:g})=>{
+    if(!g)return;
+    const {finish,position}=g.attributes;
+    assert(position.count<65536);
+    if(!finish)return;
+    for(let i=0;i<g.index.count;i+=3){
+      const a=g.index.getX(i);
+      for(let k=1;k<3;k++){
+        const b=g.index.getX(i+k);
+        assert.equal(finish.getX(a),finish.getX(b));
+        if(finish.getX(a)===6)assert(Math.hypot(position.getX(a)-position.getX(b),position.getZ(a)-position.getZ(b))<.62);
+      }
+    }
+  });
+}
 release(beds.root);beds.material.dispose();
 // A favourite soup beats a fountain just a few steps nearer. A thirsty
 // companion should not walk to the far end of the yard to find one.

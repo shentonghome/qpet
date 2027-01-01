@@ -2,6 +2,7 @@ import * as T from '../renderer/three.js';
 import {Craft,daisy} from './craft.js';
 import {finish} from './surfaces.js';
 import {keepsake} from './keepsakes.js';
+import {fieldScenery,gravel,cluster} from './fieldScenery.js';
 
 const {abs,cos,sin,PI,min,max,hypot}=Math;
 const TAU=2*PI;
@@ -31,14 +32,14 @@ function margin(b,x,z){
     +.019*sin(9*x+5*z)+.011*cos(18*z-14*x)+.006*sin(33*x+16*z);
 }
 function earth(b,x,z){
-  const wave=.068*sin(5*x+2*z)+.035*sin(22*x+4*z);
+  const wave=.169*sin(4*x+2*z)+.059*sin(17*x+4*z);
   const ridge=cos(TAU*(z/b.dz+b.rows*.5-.5)+wave);
-  const ripples=.009*cos(TAU*x*3/b.dx+sin(8*z)*.22)+.004*cos(15*x+27*z)+.003*sin(41*x-25*z);
-  const path=b.rows>1?.026*(1-smooth(.07,.403,abs(z))):0;
-  const y=.079+.022*ridge+ripples-path;
+  const ripples=.006*cos(TAU*x*3/b.dx+sin(8*z)*.22)+.003*cos(15*x+27*z)+.002*sin(41*x-25*z);
+  const path=b.rows>1?.013*(1-smooth(.07,.403,abs(z))):0;
+  const y=.081+.009*ridge+.017*cos(2*TAU*z/b.dz-wave*1.57)+ripples-path;
   return -.027+smooth(-.02,.122,margin(b,x,z))*(y+.027);
 }
-const clay=new T.Color('#93462b'),sunlit=new T.Color('#dc894a');
+const clay=new T.Color('#9b5234'),sunlit=new T.Color('#df9660');
 function furrow(mats,b,slot){
   const {x,z,w,d,offset}=slot;
   const geo=new T.PlaneGeometry(w,d,26,20);
@@ -53,19 +54,22 @@ function furrow(mats,b,slot){
     position.setY(i,y);
     n.set(earth(b,a-.027,c)-earth(b,a+.027,c),.054,earth(b,a,c-.027)-earth(b,a,c+.027)).normalize();
     normal.setXYZ(i,n.x,n.y,n.z);
-    const fade=smooth(0,.181,min(w/2-abs(u),d/2-abs(v)));
+    const edge=min(w/2-abs(u),d/2-abs(v));
+    const fade=smooth(0,.228,edge);
     let shadow=0;
     for(const [rx,rz] of roots)shadow=max(shadow,Math.exp(-28*((rx-u)**2+(rz+offset-v)**2)));
-    const grain=.976+.059*cos(9*a-13*c)+.037*sin(47*a+19*c)+.042*cos(81*a-83*c);
-    tint.copy(clay).lerp(sunlit,smooth(.042,.116,y)).multiplyScalar(grain*(.89+.11*fade));
+    const grain=1+.044*cos(9*a-13*c)+.059*sin(47*a+19*c)+.022*cos(81*a-83*c);
+    tint.copy(clay).lerp(sunlit,smooth(.027,.132,y)).multiplyScalar(grain*(.93+.07*fade));
     tint.toArray(dry,i*3);
-    weights[2*i]=fade;
+    // A capillary edge curling around each crop, not a rectangular decal.
+    const patch=hypot(u/.715,(v-.56*offset)/.518)+.042*sin(24*c-13*a)+.052*cos(15*a+17*c);
+    weights[2*i]=smooth(0,.105,edge)*max(1-smooth(.74,1.11,patch),shadow);
     weights[2*i+1]=fade*shadow;
   }
   const color=new T.Float32BufferAttribute(dry,3);
   geo.computeBoundingSphere();
   geo.setAttribute('color',color);
-  geo.setAttribute('finish',new T.Uint8BufferAttribute(new Uint8Array(position.count).fill(finish.grass),1));
+  geo.setAttribute('finish',new T.Uint8BufferAttribute(new Uint8Array(position.count).fill(finish.soil),1));
   const g=new T.Group(),ground=new T.Mesh(geo,mats.china);
   ground.receiveShadow=true;
   g.add(ground);
@@ -75,41 +79,57 @@ function furrow(mats,b,slot){
       const contact=weights[2*i+1];
       // Loosen three pockets of soil around the seedling bases. The soft
       // shadows join at the roots, not at the input rectangle's edge.
-      const factor=(1-.345*wet*weights[2*i])*(planted?1-.68*contact:1-.39*contact);
-      color.setXYZ(i,dry[i*3]*factor,dry[i*3+1]*factor,dry[i*3+2]*factor);
+      const damp=wet*weights[2*i],base=planted?1-.65*contact:1-.22*contact;
+      color.setXYZ(i,dry[i*3]*base*(1-.73*damp),dry[i*3+1]*base*(1-.65*damp),dry[i*3+2]*base*(1-.42*damp));
     }
     color.needsUpdate=true;
   };
   return {g,moisten,offset};
 }
 
-function trim(mats,b,lanterns){
-  const p=new Craft(mats,'grass');
+class Border extends Craft{
+  e(x,y,z,w,h,d,col,rx,ry,rz){
+    this.cast(max(w,h,d)<.18?gravel:cluster,x,y,z,w,h,d,col,rx,ry,rz);
+  }
+}
+function trim(mats,b,lanterns,style,reserved){
+  const p=new Border(mats,'soil');
   p.distant=true;
   let seed=372+b.slots[0];
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
-  const shades=['#995237','#a96341','#d59767','#b3734b','#c88851'];
+  const shades=['#8b4327','#a45a32','#ffc377','#ad653c','#db985f'];
   const stone=['#d5ab77','#a68b66','#cfb186','#bd8a5b'];
   if(b.edges){
     for(const {x,z,sx,sz} of b.edges){
       const count=sz?9:7;
       for(let i=0;i<count;i++){
         const t=((i+rand())/count-.5)*(sz?b.dx:b.dz),px=x+t*sz,pz=z+t*sx;
+        p.surface='soil';
+        const u=px-sx*(.11+rand()*.7),v=pz-sz*(.11+rand()*.7);
+        p.e(u,earth(b,u,v),v,.061,.032,.048,shades[(rand()*5)|0]);
         p.surface='stone';
         p.e(px,.014,pz,.042+rand()*.04,.045,.071,stone[(rand()*4)|0]);
         if(rand()<.34){
           p.surface='leaf';
           p.blade([px,0,pz],[px+.06,.11+rand()*.06,pz-.03],[0,1,0],.044,'#84ab4b','fan');
-          if(rand()<.32)daisy(p,px,.095,pz,.061,b.group==='flower'?'#ffa6b9':'#fff6b9');
+          if(rand()<.32)daisy(p,px,.095,pz,.087,b.group==='flower'?'#ffa6b9':'#fff6b9');
+        }
+      }
+      if(rand()<.63){
+        p.surface='leaf';
+        for(let j=0;j<4;j++){
+          const px=x+sx*.038+.103*cos(j*2.4),pz=z+sz*.038+.121*sin(j*2.4);
+          p.e(px,.051,pz,.228,.137,.24,j%2?'#699f44':'#85bf4b');
+          daisy(p,px,.133+rand()*.039,pz,.093,j%2?'#ffad69':'#fff3ce');
         }
       }
     }
     const g=p.group();g.position.set(b.x,0,b.z);return g;
   }
-  for(let i=0;i<12*b.slots.length;i++){
+  for(let i=0;i<19*b.slots.length;i++){
     const x=(rand()-.5)*b.w,z=(rand()-.5)*b.d;
     if(margin(b,x,z)<.09)continue;
-    const r=.025+.051*rand()**2;
+    const r=.036+.079*rand()**2;
     p.e(x,earth(b,x,z)-.003,z,r,.46*r,.78*r,shades[i%5],.14,rand()*PI);
   }
   // A broken edge of gravel, clover and tiny blooms instead of four boards
@@ -152,9 +172,24 @@ function trim(mats,b,lanterns){
       }
     }
   }
+  const shrubs=new Border(mats,'leaf');
+  shrubs.distant=true;
+  const bridge=fieldScenery(p,b,style,rand,reserved,shrubs);
   const g=p.group();
+  if(shrubs.p.length){
+    // Keep tall foliage independent of the bridge, soil and stream. A
+    // low camera can look through leaves without seeing under the ground.
+    const hedge=shrubs.group();
+    hedge.name='Field hedge';
+    const mesh=hedge.children[0];
+    mesh.geometry.computeBoundingBox();
+    const {min:lo,max:hi}=mesh.geometry.boundingBox;
+    hedge.userData.verge={x:b.x+(lo.x+hi.x)/2,z:b.z+(lo.z+hi.z)/2,w:hi.x-lo.x,d:hi.z-lo.z,h:hi.y};
+    g.add(hedge);
+  }
+  if(bridge)g.userData.bridge=bridge;
   g.position.set(b.x,0,b.z);
-  if(b.group!=='fiber'){
+  if(b.group!=='fiber'&&b.slots.length>=3&&lanterns.length<8){
     // The same little light that can be crafted after a pumpkin harvest.
     // Its bulb shader follows the existing sun uniform, with no extra lamp.
     for(const side of [-1,1]){
@@ -162,10 +197,10 @@ function trim(mats,b,lanterns){
       pumpkin.distant=true;
       keepsake(pumpkin,{type:'pumpkinLamp'},mats);
       const light=pumpkin.group();
-      light.position.set(side*(b.w/2-.041),.068,side<0?b.d/2-.144:-b.d/2+.102);
+      light.position.set(side*(b.w/2+.065),.103,side<0?b.d/2-.114:-b.d/2+.097);
       light.rotation.order='YXZ';
       light.rotation.y=-side*.39;
-      light.scale.setScalar(1.079);
+      light.scale.setScalar(1.239);
       lanterns.push(light);
       g.add(light);
     }
@@ -173,14 +208,16 @@ function trim(mats,b,lanterns){
   return g;
 }
 
-export function makeFurrows(mats,root,{gardenBeds,plots},lanterns){
+export function makeFurrows(mats,root,{gardenBeds,plots},lanterns,style,reserved=[]){
   const cells=[];
   for(const b of gardenBeds){
     for(const i of b.slots){
       cells[i]=furrow(mats,b,plots[i]);
+      cells[i].bounds=plots[i];
       root.add(cells[i].g);
     }
-    const border=trim(mats,b,lanterns);
+    const occupied=reserved.concat(plots.filter((_,i)=>!b.slots.includes(i)));
+    const border=trim(mats,b,lanterns,style,occupied);
     border.position.y=plots[b.slots[0]].y||0;
     root.add(border);
   }

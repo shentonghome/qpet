@@ -18,7 +18,7 @@ const events={depart:'动身',arrive:'已到达',cancel:'途中被打断',fetch:
 const known=(dict,key)=>typeof key==='string'&&Object.hasOwn(dict,key)?dict[key]:undefined;
 const count=(n,max=100)=>Number.isFinite(n)?Math.min(max,Math.max(0,Math.floor(n))):0;
 const sample=(arr,n=3)=>Array.isArray(arr)?arr.slice(0,n):[];
-const room=id=>H.rooms.find(r=>r.id===id)?.name;
+const room=H.regionName;
 const breed=id=>known(core.catalog.byId,id)?.name;
 const label=id=>known(H.catalog,id)?.name;
 // A moved sofa can keep the same id and type. Compare its local transform
@@ -56,7 +56,7 @@ function observe(data,state,home,raw,sky,now=Date.now()){
     const at=items.findIndex(o=>o.id===id);
     if(at>=0){items.unshift(...items.splice(at,1));continue;}
     const f=layout.items.find(o=>o.id===id),use=H.affordance(f,state.pet,layout,now);
-    if(use)items.unshift({id,type:f.type,room:H.roomAt(f.x,f.z).id,use,deck:H.deckOf(f)});
+    if(use)items.unshift({id,type:f.type,room:H.regionAt(layout,f),use,deck:H.deckOf(f)});
   }
   if(items.length>32)items.length=32;
   const garden=data.garden?.homes?.[layout.kind]&&G.info({config:data,state,now:()=>now});
@@ -150,7 +150,7 @@ function changed(before,after,target){
     if(b.occupied.includes(target))return true;
     const old=before.items?.find(f=>f.id===target),current=after.items?.find(f=>f.id===target);
     if(old&&!current||old?.type==='aquarium'&&a.tankStock!==b.tankStock)return true;
-    if(old&&current&&(current.type!==old.type||current.use!==old.use||!!current.deck!==!!old.deck))return true;
+    if(old&&current&&(current.type!==old.type||current.use!==old.use||current.room!==old.room||!!current.deck!==!!old.deck))return true;
     if(before.sites?.includes(target)&&!after.sites?.includes(target))return true;
     if(current&&contacts.has(before)&&contacts.has(after)&&contacts.get(before).get(target)!==contacts.get(after).get(target))return true;
     if(old?.type==='hearth'&&a.inside?.fire!==b.inside?.fire)return true;

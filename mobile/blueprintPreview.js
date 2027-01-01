@@ -14,6 +14,7 @@ export class PlacementModel{
     if(this.key!==key){
       this.clear();this.key=key;
       const world=this.world;
+      world.previewIds=new Set(parts.map(f=>f.id));
       this.material=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.61,depthWrite:false});
       this.objects=parts.map(f=>{
         const g=makeFurniture(world.mats,f);
@@ -35,6 +36,7 @@ export class PlacementModel{
   }
   clear(){
     if(!this.objects)return;
+    this.world.previewIds=null;
     for(const obj of this.objects)release(obj);
     this.material.dispose();
     this.key=this.objects=this.material=null;

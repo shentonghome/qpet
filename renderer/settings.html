@@ -261,7 +261,12 @@
     <div class="weather-box">
       <label id="fingerRow" class="check" hidden><input type="checkbox" data-pref="fingerOnly">隐藏道具手，关闭时显示半透明的手</label>
       <label id="tiltRow" class="check" hidden><input type="checkbox" data-pref="tilt">在小小世界轻倾手机拨球</label>
-      <label id="gardenTouchRow" class="check" hidden><input type="checkbox" id="gardenTouch">田间触感</label>
+      <label id="gardenTouchRow" hidden>触感反馈
+        <select id="gardenTouch">
+          <option value="0">关闭触感</option><option value="1">轻柔</option>
+          <option value="2">标准</option><option value="3">明显</option>
+        </select>
+      </label>
       <label class="check" id="snapRow"><input type="checkbox" data-pref="snap">拖到屏幕左右侧收起宠物，进入勿扰</label>
       <div class="hint" id="dockingHelp">贴边后继续向外推，看到提示再松手。拉出小爪子或耳朵就能回来。勿扰期间只保留下方开启的站立和喝水提醒。</div>
     </div>

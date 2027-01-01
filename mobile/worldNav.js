@@ -1,5 +1,7 @@
+import {gardenTouch} from './gardenTouch.js';
 import {basketMenu} from './toyBasket.js';
 import {envelope} from '../renderer/keepsakeAlbum.js';
+import {journalButton} from '../renderer/adventure.js';
 import {glyph} from './roomIcons.js';
 import {icon} from '../renderer/icons.js';
 import {contactAt} from '../renderer/contact.js';
@@ -37,7 +39,7 @@ export class WorldNav{
     const mail=make('roomInbox','收件箱',envelope);
     mail.classList.add('inbox-button');
     mail.onclick=()=>{h.ui.hideHud();h.api.openSettings('inbox');};
-    $('#cameraMode').after(mail);
+    $('#cameraMode').after(mail,journalButton('roomJournal',()=>h.ui.hideHud()));
     window.dispatchEvent(new Event('qpet-mail'));
     const swap=this.swap=make('quickSwitch','我的伙伴','<img alt=""><img alt=""><i aria-hidden="true">+</i>'+art('family'));
     swap.onclick=()=>{
@@ -121,7 +123,7 @@ export class WorldNav{
         if(!touch)return;
         suppress=performance.now()+800;
         b.classList.remove('holding');
-        navigator.vibrate?.(16);
+        gardenTouch('menu');
         this.h.ui.hideHud();this.h.ui.menu(true);
       },365);
     };

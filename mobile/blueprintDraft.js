@@ -35,6 +35,42 @@ function starterHome(style){
     Object.assign(pack.items.find(o=>o.id===10),{x:-6.3,z:-2.2});
   }else Object.assign(pack.items[15],{x:6.25,z:-4.6});
   for(const [type,x,z,q,color] of upper)pack.items.push({id:pack.nextId++,type,x,z,q,color,deck:1});
+  // Keep both landings clear. Each group is a set of ordinary editable
+  // pieces, including the rugs, partitions' prints and the tea service.
+  const lower=dog?[
+    ['plant',-7.65,-6.9,0,2],['books',-7.95,-1.55,1,0],
+    ['rug',-5.25,1.45,0,3],['table',-5.65,2.2,0,2],['teapot',-6.05,2.2,0,0],
+    ['plant',-3.1,.35,0,0],['aquarium',-1.45,-6.3,0,3],
+    ['mat',-.1,.65,0,1],['plant',6.5,2.95,0,2],
+    ['longtable',4.8,-3.9,0,2],['flowerpot',5.7,-3.9,0,0],['rug',4.8,-3.9,0,0],
+    ['plant',7.85,-2.45,0,0],['print',.8,-7.45,0,2,1.65],['shelf',6,.05,0,0]
+  ]:[
+    ['books',-7.95,-4.45,1,0],['plant',-7.7,-6.95,0,3],['rug',-5.45,-2.75,0,1],
+    ['windowseat',-7.7,-1.85,1,2],['plant',-3,-.95,0,2],
+    ['rug',-5.95,1.65,0,3],['teapot',-7.75,1.6,0,2],['cushion',-5.7,1.45,0,0],
+    ['round',-.05,-4.85,0,0],['rattan',-.05,-5.15,0,1],
+    ['table',6.65,-3.25,0,3],['flowerpot',6.25,-3.25,0,1],['mat',6.65,-2.25,0,2],
+    ['plant',7.7,-1.05,0,2],['plant',7.6,.15,0,1],
+    ['print',-.8,-7.45,0,3,1.65],['shelf',6.1,.05,0,3]
+  ];
+  const gallery=dog?[
+    ['round',5.45,-4.2,0,2],['books',7.95,-3.15,3,0],['plant',7.85,-4.85,0,2],
+    ['hearth',0,-7.05,0,2],['plant',-1.5,-7,0,2],['clock',1.5,-7.4,0,2,1.5],
+    ['table',-.65,-2.65,0,1],['teapot',-1.05,-2.65,0,2],
+    ['windowseat',-6.25,2.85,2,2],['rug',-5.4,1.65,0,1],['cushion',-4.15,1.65,0,2],
+    ['lamp',-7.6,2.75,0,4],['plant',-7.75,.55,0,3],['round',5,1.3,0,0],['box',7.55,2.5,0,1]
+  ]:[
+    ['plant',-7.75,-6.9,0,3],['plant',-7.65,-1.2,0,1],
+    ['hearth',0,-7.05,0,0],['clock',-1.45,-7.4,0,3,1.55],['books',1.95,-7,0,0],
+    ['lamp',-1.2,-5.2,0,4],['plant',2,-5.35,0,2],['round',6.55,-5.35,0,1],
+    ['round',6.45,1.4,0,3],['tree',7.45,.1,0,2],
+    ['windowseat',-6.25,2.85,2,3],['rug',-5.4,1.65,0,2],
+    ['table',-4.35,1.35,0,3],['flowerpot',-4.75,1.35,0,0],['lamp',-7.6,2.75,0,4],['cushion',-6.25,.9,0,1]
+  ];
+  for(const [deck,group] of [lower,gallery].entries())for(const [type,x,z,q,color,y] of group){
+    const item={type,x,z,q,color,id:pack.nextId++,...(deck?{deck}:{}),...(y?{y}:{})};
+    pack.items.push(H.small(item)?H.project(pack,item):item);
+  }
   return pack;
 }
 export function selectHouse(source,style,empty=false,first=false){
@@ -58,10 +94,13 @@ export function selectHouse(source,style,empty=false,first=false){
     while(reservedIds.has(next)||next>1e7)next=next>=1e7?1:next+1;
     reservedIds.add(next);return next++;
   };
+  const parentIds=new Map();
   if(!empty)for(const f of starter.items.filter(f=>!outside(f))){
-    const i=bin.findIndex(v=>v.type===f.type&&!v.on);
+    const i=bin.findIndex(v=>v.type===f.type&&(!v.on||H.small(f)));
     const prior=i<0?null:bin.splice(i,1)[0];
-    reserved.push({...f,id:prior?.id||allocate()});
+    const id=prior?.id||allocate();
+    parentIds.set(f.id,id);
+    reserved.push({...f,id,...(f.on?{on:parentIds.get(f.on)}:{})});
     // Restore attached pieces to the box as independent objects: a new
     // table facing a different way may no longer support the same corner.
     if(prior)for(const v of bin)if(v.on===prior.id)delete v.on;

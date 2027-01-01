@@ -290,6 +290,9 @@ export class PortraitLens{
       const distance=room?room.range/room.scale:camera.position.length();
       c.style.value.set(distance,room?.aperture&&effect?Math.min(mobile?10:14,h*(rich?.009:.005))*room.aperture:0,
         room?(rich?1:mobile?0:.75):rich?.39:0,room?.16:0);
+      // Transparent clouds don't write depth. Reveal the estate's contact
+      // shading as we clear them, otherwise tree outlines leak through.
+      if(room?.homecoming?.flight)c.style.value.z*=T.MathUtils.smoothstep(room.homecoming.elapsed,1.52,2.58);
       r.setRenderTarget(prev);r.render(this.out,this.camera);
     }finally{if(room)bindDaylight();u.w=0;r.setRenderTarget(prev);}
   }

@@ -22,20 +22,19 @@ export function markerY(x,y,rails,minY,maxY){
 }
 
 export function nearby(h){
-  const {at}=h.walk,room=H.roomAt(at.x,at.z);
+  const {at}=h.walk;
   const items=[];
   for(const item of h.layout.items){
-    if(!kinds.has(item.type)||H.deckOf(item)!==H.deckOf(at)||H.roomAt(item.x,item.z)!==room)continue;
+    if(!kinds.has(item.type)||H.deckOf(item)!==H.deckOf(at))continue;
     if(item.type==='birdBowl'&&h.api.household()?.dropIns===false)continue;
     if(beds.has(item.type)&&h.ui?.snapshot?.()?.config?.experience?.realTime)continue;
     const distance=H.gapToBox(H.box(item),at.x,at.z);
-    if(distance>1.72**2||!h.world.furniture.get(item.id)?.visible)continue;
+    if(distance>1.72**2||!h.world.furniture.get(item.id)?.visible||!H.visibleBetween(h.layout,at,item))continue;
     items.push({item,distance});
   }
   for(const item of H.windows){
-    if(item.room!==room.id)continue;
     const distance=(item.x-at.x)**2+(item.z-at.z)**2;
-    if(distance<2.08**2)items.push({item,distance});
+    if(distance<2.08**2&&!H.outside(at)&&H.visibleBetween(h.layout,at,{...item,deck:H.deckOf(at)}))items.push({item,distance});
   }
   return items.sort((a,b)=>a.distance-b.distance);
 }

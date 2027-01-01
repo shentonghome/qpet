@@ -6,9 +6,9 @@ globalThis.window={QPetHabitat:H,QPetLocale:locale,qpetI18n:{t:x=>x}};
 globalThis.QPetHabitat=H;globalThis.QPetLocale=locale;
 const {Decorate}=await import('../mobile/decorate.js');
 const {edgeSpeed}=await import('../mobile/blueprintInput.js');
-const {changeWall,slideOnWall,wallFrame}=await import('../mobile/wallMount.js');
+const {wallHit,targetWall,requestWall,flipWall,slideOnWall,wallFrame,alignMount,carryMounts,wallRuns,supportedBy}=await import('../mobile/wallMount.js');
 const {sheets,tile}=await import('../mobile/furnitureTiles.js');
-const {selectHouse}=await import('../mobile/blueprintDraft.js');
+const {selectHouse,arrange}=await import('../mobile/blueprintDraft.js');
 const B=H.blueprint;
 const area={left:17,right:341,top:68,bottom:517};
 assert.deepEqual(edgeSpeed(200,275,area),{x:0,z:0});
@@ -102,6 +102,26 @@ for(const kind of ['cat','dog'])for(const deck of [0,1])for(const type of ['tv',
   world.editShift={x:0,z:0,zoom:1.14};
   const before=structuredClone(edit.draft);
   edit.add(type);
+  assert(world.choosingWall&&world.wallView==null);
+  assert(!edit.confirmPlace(),'placement requires a targeted wall');
+  assert(!targetWall(edit,{x:33,z:-27},true));
+  assert(!edit.confirmPlace(),'empty air cannot confirm placement');
+  assert(!targetWall(edit,H.windows[1],true));
+  assert(world.choosingWall&&edit.pending.issue&&!edit.confirmPlace(),'a tap on glass stays in plan view');
+  assert.equal(edit.lastSnap,null);
+  const options=[];
+  for(const run of edit.runs)for(const side of [-1,1]){
+    for(let u=run.min;u<=run.max;u+=.3){
+      const point={[run.a]:u,[run.b]:run.c+side*.17};
+      const hit=wallHit(edit.selection,edit.runs,point);
+      if(!hit||!H.valid(edit.draft,hit.item))continue;
+      options.push({point,...hit});break;
+    }
+  }
+  // On a furnished mezzanine a bulky climbing shelf can have one free
+  // face. All structural runs must remain targetable, including conflicts.
+  assert(edit.runs.length>1&&options.length>0,kind+' '+deck+' '+type);
+  targetWall(edit,options[0].point,true);
   const start=edit.selection;
   assert.ok(H.valid(edit.draft,start));assert.equal(H.deckOf(start),deck);
   assert.equal(world.wallView.item,start);
@@ -111,16 +131,31 @@ for(const kind of ['cat','dog'])for(const deck of [0,1])for(const type of ['tv',
   assert.ok(edit.pending.issue);assert.ok(!edit.confirmPlace());assert.deepEqual(edit.draft,before);
   edit.select(null);assert.equal(world.wallView,null);
   edit.add(type);
-  const qty=world.wallView.options.length;
-  assert.ok(qty>1);
-  changeWall(edit,1);
+  const destination=options.find(o=>!o.run.outer&&o.item.q!==start.q)||options.at(-1);
+  const other=edit.runs.find(r=>r!==destination.run);
+  targetWall(edit,{[other.a]:other.min,[other.b]:other.c});
+  assert.notDeepEqual(edit.selection,destination.item);
+  if(edit.pending.issue)assert(!edit.confirmPlace());
+  targetWall(edit,destination.point);
+  assert.equal(world.wallView,null);
+  assert.deepEqual(edit.selection,destination.item);
+  assert(!edit.confirmPlace());
+  targetWall(edit,destination.point,true);
   const to=edit.selection;
   const frame=wallFrame(world.wallView,{aspect:390/844,fov:24},{set(){}});
   assert.equal(frame.azimuth,to.q*Math.PI/2);
   assert(frame.elevation>0&&frame.elevation<.5);
   if(world.wallView.oppositeFace){
-    changeWall(edit,0);
+    flipWall(edit);
     assert.equal(edit.selection.q,(to.q+2)%4);
+    flipWall(edit);
+    assert.deepEqual(edit.selection,to);
+  }
+  requestWall(edit);targetWall(edit,destination.point,true);
+  const raised=slideOnWall(to,to.x,to.z,1.65);
+  if(H.valid(edit.draft,raised)){
+    edit.placeAt(to.x,to.z,1.65);
+    assert.equal(edit.selection.y,type==='shelf'?undefined:1.65);
   }
   assert(H.valid(edit.draft,edit.selection));
   assert.ok(edit.confirmPlace(),kind+' '+deck+' '+type);
@@ -130,7 +165,8 @@ for(const kind of ['cat','dog'])for(const deck of [0,1])for(const type of ['tv',
   assert.deepEqual(H.clean(edit.draft),edit.draft);
   assert.equal(H.reason(edit.draft,{...hung,id:1111}),'occupied');
   edit.select(hung);edit.store();assert.equal(edit.draft.stored.at(-1).id,hung.id);
-  edit.add('',hung.id);assert.ok(edit.confirmPlace());assert.equal(edit.draft.stored.length,0);
+  edit.add('',hung.id);targetWall(edit,destination.point,true);
+  assert.ok(edit.confirmPlace());assert.equal(edit.draft.stored.length,0);
   edit.undo();edit.undo();edit.undo();
   assert.deepEqual(edit.draft,before);
 }
@@ -141,4 +177,72 @@ const hit=B.target(plan,0,{x:-2,z:-2});
 assert.equal(hit.a,-4);assert.equal(hit.b,0);
 B.erase(plan,0,{x:-2,z:-2});
 assert(!B.pick(plan,0,{x:-2,z:-2}));assert(B.pick(plan,0,{x:2,z:-2}));
+
+// Moving a wall keeps both faces attached. Demolition returns their
+// inventory and leaves the opposite storey and original draft unchanged.
+const blank=()=>({...selectHouse(H.fresh('cat'),'cat',true,true),items:[]});
+const studio=blank();
+assert(B.draw(studio.plan,0,[{x:-5,z:-2},{x:5,z:-2}]));
+const picture={type:'print',id:121,x:0,z:0,q:0,color:2,y:1.45};
+const runs=wallRuns(studio,picture);
+const front=wallHit(picture,runs,{x:0,z:-1.83}).item;
+const back=wallHit({...picture,id:122},runs,{x:0,z:-2.17}).item;
+assert.equal(front.q,0);assert.equal(back.q,2);
+assert(!wallHit(picture,runs,H.windows[1]),'outside glass is not a wall target');
+assert(!H.valid(studio,{...front,z:2.7}));
+assert(H.solid(slideOnWall(front,0,0,.8))&&!H.solid(front));
+assert(H.mountHeight({...picture,y:70})+H.catalog.print.h<=2.68);
+studio.items.push(front,back);studio.nextId=123;
+const adjacent={...front,id:123,x:-1.4,y:1.54};
+assert.equal(alignMount(studio,adjacent).item.y,front.y);
+assert.equal(alignMount(studio,{...adjacent,deck:1}).key,undefined);
+const from={x:2,z:-2},to={x:2,z:-4};
+const movedPlan=structuredClone(studio.plan);
+assert(B.move(movedPlan,0,from,to));
+const carried=arrange(carryMounts(studio,studio.plan,0,from,to),movedPlan);
+assert.equal(carried.stored.length,0);
+assert.deepEqual(carried.items.map(f=>f.z),[-3.85,-4.15]);
+assert.deepEqual(studio.items.map(f=>f.z),[-1.85,-2.15]);
+for(const f of carried.items){
+  assert(H.valid(carried,f));
+  assert(H.wallsFor(carried).some(w=>supportedBy(f,w)));
+}
+const stripped=structuredClone(movedPlan);
+assert(B.erase(stripped,0,to));
+const packedArt=arrange(carried,stripped);
+assert.deepEqual(packedArt.items,[]);
+assert.deepEqual(packedArt.stored.map(f=>f.id),[121,122]);
+
+// Neither the planner nor local destination selection should infer a kitchen
+// from an empty corner, an upstairs fridge, or an item behind a new wall.
+const loft=blank();
+const west={x:-.55,z:-2},east={x:.7,z:-2};
+assert.equal(H.regionAt(loft,west),'inside');
+assert(!H.sites(loft).some(id=>id>=10000005));
+loft.items.push({id:201,type:'fridge',x:-1.45,z:-2,q:0,color:0});
+assert.equal(H.regionAt(loft,east),'kitchen');
+assert.equal(H.regionAt(loft,{...west,deck:1}),'inside');
+assert(B.draw(loft.plan,0,[{x:0,z:-7.6},{x:0,z:.4}]));
+assert(!H.visibleBetween(loft,west,east));
+assert.equal(H.regionAt(loft,east),'inside');
+const wake={breed:'siamese',personality:'lively'};
+assert(!H.sense(loft,wake,{x:.25,z:-2}).near.includes(201));
+assert(B.aperture(loft.plan,0,{x:0,z:-2},'door'));
+assert(H.visibleBetween(loft,west,east));
+assert.equal(H.regionAt(loft,east),'inside','a doorway still divides functional areas');
+loft.items.push({id:202,type:'sofa',x:3.7,z:-2,q:0,color:0});
+assert.equal(H.regionAt(loft,east),'living');
+assert.equal(H.regionAt(loft,west),'kitchen');
+const here=H.sense(loft,wake,east);
+assert.equal(here.room,'living');
+assert.equal(here.items.find(f=>f.id===201).room,'kitchen');
+assert(here.sites.includes(10000005)&&here.sites.includes(10000007));
+assert(!here.sites.includes(10000006));
+const floor=new H.Floor(loft,.36);
+const destination=H.siteRoute(floor,east,10000007);
+assert(destination?.point.x<0&&destination.route.length);
+assert(!H.siteRoute(floor,west,10000006));
+loft.items.shift();
+assert(!H.sites(loft).includes(10000007));
+assert.equal(H.regionAt(loft,west),'inside');
 console.log('Studio: safe-area ramps, preview cancellation, linked items, restore, removal, undo, redo and wall targets passed.');

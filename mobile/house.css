@@ -181,8 +181,11 @@
   border-radius:50%;padding:6px;color:#7a4836;touch-action:manipulation;
 }
 #wallTools svg{width:21px;height:21px}
+.touch.index #room #wallTools #wallChoose{display:inline-flex;align-items:center;gap:5px;padding-inline:13px;background:#356873;color:#fff9ec;width:auto;border-radius:19px}
 #wallTools button:disabled{opacity:.4}
 #wallTools #wallHeight{font-weight:600;color:#366764}
+.touch.index #room #studio #wallTools #studioAlign[hidden]{display:none}
+#studio .drawer:has(#wallTools:not([hidden])) #furnitureTools{margin-bottom:3px}
 .touch.index #room #angleTools button{
   flex:none;height:33px;min-width:33px;border-radius:17px;padding:3px 7px;color:#81513c;
   background:#f4d6a4;font-size:19px;touch-action:manipulation;
@@ -219,7 +222,7 @@
   .touch.index #room #studio #angleTools input{min-width:55px}
 }
 #draftPad{position:absolute;inset:0;touch-action:none}
-.craftbar,.zone-select,#furnitureTools,.paintStrip{display:flex;align-items:center;gap:6px}
+.craftbar,#furnitureTools,.paintStrip{display:flex;align-items:center;gap:6px}
 .craftbar{position:absolute;top:var(--brow);left:var(--edge);right:var(--edge);margin:auto;max-width:600px;justify-content:space-between}
 .touch.index #room :is(.craftbar,#furnitureTools) button:not(.paintStrip button){
   padding:4px;min-width:39px;height:39px;gap:3px;border-radius:20px;
@@ -227,9 +230,6 @@
 }
 .touch.index #room #studio .craftbar #studioSave{padding:5px 10px;background:#b85142;color:#fff9e7;box-shadow:0 3px #903f32}
 .craftbar svg,#furnitureTools svg{width:22px;height:22px}
-.zone-select{background:var(--enamel);box-shadow:var(--sticker);border-radius:24px;gap:0;min-width:0}
-.zone-select b{font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
-.touch.index #room #studio .craftbar .zone-select button{box-shadow:none;background:transparent;min-width:29px}
 .drawer{position:absolute;bottom:0;left:0;right:0;padding:8px 12px var(--bottom);overflow-x:hidden}
 .touch.index #room .bins{padding:3px 0 0;gap:4px}
 .touch.index #room .bins button{flex:none;min-height:32px;padding:4px 9px;font-size:13px;touch-action:pan-x}
@@ -261,7 +261,7 @@
 .touch.index.arranging #room :is(.room-games,.room-rail,.room-top,.room-actions),
 .touch.index.arranging :is(.bubble,.poop-btn,#emote,.zzz,#invitation),
 .touch.index #room:not(.little-world) :is(#furnish,#places,#overview,#watchWorld),
-.touch.index:is(.docked,.floating,.playing-yarn,[data-parcel]) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint,#studio),
+.touch.index:is(.docked,.floating,.playing-yarn) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint,#studio),
 .touch.index:has(#settingsSheet.lab) #room :is(.room-rail,.room-games,.room-actions,.room-top,#waypoint),
 .touch.index:has(.chatbar:not(.hidden),.radial:not(.hidden)) #room :is(.room-actions,.room-games,.room-rail),
 .touch.index:has(#firstSteps:not([hidden])) #room :is(.room-rail,.room-games){display:none!important}
@@ -275,7 +275,6 @@
  #studioSave svg{display:none}
  .touch.index #room .craftbar{gap:3px}
  #areaTitle{font-size:12px}
- .touch.index #room #studio .zone-select button{min-width:21px;padding:0}
  .touch.index #room .room-rail button{font-size:11px}
 }
 @media(max-height:610px){

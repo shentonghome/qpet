@@ -3,6 +3,8 @@ import {stains} from './blueprintBoard.js';
 import {HouseTour} from './blueprintTour.js';
 import {arrange,auditPlan,selectHouse} from './blueprintDraft.js';
 import {BuildGuide} from './blueprintPreview.js';
+import {gardenTouch} from './gardenTouch.js';
+import {carryMounts} from './wallMount.js';
 import './blueprintLabels.js';
 
 const H=globalThis.QPetHabitat||globalThis.window.QPetHabitat,B=H.blueprint;
@@ -104,7 +106,6 @@ export class BlueprintStudio{
     d.root.insertAdjacentHTML('beforeend',layout);
     $('.drawer').insertAdjacentHTML('beforeend',bar);
     $('.room-lenses').insertAdjacentHTML('afterbegin',button('floorCycle','换楼层，点找回伙伴恢复跟随',levelMark(0)));
-    $('#editHint').insertAdjacentHTML('afterbegin','<button id="openBlueprint" type="button">'+charm('brush')+'<span>建造</span></button>');
     $('#draftPad').insertAdjacentHTML('afterend','<div id="studioLevel" class="floor-tabs"><button type="button" data-deck="0" aria-label="一楼">'+levelMark(0)+'</button><button type="button" data-deck="1" aria-label="二楼">'+levelMark(1)+'</button></div>');
     this.chooser=$('#moveIn');
     this.panel=$('#buildTools');
@@ -121,7 +122,7 @@ export class BlueprintStudio{
       if(b.id==='moveInLater')this.leave();
     };
     this.bindTour();
-    $('#openBlueprint').onclick=()=>this.start();
+    $('#openBlueprint').onclick=()=>this.open?this.back():this.start();
     $('#floorCycle').onclick=()=>this.switchLevel(false);
     $('#studioLevel').onclick=e=>{
       const b=e.target.closest('[data-deck]');
@@ -370,7 +371,7 @@ export class BlueprintStudio{
   }
   start(){
     const {d,$}=this;
-    if(!d.open||d.drag||d.turning||d.saving||!d.draft||this.open)return;
+    if(!d.open||d.drag||d.turning||d.saving||d.pending||!d.draft||this.open)return;
     d.select(null);
     this.open=d.world.building=true;
     this.guide=new BuildGuide(d.world);
@@ -378,7 +379,8 @@ export class BlueprintStudio{
     $('.drawer').classList.add('building');
     $('.drawer').scrollTop=0;
     this.panel.hidden=false;
-    if(d.zone.id==='garden'){d.areaId=0;d.area(0);}
+    $('#openBlueprint').setAttribute('aria-pressed','true');
+    d.areaId=0;d.area(0);
     this.refresh();
     $('#planBack').focus({preventScroll:true});
   }
@@ -388,6 +390,7 @@ export class BlueprintStudio{
     d.interrupt();
     if(this.chooser.open)this.hideChooser();
     this.open=d.world.building=false;
+    $('#openBlueprint').setAttribute('aria-pressed','false');
     this.guide.clear();this.guide=this.plan=this.report=this.pending=null;
     $('.drawer').classList.remove('building');
     this.panel.hidden=true;
@@ -482,22 +485,25 @@ export class BlueprintStudio{
       else if(this.pencil==='erase')this.notice('点中要拆的墙段、门窗或楼梯',true);
       return;
     }
-    const proposal=arrange(this.d.draft,plan);
+    const draft=this.d.draft;
+    const carried=this.pencil==='move'?carryMounts(draft,this.plan,this.level,points[0],points.at(-1)):draft;
+    const proposal=arrange(carried,plan);
     if(proposal.stored.length>H.capacity)return this.notice('先从收纳箱取出一件吧',true);
     const packed=proposal.stored.length-this.d.draft.stored.length;
     this.pending=proposal;
-    if(['erase','door','window','stairs'].includes(this.pencil)||(packed&&this.pencil!=='wall')){
+    if(['erase','door','window','stairs'].includes(this.pencil)||packed||carried!==draft){
       this.paint(plan,points);
       this.$('#buildCheck').hidden=false;
       this.$('#studioSave').disabled=true;
       this.$('#planApply span').textContent=this.pencil==='erase'?'拆除':'确认';
-      this.notice(packed?countText('将收起 {0} 件家具',packed):'请先确认或取消预览');
+      this.notice(packed?countText('将收起 {0} 件家具',packed):carried!==draft?'墙上的摆件会一起移动':'请先确认或取消预览');
     }else this.apply();
   }
   apply(){
     if(!this.pending)return;
     const packed=this.pending.stored.length-this.d.draft.stored.length;
     this.install(this.pending);
+    gardenTouch(['erase','wall','move','stairs'].includes(this.pencil)?'heavyPlace':'lightPlace');
     this.d.ui.foley?.(['brush','fill','void','rub'].includes(this.pencil)?'paint':this.pencil==='erase'?'store':'build');
     if(packed)this.notice(countText('已收起 {0} 件家具，可撤销',packed));
     else if(this.pencil==='stairs')this.notice('切换到 2F 可布置二楼，也可以留出挑空');

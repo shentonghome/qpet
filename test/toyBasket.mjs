@@ -84,8 +84,8 @@ for(const kind of ['cat','dog']){
   // 0.14 houses retain their furniture ids and custom toy colours on load.
   const old=structuredClone(layout);
   old.items=old.items.filter(f=>f.type!=='basket');
-  const toy={type:'wool',x:1,z:.85,color:4,q:1,id:72};
-  old.items.push(toy,{type:'fetchBall',x:1.4,z:6.45,color:2,q:0,id:73});
+  const toy={type:'wool',x:1,z:.85,color:4,q:1,id:old.nextId++};
+  old.items.push(toy,{type:'fetchBall',x:1.4,z:6.45,color:2,q:0,id:old.nextId++});
   const before=structuredClone(old),occupied=H.gatherToys(old);
   assert.equal(occupied.items.filter(f=>f.type==='basket').length,1);
   assert(!occupied.items.some(H.looseToy));
@@ -95,7 +95,7 @@ for(const kind of ['cat','dog']){
   const again=structuredClone(occupied);
   assert.deepEqual(H.gatherToys(occupied),again);
   assert.deepEqual(H.clean(occupied),again);
-  const full={...before,stored:Array.from({length:H.capacity},(_,i)=>({...toy,id:i+100}))};
+  const full={...before,stored:Array.from({length:H.capacity},(_,i)=>({...toy,id:i+before.nextId+2}))};
   const copy=structuredClone(full);H.gatherToys(full);assert.deepEqual(full,copy);
   const session=new local.LocalSession({});
   const breed=kind==='cat'?'siamese':'husky';

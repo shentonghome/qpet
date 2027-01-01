@@ -1,6 +1,10 @@
 window.QPetLocale.register(`
-上一面墙|Previous wall|前の壁|이전 벽|Pared anterior|Mur précédent
-下一面墙|Next wall|次の壁|다음 벽|Pared siguiente|Mur suivant
+建筑|Build|建築|건축|Construir|Bâtir
+墙上的摆件会一起移动|Wall decorations will move too.|壁の飾りも一緒に移動します。|벽 장식도 함께 이동해요.|Los adornos se moverán con la pared.|Les objets accrochés suivront le mur.
+选墙|Pick wall|壁を選ぶ|벽 고르기|Elegir pared|Choisir un mur
+点选亮起的墙面，也可以拖过几面墙|Tap or drag across highlighted walls.|光る壁をタップかドラッグしてね。|빛나는 벽을 누르거나 드래그하세요.|Toca o desliza por las paredes iluminadas.|Touche ou parcours les murs en surbrillance.
+拖动可调位置和高度|Drag to adjust position and height.|ドラッグで位置と高さを調整。|드래그로 위치와 높이를 조정하세요.|Arrastra para ajustar la posición y la altura.|Glisse pour ajuster la position et la hauteur.
+沿墙拖动，猫道保持可跳跃高度|Drag along the wall. The perch stays within jumping reach.|壁に沿って動かせるよ。高さは猫が届く位置に固定。|벽을 따라 옮기세요. 높이는 뛰어오를 수 있게 고정돼요.|Desliza por la pared. La altura permite saltar.|Glisse le long du mur. Le perchoir reste à portée.
 挂到背面|Use the other side|裏側に掛ける|뒷면에 걸기|Colgar al otro lado|Accrocher au dos
 墙面|Wall|壁|벽|Pared|Mur
 请选平整的地面|Choose level ground.|平らな場所を選んでね|평평한 곳을 골라 주세요|Elige un terreno llano.|Choisis un sol plat.

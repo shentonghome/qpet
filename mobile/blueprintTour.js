@@ -1,4 +1,5 @@
 import * as T from '../renderer/three.js';
+import {CloudFlight} from './cloudFlight.js';
 import {clamp,lerp,smooth} from '../renderer/math.js';
 
 // Use the resident renderer, light rig and cottage. A proposal is presented
@@ -7,7 +8,7 @@ const H=globalThis.QPetHabitat;
 const porch={x:.08,y:0,z:5.9};
 const front=-.19;
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const entrance=7.26;
+const entrance=3.75;
 
 function outline(){
   const B=H.blueprint,w=B.right-B.left,d=B.front-B.back;
@@ -75,11 +76,13 @@ export class HouseTour{
     this.pitch=this.aimPitch=.44;
     this.indoor=0;
     this.upper=0;
+    if(!this.elapsed)this.flight=new CloudFlight(this.world);
     this.phase(this.elapsed?'choose':'arrival');
   }
   phase(value){
     this.dialog.dataset.phase=value;
     this.status=value;
+    if(value!=='arrival'){this.flight?.dispose();this.flight=null;}
   }
   preview(layout,inside,floor){
     const {world}=this;
@@ -143,10 +146,10 @@ export class HouseTour{
       return;
     }
     if(this.status==='arrival'){
-      if(t<2.8)this.dialog.style.setProperty('--descent',-t+'s');
+      if(t>3.35&&this.flight){this.flight.dispose();this.flight=null;}
       if(this.awake()){
-        this.heading=Math.PI*(1-smooth(3.91,4.92,t));
-        if(t>3.93&&!this.looked){
+        this.heading=Math.PI*(1-smooth(2.39,3.52,t));
+        if(t>2.4&&!this.looked){
           this.looked=true;
           h.api.homeMotion('look',2.47);
         }
@@ -172,20 +175,20 @@ export class HouseTour{
   shot(camera,target){
     const t=this.elapsed;
     const fit=(inside,loft,close)=>frameHome(camera,this.yaw,this.pitch,inside,loft,close);
-    const outside=dissolve(fit(false,!this.empty,false),fit(false,!this.empty,true),this.detail);
+    const broad=fit(false,!this.empty,false),cottage=fit(false,!this.empty,true);
+    const approach=Math.max(0,1-cottage.distance/broad.distance);
+    const outside=dissolve(broad,cottage,lerp(Math.min(.81,.16/Math.max(.01,approach)),1,this.detail));
     const inside=dissolve(fit(true,false,true),fit(true,true,true),this.upper);
     let shot=dissolve(outside,inside,smooth(0,1,this.indoor));
     const portrait=Math.max(1,.84/camera.aspect);
     if(this.status==='arrival'){
       const side=this.coast?1:-1;
-      const high={x:side*3.8,y:.25,z:6.8,distance:53*portrait,azimuth:side*.33,elevation:1.064,unfold:1};
-      const crossing={x:side*3.22,y:.34,z:13.62,distance:19.9+.86*(portrait-1),azimuth:side*.31,elevation:.436,unfold:1};
-      const path={x:side*.05,y:.68,z:8.48,distance:11.57,azimuth:side*.12,elevation:.317,unfold:1};
-      const pet={x:porch.x,y:.433,z:porch.z,distance:4.61+.57*(portrait-1),azimuth:-side*.21,elevation:.167,unfold:1};
-      shot=dissolve(high,crossing,smooth(.24,2.65,t));
-      shot=dissolve(shot,path,smooth(1.62,3.25,t));
-      shot=dissolve(shot,pet,smooth(2.62,4.27,t));
-      shot=dissolve(shot,outside,smooth(5.41,entrance,t));
+      // Keep the stream and the house in view through the opening in the
+      // clouds. Save the first pet close-up until after the player chooses.
+      const high={x:side*6.8,y:1,z:9,distance:broad.distance*2.25,azimuth:side*.72,elevation:1.22,unfold:1};
+      const estate=frameHome(camera,-.19,.82,false,!this.empty,false);
+      shot=dissolve(high,estate,smooth(0,2.68,t));
+      shot=dissolve(shot,outside,smooth(2.24,entrance,t));
     }
     if(this.status==='entering'){
       const at=this.h.walk.at;
@@ -199,7 +202,7 @@ export class HouseTour{
     return shot;
   }
   dispose(){
-    this.dialog.style.removeProperty('--descent');
+    this.flight?.dispose();this.flight=null;
     if(this.slab){
       this.slab.removeFromParent();
       this.slab.traverse(node=>{node.geometry.dispose();node.material.dispose();});

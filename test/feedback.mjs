@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+const seen=[],store=new Map([['qpet.garden.touch','0']]);
+globalThis.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+globalThis.QPetSurface={gardenTouch:cue=>seen.push(cue)};
+globalThis.document={hidden:false};
+let now=0;
+globalThis.performance={now:()=>now};
+const {gardenTouch:play,furTouch,contactBeat,touchLevel,setTouchLevel}=await import('../mobile/gardenTouch.js');
+assert.equal(touchLevel(),0);
+assert(!play('paw'));
+setTouchLevel(2);
+const hit={part:'body',parent:{}},actor={stroke:{},ambientTime:0,rig:{S:{dog:false}}};
+const p={travel:1,touch:true};
+assert(furTouch(hit,actor));assert(!furTouch(hit,actor));
+for(const part of ['ear','belly','chin','rump']){
+ now+=200;assert(furTouch({...hit,part},actor));
+}
+now+=120;assert(furTouch(hit,actor,null,true));
+now+=130;assert(furTouch(hit,actor,p));
+now+=120;assert(!furTouch(hit,actor,p));
+p.travel=40;actor.stroke={rough:.5,tangled:0};assert(furTouch(hit,actor,p));
+p.onFur=p.stroking=true;actor.purr=.7;
+now+=300;contactBeat(p,actor);now+=350;contactBeat(p,actor);
+now+=250;p.onFur=false;contactBeat(p,actor);
+now+=900;p.onFur=true;actor.rig.S.dog=true;actor.action='rub';contactBeat(p,actor);
+assert.deepEqual(seen,['pat','ear','belly','chin','rump','paw','stroke','grain','purr','nuzzle']);
+now+=200;setTouchLevel(1);assert(play('snap'));
+now+=80;assert(!play('snap'));setTouchLevel(3);now+=100;assert(play('heavyPlace'));
+assert.deepEqual(seen.slice(-2),['soft.snap','firm.heavyPlace']);
+assert.equal((await import('../mobile/gardenTouch.js?restore')).touchLevel(),3);
+actor.touch={style:'dodge'};now+=240;assert(!furTouch(hit,actor));
+assert(!play('not-allowed'));document.hidden=true;assert(!play('paw'));
+document.hidden=false;setTouchLevel(0);assert(!play('bite'));assert(!play('plant'));
+assert.equal(store.get('qpet.garden.touch'),'0');
+console.log('Haptics: parts, travel, purr, nuzzle, preferences, throttle, refusals, pause and migration passed.');

@@ -218,6 +218,50 @@ function geometry(layout,deck=0){
 }
 const wallsFor=(layout,deck=0)=>geometry(layout,deck).walls;
 const doorsFor=(layout,deck=0)=>geometry(layout,deck).doors;
+
+// Geometric quadrants are useful camera bookmarks, but are not rooms.
+// A room's purpose comes from furnishings visible on this particular floor.
+// A closed partition (including glazing) cuts influence at its centre plane.
+// An open doorway admits heat and interaction, but separates room labels.
+function visibleBetween(layout,a,b,divideDoors=false){
+  const deck=deckOf(a);
+  if(deck!==deckOf(b))return false;
+  const level=geometry(layout,deck),dx=b.x-a.x,dz=b.z-a.z;
+  const crossesPlane=w=>{
+    const along=w.along??(w.w>w.d);
+    const delta=along?dz:dx;
+    if(Math.abs(delta)<1e-7)return false;
+    const t=(along?w.z-a.z:w.x-a.x)/delta;
+    if(t<=0||t>=1)return false;
+    return along?Math.abs(a.x+t*dx-w.x)<=w.w*.5+.004:Math.abs(a.z+t*dz-w.z)<=w.d*.5+.004;
+  };
+  return !level.walls.some(crossesPlane)&&(!divideDoors||!level.doors.some(crossesPlane));
+}
+const purposes=Object.freeze({
+  sofa:'living',tv:'living',hearth:'living',
+  bed:'bedroom',nest:'bedroom',strawNest:'bedroom',kennel:'bedroom',
+  fridge:'kitchen',pantry:'kitchen',stove:'kitchen',
+  desk:'studio',books:'studio',piano:'studio',
+  aquarium:'porch',windowseat:'porch',rattan:'porch',teapot:'porch',
+  basket:'play',tree:'play',shelf:'play',litter:'litter'
+});
+const regionNames=Object.freeze({living:'客厅',bedroom:'休息区',kitchen:'厨房',studio:'书房',porch:'休闲区',
+  play:'玩耍区',litter:'猫砂区',garden:'花园',inside:'室内'});
+const regionName=id=>Object.hasOwn(regionNames,id)?regionNames[id]:undefined;
+function regionAt(layout,p){
+  if(outside(p))return 'garden';
+  let region='inside',best=5.6;
+  for(const f of layout.items){
+    const purpose=purposes[f.type];
+    if(!purpose||deckOf(f)!==deckOf(p)||outside(f))continue;
+    if(p===f)return purpose;
+    const distance=gap(f,p);
+    if(distance>=best||distance>(purpose==='litter'?1.55:purpose==='play'?2.75:5.6))continue;
+    if(!visibleBetween(layout,p,f,true))continue;
+    region=purpose;best=distance;
+  }
+  return region;
+}
 const rows=[
  // key, name, floor width/depth, top, behaviour, category
  ['sofa','焦糖沙发',2.05,.93,.41,'rest',0],
@@ -412,6 +456,17 @@ function sillPlant(f){
   const spot=sillSpot(f);
   return !!spot&&spot.y===f.y&&spot.x===f.x&&spot.z===f.z&&spot.q===f.q;
 }
+// Height is the bottom of the model. Leave room for the skirting board
+// and the top rail. The climbable shelf has fixed steps and a landing.
+function mountHeight(f){
+  if(f.type==='shelf')return;
+  const original=f.type==='clock'?1.45:1.33;
+  // Existing saves and starter packs use a centimetre-specific datum.
+  // Keep it lossless when only changing walls or reading an older save.
+  if(!Number.isFinite(f.y)||Math.abs(f.y-original)<1e-6)return original;
+  const y=f.y;
+  return clamp(step(y),.25,Math.floor((2.68-catalog[f.type].h)*20)/20);
+}
 function mount(f,wall,side){
   const a=wall.along?'x':'z',b=wall.along?'z':'x',spec=catalog[f.type];
   const span=((wall.along?wall.w:wall.d)-spec.w)*.5-.045;
@@ -421,7 +476,7 @@ function mount(f,wall,side){
   const pos={...f,q,[a]:step(clamp(f[a],wall[a]-span,wall[a]+span)),[b]:step(wall[b]+side*(spec.d*.5+.131))};
   // Leave the glazing, gathered curtains and door jambs clear.
   if(wall.outer&&windows.some(w=>Math.abs(w[b]-wall[b])<.23&&Math.abs(w[a]-pos[a])<(w.w+spec.w)*.5+.31))return;
-  if(f.type!=='shelf')pos.y=f.type==='clock'?1.45:1.33;
+  if(f.type!=='shelf')pos.y=mountHeight(f);
   return pos;
 }
 function wallSpot(f,layout){
@@ -617,7 +672,7 @@ function clean(data,kind='cat'){
         if(!host)return;
         next.on=host.id;next.y=catalog[host.type].h;
       }
-      if(hanging(next)&&next.type!=='shelf')next.y=next.type==='clock'?1.45:1.33;
+      if(hanging(next)&&next.type!=='shelf')next.y=mountHeight(f);
       if(!next.on&&planter(next)&&f.y===1.092)next.y=f.y;
       const blocked=reason(layout,next);
       // Consolidated beds can cover a former lawn. Store those pieces and
@@ -688,7 +743,11 @@ function gap(p,r){return Math.hypot(p.x-r.x,p.z-r.z);}
 // Portable toys are tested continuously by ToyContacts. Keeping a second
 // static footprint here would leave an invisible obstacle after a throw.
 function looseToy(f){return catalog[f.type]?.use==='ball'||f.type==='fetchBall'||f.type==='fetchBird'||f.type==='fetchDisc';}
-function solid(f){return !f.y&&!looseToy(f)&&catalog[f.type].use!=='soft';}
+function solid(f){
+  // Low wall pieces protrude far enough to catch a passing ear or shoulder.
+  if(hanging(f))return !f.y||f.y<1.16;
+  return !f.y&&!looseToy(f)&&catalog[f.type].use!=='soft';
+}
 const cell=.2,W=Math.round((bounds.r-bounds.l)/cell)+1,H=Math.round((bounds.f-bounds.b)/cell)+1;
 // Flood fills are synchronous. Only their parent maps escape; reuse the
 // queue across pets and precompute neighbours rather than allocating an
@@ -1027,12 +1086,8 @@ function comfort(layout,f,pet,weather={}){
   const damp=!shelter&&(precipitation||(weather?.ground?.wet||0)>.21);
   const normal=Number.isFinite(weather?.tempC)?weather.tempC:21;
   const fire=!outside&&weather?.fireLit!==false&&layout.items.some(g=>g.type==='hearth'&&deckOf(g)===deck&&
-    gap(f,g)<2.14&&roomAt(f.x,f.z)===roomAt(g.x,g.z)&&!wallsFor(layout,deck).some(b=>{
-      const samples=Math.ceil(gap(f,g)/.072);
-      for(let i=1;i<samples;i++)if(gapToBox(b,f.x+(g.x-f.x)*i/samples,f.z+(g.z-f.z)*i/samples)<1e-7)return true;
-      return false;
-    }));
-  const window=!outside&&windows.find(w=>gap(f,w)<1.84);
+    gap(f,g)<2.14&&visibleBetween(layout,f,g));
+  const window=!outside&&windows.find(w=>gap(f,w)<1.84&&visibleBetween(layout,f,{...w,deck}));
   const opening=window?windowGap(weather,window,deckOf(f)):0;
   const sunny=!!weather?.isDay&&!precipitation&&(weather?.cloud??40)<56&&(outside&&!roof||!!window);
   const breeze=!shelter?clamp((weather?.windSpeed||0)*.148,0,6):opening*1.8;
@@ -1073,13 +1128,13 @@ function choices(layout,pet,at,limit=12,now=Date.now(),perch,options={}){
   const rank=f=>gap(f,at)+(deckOf(f)===deckOf(at)?0:4)-(f.id===perch?80:changed?.includes(f.id)?36:f.id===favorite||f.id===toy?18:0);
   const ranked=layout.items.slice().sort((a,b)=>rank(a)-rank(b)).flatMap(f=>{
     const use=affordance(f,pet,layout,now);
-    const region=roomAt(f.x,f.z);
-    const kind=f.type+(deckOf(f)?'@up':'')+(options.regions?'@'+region.id:'');
+    const region=regionAt(layout,f);
+    const kind=f.type+(deckOf(f)?'@up':'')+(options.regions?'@'+region:'');
     if(!use||used.has(kind))return [];
     if(f.id!==perch&&space&&!space.approach(ground||at,f))return [];
     used.add(kind);
     const visits=layout.memories?.[pet.breed]?.places.find(p=>p.id===f.id)?.n??fav[f.type]??0;
-    return [{id:f.id,type:f.type,room:region.id,use,visits,...(deckOf(f)?{deck:1}:{})}];
+    return [{id:f.id,type:f.type,room:region,use,visits,...(deckOf(f)?{deck:1}:{})}];
   });
   const must=limit>12?['fridge','desk','sofa','tree','aquarium','tv','basket','mirror']:[];
   const picked=ranked.slice(0,limit);
@@ -1103,8 +1158,10 @@ function shoreOpen(weather){
   return !(weather?.snowRate>.02||weather?.ground?.snow>.05||weather?.rainRate>.14||weather?.tempC<13||weather?.windSpeed>12);
 }
 function sites(layout,weather){
+  const present=new Set(layout.items.filter(f=>!outside(f)).map(f=>purposes[f.type]));
   return Object.keys(siteNames).map(Number).filter(id=>
-    (id!==10000002||layout.plan?.stairs)&&(id!==10000003||shoreOpen(weather)));
+    (id!==10000002||layout.plan?.stairs)&&(id!==10000003||shoreOpen(weather))&&
+    (id<10000005||present.has(rooms[id-10000005].id)));
 }
 function siteRoute(space,from,id,weather){
   if(!sites(space.layout,weather).includes(id))return;
@@ -1119,10 +1176,19 @@ function siteRoute(space,from,id,weather){
     // Stay to the right of the bridge. Fishing, reeds and the jetty
     // occupy the opposite bank of the path.
     for(const x of [3.61,4.65,5.67])aims.push({x,z:21.19,face:{x,z:22.3}});
+  }else if(id===10000004){
+    const [x,z]=rooms[5].focus,p=space.anchor({x,z});
+    if(p&&outside(p))aims.push(p);
   }else{
-    const room=rooms[id===10000004?5:id-10000005];
-    const [x,z]=room.focus,p=space.anchor({x,z});
-    if(p&&roomAt(p.x,p.z)===room)aims.push(p);
+    const purpose=rooms[id-10000005].id;
+    const weight=f=>gap(f,from)+(deckOf(from)===deckOf(f)?0:8);
+    const anchors=space.layout.items.filter(f=>!outside(f)&&purposes[f.type]===purpose);
+    for(const f of anchors.sort((a,b)=>weight(a)-weight(b))){
+      const route=space.approach(from,f);
+      if(!route)continue;
+      const p=route.at(-1)||from;
+      if(visibleBetween(space.layout,p,f,true))return {point:{...p,face:{x:f.x,z:f.z}},route};
+    }
   }
   for(const point of aims.sort((a,b)=>gap(from,a)-gap(from,b))){
     if(!space.free(point))continue;
@@ -1153,9 +1219,9 @@ function sense(layout,pet,at,{perch,ownerActivity,weather,now=Date.now(),story,s
     if(candidates.length===3)break;
   }
   if(candidates.length)interest.candidates=candidates;
-  const near=layout.items.filter(f=>deckOf(f)===deckOf(at)&&gap(f,at)<1.94&&f.id!==perch)
+  const near=layout.items.filter(f=>gap(f,at)<1.94&&f.id!==perch&&visibleBetween(layout,at,f))
     .sort((a,b)=>gap(a,at)-gap(b,at)).slice(0,4).map(f=>f.id);
-  return {room:roomAt(at.x,at.z).id,deck:deckOf(at),local,perch,ownerActivity,items,sites:sites(layout,weather),interest,near,story,sound};
+  return {room:regionAt(layout,at),deck:deckOf(at),local,perch,ownerActivity,items,sites:sites(layout,weather),interest,near,story,sound};
 }
 // Respond to the scent or sound left by an owner, without taking over
 // their task. Called at most once for each recent household activity.
@@ -1252,6 +1318,12 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now(),
     }
     if(use==='drink')w=stats.hydration<39?4.1:.65;
     if(f.type==='dish')w*=stats.fullness<42?3.8:pet.personality==='glutton'?1.6:.68;
+    const area=regionAt(layout,f);
+    if(area==='kitchen'&&stats.fullness<42)w*=1.34;
+    if(area==='bedroom'&&calm)w*=1.43;
+    if(area==='play'&&!calm&&stats.boredom>44)w*=1.39;
+    if(area==='living'&&pet.personality==='clingy')w*=1.21;
+    if(area==='porch'&&!calm&&weather?.isDay&&pet.personality==='curious')w*=1.22;
     if(stats.boredom>58&&!calm&&['fish','climb','ball','hide'].includes(use))w*=1.94;
     if(!calm&&weather?.isDay!==false){
       if(['aquarium','tv','mirror','tree','basket','ball'].includes(f.type))w*=stats.mood>54?1.72:1.28;
@@ -1271,6 +1343,6 @@ function choose(layout,state,at,last,random=Math.random,{weather,now=Date.now(),
 }
 return {habits,noteVisit,sense,bounds,terraces,outcrops,rooms,walls,doors,plots,gardenBeds,roomAt,outside,outsideXZ,catalog,themes,fresh,clean,local,valid,box,solid,Floor,toyTrack,choices,choose,bedtime,comfort,appeal,stones,pause,investigate,affordance,gap,
   fields,fieldGroups,cellWidth,cellDepth,fieldLimit,cleanField,fieldReason,relief,slopeFree,
-  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,looseToy,gatherToys,siteNames,sites,siteRoute,shoreOpen,canRest,safeUse,
-  capacity,landmarks,gardenPath,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,sillPlant};
+  blueprint,deckOf,baseY,styleOf,wallsFor,doorsFor,crosses,visibleBetween,regionAt,regionName,looseToy,gatherToys,siteNames,sites,siteRoute,shoreOpen,canRest,safeUse,
+  capacity,landmarks,gardenPath,windows,windowKey,windowGap,sashTravel,clearGap,nextId,quarter,degrees,edge,gapToBox,project,moveParts,hanging,small,supports,reason,wallSpots,mountHeight,sillPlant};
 });

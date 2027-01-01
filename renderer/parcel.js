@@ -177,9 +177,10 @@ export class Parcel {
     if(!this.opened&&this.age>=this.duration*.31){
       this.age=this.duration*.31;
       this.idle+=delta;
-      const t=this.idle%6.5;
-      this.idleLean=.052*sin(18*t)*smooth(.12,.42,t)*(1-smooth(.55,1.19,t));
-      this.peek=smooth(3.2,3.87,t)*(1-smooth(4.48,5.01,t));
+      // Rock from corner to corner, then peek while the carton is steady.
+      const t=this.idle%3.8;
+      this.idleLean=.182*sin(12*t)*smooth(.02,.29,t)*(1-smooth(.83,1.34,t));
+      this.peek=smooth(1.57,2.03,t)*(1-smooth(2.72,3.16,t));
     }else{
       // A tap in the middle of the peek mustn't slam the lid on the ears.
       this.idleLean*=Math.exp(-delta*14);

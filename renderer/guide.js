@@ -1,4 +1,5 @@
 import {showLesson} from './lesson.js';
+const tasksTitle='任务手账',tutorialLine='点这里看任务、前往目标，或重看任意一节引导。';
 
 export const firstWords = {
   siamese: ['我给你留了个窗边的位置。嘘，有只斑鸠常来找我。','slow_blink'],
@@ -24,6 +25,7 @@ export class Guide {
     this.connect=connect;
     this.hooks=hooks;
     this.learned=new Set();
+    this.reduced=matchMedia('(prefers-reduced-motion: reduce)');
     const card=this.card=document.createElement('section');
     card.id='firstSteps';
     card.hidden=true;
@@ -35,8 +37,11 @@ export class Guide {
       <div class="step-footer"><span></span><button type="button" data-connect hidden>开启小窗</button><button type="button" data-next></button></div>`;
     const practice=this.practice=document.createElement('aside');
     practice.id='firstCare';practice.hidden=true;
-    practice.innerHTML='<span aria-live="polite"></span><button type="button">下一步</button><button type="button" aria-label="跳过小窝指引">×</button>';
-    document.body.append(card,practice);
+    practice.innerHTML='<span aria-live="polite"></span><button type="button">跳过</button><button type="button" aria-label="跳过小窝指引">×</button>';
+    const shade=this.shade=document.createElement('div');
+    shade.id='practiceShade';shade.setAttribute('aria-hidden','true');
+    shade.innerHTML='<i></i>';
+    document.body.append(card,practice,shade);
     practice.querySelector('button').onclick=()=>this.advance(practice.dataset.goal);
     practice.lastElementChild.onclick=()=>this.finish();
     window.addEventListener('qpet-language',()=>{
@@ -78,6 +83,39 @@ export class Guide {
   }
   get open(){return !this.card.hidden||!!this.lesson;}
   get practicing(){return !this.practice.hidden;}
+  // Aim the practice light at the moving rig. Leave orbit preferences and
+  // input hit-testing alone, including on the frame a gesture completes.
+  frame(framePet,camera,animator,dt,view){
+    const a=this.practice,active=this.practicing&&!document.body.matches('.in-world,.floating,.docked,.pc-world');
+    const side=active&&['pat','pet'].includes(a.dataset.goal);
+    const mix=this.reduced.matches?1:1-Math.exp(-dt*6);
+    this.turn=(this.turn||0)+((side?1:0)-(this.turn||0))*mix;
+    if(this.turn<.001)this.turn=0;
+    const yaw=view.orbitYaw,pitch=view.orbitPitch;
+    if(this.turn){
+      view.orbitYaw=(yaw||0)*(1-this.turn)+1.43*this.turn;
+      view.orbitPitch=(pitch||0)*(1-this.turn)+.18*this.turn;
+    }
+    framePet(camera,animator,dt,view);
+    if(this.turn){view.orbitYaw=yaw;view.orbitPitch=pitch;}
+    if(!active)return;
+    let x=innerWidth/2,y=innerHeight*.56;
+    const bounds=this.target?.getBoundingClientRect();
+    if(bounds?.width){
+      x=bounds.x+bounds.width/2;y=bounds.y+bounds.height/2;
+    }else if(side&&animator?.rig?.torso){
+      const body=animator.rig.torso,probe=this.probe??=body.position.clone();
+      camera.updateMatrixWorld();
+      body.localToWorld(probe.set(.56,-.23,-.61)).project(camera);
+      if(Math.abs(probe.x)<1&&Math.abs(probe.y)<1){x=(probe.x+1)*innerWidth/2;y=(1-probe.y)*innerHeight/2;}
+    }
+    const key=Math.round(x)+'px '+Math.round(y)+'px';
+    if(this.spot!==key){
+      this.shade.style.setProperty('--spot-x',Math.round(x)+'px');
+      this.shade.style.setProperty('--spot-y',Math.round(y)+'px');
+      this.spot=key;
+    }
+  }
   get completed(){return this.learned.has('end')||this.learned.has('skipAll');}
 
   // Resume the actual section, never re-adopt or request a permission on
@@ -164,6 +202,7 @@ export class Guide {
       ['roomChat','聊天','和我说说今天的事，或者试试说「贴贴」。'],
       ['quickSwitch','我的伙伴','在这里换个伙伴陪你，也能迎接新朋友。'],
       ['roomInbox','收件箱','偶尔我会给你写信。拆开看看，也许藏着小礼物。'],
+      ['roomJournal',tasksTitle,tutorialLine],
       ['cameraMode','摄影','在空白处单指拖动环视，双指轻点回正。'],
       ['roomMute','静音','点一下安静下来，再点就能听到我的声音。'],
       ['roomPreferences','设置','想换饰品或重看引导，就点这里。']
@@ -171,6 +210,7 @@ export class Guide {
       ['desktopChat','聊天','鼠标在我身上停一会儿，这排按钮就出现啦。点气泡和我说话。'],
       ['desktopSwitch','我的伙伴','在这里换个伙伴陪你，也能迎接新朋友。'],
       ['desktopInbox','收件箱','偶尔我会给你写信。拆开看看，也许藏着小礼物。'],
+      ['desktopJournal',tasksTitle,tutorialLine],
       [null,'换个角度看','按住 Shift 拖动环视，Shift 单击回正。']
     ];
     if(index>=items.length){

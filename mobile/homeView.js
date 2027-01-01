@@ -233,6 +233,7 @@ export class HomeView {
   }
   setLayout(layout){
     this.layout=layout;
+    this.mounts=layout.items.filter(H.hanging);
     const u=this.mats.china.uniforms;
     u.dent.value.w=0;
     for(const mark of u.seatMarks.value)mark.w=0;
@@ -322,7 +323,8 @@ export class HomeView {
       const axis=item.q%2?'x':'z';
       const t=(item[axis]-origin[axis])/ray.direction[axis];
       if(!Number.isFinite(t)||t<0||t>1024)return null;
-      return {x:origin.x+t*ray.direction.x,z:origin.z+t*ray.direction.z,deck:H.deckOf(item)};
+      return {x:origin.x+t*ray.direction.x,y:origin.y+t*ray.direction.y-H.baseY(item),
+        z:origin.z+t*ray.direction.z,deck:H.deckOf(item)};
     }
     if(this.deck&&(this.layout.plan?.stairs||this.building)){
       this.loftPlane.constant=this.ground.constant-H.blueprint.height*this.group.scale.y;
@@ -572,7 +574,25 @@ export class HomeView {
     this.camera=camera;
     this.t+=dt;
     const root=this.group,t=this.t,view=this.view;
-    const dims=actor.avatar.dimensions(),m=this.scale=dims.meter;
+    let dims=actor.avatar.dimensions();
+    // With the wide gardening lens, a cat on the far verge can be only
+    // twenty pixels across. Ease into miniature portrait proportions once
+    // it sits down, preserving the same world-space paw anchor, field
+    // projection and picking plane. Never apply this to a route or a seat.
+    const garden=settings.tend;
+    const posing=garden&&garden.home?.farmFriend?.watching===centerBed&&!garden.field?.editor&&
+      !walk.moving&&!walk.perch&&!walk.at.deck&&!settings.together?.members?.length;
+    if(posing||this.gardenPortrait){
+      const userSpace=posing&&garden.home.farmFriend.portraitSpace;
+      const gain=userSpace?Math.max(0,Math.min(.54,userSpace/dims.radius-1)):0;
+      this.gardenPortrait=lerp(this.gardenPortrait||0,gain,1-Math.exp(-dt*(gain?3.9:12)));
+      if(this.gardenPortrait<.001&&!gain)this.gardenPortrait=0;
+      if(this.gardenPortrait&&!walk.perch){
+        const k=1+this.gardenPortrait;
+        dims={...dims,meter:dims.meter*k,radius:dims.radius*k,height:dims.height*k};
+      }
+    }
+    const m=this.scale=dims.meter;
     let at=tour?.stagePet||walk.at;
     const u=this.mats.china.uniforms,fabric=u.sag;
     fabric.value=0;
@@ -608,13 +628,13 @@ export class HomeView {
       const support=!edit&&peer?.node?.visible&&w?.perch;
       const delta=cushion(u.seatMarks.value[i],dt,peer?.actor,w,support);
       if(!support)continue;
-      const y=w.at.y+floorLift(this.layout,w.at,support)-delta;
+      const y=w.at.y+floorLift(this.layout,w.at,support)+this.crops.bridgeLift(w.at,support)-delta;
       peer.node.position.y=y;
       if(peer.shadow)peer.shadow.position.y=y+.002;
     }
     // The walking graph stays planar. Only the presentation height follows
     // pile, paving stones and the compressed upholstery at each landing.
-    const correction=floorLift(this.layout,at,seat);
+    const correction=floorLift(this.layout,at,seat)+this.crops.bridgeLift(at,seat);
     if(dent||correction!==0)at={...at,y:at.y+correction-dent};
     root.visible=true;
     root.scale.setScalar(1/m);
@@ -761,7 +781,7 @@ export class HomeView {
       const w=innerWidth,h=innerHeight;
       const width=Math.max(.45,1-(pad.l+pad.r)/w),height=Math.max(.35,1-(pad.t+pad.b)/h);
       azimuth=0;elevation=settings.tend.field?.editor?1.32:1.093;
-      const fieldW=Math.max(4.6,centerBed.w+.89),fieldD=Math.max(3.25,centerBed.d+.83);
+      const fieldW=Math.max(4.6,centerBed.w+(ratio<.8?1.41:.97)),fieldD=Math.max(3.25,centerBed.d+.83);
       distance=Math.max(fieldW/(width*ratio),fieldD*Math.sin(elevation)/height)/(half*2)+fieldD*.215;
       const vertical=(pad.b-pad.t)/h*distance*half;
       target.set(centerBed.x+(pad.r-pad.l)/w*distance*half*ratio,
@@ -787,9 +807,9 @@ export class HomeView {
     }else if(edit){
       const zone=focus;
       const off=this.editShift||{x:0,z:0,zoom:1};
-      const full=this.building&&zone.id==='living';
+      const full=this.choosingWall||this.building&&zone.id==='living';
       const width=full?(ratio>1.25?29:19.8):zone.id==='garden'?17.9:zone.w+1.1;
-      distance=Math.max(width/ratio,zone.d*1.6+1.3)*off.zoom/(2*half);
+      distance=Math.max(width/ratio,(this.choosingWall?11.2:zone.d)*1.6+1.3)*off.zoom/(2*half);
       target.set(zone.x+off.x,.17+this.deck*H.blueprint.height,zone.z+off.z+(ratio>1.25?-.12:full?.225:.26)*distance*half);
       if(ratio>1.25)target.x+=distance*half*.4*ratio;
       azimuth=0;elevation=1.203;
@@ -978,14 +998,15 @@ export class HomeView {
     // welcome, lead a moving pet by half a step and include the destination
     // when it stops. No edits to user zoom or to the animal's world pose.
     if(settings.trail&&!this.free&&!tour&&!edit&&!settings.tend&&!settings.angling&&!settings.lenses){
-      const {near,lift}=settings.trail,k=smooth(0,1,lift);
+      const {near,lift,leave=0}=settings.trail,k=smooth(0,1,lift),mix=smooth(0,1,leave);
       const lead=move?.16:0;
       const dx=near?clamp(near.x-at.x,-2,2)*.38:Math.sin(walk.heading)*lead;
       const dz=near?clamp(near.z-at.z,-2,2)*.38:Math.cos(walk.heading)*lead;
-      target.set(at.x+dx,at.y+.31,at.z+dz);
-      distance=lerp(3.6,near?5.5:7.3,k)*clamp(Math.max(.95,.59/ratio),.95,1.52);
-      azimuth=-.18;
-      elevation=lerp(.405,near?.714:.972,k);
+      target.lerp(V(at.x+dx,at.y+.31,at.z+dz),1-mix);
+      // Keep both the footpath and a full plot in the shot at waypoints.
+      distance=lerp(lerp(11.2,Math.max(15.65,6.5/(2*half*ratio)),k),distance,mix);
+      azimuth=-.18+mix*wrap(azimuth+.18);
+      elevation=lerp(lerp(.81,.964,k),elevation,mix);
       unfold=panorama=0;
       this.aperture=.54;
     }
@@ -1014,9 +1035,9 @@ export class HomeView {
     // exceeds the thickness of the inlaid tiles and the woven threads.
     const far=(this.range+125)/m;
     // In a wall portrait the lens may be inside a neighbouring piece of
-    // furniture. Only retain the last two metres in front of the wall.
+    // furniture. Retain a little foreground flooring for portrait screens.
     const near=settings.aimThrow?.firstPerson ? .025/m :
-      edit&&this.wallView?Math.max(1,(this.range-2.08)/m):Math.max(1,(this.range-32)*.71/m);
+      edit&&this.wallView?Math.max(1,(this.range-(ratio<.75?3.5:2.15))/m):Math.max(1,(this.range-32)*.71/m);
     if(camera.far!==far||camera.near!==near){
       camera.far=far;camera.near=near;camera.updateProjectionMatrix();
     }
@@ -1091,6 +1112,7 @@ export class HomeView {
     camera.position.copy(eye).sub(origin).divideScalar(m);
     camera.lookAt(kp);
     camera.updateMatrixWorld();
+    tour?.flight?.frame(camera,tour.elapsed);
     if(edit)this.editShift?.track?.();
     updateDaylightAir(this,settings);
     updatePetals(this);

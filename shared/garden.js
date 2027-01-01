@@ -235,11 +235,15 @@ function progress(p,now=Date.now()){
   if(!p?.id)return {id:null,ready:false,watered:false,progress:0,remaining:0,phase:0};
   const remaining=Math.max(0,Math.ceil((p.end-now)/1000)),flower=crop(p.id).group==='flower';
   const ratio=remaining?Math.max(0,(now-p.start)/Math.max(1,p.end-p.start)):1;
-  const moisture=Math.min(1,Math.max(0,1-(now-(p.wet??p.start))/dayLength));
+  // wet=start is also used for seeds that have never received water. Keep
+  // the old wilting deadline but don't show freshly sown dirt as saturated.
+  const age=Math.max(0,(now-(p.wet??p.start))/dayLength);
+  const soaked=p.watered||p.wet>p.start;
+  const moisture=Math.max(0,soaked||age>=.82?1-age:.18+.19*(1-age/.82));
   const faded=flower&&!remaining&&now>=bloomEnd(p);
   const phase=faded?5:!remaining?4:ratio<.08?0:ratio<.32?1:ratio<.68?2:3;
   return {id:p.id,ready:!remaining,remaining,watered:p.watered,progress:ratio,phase,
-    moisture,dry:moisture<.18,faded,canWater:moisture<=.7||!p.watered&&remaining>0,start:p.start,
+    moisture,dry:age>.82,faded,canWater:age>=.3||!p.watered&&remaining>0,start:p.start,
     ...(p.companions?{companions:true}:{})};
 }
 function irrigate(p,now,inPot=false){

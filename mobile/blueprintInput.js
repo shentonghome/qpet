@@ -1,3 +1,4 @@
+import {requestWall,targetWall} from './wallMount.js';
 const H=globalThis.QPetHabitat||globalThis.window.QPetHabitat,B=H.blueprint;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 
@@ -45,7 +46,7 @@ export function bindStudio(d,pad){
     const drag=d.drag;
     if(!drag?.move||!d.selection)return;
     const p=world.homePoint(drag.x,drag.y);
-    if(p)d.placeAt(p.x+drag.dx,p.z+drag.dz);
+    if(p)d.placeAt(p.x+drag.dx,p.z+drag.dz,p.y+drag.dy);
   };
   const drift=now=>{
     const drag=d.drag;
@@ -103,6 +104,15 @@ export function bindStudio(d,pad){
       drag.stroke=[p];d.plans.preview(drag.stroke);return;
     }
     if(e.button!==1&&!d.plans?.open){
+      if(world.choosingWall){
+        drag.choosing=true;
+        targetWall(d,p);
+        return;
+      }
+      if(world.wallView&&(p.y<-.09||p.y>2.98)){
+        drag.returnToPlan=true;
+        return;
+      }
       const target=world.wallView?null:world.pick(x,y);
       const wasActive=d.pending||(!target&&d.selection);
       if(!wasActive&&target){
@@ -112,9 +122,12 @@ export function bindStudio(d,pad){
       if(d.selection){
         const f=d.selection;
         drag.before=f;drag.source=d.pending?.source;
-        const near=Math.hypot(f.x-p.x,f.z-p.z)<Math.max(.5,H.catalog[f.type].w*.6);
+        const spec=H.catalog[f.type];
+        const near=Math.hypot(f.x-p.x,f.z-p.z)<Math.max(.5,spec.w*.6)&&
+          (!world.wallView||Math.abs((f.y||0)+spec.h*.5-p.y)<spec.h*.5+.18);
         const keep=(!wasActive&&target)||near;
         drag.dx=keep?f.x-p.x:0;drag.dz=keep?f.z-p.z:0;
+        drag.dy=world.wallView?(keep?(f.y||0)-p.y:-spec.h*.5):0;
         drag.grab=true;drag.jump=!!wasActive&&!keep;
         return;
       }
@@ -134,7 +147,9 @@ export function bindStudio(d,pad){
     }
     const drag=d.drag;
     if(!drag)return;
-    if(drag.pan){
+    if(drag.choosing){
+      targetWall(d,world.homePoint(x,y));
+    }else if(drag.pan){
       const delta=world.range*.46/innerHeight;
       pan(d,drag.pan.x-(x-drag.x)*delta,drag.pan.z-(y-drag.y)*delta);
     }else if(drag.stroke){
@@ -155,6 +170,7 @@ export function bindStudio(d,pad){
     const drag=d.drag;d.drag=null;stop();
     if(!drag||!d.open)return;
     if(e.type!=='pointerup'){
+      if(drag.choosing)targetWall(d,null);
       if(drag.stroke)d.plans.cancelPreview();
       if(drag.move&&drag.before){
         if(drag.source)d.preview(drag.before,drag.source);
@@ -163,11 +179,15 @@ export function bindStudio(d,pad){
       return;
     }
     const p=world.homePoint(e.clientX,e.clientY);
-    if(drag.stroke){
+    if(drag.choosing){
+      targetWall(d,p,true);
+    }else if(drag.returnToPlan){
+      requestWall(d);
+    }else if(drag.stroke){
       if(p)drag.stroke.push(p);
       d.plans.edit(drag.stroke);
     }else if(drag.grab&&p&&(drag.move||drag.jump)){
-      d.placeAt(p.x+drag.dx,p.z+drag.dz);
+      d.placeAt(p.x+drag.dx,p.z+drag.dz,p.y+drag.dy);
     }
   };
   if(typeof document!=='undefined'){

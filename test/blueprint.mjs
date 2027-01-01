@@ -78,8 +78,23 @@ for(const kind of ['cat','dog']){
   for(const f of old.items)assert.equal(ids.get(f.id),f.type);
   assert.deepEqual(swapped.items.filter(f=>f.z>B.front),old.items.filter(f=>f.z>B.front));
   assert.deepEqual(H.clean(swapped),swapped);
-  const again=selectHouse(selectHouse(swapped,kind),other);
-  assert.equal(again.items.length+again.stored.length,ids.size);
+  // Each furnished plan has its own inventory. On the first round trip
+  // only the missing objects can be issued. Further swaps add nothing.
+  const firstReturn=selectHouse(swapped,kind),again=selectHouse(firstReturn,other);
+  const counts=home=>[...home.items,...home.stored].map(f=>f.type).sort();
+  const available=counts(swapped),needed=firstReturn.items.map(f=>f.type);
+  for(const type of available){
+    const i=needed.indexOf(type);
+    if(i>=0)needed.splice(i,1);
+  }
+  assert.deepEqual(counts(again),[...available,...needed].sort());
+  const repeat=selectHouse(selectHouse(again,kind),other);
+  assert.deepEqual(counts(repeat),counts(again));
+  for(const h of [firstReturn,again,repeat]){
+    assert.deepEqual(H.clean(h),h);
+    assert.ok(auditPlan(h).ok);
+    for(const f of h.items.filter(f=>f.on))assert.ok(H.valid(h,f));
+  }
   const house=Homes.load({habitat:swapped},kind==='cat'?'siamese':'husky');
   assert.equal(Homes.select(house,other==='cat'?'siamese':'husky'),true);
   assert.equal(house.habitat.moveIn,true);assert.deepEqual(house.otherHabitat,swapped);

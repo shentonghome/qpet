@@ -5,6 +5,8 @@ import {trailTarget} from '../mobile/manorTrail.js';
 import {BlueprintStudio} from '../mobile/blueprintStudio.js';
 import garden from '../shared/garden.js';
 import {Riverside} from '../mobile/riverside.js';
+import {HouseTour,frameHome} from '../mobile/blueprintTour.js';
+import {Group,PerspectiveCamera,Vector3} from '../renderer/three.js';
 
 globalThis.QPetGarden=garden;
 document.createElement=()=>({append(){},setAttribute(){}});
@@ -56,9 +58,11 @@ for(const breed of ['siamese','golden']){
     for(const empty of [false,true]){
       const {guide,seen,h,logs,step,writes}=interior(breed,weather,empty);
       h.layout.moveIn=true;guide.enter();guide.enter();step();assert(!logs.length);
+      assert(!seen.has('estate'),'Opening the chooser alone does not finish moving in');
       await guide.summer;delete h.layout.moveIn;
       h.tools.open=h.tools.plans.open=empty;
       guide.movedIn();step();
+      assert(seen.has('estate'));
       if(empty){
         assert.equal(guide.lesson.chapter,'build');assert.equal(logs.at(-1).target,'[data-pencil="wall"]');
         logs.at(-1).onSkip();
@@ -77,7 +81,7 @@ for(const breed of ['siamese','golden']){
   const {h,w,guide,step,finishLeg,logs,advance,seen,clear,plots,actions}=interior(breed,dry);
   const trail=guide.trail;
   guide.enter();step();advance();
-  for(const key of ['#worldMove','#findPet','#seedBox','#worldBag','#overview','#viewModes','#places','#quickSwitch','#worldMode'])
+  for(const key of ['#worldMove','#findPet','#seedBox','#worldBag','#overview','#viewModes','#places','#quickSwitch','#roomJournal','#worldMode'])
     assert(logs.some(s=>s.target===key),key);
   assert.equal(trail.goal.phase,'hello');assert(h.actor.interestCue.nod>.5);
   step(3.2);assert(w.moving);
@@ -176,4 +180,49 @@ for(const breed of ['siamese','golden']){
   step(.75);
   assert(H.gap(w.at,at)>.08,'ordinary idle movement must recover after the guide');
 }
-console.log('Estate lessons, cat and dog walks, skipped nook, 12 move-ins, empty plots, weather, pause, replay and action receipts passed.');
+// Compare the promotional beats on a phone and tablet. The real cottage
+// remains fully in frame until an explicit selection. Reduced motion and
+// changing an existing home must skip both the flight and its allocation.
+for(const aspect of [390/844,700/910,844/390]){
+  const camera=new PerspectiveCamera(26,aspect,.1,800),target=new Vector3();
+  const group=new Group(),world={group},h={world,ui:{snapshot:()=>({config:{},state:{}})},api:{homeMotion(){}}};
+  const studio={h,chooser:{dataset:{}}};
+  const flight=new HouseTour(studio,false);
+  assert(flight.flight&&group.children.length===1);
+  for(let n=0;n<234;n++){
+    flight.tick(1/60);
+    const shot=flight.shot(camera,target);
+    flight.flight?.frame(camera,flight.elapsed);
+    const close=frameHome(camera,shot.azimuth,shot.elevation,false,true,true);
+    assert(shot.distance>=close.distance*.95,'no early push towards the pet');
+    if(n===75)assert(flight.flight.badge.visible&&flight.flight.sky.material.opacity<.55);
+    if(n===150)assert(shot.elevation>.76&&shot.elevation<.86&&flight.status==='arrival');
+    if(n===233)assert.equal(shot.elevation,.44);
+  }
+  assert(flight.status==='choose'&&!flight.flight&&!group.children.length);
+  flight.dispose();
+  const again=new HouseTour(studio,true);
+  assert(!again.flight&&again.status==='choose');
+  again.dispose();
+  const cancelled=new HouseTour(studio,false);
+  cancelled.dispose();assert(!group.children.length);
+}
+{
+  const {Adventure,wishes,pendingWish}=await import('../renderer/adventure.js');
+  const ui={ready:()=>true},opened=[];
+  const home={ui,inRoom:true,visible:true,layout:{},tools:{begin:()=>opened.push('place')},
+    riverside:{open:()=>opened.push('fish')},openPouch:tab=>opened.push(tab),
+    gardenInfo:()=>({plots:[{id:'corn'},{},{id:'bean',ready:true}]}),
+    book:{show:(_,n)=>opened.push(n),open:true,navigate:()=>opened.push('vase'),render(){}}};
+  const stage=Object.create(Adventure.prototype);
+  stage.snapshot=()=>({config:{capabilities:{touch:true}},home,chat:()=>opened.push('chat')});
+  for(const id of ['seed','harvest','craft','meal','chat','fish','place','vase','missing']){
+    await stage.replay('task:'+id);
+  }
+  assert.deepEqual(opened,[1,2,'kitchen','bag','chat','fish','place','bag','vase']);
+  assert.equal(home.book.filter,'food');
+  const all=new Set(wishes.map(row=>row[3][0]));
+  assert(!pendingWish(all));
+  all.delete('seed');all.add('farmUI');assert.equal(pendingWish(all)[3][0],'seed');
+}
+console.log('Estate lessons, cat and dog walks, skipped nook, 12 move-ins, empty plots, weather, pause, replay, camera beats, task destinations and action receipts passed.');

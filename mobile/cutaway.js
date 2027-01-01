@@ -1,5 +1,6 @@
 import * as T from '../renderer/three.js';
 import {smooth,clamp} from '../renderer/math.js';
+import {supportedBy} from './wallMount.js';
 
 const v=value=>({value});
 const vec=()=>new T.Vector3();
@@ -271,6 +272,7 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
   const {solidView,edit}=settings;
   const veil=view.cutaway;
   const mount=edit&&view.wallView?.item;
+  const compact=edit&&!mount&&!view.homecoming&&(view.building||view.choosingWall);
   const amount=solidView||edit&&!mount?0:1-smooth(.025,.47,outer);
   veil.begin(view,anchor,heads,amount,tracking);
   const level=view.deck===1;
@@ -283,6 +285,16 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
     if(view.free&&view.fixed?.subject===obj)return;
     if(amount&&veil.intersects(r,floor,h,pad))veil.mark(obj);
   };
+  if(amount&&tracking&&!settings.tend&&view.crops?.hedges){
+    for(const hedge of view.crops.hedges){
+      const b=hedge.userData.verge;
+      mark(hedge,b,hedge.parent.position.y,b.h,.074);
+    }
+    for(const plot of view.crops.plots){
+      if(!plot.crop||!plot.id)continue;
+      mark(plot.crop,plot.bounds,plot.g.position.y,1.24,.055);
+    }
+  }
   for(const r of room.trees){
     r.obj.visible=true;
     // When the counter is the camera subject keep the facade intact.
@@ -301,8 +313,12 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
     for(let i=0;i<storey.partitions.length;i++){
       const obj=storey.partitions[i],wall=obj.userData.bounds||walls[i];
       obj.visible=true;
-      obj.scale.y=height;
-      if(wall)mark(obj,wall,wall.y??floor,wall.h||2.84,.28);
+      // The indoor tour uses a cutaway. A clock or TV should still have
+      // a real supporting panel, even when its neighbours are folded down.
+      const support=edit&&!mount&&!compact&&view.mounts?.some(f=>H.baseY(f)===floor&&supportedBy(f,wall));
+      obj.scale.y=support?1:height;
+      const back=mount&&H.baseY(mount)===floor&&supportedBy(mount,wall);
+      if(wall&&!back)mark(obj,wall,wall.y??floor,wall.h||2.84,.28);
     }
   }
   parts(0,room);
@@ -314,7 +330,12 @@ export function reveal(view,settings,{anchor,heads,outer,care,perch,step,heights
   for(const f of view.layout.items){
     const obj=view.furniture.get(f.id),spec=H.catalog[f.type];
     if(!obj)continue;
-    obj.visible=(f.deck!==1||upper)&&(edit||f.id!==view.hiddenItem);
+    obj.visible=(f.deck!==1||upper)&&(edit?!view.previewIds?.has(f.id):f.id!==view.hiddenItem);
+    if(H.hanging(f)&&(compact||obj.userData.folded)){
+      obj.userData.folded=!!compact;
+      obj.scale.y=compact?.182:1;
+      obj.position.y=H.baseY(f)+(f.y||0)*obj.scale.y;
+    }
     if(!obj.visible||!amount||mount?.id===f.id||spec.category===5||spec.use==='ball'||f.type.startsWith('fetch')||
       f.id===perch||f.id===care?.id||
       settings.supports?.includes(f.id)||f.id===step?.support?.id||f.id===settings.subject?.walk?.perch?.id||

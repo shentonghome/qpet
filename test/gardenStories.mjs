@@ -231,6 +231,8 @@ for(const kind of ['cat','dog'])for(const bed of Habitat.gardenBeds)for(const wi
     }};
   const watcher=new FarmCompanion(visitor,()=>.07);
   const slot=bed.slots[0];
+  const calls=[];
+  field.onCompanion=event=>calls.push(event.kind);
   const wrong=Habitat.gardenBeds.find(b=>b!==bed).slots[0];
   const previous=info(),current=info();
   previous.plots[wrong]={id:'corn',start:100,ready:false};
@@ -239,11 +241,19 @@ for(const kind of ['cat','dog'])for(const bed of Habitat.gardenBeds)for(const wi
   assert.equal(watcher.remindAt,0);
   const s={stats:{energy:77,fullness:64,hydration:72,mood:78},
     pet:{breed:dog?'samoyed':'siamese',personality:'curious'}};
-  visitor.ui={...h.ui,snapshot:()=>({config:{experience:{}},state:s})};
+  const weather={rainRate:0};
+  field.info=current;
+  visitor.ui={...h.ui,snapshot:()=>({config:{experience:{}},state:s,weather})};
   s.behavior={source:'llm',endsAt:Date.now()+20000};
+  watcher.enter(field);assert(!watcher.pending);
   watcher.moment('plant',slot,changed);
   assert(!watcher.pending);
   delete s.behavior;
+  for(const state of ['sick','sleeping','doze']){
+    s[state]=true;watcher.enter(field);assert(!watcher.pending);delete s[state];
+  }
+  weather.rainRate=1;watcher.enter(field);assert(!watcher.pending);
+  weather.rainRate=0;
   visitor.age+=18;
   for(const i of bed.slots)watcher.moment('plant',i,changed);
   assert.equal(watcher.pending.slot,bed.slots.at(-1));
@@ -251,7 +261,8 @@ for(const kind of ['cat','dog'])for(const bed of Habitat.gardenBeds)for(const wi
   field.active=false;watcher.update();
   assert(!watcher.pending&&!walk.moving);
   field.active=true;visitor.age+=18;
-  watcher.moment('plant',slot,changed);
+  // Simply looking at the field can now attract a curious, available pet.
+  watcher.enter(field);watcher.update();assert(watcher.pending&&!walk.moving);
   visitor.age+=1;watcher.update();
   assert(walk.moving);
   let frames=0;
@@ -263,6 +274,8 @@ for(const kind of ['cat','dog'])for(const bed of Habitat.gardenBeds)for(const wi
     assert(++frames<1800);
   }
   assert.equal(watcher.watching,bed);
+  assert.equal(calls.at(-1),'watch');
+  watcher.enter(field);assert(!watcher.pending);
   assert.equal(motions.at(-1),'look_up');
   assert(wide?Math.abs(walk.at.x-bed.x)>bed.w/2+.5:bed.z-walk.at.z>bed.d/2+.5);
   watcher.moment('water',slot,changed);

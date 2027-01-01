@@ -80,6 +80,7 @@ export class ManorTrail {
   }
   start(replay=false,stop){
     const seen=this.h.ui.guide.learned;
+    this.farewell=0;
     this.replay=replay;
     const dest=['seed','flower','river','home','harvest'].indexOf(stop);
     this.single=dest>=0;
@@ -100,12 +101,12 @@ export class ManorTrail {
   }
   stop(finished=false){
     const h=this.h,calling=finished&&this.goal&&!this.goal.paused&&!h.walk.perch&&!h.calls.pending;
+    this.farewell=calling?h.age+4:0;
     this.release();
     this.box.hidden=true;
     if(finished){
       this.done(this.replay);
       if(calling&&!h.walk.moving&&!h.walk.at.stair){
-        this.farewell=h.age+4;
         h.delay=5;
         h.goTo(h.walk.at,{route:[],yaw:.09,onArrive:()=>{
           if(!this.goal){h.delay=5;this.look();}
@@ -253,8 +254,14 @@ export class ManorTrail {
   }
   get shot(){
     const g=this.goal;
+    if(!g&&this.farewell>this.h.age){
+      // Turning in place to say goodbye also sets walk.moving. Only release
+      // early for a deliberate player command, not for that final turn.
+      if(this.h.ui.manualView?.()||this.h.calls.pending||this.h.focus||this.h.world.free){this.farewell=0;return null;}
+      return {near:null,lift:1,leave:Math.max(0,Math.min(1,(this.h.age-this.farewell+2.1)/2.1))};
+    }
     if(!g||g.paused||this.box.hidden)return null;
-    return {near:g.phase==='arrived'?g.target.face:null,
+    return {near:g.target?.face||null,
       lift:g.index===0&&g.phase==='hello'?Math.max(0,Math.min(1,(this.h.age-g.start-1.56)/1.4)):1};
   }
   frame(camera){

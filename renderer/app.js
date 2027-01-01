@@ -1,3 +1,4 @@
+import {furTouch,contactBeat} from '../mobile/gardenTouch.js';
 import {maker,makerReady,makerComposed,makerFinished} from './maker.js';
 import {setupNestGreeting} from './nestGreeting.js';
 import {firstQuality} from './deviceQuality.js';
@@ -174,6 +175,7 @@ function openParcel(){
   unwrap.hidden=true;
   if(!state.preferences?.quiet&&!platform.night(prefs))sound.effect({clip:'tuck',rate:1.24,level:.2},sound.motion);
 }
+guide.shade.firstChild.append(unwrap.querySelector('svg').cloneNode(true));
 unwrap.onclick=openParcel;
 function clearParcel(keepScene=false){
   if(parcel){
@@ -773,6 +775,7 @@ function loop(timestamp = 0) {
     }
     animator.setPointer(pointer.x, pointer.y);
     animator.purr = sound.purrLevel;
+    if(rightPress?.stroking&&!state.sleeping)contactBeat(rightPress,animator);
     animator.setPresence(presenceCtx);
     animator.setDragTarget(dragFacing);
     animator.setCuriousTarget(typingTarget);
@@ -814,7 +817,8 @@ function loop(timestamp = 0) {
   if (props && animator?.lastPose)
     props.bed.update(animator, dt, parcel || handoff || playdate || yarn?.visible || animator.carried>.01 || animator.moment?.window || animator.moment?.story ? 'off' :
       config?.floating?(config.floatBedding||'off'):config?.bedding||'auto');
-  framePet(camera, animator, dt, camCur);
+  if(guide.practicing||guide.turn)guide.frame(framePet,camera,animator,dt,camCur);
+  else framePet(camera, animator, dt, camCur);
   if(parcel&&!config.settingsOpen&&!config.floating&&!parcel.frame(dt,camera))meet();
   yarn?.frame(camera);
   yarn?.photo?.frame(camera);
@@ -1640,6 +1644,9 @@ function performToolAction(side, hit) {
     const kind = side === 'right' ? 'pet' : 'pat';
     if (props) props.pending = hit || null;
     if(!offered)stroke(animator,hit,lastMouse.x,lastMouse.y,kind==='pat');
+    if(config.capabilities.touch&&!state.sleeping&&activeTool().id==='hand'&&(offered||kind==='pat'||!rightPress?.stroking)){
+      furTouch(hit,animator,kind==='pet'?{touch:true}:null,offered);
+    }
     playToolAnim(kind);
     return requestInteraction(kind, offered ? 'offered' : hit?.part);
   }
@@ -2181,9 +2188,11 @@ function bindUi() {
       let hit=p.touch?fingerContact(e.clientX,e.clientY):pickAt(e.clientX,e.clientY);
       if(!hit&&p.touch&&!p.stroking&&p.travel<innerWidth*.6)
         hit=fingerContact((p.x+e.clientX)/2,(p.y+e.clientY)/2)||p.hit;
+      p.onFur=!!hit?.parent&&activeTool().id==='hand';
       if (hit && hit.parent) {
         if(!p.stroking&&p.hit?.parent)stroke(animator,p.hit,p.x,p.y);
         stroke(animator,hit,e.clientX,e.clientY);
+        if(p.onFur&&p.touch&&!state.sleeping&&hit.parent!==offeredPaw(animator))furTouch(hit,animator,p);
         if (
           !rightPress.stroking ||
           (hit.part !== rightPress.region && performance.now() - rightPress.lastStroke > 700) ||
@@ -2557,7 +2566,7 @@ async function boot() {
   keeper=b.keeper;
   config = b.config;
   guide.restore(keeper,config);
-  adventure=new Adventure(qpet,guide,()=>({config,keeper,home:yarn,busy:!!(parcel||arrival||
+  adventure=new Adventure(qpet,guide,()=>({config,keeper,home:yarn,chat:openChat,busy:!!(parcel||arrival||
     handoff||chatOpen||radialOpen||dragState||previewTimer||nook.opened||shortcuts?.open||playdate)}));
   maker({config,state});
   if(config.capabilities.touch)await makerComposed();

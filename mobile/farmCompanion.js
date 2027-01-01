@@ -11,12 +11,13 @@ const followingPlan=s=>s.behavior?.source==='llm'&&s.behavior.endsAt>Date.now();
 // spare width in landscape. Keep paws, ears and tail outside the tool area.
 function verge(h,field,plot){
   const b=field.bed,w=h.walk,from=w.ground||w.at;
-  const back=b.z-b.d*.5-.72,side=b.w*.5+.76,spread=Math.min(b.w*.37,1.57);
+  const back=b.z-b.d*.5-.89,side=b.w*.5+.91,spread=Math.min(b.w*.37,1.57);
   const horizontal=(field.width||390)>(field.height||844)*1.14;
   const offset=clamp(plot.x-b.x,-spread,spread);
   const choices=[];
   if(horizontal){
-    const first=from.x<b.x?-1:1;
+    // Leave the stream on the right and the shoulder flowers alone.
+    const first=-1;
     for(const k of [first,-first]){
       // Stay below the row of zone and recipe controls on short screens.
       for(const depth of [.05,.23,-.17,.32,-.24])choices.push({x:b.x+side*k,z:b.z+b.d*depth});
@@ -25,8 +26,8 @@ function verge(h,field,plot){
     // The bench behind the vegetable bed is a real obstacle. Try the
     // gaps along the rear path before considering the near verge.
     const first=offset>0?1:-1;
-    for(const z of [back,b.z+b.d*.5+.98]){
-      for(const dx of [offset,0,first*spread,-first*spread,-.59,.59])choices.push({x:b.x+dx,z});
+    for(const z of [back,back+.32,b.z+b.d*.5+.96]){
+      for(const dx of [0,-Math.min(spread,1.46),offset,first*spread,-first*spread,-.59,.59])choices.push({x:b.x+dx,z});
     }
   }
   for(const to of choices){
@@ -36,8 +37,8 @@ function verge(h,field,plot){
     const stop=route.at(-1)||from;
     // Face the crop with a slight turn towards the gardener on a side
     // approach. The native walk also performs the final turn in place.
-    const yaw=horizontal?Math.sign(b.x-stop.x)*1.03:
-      stop.z<b.z?clamp(Math.atan2(plot.x-stop.x,plot.z-stop.z),-.47,.47):
+    const yaw=horizontal?Math.sign(b.x-stop.x)*.63:
+      stop.z<b.z?clamp(Math.atan2(plot.x-stop.x,plot.z-stop.z),-.29,.29):
         Math.atan2(plot.x-stop.x,plot.z-stop.z);
     return {stop,route,yaw};
   }
@@ -62,7 +63,20 @@ export class FarmCompanion{
     this.known=null;
     this.next=0;this.callAt=0;this.remindAt=0;
     this.pending=null;this.visitAt=0;this.watching=null;
+    this.portraitSpace=0;
     this.favorites=new Set();
+  }
+  // A quiet invitation on entry, including when the player is only looking.
+  // Never wake, redirect, or move a pet while switching between seed trays.
+  enter(field){
+    const h=this.home,bed=field.bed;
+    if(!bed?.slots.length||!h.move||this.pending?.bed===bed||h.age<this.visitAt)return;
+    const {state:s,weather:w}=h.ui.snapshot();
+    if(!s||s.sleeping||s.sick||s.doze||s.preferences?.quiet||followingPlan(s)||
+      s.stats.energy<32||s.stats.fullness<21||s.stats.hydration<23||
+      w?.rainRate>.2||w?.snowRate>.15||w?.ground?.snow>.32)return;
+    const slot=bed.slots.find(i=>field.info.plots[i]?.ready)??bed.slots[0];
+    this.pending={start:h.age+.63,expires:h.age+26,bed,slot,breed:s.pet.breed};
   }
   // Coalesce an entire sweep, then plan off the input path. Do not
   // reroll every tile or interrupt an animal on its way to something else.
@@ -82,10 +96,10 @@ export class FarmCompanion{
   update(){
     const h=this.home,p=this.pending;
     const field=h.book?.field;
-    if(!field?.active||field.bed!==this.watching)this.watching=null;
+    if(!field?.active||field.bed!==this.watching||h.walk.moving||field.editor)this.watching=null;
     if(!p||h.age<p.start)return;
     const {state:s,config:c,llm}=h.ui.snapshot();
-    if(!field?.active||field.bed!==p.bed||p.breed!==s.pet.breed||h.age>p.expires||
+    if(!field?.active||field.editor||field.bed!==p.bed||p.breed!==s.pet.breed||h.age>p.expires||
       s.doze||s.sick||s.sleeping||s.preferences?.quiet||h.calls?.pending||followingPlan(s)){
       this.pending=null;return;
     }
@@ -99,13 +113,19 @@ export class FarmCompanion{
     const brisk=s.stats.energy>45&&H.gap(h.walk.at,stop)>2.35;
     const arrived=()=>{
       const {state,config}=h.ui.snapshot();
-      if(!field.active||field.bed!==p.bed||state.pet.breed!==p.breed||
+      if(!field.active||field.editor||field.bed!==p.bed||state.pet.breed!==p.breed||
         !available(h,state,config)||followingPlan(state)||H.gap(h.walk.at,stop)>.12)return null;
       this.watching=p.bed;
+      this.portraitSpace=.448;
+      for(const item of h.layout.items){
+        if(H.deckOf(item)||H.hanging(item))continue;
+        this.portraitSpace=Math.min(this.portraitSpace,Math.sqrt(H.gapToBox(H.box(item),stop.x,stop.z))-.104);
+      }
       const side=-Math.sign(yaw)||1;
-      h.actor.interestCue={life:1.84,side,yaw:side*.31,nod:.56};
+      h.actor.interestCue={life:1.84,side,yaw:clamp(-yaw,-.47,.47),nod:1.58};
       h.api.homeMotion('look_up',2.9);
       h.delay=Math.max(h.delay||0,6.25);
+      field.onCompanion?.({kind:'watch',slot:p.slot});
       return true;
     };
     if(h.move(null,stop,arrived,false,{external:true,route,yaw,swift:brisk})){

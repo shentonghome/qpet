@@ -1,4 +1,7 @@
 QPetLocale.register(`
+触感反馈|Touch feedback|触覚フィードバック|터치 진동|Respuesta háptica|Retour tactile
+关闭触感|Off|オフ|끄기|Desactivada|Désactivé
+标准|Standard|標準|표준|Normal|Standard
 田间触感|Garden haptics|畑の振動|텃밭 진동|Vibración del huerto|Vibrations du jardin
 它的性格|Personality|この子の性格|나의 성격|Personalidad|Sa personnalité
 我们的回忆|Our memories|ふたりの思い出|우리의 추억|Nuestros recuerdos|Nos souvenirs

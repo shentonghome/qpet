@@ -179,7 +179,11 @@ export function horizon(mats,kind){
     const pasture=(.78*swell+.85*hill)*smooth(.62,6,edge);
     const woods=smooth(4,19,edge)*(1.65+1.13*swell+.9*hill);
     const peak=Math.abs(Math.sin(a*8+Math.sin(17*a)*.51+r*.023));
-    const ridge=smooth(16,41,edge)*(11.3+3.77*swell+4.18*hill+6.75*peak);
+    // Keep the nearest band low behind the cottage. Leave two receding
+    // silhouettes with a sunlit saddle between the stands of fir.
+    const saddle=1-.51*smooth(.22,.99,-Math.cos(a))*(1-smooth(48,76,edge));
+    const ridge=saddle*smooth(15,35,edge)*(6.75+2.21*swell+2.55*hill+3.8*peak)
+      +smooth(34,59,edge)*(6.6+3.15*peak+2.5*swell);
     return -1.48+(pasture+woods+ridge)*smooth(5.8,9,clearance(x,z));
   };
   const radii=[.01,21,26,28,...Array.from({length:24},(_,i)=>29+i),54,56,59,62,65,69,73,77,82,89,95,103,119,146,190];
@@ -189,7 +193,7 @@ export function horizon(mats,kind){
       const a=TAU*i/n,x=Math.sin(a)*r,z=Math.cos(a)*r*stretch,y=height(r,a,x,z),edge=rim(x,z);
       const cliff=coast&&y<-1.87;
       const tint=cliff?(y<-4.52?0xcd9d62:0xf2cf8a):edge<4?0x9cbd62:edge<8?0x8aba66:edge<17?0x639c62:
-        edge<24?0x468c66:y>18?0xc7d7d3:edge<38?0x35776e:0x466b83;
+        edge<24?0x669c72:y>18?0xe6e4db:edge<38?0x55877a:0x638ca1;
       const ix=point(x,y,z,tint,cliff?4:0,.94+.11*random());
       if(j){
         const next=ix+(i===n-1?1-n:1);
@@ -323,6 +327,21 @@ export function horizon(mats,kind){
     lathe(x,y,z,w,w*(coast?1.32:.68),i%2?0xbab99e:0xcac3aa,2,ball,6,w*.68);
   }
   if(!coast){
+    // Individual groves with varied crowns soften the bare steep slope
+    // seen during the opening descent. The sky, woods and path still
+    // share a single 16-bit mesh. Use a separate final band so the
+    // existing seeded landmarks never change position.
+    for(let i=0;i<154;i++){
+      const group=Math.floor(i/11),x=-40+group*6.2+random()*9;
+      const z=-29-group%4*4.8-random()*7;
+      const w=.62+random()*.94;
+      if(settled(x,z,w)||nearPath(x,z)||clearance(x,z)<8)continue;
+      const y=ground(x,z)-.38;
+      shade(x,z,w*1.8,w*1.5,.79);
+      const fir=group%3!==1||i%3===0;
+      lathe(x,y,z,w,w*(fir?2.94:1.86),fir?(i%2?0x366955:0x52855e):
+        i%3===2?0x8caf5d:0xb6bf64,1,fir?cone:ball,5);
+    }
     for(let i=0;i<7;i++){
       const z=bank+.257+i*.472,x=.028*i*i+.119*Math.sin(i*1.316);
       shade(x,z,.617,.315,.47);

@@ -32,6 +32,13 @@ function shutters(p,cat,closed){
       for(let j=0;j<8;j++)ledge(u,1.184+j*.143,.311,.251,.118,.045,paint);
       for(let j=0;j<2;j++)ledge(u,1.319+j*.821,.345,.28,.035,.046,cream);
     }
+    if(nz<0){
+      // Deeper muntins stay legible on the lift-off facade at a distance.
+      // Keep these with the closed glass batch; the live sash is animated.
+      closed.surface='wood';
+      for(const u of [-.273,0,.273])closed.b(x+u*w,1.705,z+.252,.067,1.306,.063,trim);
+      closed.b(x,1.98,z+.258,w,.057,.064,trim);
+    }
     ledge(0,2.43,.289,w+.662,.113,.298,cream,.023);
     ledge(0,1.03,.263,w+.239,.085,.294,pine,.013);
     if(nz<0||nx>0){
@@ -108,7 +115,7 @@ function porch(p,cat){
     for(const s of [-1,1]){
       p.b(s*3.949,2.827,4.298,3.53,.192,2.014,'#743832',.027,.184);
       for(let j=0;j<11;j++){
-        const tint=j%2?'#b9553d':'#df7a48',x=s*(2.395+j*.314);
+        const tint=j%2?'#2a7293':'#fff1cf',x=s*(2.395+j*.314);
         p.b(x,2.929,4.298,.311,.08,2.067,tint,0,.184);
         p.e(x,2.689,5.256,.314,.211,.103,tint);
       }
@@ -119,6 +126,129 @@ function porch(p,cat){
       for(let j=0;j<13;j++)p.b(s*(2.243+j*.24),.595,3.51+d,.113,.734,.083,cream,.017);
       p.b(s*3.686,.416,3.514+d,3.148,.084,.14,pine);
     }
+  }
+}
+// All the exterior detailing belongs to the lift-off shell. No solid pieces
+// on the entrance path, no transparent overlay and no extra draw per flower.
+function roofGarden(p,cat,angle,rise,ridge){
+  const blue='#2c6489',brass='#e2a24e';
+  const x=cat?-5.72:5.96,z=cat?1.53:-3.81;
+  // The cat house has a bay with an octagonal reading turret. A low
+  // belvedere with a glazed blue dome breaks the seaward roof line.
+  const r=cat?1.51:1.39,y=cat?5.32:5.13,n=8,timber=cat?'#704e42':blue;
+  p.surface='wall';
+  p.c(x,(y+2.81)/2,z,r*1.71,y-2.81,r*1.71,cat?'#ffd396':'#fff1d3',1,n,0,pi/n);
+  for(let i=0;i<n;i++){
+    const a=i*2*pi/n,dx=Math.sin(a),dz=Math.cos(a);
+    const pane=(u,v,b,w,h,d,c)=>p.b(x+dx*b+dz*u,y+v,z+dz*b-dx*u,w,h,d,c,0,0,a);
+    p.surface='wood';pane(0,-.59,.79*r,.84,1.21,.09,timber);
+    p.surface='pane';pane(0,-.56,.79*r+.069,.646,.91,.059,'#ffe0a7');
+    p.surface='wood';
+    pane(0,-.55,.79*r+.109,.069,.946,.06,cream);
+    pane(0,-.435,.79*r+.11,.687,.07,.067,cream);
+    pane(0,-1.139,.79*r+.114,.926,.129,.23,cat?ridge:cream);
+  }
+  for(const [v,scale,tint] of [[-.04,2,timber],[.124,2.15,cream],[.245,2.21,cat?ridge:blue]]){
+    p.c(x,y+v,z,scale*r,.174,scale*r,tint,1,n,0,pi/n);
+  }
+  p.surface='slate';
+  const curve=cat?[1.13,.902,.73,.583,.46,.369,.276,.194,.125,.067]:[1.05,.987,.94,.84,.69,.5,.285,.071];
+  const step=cat?.267:.196;
+  for(let i=1;i<curve.length;i++){
+    p.c(x,y+.33+(i-.5)*step,z,2*r*curve[i-1],step+.035,2*r*curve[i],
+      cat?(i%3===0?'#407676':'#396769'):(i%2?'#3277ad':'#2b699b'),curve[i]/curve[i-1],cat?n:16,0,pi/n);
+  }
+  const top=y+.346+step*(curve.length-1);
+  p.surface='metal';p.e(x,top,z,.352,.384,.352,brass);
+  p.c(x,top+.421,z,.075,.898,.075,brass,1,8);
+  profile(p,x,top+.451,z,[[0,0],[.56,.137],[1.26,.043],[.956,.339],[1.29,.57],[.597,.621],[0,.518]],.057,cat?'#db7252':'#e45d41');
+  // Shallow seams clear both the reading turret and the skylights.
+  for(const side of [-1,1])for(let i=0;i<7;i++){
+    const a=side*(3.44+i*.828);
+    if(i<6&&(!cat||i>=1&&i<=4))continue;
+    p.surface='wood';
+    p.b(a,2.968+rise*.5,1.06,.057,.066,Math.hypot(6.12,rise),ridge,0,angle);
+  }
+  if(!cat){
+    // Barrel tile rolls over the eaves catch the light on the coast.
+    p.surface='slate';
+    for(let j=-23;j<=23;j++)for(const side of [-1,1]){
+      const a=j*.37;if(side>0&&Math.abs(a)<3.21)continue;
+      p.c(a,2.932+rise*.5,-2+3.06*side,.145,Math.hypot(6.12,rise)+.2,.145,
+        j%3===0?'#e2915f':'#d87a4e',1,6,pi/2+side*angle);
+    }
+  }
+}
+function gallery(p,cat,loft){
+  const beam=cat?'#81503f':'#327397',rail=cat?'#325c5d':'#265177';
+  const ivy=(x,y,z,w,drape)=>{
+    p.surface='leaf';
+    for(let i=0;i<17;i++){
+      const u=i/16-.5,k=Math.sin(i*8.3+x),dx=x+u*w,dy=y+.072*k-(drape?1.29*Math.pow(Math.abs(u)*2,3):0);
+      p.e(dx,dy,z,.43,.28+.137*k,.302,i%2?'#658453':'#93a94d',0,0,.47*k);
+      if(i%3!==1){
+        p.e(dx+.069,dy+.1,z+.123,.205,.217,.197,cat?i%3?'#fff7c6':'#fa906e':i%3?'#f56a93':'#cf3965');
+        p.e(dx+.023,dy+.188,z+.178,.124,.111,.116,cat?'#ffce87':'#ff9bad');
+      }
+    }
+  };
+  const levels=loft?[0,H.blueprint.height]:[0];
+  for(const b of levels)for(const side of [-1,1]){
+    p.surface='wood';
+    for(const col of [4.89,8.275]){
+      p.b(col*side,b+1.413,3.684,.204,2.66,.186,cat?beam:cream);
+      for(const dir of [-1,1]){
+        if(col>8&&dir===side)continue;
+        p.stick([col*side,b+1.906,3.694],[col*side+.741*dir,b+2.56,3.694],.078,beam);
+      }
+    }
+    if(b){
+      p.b(side*1.628,b+1.417,3.683,.231,2.692,.232,beam);
+      p.b(side*.808,b+1.939,3.699,1.999,.163,.168,beam,0,0,0,-side*.703);
+      p.b(side*.808,b+.857,3.699,1.999,.163,.168,beam,0,0,0,side*.703);
+    }
+    p.b(side*4.177,b+2.568,3.641,8.374,.167,.201,beam);
+    // A striped scalloped awning for each pair of upper sea-facing windows.
+    if(!cat&&b){
+      for(let j=-7;j<=7;j++){
+        const x=5.038*side+j*.411,c=j%2?'#3580a3':'#fff6d9';
+        p.surface='cloth';p.b(x,b+2.412,4.045,.41,.095,.923,c,0,.316);
+        p.e(x,b+2.232,4.465,.412,.278,.082,c);
+      }
+    }
+  }
+  if(!loft)return;
+  // A gilded compass / north star under the eaves of the tall hall.
+  const centre=4.391;
+  p.surface='metal';
+  p.c(0,centre,3.79,1.306,.155,1.306,beam,1,24,pi/2);
+  p.c(0,centre,3.887,1.188,.062,1.188,honey,1,24,pi/2);
+  p.c(0,centre,3.932,1.06,.061,1.06,rail,1,24,pi/2);
+  const star=Array.from({length:cat?8:16},(_,i)=>{
+    const a=i*pi/(cat?4:8),r=i%2?.155:i%4?.398:.492;
+    return [r*Math.sin(a),r*Math.cos(a)];
+  });
+  p.surface='bulb';
+  profile(p,0,centre,3.994,star,.052,cat?'#ffdfa0':'#fff2c1');
+  p.e(0,centre,4.027,.175,.175,.083,cat?'#ff9767':'#e1724a');
+  for(const side of [-1,1]){
+    const x=side*(cat?6.483:5.031),w=cat?3.313:6.464,d=cat?4.434:4.632;
+    p.surface='wood';
+    p.b(x,2.963,(3.46+d)/2,w,.194,d-3.195,cat?beam:cream);
+    p.b(x,3.633,d,w,.126,.17,rail);
+    for(const s of [-1,1]){
+      p.b(x+s*(w/2-.072),3.323,d,.157,.816,.171,beam);
+      p.b(x+s*(w/2-.072),3.632,(d+3.63)/2,.157,.129,d-3.63,beam);
+      p.e(x+s*(w/2-.072),3.791,d,.225,.219,.225,honey);
+    }
+    const count=cat?11:21;
+    for(let i=1;i<count;i++)p.b(x+w*(i/count-.5),3.302,d,.093,.603,.092,cream);
+    for(const u of [-.36,.36]){
+      p.stick([x+w*u,2.315,3.621],[x+w*u,2.889,d-.069],.096,beam);
+    }
+    ivy(x,3.581,d+.125,cat?3.15:4.58,true);
+    if(cat)ivy(side*1.882,2.757,4.531,1.173,true);
+    else ivy(side*3.921,2.705,5.348,3.161,true);
   }
 }
 function gable(p,x,y,z,half,rise,depth,paint,tile,ridge){
@@ -137,7 +267,7 @@ function gable(p,x,y,z,half,rise,depth,paint,tile,ridge){
 // A pair of steep slate ridges with a copper valley between them. This
 // silhouette carries round to the back even with a full layer of snow.
 function moonLoft(p,paint,roof,ridge){
-  const y=2.755,z=-1.919,d=12.422;
+  const y=2.755,z=.663,d=7.258;
   const points=[[-3.37,0],[-2.143,3.431],[-.59,2.463],[.59,2.463],[2.143,3.431],[3.37,0]];
   p.surface='wall';profile(p,0,y,z,points,d,paint);
   for(let i=1;i<points.length;i++){
@@ -235,7 +365,7 @@ function lodge(p,paint,roof,ridge,angle,height){
 }
 export function envelope(mats,kind,loft=false){
   const cat=kind!=='dog';
-  const roof=cat?'#438381':'#bc583d',ridge=cat?'#275660':'#803f32',paint=cat?'#ffe4b5':'#eab777';
+  const roof=cat?'#346577':'#bf5c40',ridge=cat?'#243e52':'#873f30',paint=cat?'#ffdfa4':'#fff1db';
   const p=new Craft(mats,'wood');
   p.distant=true;
   const height=cat?2.34:1.69,run=6.12,span=Math.hypot(height,run),angle=Math.atan2(height,run);
@@ -255,12 +385,13 @@ export function envelope(mats,kind,loft=false){
     p.surface='wood';
   }
   p.c(0,2.888+height,-2,.339,17.92,.339,ridge,1,15,0,0,pi/2);
+  roofGarden(p,cat,angle,height,ridge);
   if(cat)moonLoft(p,paint,roof,ridge);
   else lodge(p,paint,roof,ridge,angle,height);
   if(cat){
-    // Two small reading-room dormers with little flower ledges.
-    for(const s of [-1,1]){
-      const x=s*5.64;
+    // A reading-room dormer opposite the octagonal turret.
+    {
+      const x=5.64;
       p.surface='wood';
       p.b(x,3.71,1.427,1.879,1.295,2.557,paint,.043);
       gable(p,x,4.344,1.487,1.052,.952,2.657,cream,'#518977',ridge);
@@ -300,6 +431,7 @@ export function envelope(mats,kind,loft=false){
     }
   }
   shutters(p,cat,closed);gate(doors,cat,p);porch(p,cat);
+  gallery(p,cat,loft);
   const group=p.group();
   for(const [batch,name] of [[closed,'windows'],[doors,'gate']]){
     for(const mesh of [...batch.group().children]){mesh.userData.closedFacade=name;group.add(mesh);}

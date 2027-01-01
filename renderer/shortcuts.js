@@ -1,5 +1,6 @@
 import {icon} from './icons.js';
 import {envelope} from './keepsakeAlbum.js';
+import {journalButton} from './adventure.js';
 import {PetGallery} from './gallery.js';
 import {disposePet} from './petModel.js';
 
@@ -37,6 +38,7 @@ export class Shortcuts{
     make('desktopChat','chat','聊天',chat);
     make('desktopSwitch','friends','切换伙伴',()=>this.choose());
     make('desktopInbox','mail','收件箱',()=>api.openSettings('inbox'));
+    tray.append(journalButton('desktopJournal',()=>this.hide()));
     const mail=tray.querySelector('#desktopInbox');
     mail.classList.add('inbox-button');
     let ticket=0;

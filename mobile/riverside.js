@@ -1,3 +1,4 @@
+import {gardenTouch} from './gardenTouch.js';
 import {V,clamp,smooth} from '../renderer/math.js';
 import {release} from './craft.js';
 import {RiverScene,specimen} from './riversideScene.js';
@@ -300,7 +301,7 @@ export class Riverside{
     const sw=el('div','river-switch');
     this.site=el('b');
     sw.append(this.site);
-    if(navigator.vibrate){
+    if(typeof globalThis.QPetSurface?.gardenTouch==='function'){
       const vibration=button('river-vibrate',t('咬钩时轻震'),()=>{
         this.vibrate=!this.vibrate;
         vibration.setAttribute('aria-pressed',String(this.vibrate));
@@ -409,7 +410,7 @@ export class Riverside{
     }
     if(r.phase==='dip'){
       this.noticeTime=0;this.notice='';
-      if(this.vibrate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)navigator.vibrate?.(18);
+      if(this.vibrate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)gardenTouch('bite');
       if(this.arrived)h.api.homeMotion('listen',2.1);
       this.reactAt=h.world.t;
     }else if(r.phase==='nibble'){

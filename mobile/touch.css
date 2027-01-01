@@ -171,7 +171,7 @@ html,body.touch {
 }
 #yarnPad, #yarnScore, #yarnHint,
 .playing-yarn .room-top, .playing-yarn .room-actions,
-.touch.index[data-arriving]:not(.floating) #room :is(.room-top,.room-actions,.room-rail,.room-games),
+.touch.index[data-arriving]:not([data-parcel]):not(.floating) #room :is(.room-top,.room-actions,.room-rail,.room-games),
 .touch.index.playing-yarn :is(.poop-btn, #emote, #bubble) { display:none; }
 .playing-yarn #yarnPad {
   display:block; position:absolute; inset:0; z-index:12; touch-action:none; outline:none;

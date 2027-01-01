@@ -23,6 +23,7 @@ export function pages(h,chapter){
     ['#worldBag','背包','收成和手作都在这里。点一件物品，就能看到它能做什么。'],
     [h.api.desktop?'#furnish':'#places','布置','从这里挑家具、画墙、铺地板。点保存后才会改变我们的家。'],
     ['#quickSwitch','我的伙伴','换一只伙伴，或邀请朋友来家里一起玩。'],
+    ['#roomJournal','任务手账','点这里看任务、前往目标，或重看任意一节引导。'],
     ['#worldMode',h.api.desktop?'回到桌面':'回小窝','点这里先离开庄园。下次回来，我们可以接着逛。']
   ];
   if(chapter===farm){

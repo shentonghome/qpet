@@ -231,7 +231,7 @@ export class House {
     this.enabled=on;
     if(on){
       this.discovery?.enter();
-      this.ui.guide?.mark?.('estate');
+      if(!this.layout.moveIn)this.ui.guide?.mark?.('estate');
     }
     this.navigator?.mode(on);
     this.ui.home=on?this:null;

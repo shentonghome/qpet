@@ -77,7 +77,7 @@
       // A shelf holding another object can be inspected but not climbed on.
       const use=item.use==='sniff'?'sniff':habitat.affordance(item,s.pet);
       if(!use||tired&&['perch','climb','high','ball','hide','dig'].includes(use))return [];
-      const place=habitat.rooms.find(r=>r.id===item.room)?.name;
+      const place=habitat.regionName(item.room);
       const room=item.deck===1?'二楼·'+(place||'房间'):place;
       const visits=Number.isInteger(item.visits)?Math.min(30,Math.max(0,item.visits)):0;
       const name=habitat.catalog[item.type].name+(item.type==='basket'?'（可以玩球）':'');
@@ -91,7 +91,10 @@
   }
   function roomView(home,places,brief){
     if(!places.length)return;
-    if(brief)return places.map(item=>item.id+' '+item.name+' '+item.use).join('，');
+    if(brief){
+      const here=habitat.regionName(home.room);
+      return (here?'在'+here+'。':'')+places.map(item=>item.id+' '+item.name+' '+item.use).join('，');
+    }
     // The caller has already chosen the reachable places by proximity and
     // interest. Do not change that selection or mutate the navigation list.
     const rooms={},counts={};
@@ -100,7 +103,7 @@
       if(visits)counts[id]=visits;
     }
     return {'各房间 [id,物件,玩法]':rooms,到访次数:Object.keys(counts).length?counts:undefined,
-      所在:habitat.rooms.find(r=>r.id===home.room)?.name};
+      所在:habitat.regionName(home.room)};
   }
   // Only fixed catalogue words leave the room. An editor cannot put a
   // filename, free-form weather text, coordinates or timestamps into a turn.

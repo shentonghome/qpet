@@ -297,9 +297,9 @@ async function check(w, app, phase, getMenu, press) {
     await step();
   }
   for(let i=0;i<80&&!await js("!!document.querySelector('.lesson-card')");i++)await wait(65);
-  for(const [index,title] of ['聊天','我的伙伴','收件箱','换个角度看','心有灵犀','小小世界'].entries()){
+  for(const [index,title] of ['聊天','我的伙伴','收件箱','任务手账','换个角度看','心有灵犀','小小世界'].entries()){
     assert.equal(await js("document.querySelector('.lesson-title')?.textContent"),await js("window.qpetI18n.t("+JSON.stringify(title)+")"));
-    if(index<3)assert.ok(await js("document.querySelector('.lesson-rim').getBoundingClientRect().width>=30"));
+    if(index<4)assert.ok(await js("document.querySelector('.lesson-rim').getBoundingClientRect().width>=30"));
     assert.ok(await js(`(()=>{
       const card=document.querySelector('.lesson-card'),r=card.getBoundingClientRect();
       const next=card.querySelector('.lesson-next').getBoundingClientRect();
@@ -309,7 +309,7 @@ async function check(w, app, phase, getMenu, press) {
       await wait(700);
       await snap(w,'buttons');
     }
-    await js("document.querySelector('.lesson-"+(index>=4?'skip':'next')+"').click()");
+    await js("document.querySelector('.lesson-"+(index>=5?'skip':'next')+"').click()");
   }
   const progress=(await api('bootstrap()')).keeper.intro;
   for(const id of ['nookTouch','nookUI','link','end'])assert.ok(progress.includes(id),id);
